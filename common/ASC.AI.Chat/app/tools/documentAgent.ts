@@ -46,6 +46,7 @@
 // whose work happens elsewhere; unlike it, the work lives in another
 // process, reached over A2A (see documentAgentClient).
 
+import { readChatContext } from "../storage/chatContextSnapshot.js";
 import { ActionType } from "@onlyoffice/ai-chat/core";
 import type {
   Profile,
@@ -58,16 +59,25 @@ import { DOCUMENT_AGENT_TYPE, getDocumentAgent } from "../../config/index.js";
 import type { DocumentAgentConfig } from "../../config/index.js";
 import { storage } from "../storage/index.js";
 import {
+  type DocumentAgentSettings as TenantSettings,
+  isDocumentAgentEnabled,
+  readDocumentAgentSettingsForTask,
+  type ReasoningLevel,
+} from "../storage/documentAgentSettingsStorage.js";
+import { reasoningFor } from "./documentAgentReasoning.js";
+import {
   canTakeUpload,
   getFolderInfo,
   getMyDocumentsFolderId,
   getFileInfo,
 } from "../storage/docspaceFilesApi.js";
 import { DocspaceApiHttpError } from "../storage/docspaceFilesApi.js";
+import type { DocspaceFileInfo, DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
 import {
   getForwardedHeaders,
   getRoundAttachmentIds,
   getRoundProfileId,
+  getRoundThreadId,
   getSourceMeta,
 } from "../requestContext.js";
 import { resolveCustomServers } from "./customTools.js";
@@ -77,14 +87,15 @@ import {
   DOCUMENT_AGENT_FILES_PATH,
   DOCUMENT_AGENT_FILES_SERVER,
   DOCUMENT_AGENT_OUTPUTS_FOLDER_PARAM,
+  DOCUMENT_AGENT_OUTPUTS_THREAD_PARAM,
   DOCUMENT_AGENT_OUTPUTS_PATH,
   DOCUMENT_AGENT_TOKEN_HEADER,
   GET_FILE_LINK_TOOL,
   MAX_FILE_BYTES,
 } from "./documentAgentFiles.js";
 import { fileEditorUrl } from "./httpToolsAdapter.js";
-import { runDocumentTask, DocumentAgentError } from "./documentAgentClient.js";
-import type { DocumentAgentSettings } from "./documentAgentClient.js";
+import { runDocumentTask, DocumentAgentError, failureText } from "./documentAgentClient.js";
+import type { DocumentAgentSettings, DocumentTaskOutput } from "./documentAgentClient.js";
 import { getArray, getString, isObject } from "../narrow.js";
 import { aiServiceBaseUrl } from "../storage/httpClient.js";
 import { onlyofficeGatewayPath } from "../storage/profilesStorage.js";
@@ -147,13 +158,22 @@ const TOOL: TMCPItem = {
     required: ["task"],
   },
   serverType: DOCUMENT_AGENT_TYPE,
-  requireApproval: true,
+  // Its server type is approval-required (aiController's systemServerTypes),
+  // so under the user's "ask" permission mode the call still waits for the
+  // dialog. Under "auto" it runs without one, as image generation does: the
+  // agent never changes an existing file, every result is a new one. The
+  // destructive MCP tools keep asking there.
+  requireApproval: false,
   enabled: true,
 };
 
 export const documentAgentTools: ToolsAdapter = {
+  // Offered when the server has an agent and the portal has not switched it off.
   async getTools(): Promise<Record<string, TMCPItem[]>> {
-    return getDocumentAgent() ? { [DOCUMENT_AGENT_TYPE]: [TOOL] } : {};
+    if (!getDocumentAgent()) {
+      return {};
+    }
+    return (await isDocumentAgentEnabled()) ? { [DOCUMENT_AGENT_TYPE]: [TOOL] } : {};
   },
 
   async callTool(
@@ -187,9 +207,16 @@ export const documentAgentTools: ToolsAdapter = {
     } catch (err) {
       // Contract: a failure is a result, never a throw — a throw aborts the chat stream.
       const message = err instanceof Error ? err.message : String(err);
-      logger.warn(`${DOCUMENT_AGENT_TOOL_NAME} failed: ${message}`);
+      // A DocumentAgentError was logged with its cause where it was made.
+      logger.warn(
+        `${DOCUMENT_AGENT_TOOL_NAME} failed: ${
+          err instanceof DocumentAgentError ? message : failureText(err)
+        }`,
+      );
+      // The message of a Files API error names the internal address it was read from: the
+      // model, its provider and the stored history get the status only.
       if (err instanceof DocspaceApiHttpError) {
-        return `The workspace could not be reached: ${message}.`;
+        return `The workspace could not be reached: it answered ${err.status}.`;
       }
       if (err instanceof DocumentAgentError) {
         return `The document agent is unavailable: ${message}.`;
@@ -223,7 +250,11 @@ async function run(
   entityId: string | undefined,
   onprogress: ProgressCallback | undefined,
 ): Promise<unknown> {
-  const profile = await resolveProfile();
+  const tenant = await tenantSettings();
+  if (!tenant.enabled) {
+    return { error: "The document agent is switched off on this portal." };
+  }
+  const profile = await resolveProfile(tenant.profileId);
   if (!profile) {
     return { error: "No model is configured for this chat, the document agent cannot run." };
   }
@@ -235,27 +266,43 @@ async function run(
   if (!targetFolderId) {
     return { error: "There is no folder the resulting files could be saved into." };
   }
+  const logFolderId = tenant.taskLog ? await resolveLogTarget(tenant, targetFolderId) : undefined;
 
   // The result files come back through this service (see documentAgentFiles.ts
   // receive): the agent posts each one here, with the shared token and the
   // user's session, and it is inserted into the target folder as the user.
-  const outputsUrl = new URL(`${config.filesUrl}${DOCUMENT_AGENT_OUTPUTS_PATH}`);
-  outputsUrl.searchParams.set(DOCUMENT_AGENT_OUTPUTS_FOLDER_PARAM, targetFolderId);
   const settings: DocumentAgentSettings = {
-    model: modelSettings(profile, config),
+    model: modelSettings(profile, config, reasoningFor(profile, tenant.reasoning)),
     mcpServers,
-    outputs: { url: outputsUrl.href, headers: ownServerHeaders(config) },
+    // The round's conversation is named too: one of an AI project keeps the
+    // results among its artifacts, and the folder is where they go otherwise.
+    outputs: {
+      url: outputsUrl(
+        config,
+        targetFolderId,
+        getRoundThreadId() ?? readChatContext("thread")?.requested.threadId,
+      ),
+      headers: ownServerHeaders(config),
+    },
+    // The task's log goes the same way as its results, into the folder the
+    // portal chose for logs (or the results' own), as task-log.md.
+    ...(logFolderId === undefined
+      ? {}
+      : { log: { url: outputsUrl(config, logFolderId), headers: ownServerHeaders(config) } }),
+    // The portal's limits, under the server's own: appsettings may still
+    // pin a lower tool budget, and the outputs endpoint takes no more than
+    // MAX_FILE_BYTES whatever the portal says.
     limits: {
       taskTimeoutSeconds: config.taskTimeoutSeconds,
-      maxFileBytes: MAX_FILE_BYTES,
-      ...(config.maxToolCalls === undefined ? {} : { maxToolCalls: config.maxToolCalls }),
+      maxFileBytes: Math.min(tenant.maxFileBytes, MAX_FILE_BYTES),
+      maxToolCalls: Math.min(tenant.maxToolCalls, config.maxToolCalls ?? Infinity),
     },
   };
   logger.info(
     `${DOCUMENT_AGENT_TOOL_NAME}: start entityId=${entityId ?? "-"} profile=${profile.id} ` +
       `model=${profile.modelId} files=[${inputFileIds.join(",")}] ` +
       `folders=[${folderIds.join(",")}] servers=[${Object.keys(mcpServers).join(",")}] ` +
-      `target=${targetFolderId}`,
+      `target=${targetFolderId} log=${logFolderId ?? "-"}`,
   );
 
   // The steps shown live are the agent's own, in the language of the request:
@@ -275,20 +322,7 @@ async function run(
       : undefined,
   });
 
-  // Every artifact is a file the outputs endpoint took: its url is the editor
-  // link the endpoint answered, resolved by the agent against the endpoint's
-  // address, so only the file id in it is ours. The title is read back: a
-  // same-named file was saved under a numbered one.
-  const saved: { id: string; title: string; url: string }[] = [];
-  for (const artifact of result.artifacts) {
-    const id = savedFileId(artifact.url);
-    if (id === undefined) {
-      logger.warn(`${DOCUMENT_AGENT_TOOL_NAME}: artifact ${artifact.name} names no file of ours`);
-      continue;
-    }
-    const info = await getFileInfo(id).catch(() => undefined);
-    saved.push({ id, title: info?.title ?? artifact.name, url: fileEditorUrl(id) });
-  }
+  const saved = await savedFilesOf(result.artifacts);
 
   if (result.state !== "completed") {
     return {
@@ -296,12 +330,96 @@ async function run(
       ...(saved.length > 0 ? { data: { files: saved } } : {}),
     };
   }
-  return {
-    data: {
-      summary: result.text,
-      files: saved,
-    },
-  };
+  return { data: { summary: result.text, files: saved } };
+}
+
+/**
+ * A file the task saved, as the tool's result lists it in `data.files`, also
+ * when the task did not finish. The chat model links it by `title` and
+ * `url`; a host draws the document card of the reply from the whole entry,
+ * also when the conversation is opened again, so fields are only ever added.
+ */
+export interface DocumentAgentFile {
+  /** The file's id in the Files API. */
+  id: string;
+  /** The title it was saved under, extension included: a same-named file gets a numbered one. */
+  title: string;
+  /** The relative editor link, `/doceditor?fileId=<id>`. */
+  url: string;
+  /**
+   * The folder it lies in: the conversation's artifacts, else the round's
+   * folder. Absent when the file could not be read back.
+   */
+  folderId?: string;
+  /** The extension, with its dot (`.docx`), for the file's type icon. */
+  fileExst?: string;
+  /** The absolute link the portal opens the file by; absent when the file could not be read back. */
+  webUrl?: string;
+}
+
+/**
+ * The result files of a task. Every artifact is a file the outputs endpoint
+ * took: its url is the editor link the endpoint answered, resolved by the
+ * agent against the endpoint's address, so only the file id in it is ours.
+ * The file is read back for its title, as a same-named file was saved under
+ * a numbered one, and for where it lies.
+ */
+export async function savedFilesOf(
+  artifacts: DocumentTaskOutput["artifacts"],
+): Promise<DocumentAgentFile[]> {
+  const saved: DocumentAgentFile[] = [];
+  for (const artifact of artifacts) {
+    // The task's log is not a result and is none of the chat model's
+    // business: it is a file for whoever looks into a task afterwards, so
+    // nothing of it goes back with the tool's answer.
+    if (artifact.kind === "log") {
+      continue;
+    }
+    const id = savedFileId(artifact.url);
+    if (id === undefined) {
+      logger.warn(`${DOCUMENT_AGENT_TOOL_NAME}: artifact ${artifact.name} names no file of ours`);
+      continue;
+    }
+    const info = await readBackSavedFile(id);
+    const title = info?.title ?? artifact.name;
+    const fileExst = info?.fileExst ?? extensionOf(title);
+    saved.push({
+      id,
+      title,
+      url: fileEditorUrl(id),
+      ...(info?.folderId === undefined ? {} : { folderId: info.folderId }),
+      ...(fileExst === undefined ? {} : { fileExst }),
+      ...(info?.webUrl === undefined ? {} : { webUrl: info.webUrl }),
+    });
+  }
+  return saved;
+}
+
+/**
+ * The details of a file the outputs endpoint saved. A 404 answers undefined through
+ * `getFileInfo`; any other failure (a 5xx, a timeout, a body of the wrong shape) is unknown and
+ * is logged with its status, then read as "no details" too. That is safe here, unlike for a read
+ * that decides access: the file exists, as the endpoint took it, and failing or dropping it would
+ * hide a file the task made from the user (ts-ai-failure-paths.md §6). It is listed under the
+ * artifact's name, without its folder and link.
+ */
+async function readBackSavedFile(id: string): Promise<DocspaceFileInfo | undefined> {
+  try {
+    return await getFileInfo(id);
+  } catch (err) {
+    // The status only: the message of a failure names the internal address it was read from.
+    const status = err instanceof DocspaceApiHttpError ? String(err.status) : "no HTTP answer";
+    logger.warn(
+      `${DOCUMENT_AGENT_TOOL_NAME}: saved file ${id} could not be read back (${status}), listing it without its details`,
+    );
+    return undefined;
+  }
+}
+
+/** The extension of a file name, with its dot, as the Files API writes `fileExst`. */
+function extensionOf(title: string): string | undefined {
+  const dot = title.lastIndexOf(".");
+  return dot > 0 && dot < title.length - 1 ? title.slice(dot).toLowerCase() : undefined;
 }
 
 /** The file id of an editor link as `fileEditorUrl` builds it, whatever host the agent put in front. */
@@ -314,12 +432,75 @@ function savedFileId(url: string): string | undefined {
   return id ? id : undefined;
 }
 
-// The chat's own model: the round's profile when the handler recorded one,
-// else the portal's chat default. Read raw,
+/** The outputs endpoint of this service with the folder the files go into and, for results, their conversation. */
+function outputsUrl(
+  config: DocumentAgentConfig,
+  folderId: string,
+  threadId?: string | null,
+): string {
+  const url = new URL(`${config.filesUrl}${DOCUMENT_AGENT_OUTPUTS_PATH}`);
+  url.searchParams.set(DOCUMENT_AGENT_OUTPUTS_FOLDER_PARAM, folderId);
+  if (threadId) {
+    url.searchParams.set(DOCUMENT_AGENT_OUTPUTS_THREAD_PARAM, threadId);
+  }
+  return url.href;
+}
+
+// The portal's settings for the agent, from the AI service; while they
+// cannot be read the agent is off, so a failed read never turns it back on.
+function tenantSettings(): Promise<TenantSettings> {
+  return readDocumentAgentSettingsForTask();
+}
+
+// Where the task's log goes: the folder the portal chose when the user may
+// create there, else next to the results. A chosen folder the user cannot
+// write to would only make the agent's delivery fail.
+async function resolveLogTarget(tenant: TenantSettings, resultsFolderId: string): Promise<string> {
+  const chosen = tenant.taskLogFolderId;
+  if (chosen === null || chosen === resultsFolderId) {
+    return resultsFolderId;
+  }
+  if (canTakeUpload(await readLogFolder(chosen))) {
+    return chosen;
+  }
+  logger.warn(
+    `${DOCUMENT_AGENT_TOOL_NAME}: log folder ${chosen} is not writable for the user, logging next to the results`,
+  );
+  return resultsFolderId;
+}
+
+// The chosen log folder's details. A 404 answers undefined through `getFolderInfo` and a 403 is
+// read as undefined here: both say the user cannot write there. Any other failure is unknown and
+// rethrown, so the task fails with the workspace's status instead of silently logging elsewhere.
+async function readLogFolder(folderId: string): Promise<DocspaceFolderInfo | undefined> {
+  try {
+    return await getFolderInfo(folderId);
+  } catch (err) {
+    if (err instanceof DocspaceApiHttpError && err.status === 403) {
+      return undefined;
+    }
+    throw err;
+  }
+}
+
+// The model the task runs on: the portal's pick for the agent when it has
+// one that still exists, else the chat's own (the round's profile when the
+// handler recorded one, else the portal's chat default). Read raw,
 // as the C# storage serves it: the in-process override would point an
 // `onlyoffice` profile at this service's own address, which the agent, on
 // another host, cannot reach (see modelSettings).
-async function resolveProfile(): Promise<DocspaceProfile | undefined> {
+async function resolveProfile(
+  pickedProfileId: string | null,
+): Promise<DocspaceProfile | undefined> {
+  if (pickedProfileId) {
+    const picked = await storage.profiles.readByIdRaw(pickedProfileId);
+    if (picked) {
+      return picked;
+    }
+    logger.warn(
+      `${DOCUMENT_AGENT_TOOL_NAME}: the portal's agent profile ${pickedProfileId} is gone, using the chat's`,
+    );
+  }
   const roundProfileId = getRoundProfileId();
   if (roundProfileId) {
     const profile = await storage.profiles.readByIdRaw(roundProfileId);
@@ -327,7 +508,10 @@ async function resolveProfile(): Promise<DocspaceProfile | undefined> {
       return profile;
     }
   }
-  const profileId = await storage.assignments.readByType(ActionType.Chat ?? ActionType.Default);
+  // The portal's chat model: the Chat action, else the Default slot.
+  const profileId =
+    (await storage.assignments.readByType(ActionType.Chat)) ??
+    (await storage.assignments.readByType(ActionType.Default));
   return profileId ? storage.profiles.readByIdRaw(profileId) : undefined;
 }
 
@@ -358,12 +542,13 @@ const ONLYOFFICE_PROVIDER = "onlyoffice";
 function modelSettings(
   profile: DocspaceProfile,
   config: DocumentAgentConfig,
+  reasoning: ReasoningLevel,
 ): DocumentAgentSettings["model"] {
   const model: DocumentAgentSettings["model"] = {
     provider: profile.providerType,
     baseUrl: profile.baseUrl,
     modelId: profile.modelId,
-    reasoning: reasoningOf(profile),
+    reasoning,
   };
   if (profile.key) {
     model.apiKey = profile.key;
@@ -410,17 +595,6 @@ function tenantHeaders(): Record<string, string> {
     ...(host ? { "x-forwarded-host": host } : {}),
     ...(proto ? { "x-forwarded-proto": proto } : {}),
   };
-}
-
-function reasoningOf(profile: Profile): DocumentAgentSettings["model"]["reasoning"] {
-  const support = profile.reasoningSupport;
-  const thinks = support
-    ? support.thinks && (!support.canDisable || profile.reasoning === true)
-    : profile.reasoning === true;
-  if (!thinks) {
-    return "off";
-  }
-  return support?.defaultDepth ?? "medium";
 }
 
 // The ids the model named plus the files attached to the message, once each.

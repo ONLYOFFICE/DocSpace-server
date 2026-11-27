@@ -98,10 +98,16 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected virtual bool NeedsDocumentServer => false;
 
     /// <summary>
-    /// True for a class whose tests use a service of <see cref="AspireAppFixture"/>'s <c>LazyResources</c> (Nextcloud):
+    /// True for a class whose tests use a service of <see cref="AspireAppFixture"/>'s <c>LazyResources</c> (Nextcloud, Web.Studio):
     /// its setup then waits until those are healthy, which the rest of the suite does not.
     /// </summary>
     protected virtual bool NeedsLazyResources => false;
+
+    // the wait is shared by every class that needs them, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -109,8 +115,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
         if (NeedsLazyResources)
         {
-            // the wait is shared by every class that needs them, so it is not cancelled itself: this test just stops waiting
-            await fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+            await WaitForLazyResourcesAsync();
         }
 
         // Register a brand-new portal for this test and bind a fresh set of clients to it.
@@ -173,6 +178,24 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         return Invitations.InviteGuestAsync(_clients.PeopleHttpClient, Owner, cancellationToken);
     }
 
+    /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
+    protected async Task<PortalSocket> ConnectSocket(User user)
+    {
+        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
+    }
+
+    protected Task<MySqlConnector.MySqlConnection> OpenDatabaseAsync()
+    {
+        return fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+    }
+
+    protected Task<EventBusProbe> ListenToEventBusAsync(string eventName)
+    {
+        return fixture.ListenToEventBusAsync(eventName, TestContext.Current.CancellationToken);
+    }
+
     /// <summary>
     /// The status and error body an SDK call ended with: 200 and an empty body when it succeeded, the <see cref="ApiException"/>
     /// code and content otherwise.
@@ -203,11 +226,19 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected SharingApi SharingApi => _clients.SharingApi;
     protected FilesQuotaApi FilesQuotaApi => _clients.FilesQuotaApi;
     protected DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi => _clients.ThirdPartyIntegrationApi;
+    protected DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi => _clients.FilesSettingsApi;
     protected DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi => _clients.RoomsAiApi;
+
+    protected HttpClient StudioHttpClient => _clients.StudioHttpClient;
 
     // The People service: member profiles (culture, type). Starts unsigned: authenticate it before the first call.
     protected HttpClient PeopleHttpClient => _clients.PeopleHttpClient;
     protected ProfilesApi ProfilesApi => _clients.ProfilesApi;
+    protected UserStatusApi UserStatusApi => _clients.UserStatusApi;
+    protected UserTypeApi UserTypeApi => _clients.UserTypeApi;
+    protected UserDataApi UserDataApi => _clients.UserDataApi;
+    protected DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi => _clients.PeopleQuotaApi;
+    protected DocSpace.API.SDK.Api.Group.GroupApi GroupApi => _clients.GroupApi;
 
     // Web.Api, for portal settings and quotas. Starts unsigned: authenticate it before the first call.
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;
@@ -594,6 +625,26 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         var content = (await _clients.FoldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         return content.Current.Id;
+    }
+
+    /// <summary>Polls a Files operation until it is finished (or gone from the queue); returns the last statuses seen.</summary>
+    protected async Task<List<FileOperationDto>> WaitForOperationAsync(string operationId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            var statuses = (await OperationsApi.GetOperationStatusesAsync(
+                id: operationId,
+                cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+            if (statuses.Count == 0 || statuses.TrueForAll(s => s.Finished) || DateTime.UtcNow >= deadline)
+            {
+                return statuses;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
     }
 
     protected async Task<PreferencesDto?> ReadPreferencesInternalAsync(string? entityId = null)

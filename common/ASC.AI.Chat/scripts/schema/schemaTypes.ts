@@ -163,6 +163,7 @@ export type AiActionArgs = {
   /**
    * Knowledge rooms connected to the chat; the knowledge search tool of
    * the round is limited to them. Each `id` has to be a DocSpace room id.
+   * The first 20 distinct ids are used and any further entry is ignored.
    */
   knowledgeRooms?: KnowledgeRoomRef[];
   /**
@@ -173,9 +174,17 @@ export type AiActionArgs = {
    */
   knowledgeRoom?: KnowledgeRoomRef;
   /**
-   * The folder connected to the chat as the round's context. It becomes
-   * the location the model is told the user works in, and the entry the
-   * round is attributed to.
+   * The folders and rooms connected to the chat as the round's data sources.
+   * Each is read again under the caller's credentials, so only its `id` is
+   * trusted; one that is gone or that the caller cannot read is left out.
+   * The first 20 distinct ids are used and any further entry is ignored.
+   */
+  folderContexts?: FolderContextRef[];
+  /**
+   * A single data source, as an older client sends it. Read as a list of one
+   * when `folderContexts` is absent; send `folderContexts` instead.
+   *
+   * @deprecated
    */
   folderContext?: FolderContextRef;
   /**
@@ -390,16 +399,6 @@ type SaveFileInput = {
   /** Optional display title. */
   title?: string;
 };
-/** An image attachment draft to persist. */
-type SaveImageInput = {
-  /** Image name. */
-  name: string;
-  /** Full `data:image/...;base64,…` data URL. */
-  base64: string;
-  /** Optional display title. */
-  title?: string;
-};
-
 export type Req_aiAttachmentsSaveFile = {
   input: SaveFileInput;
   /** Optional entity (room) scope. */
@@ -411,16 +410,6 @@ export type Req_aiAttachmentsSaveFilesMany = {
   entityId?: string;
 };
 export type Res_aiAttachmentsSaveFilesMany = Attachment[];
-export type Req_aiAttachmentsSaveImage = {
-  input: SaveImageInput;
-  entityId?: string;
-};
-export type Res_aiAttachmentsSaveImage = Attachment;
-export type Req_aiAttachmentsSaveImagesMany = {
-  inputs: SaveImageInput[];
-  entityId?: string;
-};
-export type Res_aiAttachmentsSaveImagesMany = Attachment[];
 export type Req_aiAttachmentsGet = string;
 export type Res_aiAttachmentsGet = Attachment | null;
 export type Req_aiAttachmentsGetMany = string[];
@@ -506,7 +495,14 @@ export type Req_aiProfilesListProviderModels = {
 };
 export type Res_aiProfilesListProviderModels = Model[];
 export type Req_aiProfilesTestConnection = string;
-export type Res_aiProfilesTestConnection = true | { message?: string };
+export type Res_aiProfilesTestConnection =
+  | true
+  | {
+      /** The field of the profile the provider refused, when the engine can tell. */
+      field?: string;
+      /** Why the test failed. */
+      message?: string;
+    };
 // `key` and `headers` are stripped from the HTTP response (Bug 82821) —
 // see profilesController.getById.
 export type Res_aiProfilesGetById = Omit<Profile, "key" | "headers">;
@@ -699,7 +695,14 @@ export type Res_aiToolsIsAllowAlways = boolean;
 export type Res_aiWebSearchGetActiveConfig = WebSearchConfig | null;
 export type Res_aiWebSearchIsConfigured = boolean;
 export type Req_aiWebSearchTestConnection = WebSearchConfig;
-export type Res_aiWebSearchTestConnection = true | { message?: string };
+export type Res_aiWebSearchTestConnection =
+  | true
+  | {
+      /** The field of the configuration the provider refused, when the engine can tell. */
+      field?: string;
+      /** Why the test failed. */
+      message?: string;
+    };
 export type Req_aiWebSearchConfigure = {
   config: WebSearchConfig;
   entityId?: string;
@@ -765,16 +768,99 @@ export type Res_aiMetaGenerate = {
 export type Req_aiSkillsGenerate = {
   /** The integer id of the Instructions room the skill is written for. */
   destId: string | number;
-  /** The skill's title, at most 64 characters; its kebab-case form is the skill's name. */
-  title: string;
+  /**
+   * The skill's title, at most 64 characters; its kebab-case form is the
+   * skill's name. Optional: the model titles the skill when it is absent
+   * or empty.
+   */
+  title?: string;
   /** What the skill should do, at most 2000 characters; a specification for the model. */
   description: string;
 };
 export type Res_aiSkillsGenerate = {
+  /** The skill's title: the one given, or the one the model chose. */
+  title: string;
   /** The skill's name as written in the frontmatter; the file is saved as `<name>.md`. */
   name: string;
   /** The whole Markdown file, frontmatter included. Nothing is saved. */
   content: string;
+};
+
+export type Req_aiSkillsCreate = {
+  /** The integer id of the Instructions room the skill is created in. */
+  destId: string | number;
+  /** The file's title without the extension, at most 165 characters, with a letter or a digit. */
+  title: string;
+};
+export type Res_aiSkillsCreate = {
+  /** The ID of the new skill file. */
+  id: string;
+  /** The title the file was saved under, extension included. */
+  title: string;
+};
+
+/** A skill set or a knowledge base of the catalog. */
+type TemplateSource = {
+  /** The template's id: its path in the catalog. */
+  id: string;
+  kind: "skillSet" | "knowledgeBase";
+  name: string;
+  description: string;
+  /** The category the template is listed under. */
+  category: string;
+  /** The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it. */
+  color?: string;
+  /** The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`. */
+  cover?: string;
+  /** The names of the files the template holds, in the order they are uploaded. */
+  files: string[];
+};
+/** An agent of the catalog. */
+type TemplateAgent = {
+  /** The template's id: its path in the catalog. */
+  id: string;
+  kind: "agent";
+  name: string;
+  description: string;
+  /** The category the template is listed under. */
+  category: string;
+  /** The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it. */
+  color?: string;
+  /** The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`. */
+  cover?: string;
+  /** The agent's instructions to the chat. */
+  instructions: string;
+  /** The ids of the skill set templates the agent is linked to. */
+  skills: string[];
+  /** The ids of the knowledge base templates the agent is linked to. */
+  knowledges: string[];
+};
+/** A room an installation made. */
+type TemplateRoom = {
+  /** The id of the template the room was made from. */
+  templateId: string;
+  /** The ID of the new room. */
+  id: string;
+  /** The title the room was created with. */
+  title: string;
+};
+export type Res_aiTemplatesList = {
+  agents: TemplateAgent[];
+  skillSets: TemplateSource[];
+  knowledgeBases: TemplateSource[];
+};
+export type Req_aiTemplatesInstall = {
+  /** The id of the template to install, as the catalog lists it. */
+  id: string;
+};
+export type Res_aiTemplatesInstall = TemplateRoom & {
+  kind: "agent" | "skillSet" | "knowledgeBase";
+  /** The Instructions rooms made for an agent's skill sets; empty for the other kinds. */
+  skillSets: TemplateRoom[];
+  /** The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds. */
+  knowledgeBases: TemplateRoom[];
+  /** What was skipped: `modelNotSaved` when the agent could not be given the portal's chat model, `modelUnconfirmed` when the write of that model got no usable answer (a timeout, a dropped connection, a 5xx) and the model may be stored, `instructionsNotSaved` for every agent, as its instructions are not installed yet. */
+  warnings: string[];
 };
 
 export type Req_aiMetaFill = {
@@ -836,36 +922,3 @@ export type Res_aiMetaFill = {
     reason: "unsupported" | "limit" | "forbidden" | "not_found" | "empty" | "failed";
   }[];
 };
-
-/* --------------------------- Project model ------------------------------ */
-// A project is a Files room of type 12; its model is the project-scoped Chat
-// assignment, served here until the Files API serves it.
-
-export type Req_aiProjectsSetModel = {
-  /** The UUID of a chat profile, or `null` for the portal default. */
-  profileId: string | null;
-};
-
-/** The project's own model; `null` when the project runs on the portal default. */
-export type AiProjectModel = {
-  profile: {
-    /** The profile id. */
-    id: string;
-    /** The profile name; empty when the profile is gone. */
-    name: string;
-    /** The provider type of the profile; `null` when the profile is gone. */
-    provider: string | null;
-    /** `false` when the profile is gone or cannot chat: the project's rounds are refused. */
-    available: boolean;
-  } | null;
-};
-
-export type Res_aiProjectsGetModel = {
-  response: AiProjectModel;
-  count: number;
-  /** 0 on success. */
-  status: number;
-  /** The HTTP status, 200 on success. */
-  statusCode: number;
-};
-export type Res_aiProjectsSetModel = Res_aiProjectsGetModel;

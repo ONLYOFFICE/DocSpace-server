@@ -33,6 +33,16 @@
 
 namespace ASC.AppHost.Configuration;
 
+// The ports below are those a development run binds. A test run binds free ones in their place: the port a listener
+// of the run uses is HostPorts.Of(<the constant>), which a host-side address a test profile builds goes through - the
+// listener's own endpoint and every address of it the others are given. A port inside a container (the right-hand
+// side of a published port, RESTY_HTTP_PORT, an address on the container network) stays the constant, and so does a
+// proxied endpoint's port (MySQL, the forms PostgreSQL, the service containers of the docker mode): under the test
+// fixture the testing builder replaces it with one of its own, while an AppHost started on its own with a test
+// profile binds the constant. The resources no test
+// profile starts - SsoAuth, the document agent, WebDav, the DocSpace MCP server, the Playwright UIs - listen on their
+// constants whatever the run. A test run in the docker mode (Docker=true) does not take free ports: HostPorts.Of gives
+// the constants (Program.cs), and only the testing builder's proxied ports differ.
 public static class Constants
 {
     public const int AppHostPort = 8092;
@@ -64,6 +74,7 @@ public static class Constants
     public const int NotifyPort = 5005;
     public const int StudioNotifyPort = 5006;
     public const int OpensearchPort = 9200;
+    public const int MySqlPort = 33306;
     public const int DocSpaceMcpPort = 8000;
     public const int PlaywrightUiPort = 3333;
     public const int E2ETestsUiPort = 3334;
@@ -84,6 +95,14 @@ public static class Constants
     public const string EditorsContainer = "onlyoffice-editors";
     public const string OpensearchContainer = "opensearch";
     public const string OpensearchVersion = "3.5.0";
+
+    // The built-in forms database (ConnectionStrings:formsAdmin): PostgreSQL with pg_cron, set up as a server shared
+    // by portals of different owners needs it. The port keeps clear of a local PostgreSQL on 5432.
+    public const string FormsPostgresContainer = "forms-postgres";
+    public const string PostgresVersion = "17";
+    public const int FormsPostgresPort = 35432;
+    public const string FormsDatabase = "forms";
+    public const string FormsAdminUser = "forms_admin";
     public const string SocketIoContainer = "onlyoffice-socketIO";
     public const string DocSpaceMcpContainer = "onlyoffice-docspace-mcp";
     public const string DocumentAgentContainer = "onlyoffice-document-agent";
@@ -101,13 +120,15 @@ public static class Constants
 
     // Where the webhook tests run the WireMock they subscribe to, in the test process: on a loopback alias the
     // integration-test blacklist leaves open (ConnectionStringManager.AddBaseConfig) while 127.0.0.1 stays blocked.
+    // The port is HostPorts.Of(WebhookReceiverPort), like every other one of a test run.
     public const int WebhookReceiverPort = 18089;
     public const string WebhookReceiverHost = "127.0.0.2";
 
     // Where the integration-test-billing profile points the billing, accounting and docscloud services
     // (ConnectionStringManager.UsePaymentServices): one WireMock the billing tests run in the test process, started
     // before the stack, since the services ask billing as soon as a portal is registered. Each path is the base URL
-    // that service's client joins its routes to, so the three stay apart on the one server.
+    // that service's client joins its routes to, so the three stay apart on the one server. The port is
+    // HostPorts.Of(PaymentStubPort), like every other one of a test run.
     public const string PaymentStubHost = "127.0.0.1";
     public const int PaymentStubPort = 18090;
     public const string PaymentStubBillingPath = "/billing/api";
@@ -128,6 +149,18 @@ public static class Constants
     // The billing tests of what it does (LowBalanceWarningTests) wait for its next run, so it is seconds, not the
     // minute buildtools/config sets.
     public static TimeSpan PaymentStubTopUpPeriod { get; } = TimeSpan.FromSeconds(5);
+    // The most bytes an uploaded migration backup may unpack to under the integration-test profile
+    // (migration:maxExtractedSize, set in ProjectConfigurator). The test portals run on an unlimited quota, which sets
+    // no limit of its own, so without it MigrationSizeLimitTests would have to unpack gigabytes to reach one.
+    public const long MigrationTestMaxExtractedSize = 64L * 1024 * 1024;
+    // migration:maxExtractedEntries of the same profile: the most entries such a backup may hold, low enough that
+    // MigrationSizeLimitTests reach it with an archive of a few kilobytes.
+    public const long MigrationTestMaxExtractedEntries = 1000;
+
+    // core:accounting:renewperiod of that profile: how often RenewSubscriptionService looks for wallet subscriptions
+    // that are due, and - as core:accounting:renewadvance is not set - how long before its due date one is renewed.
+    // The renewal tests (WalletRenewalTests) give a subscription a due date a few such periods ahead and wait for it.
+    public static TimeSpan PaymentStubRenewPeriod { get; } = TimeSpan.FromSeconds(5);
 
     // The delivery schedule of the integration-test profile (webhooks:retryIntervals and webhooks:requestTimeout,
     // set in ConnectionStringManager.AddBaseConfig): WebhookTestRetryCount retries WebhookTestRetryInterval apart,

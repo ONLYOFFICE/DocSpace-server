@@ -63,7 +63,7 @@ import { timingSafeEqual } from "crypto";
 import type { IncomingMessage } from "http";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Application, Request, Response } from "express";
+import type { Application, NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { getDocumentAgent } from "../../config/index.js";
 import type { DocumentAgentConfig } from "../../config/index.js";
@@ -71,10 +71,13 @@ import { getForwardedHeaders } from "../requestContext.js";
 import { DocspaceApiHttpError, getFileInfo } from "../storage/docspaceFilesApi.js";
 import { AiServiceHttpError } from "../storage/httpClient.js";
 import { mediaTypeOf, uploadFile } from "../storage/docspaceFileTransfer.js";
+import { uploadThreadArtifact } from "../storage/threadFiles.js";
 import { fileEditorUrl } from "./httpToolsAdapter.js";
 import { FileTooLargeError, readFileBytes } from "../storage/roomSkills.js";
 import { authorizationValue } from "./systemTools.js";
 import logger from "../log.js";
+import { readProp } from "../narrow.js";
+import { writeWasRefused } from "../storage/writeOutcome.js";
 
 /** The server's name in the agent's `mcpServers`: its tools reach the model as `workspace_*`. */
 export const DOCUMENT_AGENT_FILES_SERVER = "workspace";
@@ -83,6 +86,8 @@ export const DOCUMENT_AGENT_FILES_PATH = "/document-agent/files/mcp";
 /** Where the agent delivers result files; `?folder=<id>` names where they go. */
 export const DOCUMENT_AGENT_OUTPUTS_PATH = "/document-agent/files/outputs";
 export const DOCUMENT_AGENT_OUTPUTS_FOLDER_PARAM = "folder";
+/** `?thread=<id>`: the conversation the files are results of, which keeps them among its artifacts when it can. */
+export const DOCUMENT_AGENT_OUTPUTS_THREAD_PARAM = "thread";
 /** The header the agent presents the shared token in; `Authorization` is left to the user's session. */
 export const DOCUMENT_AGENT_TOKEN_HEADER = "x-docagent-token";
 
@@ -114,6 +119,29 @@ export function registerDocumentAgentFiles(app: Application): void {
   app.all(DOCUMENT_AGENT_FILES_PATH, (req, res) => {
     void serve(req, res);
   });
+  // A body the JSON parser refused never reaches `serve`: the agent's MCP client reads the
+  // answer as JSON-RPC, so it gets the same parse error the transport answers for every other
+  // malformed message, not the application's `{ error }`. Only after the token: a caller
+  // without it gets what the application answers everyone.
+  app.use(
+    DOCUMENT_AGENT_FILES_PATH,
+    (err: unknown, req: Request, res: Response, next: NextFunction) => {
+      const config = getDocumentAgent();
+      if (
+        readProp(err, "type") !== "entity.parse.failed" ||
+        config === undefined ||
+        !presentsToken(req, config)
+      ) {
+        next(err);
+        return;
+      }
+      res.status(400).json({
+        jsonrpc: "2.0",
+        error: { code: -32700, message: "Parse error: Invalid JSON" },
+        id: null,
+      });
+    },
+  );
   app.post(DOCUMENT_AGENT_OUTPUTS_PATH, (req, res) => {
     void receive(req, res);
   });
@@ -193,6 +221,34 @@ async function serve(req: Request, res: Response): Promise<void> {
   }
 }
 
+const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function asThreadId(value: unknown): string | undefined {
+  return typeof value === "string" && THREAD_ID.test(value) ? value : undefined;
+}
+
+/**
+ * Saves a result file. A conversation of an AI project keeps its results in
+ * its folder of artifacts; any other conversation has none, and the file
+ * goes into the folder the run named, as it did before.
+ */
+export async function saveResult(
+  threadId: string | undefined,
+  folderId: string,
+  name: string,
+  bytes: Uint8Array,
+  mediaType: string,
+): Promise<{ id: string; title: string; where: string }> {
+  if (threadId !== undefined) {
+    const artifact = await uploadThreadArtifact(threadId, name, bytes, mediaType);
+    if (artifact !== undefined) {
+      return { ...artifact, where: `among the artifacts of thread ${threadId}` };
+    }
+  }
+  const file = await uploadFile(folderId, name, bytes, mediaType);
+  return { ...file, where: `into folder ${folderId}` };
+}
+
 // A delivered file: the bytes in the body, the name in Content-Disposition,
 // the folder in the query. Inserted as the user; a same-named file gets a
 // numbered title rather than being overwritten. The answer the agent reads:
@@ -241,30 +297,50 @@ async function receive(req: Request, res: Response): Promise<void> {
   const mediaType =
     declaredType && declaredType !== "application/octet-stream" ? declaredType : mediaTypeOf(name);
   try {
-    const file = await uploadFile(folderId, name, bytes, mediaType);
+    const file = await saveResult(
+      asThreadId(req.query[DOCUMENT_AGENT_OUTPUTS_THREAD_PARAM]),
+      folderId,
+      name,
+      bytes,
+      mediaType,
+    );
     logger.info(
-      `documentAgentFiles: ${name} (${bytes.byteLength} bytes) saved into folder ${folderId} as file ${file.id}` +
+      `documentAgentFiles: ${name} (${bytes.byteLength} bytes) saved ${file.where} as file ${file.id}` +
         (file.title === name ? "" : ` (${file.title})`),
     );
     res.status(201).setHeader("Location", fileEditorUrl(file.id));
     res.end();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    logger.warn(`documentAgentFiles: ${name} not saved into folder ${folderId}: ${message}`);
-    if (err instanceof AiServiceHttpError) {
+    // Only a refusal (a 4xx) says that no file was made. After a 5xx, a timeout, a dropped
+    // connection or an answer that names no file it may exist, and the agent is told so: a
+    // second save would make a numbered copy beside it (ts-ai-failure-paths.md §6).
+    const unknown = writeWasRefused(err) ? "" : `; ${MAY_BE_SAVED}`;
+    logger.warn(
+      `documentAgentFiles: ${name} ${unknown ? "may have been saved into" : "not saved into"} folder ${folderId}: ${message}`,
+    );
+    // The Files API refuses the upload into a folder, the AI service the one into a thread.
+    if (err instanceof DocspaceApiHttpError || err instanceof AiServiceHttpError) {
       res.status(err.status === 403 ? 403 : 502).json({
         error:
           err.status === 403
             ? "the current user may not save into that folder"
-            : `the workspace answered ${err.status}`,
+            : `the workspace answered ${err.status}${unknown}`,
       });
       return;
     }
-    res.status(502).json({ error: "the file could not be saved" });
+    res.status(502).json({ error: `the workspace gave no usable answer${unknown}` });
   }
 }
 
+/** What the agent is told when a save got no answer that says whether the file was made. */
+const MAY_BE_SAVED =
+  "the file may have been saved all the same, so do not save it again before checking the folder";
+
 class BodyTooLargeError extends Error {}
+
+/** A failure of a file read whose message is written for the model and names the file. */
+class FileUnreadableError extends Error {}
 
 /** The whole body, at most `limit` bytes of it; more and the read stops with {@link BodyTooLargeError}. */
 async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array> {
@@ -355,7 +431,7 @@ async function readFile(uri: URL, fileId: string | undefined) {
   try {
     const info = await getFileInfo(id);
     if (!info) {
-      throw new Error(`file ${id} not found`);
+      throw new FileUnreadableError(`file ${id} not found`);
     }
     const title = info.title ?? `file-${id}`;
     const bytes = await readFileBytes(id, MAX_FILE_BYTES);
@@ -386,7 +462,7 @@ function unreadable(fileId: string, err: unknown): string {
   if (err instanceof FileTooLargeError) {
     return err.message;
   }
-  if (err instanceof Error && err.message.startsWith(`file ${fileId}`)) {
+  if (err instanceof FileUnreadableError) {
     return err.message;
   }
   return `file ${fileId} could not be read`;

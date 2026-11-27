@@ -49,6 +49,11 @@ module.exports = (files) => {
     res.end();
   });
 
+  router.post("/create-thread-file", (req, res) => {
+    files.createThreadFile(req.body);
+    res.end();
+  });
+
   router.post("/create-form", (req, res) => {
     files.createForm(req.body);
     res.end();
@@ -126,6 +131,11 @@ module.exports = (files) => {
 
   router.post("/wallet-low-balance", (req, res) => {
     files.walletLowBalance(req.body);
+    res.end();
+  });
+
+  router.post("/change-tariff", (req, res) => {
+    files.changeTariff(req.body);
     res.end();
   });
 

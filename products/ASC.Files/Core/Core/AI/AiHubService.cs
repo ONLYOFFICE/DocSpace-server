@@ -40,13 +40,19 @@ public class AiHubService(
     AiProjectRoomDao aiProjectRoomDao,
     SkillDao skillDao,
     AssignmentsStorage assignmentsStorage,
+    AiProjectThreadsService projectThreadsService,
     ProfileReader profileReader,
     FileSecurity fileSecurity,
+    FileSecurityCommon fileSecurityCommon,
+    AuthContext authContext,
     TenantManager tenantManager,
     GlobalFolderHelper globalFolderHelper,
+    FilesSettingsHelper filesSettingsHelper,
+    FileConverter fileConverter,
     IDistributedLockProvider distributedLockProvider,
     FilesMessageService filesMessageService,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
 
@@ -111,6 +117,36 @@ public class AiHubService(
         return await BuildRoomSkillsAsync(tenantId, rooms);
     }
 
+    public async Task<(List<Folder<int>> Projects, int Total)> GetRoomProjectsAsync(int roomId, int startIndex, int count)
+    {
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+        if (room is not { FolderType: FolderType.KnowledgeRoom or FolderType.InstructionsRoom, RootFolderType: FolderType.AiHub })
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
+        }
+
+        var roomsFolderId = await globalFolderHelper.GetFolderAiHubAsync();
+        var userId = authContext.CurrentAccount.ID;
+        var isAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(userId);
+
+        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId, isAdmin);
+        if (startIndex >= total)
+        {
+            return ([], total);
+        }
+
+        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, isAdmin, startIndex, count);
+
+        return (projects, total);
+    }
+
     public async Task LinkSourcesAsync(int projectId, IReadOnlySet<int> roomIds)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
@@ -158,6 +194,8 @@ public class AiHubService(
         await filesMessageService.SendAsync(MessageAction.RoomsLinkedToAiProject, project, project.Title, string.Join(", ", added.Select(r => r.Title)));
 
         await socketManager.UpdateFolderAsync(project);
+
+        await NotifyRoomsUpdatedAsync(added);
     }
 
     public async Task UnlinkSourcesAsync(int projectId, IReadOnlySet<int> roomIds)
@@ -183,10 +221,12 @@ public class AiHubService(
             return;
         }
 
-        var titles = await daoFactory.GetFolderDao<int>().GetFoldersAsync(removed).Select(r => r.Title).ToListAsync();
-        await filesMessageService.SendAsync(MessageAction.RoomsUnlinkedFromAiProject, project, project.Title, string.Join(", ", titles));
+        var rooms = await daoFactory.GetFolderDao<int>().GetFoldersAsync(removed).ToListAsync();
+        await filesMessageService.SendAsync(MessageAction.RoomsUnlinkedFromAiProject, project, project.Title, string.Join(", ", rooms.Select(r => r.Title)));
 
         await socketManager.UpdateFolderAsync(project);
+
+        await NotifyRoomsUpdatedAsync(rooms);
     }
 
     public async Task<Profile> GetModelAsync(int projectId)
@@ -222,6 +262,59 @@ public class AiHubService(
         await socketManager.UpdateFolderAsync(project);
 
         return profile;
+    }
+
+    public async Task<ThreadFiles> GetThreadFilesAsync(int projectId, Guid threadId, ThreadFolderKind kind, OrderBy orderBy, string text, int offset, int count)
+    {
+        var project = await GetProjectAsync(projectId);
+        var thread = await projectThreadsService.GetForReadAsync(projectId, threadId);
+
+        var folderId = kind == ThreadFolderKind.Artifacts ? thread.ArtifactsFolderId : thread.AttachmentsFolderId;
+        if (folderId is null)
+        {
+            return new ThreadFiles(null, [], 0);
+        }
+
+        orderBy ??= await filesSettingsHelper.GetDefaultOrder();
+
+        var fileDao = daoFactory.GetFileDao<int>();
+        var folderTask = daoFactory.GetFolderDao<int>().GetFolderAsync(folderId.Value);
+        var totalTask = fileDao.GetFilesCountAsync(folderId.Value, FilterType.None, false, Guid.Empty, text, null, false);
+        var files = await fileDao.GetFilesAsync(folderId.Value, orderBy, FilterType.None, false, Guid.Empty, text, null, false, offset: offset, count: count).ToListAsync();
+
+        var folder = await folderTask ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        var total = await totalTask;
+
+        var listed = new List<File<int>>(files.Count);
+        foreach (var file in files)
+        {
+            if (await fileConverter.IsConverting(file))
+            {
+                total--;
+                continue;
+            }
+
+            file.ParentRoomType = project.FolderType;
+            file.ParentRoomCreatedBy = project.CreateBy;
+            listed.Add(file);
+        }
+
+        return new ThreadFiles(folder, listed, total);
+    }
+
+    private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
+    {
+        foreach (var room in rooms)
+        {
+            try
+            {
+                await socketManager.UpdateFolderAsync(room);
+            }
+            catch (Exception e)
+            {
+                logger.WarningRoomUpdateEventNotSent(e, room.Id);
+            }
+        }
     }
 
     private async Task<List<RoomSkills>> BuildRoomSkillsAsync(int tenantId, List<Folder<int>> rooms)

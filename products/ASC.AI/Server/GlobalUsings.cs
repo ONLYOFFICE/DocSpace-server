@@ -40,6 +40,7 @@ global using ASC.Api.Utils;
 global using ASC.AI.Integration;
 global using ASC.AI.Integration.Assignments;
 global using ASC.AI.Integration.Attachments;
+global using ASC.AI.Integration.DocumentAgent;
 global using ASC.AI.Integration.Preferences;
 global using ASC.AI.Integration.Profiles;
 global using ASC.AI.Integration.Prompts;
@@ -52,6 +53,7 @@ global using ASC.AI.Models.RequestDto.Assignments;
 global using ASC.AI.Models.RequestDto.Attachments;
 global using ASC.AI.Models.RequestDto.Byok;
 global using ASC.AI.Models.RequestDto.ChatContext;
+global using ASC.AI.Models.RequestDto.DocumentAgent;
 global using ASC.AI.Models.RequestDto.McpServers;
 global using ASC.AI.Models.RequestDto.Messages;
 global using ASC.AI.Models.RequestDto.Preferences;
@@ -125,7 +127,6 @@ global using Microsoft.AspNetCore.Mvc.ModelBinding;
 global using Microsoft.AspNetCore.RateLimiting;
 global using Microsoft.Extensions.AI;
 
-global using System.Collections.Frozen;
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
 global using System.Diagnostics;
@@ -137,10 +138,11 @@ global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Threading.Channels;
 global using System.Security;
-global using System.Security.Cryptography;
 
 global using Swashbuckle.AspNetCore.Annotations;
 
 global using Riok.Mapperly.Abstractions;
 
 global using ZiggyCreatures.Caching.Fusion;
+
+global using SecurityContext = ASC.Core.SecurityContext;

@@ -171,6 +171,9 @@
   <data name="AiByokKeySet" xml:space="preserve">
     <value>BYOK key set for AI model: {0}</value>
   </data>
+  <data name="AiDocumentAgentSettingsUpdated" xml:space="preserve">
+    <value>Document agent settings updated</value>
+  </data>
   <data name="AiProfileAssigned" xml:space="preserve">
     <value>AI profile assigned to action: {0}</value>
   </data>
@@ -314,6 +317,9 @@
   </data>
   <data name="SubscriptionBalanceMovedToWallet" xml:space="preserve">
     <value>Subscription balance moved to wallet: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo code applied: {0}</value>
   </data>
   <data name="CustomNavigationSettingsUpdated" xml:space="preserve">
     <value>Custom Navigation Settings Updated</value>

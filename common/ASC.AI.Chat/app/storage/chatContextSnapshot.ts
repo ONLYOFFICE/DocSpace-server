@@ -95,8 +95,6 @@ export interface ChatContextSnapshot {
    * aggregate predates the setting.
    */
   toolPermissionMode: ToolPermissionMode | null;
-  /** The portal's localized reason for `aiReady === false`; undefined when ready or absent. */
-  aiNotReadyMessage: string | undefined;
   profiles: DocspaceProfile[];
   global: ChatContextScope;
   /** `null` when `entityId` was given but the folder is inaccessible or unknown. */
@@ -108,6 +106,11 @@ export interface ChatContextSnapshot {
   /** The requested thread's full history, or `null` when not requested. */
   messages: ThreadMessageLike[] | null;
   webSearch: WebSearchConfig | null;
+  /**
+   * Whether the portal offers the document agent to the chat; undefined
+   * when the aggregate predates the setting (the settings are read then).
+   */
+  documentAgentEnabled: boolean | undefined;
   stale: Set<ChatContextSlice>;
 }
 

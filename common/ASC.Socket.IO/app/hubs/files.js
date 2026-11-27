@@ -324,6 +324,13 @@ module.exports = (io) => {
     }
   }
 
+  function createThreadFile({ id, room, threadId, kind, userIds } = {}) {
+    logger.info(`create ${kind} file ${id} of thread ${threadId} in room ${room}`);
+    userIds?.forEach((userId) =>
+      filesIO.to(`${room}-${userId}`).emit("s:modify-thread-files", { cmd: "create", id, threadId, kind })
+    );
+  }
+
   function createFolder({ id, room, data, userIds } = {}) {
     logger.info(`create new folder ${id} in room ${room}`);
     if(userIds)
@@ -462,6 +469,12 @@ module.exports = (io) => {
   function walletLowBalance({ room } = {}) {
     logger.info(`wallet low balance ${room}`);
     filesIO.to(room).emit("s:wallet-low-balance", {});
+  }
+
+  // The tariff of the portal changed (its end, its quotas): the clients read it again. No data is sent.
+  function changeTariff({ room } = {}) {
+    logger.info(`tariff changed ${room}`);
+    filesIO.to(room).emit("s:change-tariff", {});
   }
 
   // A personal limit goes to the personal room of each of its users (`${room}-${userId}`, where room is the tenant ID),
@@ -739,6 +752,7 @@ module.exports = (io) => {
     startEdit,
     stopEdit,
     createFile,
+    createThreadFile,
     createForm,
     createFolder,
     deleteFile,
@@ -755,6 +769,7 @@ module.exports = (io) => {
     changeAppEnabled,
     topUpWallet,
     walletLowBalance,
+    changeTariff,
     changeServiceLimits,
     updateHistory,
     logoutSession,

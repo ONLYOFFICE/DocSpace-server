@@ -75,6 +75,7 @@ global using ASC.Files.Core.Core.AI;
 global using ASC.Files.Core.Core.Entries;
 global using ASC.Files.Core.EF;
 global using ASC.Files.Core.Entries;
+global using ASC.Files.Core.ExternalDatabase;
 global using ASC.Files.Core.Helpers;
 global using ASC.Files.Core.IntegrationEvents.Events;
 global using ASC.Files.Core.Resources;
@@ -130,6 +131,8 @@ global using Swashbuckle.AspNetCore.Annotations;
 
 global using ZiggyCreatures.Caching.Fusion;
 
+global using AiAccessibility = ASC.Files.Core.Utils.AiAccessibility;
 global using FileShare = ASC.Files.Core.Security.FileShare;
 global using Profile = ASC.AI.Integration.Profiles.Profile;
 global using SecurityContext = ASC.Core.SecurityContext;
+global using ThreadFolderKind = ASC.AI.Integration.Threads.ThreadFolderKind;
