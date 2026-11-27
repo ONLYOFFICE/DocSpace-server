@@ -1,0 +1,52 @@
+{{! A receiver of the page's trigger on plain Node, without the SDK, that answers DocSpace as the SDK routers do: }}
+{{! 401 for a wrong signature, 400 for a body that is not a delivery, 200 without handling for an event already }}
+{{! processed, and 200 once the delivery is handled, or acknowledged unhandled when it carries another trigger. }}
+{{! DocSpace signs in uppercase hex and Node digests in lowercase, so the header is compared in lower case. }}
+{{! field FileDelivery: payload.title }}
+{{! field FolderDelivery: payload.title }}
+{{! field RoomDelivery: payload.title }}
+{{! field UserDelivery: payload.email }}
+{{! field GroupDelivery: payload.name }}
+{{! field FormSubmitDelivery: payload.submittedForm.title }}
+```javascript
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const secret = "YOUR_WEBHOOK_SECRET";
+// DocSpace retries a delivery with the same event.id; keep these ids in a database in production
+const processed = new Set();
+
+function handleWebhook(body, signature) {
+  const digest = createHmac("sha256", secret).update(body).digest("hex");
+  const expected = Buffer.from(`sha256=${digest}`);
+  const received = Buffer.from(String(signature ?? "").toLowerCase());
+  if (
+    received.length !== expected.length ||
+    !timingSafeEqual(received, expected)
+  ) {
+    return 401;
+  }
+
+  let event, payload;
+  try {
+    ({ event, payload } = JSON.parse(body));
+  } catch {
+    return 400;
+  }
+  if (!event?.trigger || !payload) {
+    return 400;
+  }
+  if (processed.has(event.id)) {
+    return 200;
+  }
+
+  if (event.trigger === "{{trigger}}") {
+    console.log("{{trigger}}:", {{field}});
+  }
+  processed.add(event.id);
+  return 200;
+}
+
+// In your HTTP handler: the raw body and the x-docspace-signature-256 header of the request
+const status = handleWebhook(body, signature);
+// Answer DocSpace with this status
+```
