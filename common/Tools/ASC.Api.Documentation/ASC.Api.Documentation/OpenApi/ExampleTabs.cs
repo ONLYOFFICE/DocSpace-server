@@ -34,8 +34,8 @@
 namespace ASC.Api.Documentation;
 
 /// <summary>
-/// Puts the request examples on the endpoint pages: a section with one tab per language, in the
-/// place the section template marked for it.
+/// Puts the examples on the endpoint pages and the webhook trigger pages: a section with one tab
+/// per language, in the place the page marked for it.
 /// </summary>
 /// <remarks>
 /// The examples go onto the pages once they are cut rather than being written by the section
@@ -51,14 +51,20 @@ namespace ASC.Api.Documentation;
 /// is the id itself once a generator has recased it - the page is named by the Markdown
 /// generator's id.
 /// </para>
+/// <para>
+/// A webhook trigger page goes through <see cref="MdxSafe"/> too, and gets its examples the same
+/// way, through <see cref="PlaceAsync"/>: they are filled in by <see cref="WebhookExamples"/>
+/// rather than read from snippet files.
+/// </para>
 /// </remarks>
 internal static class ExampleTabs
 {
     /// <summary>
-    /// Where the section template wants an operation's examples: a line of its own, directly
-    /// above the heading the examples precede.
+    /// Where a page wants its examples: a line of its own, directly above the heading the examples
+    /// precede. The section template writes it on the endpoint pages, <see cref="WebhookMarkdown"/>
+    /// on the trigger pages.
     /// </summary>
-    private const string ExampleMarker = "<!--example-->";
+    internal const string ExampleMarker = "<!--example-->";
 
     private const string SnippetMarkerPrefix = "<!--snippet:";
     private const string SnippetsEndMarker = "<!--/snippets-->";
@@ -140,23 +146,54 @@ internal static class ExampleTabs
 
         foreach (var operation in operations)
         {
-            var lines = new List<string>(await File.ReadAllLinesAsync(operation.Path, cancellationToken));
-            var marker = FindMarker(lines, operation);
+            var examples = new List<TabExample>();
 
-            lines.RemoveAt(marker);
-
-            var examples = tabs.Where(tab => tab.Snippets.ContainsKey(operation.OriginalOperationId)).ToList();
-
-            if (examples.Count > 0)
+            foreach (var tab in tabs)
             {
-                lines.InsertRange(marker, Section(groupId, examples, operation.OriginalOperationId));
-                exampled++;
+                if (tab.Snippets.TryGetValue(operation.OriginalOperationId, out var snippet))
+                {
+                    examples.Add(new TabExample(tab.Tab, snippet));
+                }
             }
 
-            await TextFile.WriteLinesAsync(operation.Path, lines, cancellationToken);
+            if (await PlaceAsync(operation.Path, operation.OperationId, groupId, examples, cancellationToken))
+            {
+                exampled++;
+            }
         }
 
         return exampled;
+    }
+
+    /// <summary>
+    /// Replaces the example marker on one page: with a section of <paramref name="examples"/>, in
+    /// their order, or with nothing when there are none. Returns whether the page got a section.
+    /// </summary>
+    /// <param name="path">The page.</param>
+    /// <param name="name">What the page documents, for the error when its marker is missing or doubled.</param>
+    /// <param name="groupId">The group the tabs share across pages.</param>
+    /// <param name="examples">The tabs of this page.</param>
+    /// <param name="cancellationToken">The token to stop on.</param>
+    public static async Task<bool> PlaceAsync(
+        string path,
+        string name,
+        string groupId,
+        IReadOnlyList<TabExample> examples,
+        CancellationToken cancellationToken = default)
+    {
+        var lines = new List<string>(await File.ReadAllLinesAsync(path, cancellationToken));
+        var marker = FindMarker(lines, name, path);
+
+        lines.RemoveAt(marker);
+
+        if (examples.Count > 0)
+        {
+            lines.InsertRange(marker, Section(groupId, examples));
+        }
+
+        await TextFile.WriteLinesAsync(path, lines, cancellationToken);
+
+        return examples.Count > 0;
     }
 
     private static void Add(
@@ -187,14 +224,14 @@ internal static class ExampleTabs
     /// The marked line. Exactly one: without it the examples would silently stop being published,
     /// and with two of them they would be printed twice.
     /// </summary>
-    private static int FindMarker(List<string> lines, MarkdownSlicer.SlicedOperation operation)
+    private static int FindMarker(List<string> lines, string name, string path)
     {
         var index = lines.IndexOf(ExampleMarker);
 
         if (index < 0 || lines.LastIndexOf(ExampleMarker) != index)
         {
             throw new Exception(
-                $"The page of '{operation.OperationId}' does not carry exactly one {ExampleMarker}: {operation.Path}");
+                $"The page of '{name}' does not carry exactly one {ExampleMarker}: {path}");
         }
 
         return index;
@@ -210,7 +247,7 @@ internal static class ExampleTabs
     /// with the endpoint's own heading. Each tag stands on a line of its own and the code is fenced
     /// off by blank lines, which is what makes MDX read the code inside a tab as Markdown.
     /// </remarks>
-    private static IEnumerable<string> Section(string groupId, List<TabSnippets> examples, string originalOperationId)
+    private static IEnumerable<string> Section(string groupId, IReadOnlyList<TabExample> examples)
     {
         yield return "## Example";
         yield return string.Empty;
@@ -224,7 +261,7 @@ internal static class ExampleTabs
             yield return $"<TabItem value=\"{example.Tab.Value}\" label=\"{example.Tab.Label}\">";
             yield return string.Empty;
 
-            foreach (var line in example.Snippets[originalOperationId])
+            foreach (var line in example.Lines)
             {
                 yield return line;
             }
@@ -247,4 +284,9 @@ internal static class ExampleTabs
     /// The snippets one tab holds for a section, keyed by the operation id the document states.
     /// </summary>
     internal sealed record TabSnippets(Tab Tab, IReadOnlyDictionary<string, IReadOnlyList<string>> Snippets);
+
+    /// <summary>
+    /// What one tab shows on one page: the lines of its example, code fence included.
+    /// </summary>
+    internal sealed record TabExample(Tab Tab, IReadOnlyList<string> Lines);
 }

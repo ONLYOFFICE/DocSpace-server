@@ -74,6 +74,14 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         var joinedDocument = ReadJoinedDocument(configuration);
         var markdown = ReadMarkdownSettings(configuration);
+
+        // Before anything is rendered, so that a tab without its template fails the run at once rather than after the
+        // whole API. The templates sit with those of the generators, which fill the examples of the endpoint pages.
+        var webhookExamples = await WebhookExamples.LoadAsync(
+            Path.Combine(WorkingDirectory, "src", "main", "resources", "templates", "webhooks"),
+            markdown.WebhookTabs,
+            cancellationToken);
+
         var splitDirectory = Path.Combine(WorkingDirectory, "json", "split");
         var outputDirectory = ReadOutputDirectory();
         var operationsDirectory = Path.Combine(outputDirectory, markdown.OperationsDirectory);
@@ -235,6 +243,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
                 outputDirectory,
                 webhooksDirectory,
                 operationDocuments,
+                webhookExamples,
                 cancellationToken);
 
             if (rendered == null)
@@ -244,7 +253,10 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
             webhookPages = rendered;
 
-            AnsiConsole.MarkupLine($"Rendered [green]{webhookPages.Count}[/] webhook pages");
+            // every trigger page gets every tab, or the run has failed
+            AnsiConsole.MarkupLine(webhookExamples.Count == 0
+                ? $"Rendered [green]{webhookPages.Count}[/] webhook pages"
+                : $"Rendered [green]{webhookPages.Count}[/] webhook pages, example tabs on every trigger page: [green]{webhookExamples.Count}[/]");
         }
 
         CheckPlaced(examples, placed);
@@ -383,6 +395,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         var webhooks = section.GetSection("webhooks");
         var contract = webhooks.GetSection("contract").Get<string[]>();
+        var examples = ReadExampleSettings(section.GetSection("examples"));
 
         return new MarkdownSettings(
             configuration["serverUrl"],
@@ -392,10 +405,49 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             section["siteUrl"],
             section["indexTitle"] ?? "ONLYOFFICE Apps API",
             titles,
-            ReadExampleSettings(section.GetSection("examples")),
+            examples,
             contract is { Length: > 0 } ? Path.GetFullPath(Path.Combine(contract)) : null,
             webhooks["directory"] ?? "webhooks",
-            webhooks["title"] ?? "ONLYOFFICE DocSpace Webhooks");
+            webhooks["title"] ?? "ONLYOFFICE DocSpace Webhooks",
+            ReadWebhookTabs(webhooks.GetSection("tabs"), examples));
+    }
+
+    /// <summary>
+    /// The tabs the webhook trigger pages show their examples in: the listed values of the endpoint pages' tabs, with
+    /// their labels and in their order, so that a language picked on one reference stays picked on the other. With
+    /// none listed the trigger pages are published without an example section.
+    /// </summary>
+    private static IReadOnlyList<ExampleTabs.Tab> ReadWebhookTabs(IConfigurationSection section, ExampleSettings examples)
+    {
+        // an array is read element by element; a value of its own is something else, such as a list in one string
+        if (!string.IsNullOrEmpty(section.Value))
+        {
+            throw new Exception($"{section.Path} has to be a list of example tab values, not '{section.Value}'");
+        }
+
+        var values = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var tab in section.GetChildren())
+        {
+            var value = tab.Value;
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new Exception($"The webhook example tab at {tab.Path} needs a value");
+            }
+
+            if (!examples.Tabs.Any(source => string.Equals(source.Tab.Value, value, StringComparison.Ordinal)))
+            {
+                throw new Exception($"The webhook example tab at {tab.Path} is '{value}', which is not the value of any markdown:examples:tabs");
+            }
+
+            if (!values.Add(value))
+            {
+                throw new Exception($"The webhook example tab '{value}' is listed twice in {section.Path}");
+            }
+        }
+
+        return [.. examples.Tabs.Select(source => source.Tab).Where(tab => values.Contains(tab.Value))];
     }
 
     /// <summary>
@@ -672,6 +724,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         string outputDirectory,
         string webhooksDirectory,
         IReadOnlyList<MarkdownBundle.OperationDocument> operations,
+        WebhookExamples examples,
         CancellationToken cancellationToken)
     {
         AnsiConsole.MarkupLine($"Rendering [green]{Markup.Escape(markdown.WebhooksTitle)}[/]");
@@ -726,6 +779,8 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             markdown.WebhooksTitle,
             modelFiles.GetValueOrDefault,
             apiPages.GetValueOrDefault,
+            markdown.Examples.GroupId,
+            examples,
             cancellationToken);
     }
 
@@ -860,7 +915,8 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         ExampleSettings Examples,
         string? WebhooksContract,
         string WebhooksDirectory,
-        string WebhooksTitle)
+        string WebhooksTitle,
+        IReadOnlyList<ExampleTabs.Tab> WebhookTabs)
     {
         /// <summary>
         /// Titles are keyed by the published document name, so a section added to the API without
