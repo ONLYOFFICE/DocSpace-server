@@ -102,4 +102,32 @@ public class CspGetTests(
         response.Data.Response.Domains.Should().Contain(domain);
         response.Data.Response.Header.Should().NotBeNullOrEmpty();
     }
+
+    /// <summary>
+    /// The editor's "Download as" opens a blob: URL inside its frame, and Firefox checks it against
+    /// frame-src. The header used to allow only the configured frame sources, which did not include blob:,
+    /// so the download was blocked in Firefox. blob: is now always part of frame-src, and frame-ancestors
+    /// stays without it.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "82674")]
+    public async Task GetCspSettings_Header_FrameSrcAllowsBlob()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        await _cspApi.ConfigureCspAsync(new CspRequestDto([$"https://{Guid.NewGuid():N}.example.com"]), TestContext.Current.CancellationToken);
+
+        // Act
+        var response = await _cspApi.GetCspSettingsAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        var directives = response.Response.Header
+            .Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var frameSrc = directives.SingleOrDefault(directive => directive.StartsWith("frame-src ", StringComparison.Ordinal));
+        var frameAncestors = directives.SingleOrDefault(directive => directive.StartsWith("frame-ancestors ", StringComparison.Ordinal));
+
+        frameSrc.Should().NotBeNull();
+        frameSrc.Split(' ').Should().Contain("blob:");
+        frameAncestors?.Split(' ').Should().NotContain("blob:");
+    }
 }
