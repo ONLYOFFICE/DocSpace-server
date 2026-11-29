@@ -461,6 +461,11 @@ the portal-settings right and the plan's audit option (402 on SaaS).
 - **THEN** the system answers 403 with "Access denied"
 - **AND** an unauthenticated caller is answered with 401
 
+#### Scenario: Status and stopping
+
+- **WHEN** a caller reads the status with no report of their own, while another administrator's report exists, or after stopping a report that is still being built
+- **THEN** the answer carries no task; stopping when nothing runs is accepted, and stopping a finished report keeps its file in My documents
+
 ### Requirement: Retention settings of the two logs
 
 The system SHALL keep two lifetimes in days, readable through `GET /api/2.0/security/audit/settings/lifetime`

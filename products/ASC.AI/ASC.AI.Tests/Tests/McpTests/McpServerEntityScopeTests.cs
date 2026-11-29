@@ -152,6 +152,30 @@ public class McpServerEntityScopeTests(AspireAppFixture fixture) : McpTestBase(f
     }
 
     /// <summary>
+    /// The TypeScript suite expects a user outside a room to be refused when they read the room's server (or not to find
+    /// it listed, or by name without the room). The registry is one map per portal and a read ignores the entity (spec
+    /// "One registry per portal", scenario "Reads ignore the entity"), so the same read of a room the caller cannot
+    /// open answers the portal registry, and the room is not what is disclosed.
+    /// </summary>
+    [Fact]
+    public async Task Read_RoomTheCallerCannotOpen_ReadsThePortalRegistryAndNothingOfTheRoom()
+    {
+        var roomId = (await NewRoomIdAsync()).ToString();
+        var outsider = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
+        await RegisterAsync("autotest-owner-server", UrlConfig(), roomId);
+
+        await ActAsAsync(outsider);
+        await FilesHttpClient.Authenticate(outsider);
+        var roomRead = await StatusOfAsync(async () => await RoomsApi.GetRoomInfoAsync(int.Parse(roomId), TestContext.Current.CancellationToken));
+
+        roomRead.Should().Be(403, "the room is closed to the outsider, which is what makes the reads below worth asking");
+        var expected = new Dictionary<string, object> { ["autotest-owner-server"] = UrlConfig() };
+        ShouldHold(await ListServersAsync(roomId), expected, "the portal registry answers a room the caller cannot open");
+        ShouldBeConfig(await GetServerAsync("autotest-owner-server", roomId), UrlConfig());
+        ShouldBeConfig(await GetServerAsync("autotest-owner-server"), UrlConfig(), "and so does a read with no room at all");
+    }
+
+    /// <summary>
     /// A write against an entity that resolves to nothing is refused, not folded into the portal registry. It used to
     /// let <c>add</c> and <c>replace-all</c> land portal-wide, <c>replace-all</c> replacing everything the portal had.
     /// </summary>

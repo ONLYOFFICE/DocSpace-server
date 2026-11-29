@@ -119,11 +119,33 @@ public class GroupSearchPermissionsTests(AspireAppFixture fixture) : GroupSearch
         var group = await CreateGroupAsync();
         var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
         var fileId = await CreateFileInMyDocumentsAsync(roomAdmin);
+        await _filesClient.Authenticate(roomAdmin);
+        await ShareFileWithGroupAsync(fileId, group.Id, FileShare.Read);
 
         await _peopleClient.Authenticate(roomAdmin);
         var groups = (await _groupSearchApi.GetGroupsWithFilesSharedAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         groups.Select(g => g.Id).Should().Contain([group.Id, EveryoneGroupId]);
+        groups.First(g => g.Id == group.Id).Shared.Should().Be(true);
+    }
+
+    /// <summary>
+    /// The folder counterpart of <see cref="GetGroupsWithFilesShared_FileOwnerRoomAdmin_IsOfferedPortalGroups"/>:
+    /// a room admin sharing its own folder is offered every group and sees which of them it is shared with.
+    /// </summary>
+    [Fact]
+    public async Task GetGroupsWithFoldersShared_FolderOwnerRoomAdmin_GetsGroupsSharedWithOwnFolder()
+    {
+        var group = await CreateGroupAsync();
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        var folderId = await CreateFolderInMyDocumentsAsync(roomAdmin);
+        await _filesClient.Authenticate(roomAdmin);
+        await ShareFolderWithGroupAsync(folderId, group.Id, FileShare.Read);
+
+        await _peopleClient.Authenticate(roomAdmin);
+        var groups = (await _groupSearchApi.GetGroupsWithFoldersSharedAsync(folderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        groups.First(g => g.Id == group.Id).Shared.Should().Be(true);
     }
 
     [Fact]
