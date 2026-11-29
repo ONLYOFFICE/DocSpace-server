@@ -45,6 +45,7 @@ public class SendSmsCodeTests(
     : BaseTest(fixture)
 {
     private const string LoginFailed = "User authentication failed";
+    private const string SmsUnavailable = "SMS settings are not available";
 
     [Fact]
     public async Task SendSmsCode_WrongPassword_ReturnsUnauthorized()
@@ -129,20 +130,12 @@ public class SendSmsCodeTests(
         await _webApiClient.Authenticate(null);
 
         // Act
-        int status;
-
-        try
-        {
-            var response = await _authenticationApi.SendSmsCodeWithHttpInfoAsync(
-                new AuthRequestDto(userName: user.Email, password: user.Password), TestContext.Current.CancellationToken);
-            status = (int)response.StatusCode;
-        }
-        catch (ApiException exception)
-        {
-            status = exception.ErrorCode;
-        }
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _authenticationApi.SendSmsCodeAsync(
+                new AuthRequestDto(userName: user.Email, password: user.Password), TestContext.Current.CancellationToken));
 
         // Assert
-        status.Should().Be(405);
+        exception.ErrorCode.Should().Be(405);
+        exception.ErrorContent!.ToString().Should().Contain(SmsUnavailable);
     }
 }
