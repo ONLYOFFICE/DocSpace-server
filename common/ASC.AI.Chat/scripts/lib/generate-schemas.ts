@@ -78,8 +78,8 @@ function rewriteRefs(node: unknown, rename: (name: string) => string): unknown {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
       if (key === "$ref" && typeof value === "string") {
-        const match = value.match(/^#\/components\/schemas\/(.+)$/);
-        out[key] = match ? `#/components/schemas/${rename(match[1]!)}` : value;
+        const name = value.match(/^#\/components\/schemas\/(.+)$/)?.[1];
+        out[key] = name === undefined ? value : `#/components/schemas/${rename(name)}`;
       } else {
         out[key] = rewriteRefs(value, rename);
       }
@@ -174,7 +174,14 @@ export function generateOpenApiSchemas(): OpenApiSchemaBundle {
   for (const entry of unused) {
     const target =
       entry.property === undefined ? entry.schema : `${entry.schema}.${entry.property}`;
-    console.warn(`SCHEMA_DOCS entry changed nothing: ${target} (${entry.reason})`);
+    console.error(`SCHEMA_DOCS entry changed nothing: ${target} (${entry.reason})`);
+  }
+  if (unused.length > 0) {
+    // A dead entry is a typo or a library change (a pinned replacement whose text moved): either way the
+    // document would silently lose a description, so the generation fails instead of exiting 0.
+    throw new Error(
+      `${unused.length} SCHEMA_DOCS entr${unused.length === 1 ? "y" : "ies"} changed nothing`,
+    );
   }
 
   return { components, operations: cleanOperationDescriptions(bundle.operations) };

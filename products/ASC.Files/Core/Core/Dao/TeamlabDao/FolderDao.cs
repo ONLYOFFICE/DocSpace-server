@@ -52,12 +52,14 @@ internal class FolderDao(
         SelectorFactory selectorFactory,
         CrossDao crossDao,
         FolderMapper mapper,
+        SecurityTreeRecordMapper securityRecordMapper,
         GlobalStore globalStore,
     GlobalFolder globalFolder,
     Global global,
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
-    IEventBus eventBus)
+    IEventBus eventBus,
+    ILogger<FolderDao> logger)
     : AbstractDao(dbContextManager,
               userManager,
               tenantManager,
@@ -82,7 +84,9 @@ internal class FolderDao(
     private const string RoomTemplates = "roomtemplates";
     private const string Archive = "archive";
     private const string AiAgents = "aiagents";
+    private const string AiHub = "aihub";
     private const string Forms = "forms";
+    private const string PrivateRooms = "privaterooms";
     private const string DefaultTemplates = "defaulttemplates";
 
     public virtual async Task<Folder<int>> GetFolderAsync(int folderId)
@@ -249,7 +253,8 @@ internal class FolderDao(
         int? groupId = null,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null,
+        bool excludeAiProjectContent = false)
     {
         if (CheckInvalidFilters(filterTypes) || provider != ProviderFilter.None)
         {
@@ -266,13 +271,27 @@ internal class FolderDao(
 
         q = !withSubfolders ?
             BuildRoomsQuery(filesDbContext, q, filter, tags, subjectId, searchByTags, withoutTags, searchByTypes, false, excludeSubject, subjectOwnerId, subjectEntriesIds, groupId: groupId, privacyFilter: privacyFilter, withAiFolder: withAiFolder) :
-            BuildRoomsWithSubfoldersQuery(filesDbContext, roomsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder);
+            BuildRoomsWithSubfoldersQuery(filesDbContext, roomsIds, filter, tags, searchByTags, searchByTypes, withoutTags, excludeSubject, subjectId, subjectOwnerId, subjectEntriesIds, privacyFilter, withAiFolder, excludeAiProjectContent);
 
         q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
 
         await foreach (var e in FromQuery(filesDbContext, q).AsAsyncEnumerable())
         {
             yield return mapper.MapDbFolderQueryToDbFolderInternal(e);
+        }
+    }
+
+    public async IAsyncEnumerable<Folder<int>> GetAiHubRootProjectsAsync(IEnumerable<int> pinnedIds, int aiHubRootId, Guid userId, int count)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.AiHubRootProjectsAsync(tenantId, pinnedIds.ToList(), aiHubRootId, userId, count))
+        {
+            var folder = mapper.MapDbFolderQueryToDbFolderInternal(e);
+            folder.ShareRecord = e.SharedRecord != null ? securityRecordMapper.MapToInternal(e.SharedRecord) : null;
+            yield return folder;
         }
     }
 
@@ -291,15 +310,15 @@ internal class FolderDao(
 
             if (success)
             {
-                // the string values of the system template take part in the general text search: the folders matched by
-                // them are united with the folders matched by their titles
+                // the string metadata values take part in the general text search: the folders matched by them are
+                // united with the folders matched by their titles
                 q = await MetadataSearchQuery.ApplyTextSearchAsync(q, filesDbContext, tenantId, FileEntryType.Folder, factoryIndexerFolderMetadata, searchIds, searchText, GetSearchText(searchText),
-                    await metadataTemplatesCache.HasSystemTemplateAsync(), r => r.Id);
+                    await metadataTemplatesCache.HasTemplatesAsync(), metadataFilter?.IncludeHiddenTemplates ?? false, r => r.Id);
             }
-            else if (await metadataTemplatesCache.HasSystemTemplateAsync())
+            else if (await metadataTemplatesCache.HasTemplatesAsync())
             {
                 var lowerText = GetSearchText(searchText);
-                var globalTextIds = MetadataSearchQuery.SystemTemplateTextEntryIds(filesDbContext, tenantId, FileEntryType.Folder, lowerText);
+                var globalTextIds = MetadataSearchQuery.TemplateTextEntryIds(filesDbContext, tenantId, FileEntryType.Folder, lowerText, metadataFilter?.IncludeHiddenTemplates ?? false);
 
                 q = q.Where(r => r.Title.ToLower().Contains(lowerText) || globalTextIds.Contains(r.Id));
             }
@@ -622,7 +641,6 @@ internal class FolderDao(
 
         if (transaction == null)
         {
-            await using var aiFolderLock = await AcquireAiFolderLockAsync(_tenantManager.GetCurrentTenantId(), folder.ParentId, Global.ReplaceInvalidCharsAndTruncate(folder.Title));
             await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
             var strategy = filesDbContext.Database.CreateExecutionStrategy();
 
@@ -654,15 +672,226 @@ internal class FolderDao(
         return folderId;
     }
 
+    public async Task<int> SaveThreadFolderAsync(Folder<int> folder, Guid threadId, ThreadFolderKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var folderId = 0;
+        var metadataInherited = false;
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await filesDbContext.Database.BeginTransactionAsync();
+
+            (folderId, metadataInherited) = await InternalSaveFolderToDbAsync(filesDbContext, folder);
+
+            var attached = kind == ThreadFolderKind.Artifacts
+                ? await filesDbContext.SetThreadArtifactsFolderAsync(tenantId, threadId, folderId)
+                : await filesDbContext.SetThreadAttachmentsFolderAsync(tenantId, threadId, folderId);
+
+            if (attached == 0)
+            {
+                await tx.RollbackAsync();
+                folderId = 0;
+
+                return;
+            }
+
+            await tx.CommitAsync();
+        });
+
+        if (folderId == 0)
+        {
+            return 0;
+        }
+
+        if (metadataInherited)
+        {
+            await IndexInheritedMetadataAsync([folderId]);
+        }
+
+        await PublishFolderIndexEventAsync(folder);
+
+        return folderId;
+    }
+
+    public async Task<AiAgentConversion> ConvertAiAgentAsync(int roomId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var currentAccount = _authContext.CurrentAccount.ID;
+        AiAgentConversion conversion = null;
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            conversion = null;
+
+            var room = await GetFolderAsync(roomId);
+            if (room is not { FolderType: FolderType.AiRoom })
+            {
+                return;
+            }
+
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            var knowledgeFolder = await context.AiAgentKnowledgeFolderAsync(tenantId, roomId);
+            var fileIds = knowledgeFolder == null ? [] : await context.AiAgentKnowledgeFileIdsAsync(tenantId, knowledgeFolder.Id).ToListAsync();
+            var knowledge = fileIds.Count > 0 ? knowledgeFolder : null;
+
+            var roomTitle = knowledge != null ? AiAgentMigrationTitle.Compose(room.Title, knowledge.Title) : null;
+
+            if (await context.ClaimAiAgentRoomAsync(tenantId, roomId, roomTitle, currentAccount, DateTime.UtcNow) == 0)
+            {
+                await tx.RollbackAsync();
+
+                return;
+            }
+
+            await context.ResetAiAgentRoomSettingsAsync(tenantId, roomId);
+
+            var project = _serviceProvider.GetService<Folder<int>>();
+            project.ParentId = room.ParentId;
+            project.Title = room.Title;
+            project.FolderType = FolderType.AiProjectRoom;
+            project.CreateBy = room.CreateBy;
+            project.CreateOn = room.CreateOn;
+            project.SettingsColor = room.SettingsColor;
+            project.SettingsCover = room.SettingsCover;
+            project.SettingsQuota = TenantEntityQuotaSettings.DefaultQuotaValue;
+
+            var (projectId, _) = await InternalSaveFolderToDbAsync(context, project);
+
+            await context.MoveAiAgentThreadsAsync(tenantId, roomId, projectId);
+            await context.MoveAiAgentAssignmentsAsync(tenantId, roomId, projectId);
+            await context.MoveAiAgentToolPrefsAsync(tenantId, roomId, projectId);
+            await context.MoveAiAgentMcpServersAsync(tenantId, roomId, projectId);
+            await context.MoveAiAgentPreferencesAsync(tenantId, roomId, projectId);
+
+            var shares = await context.AiAgentMemberSharesAsync(tenantId, roomId).ToListAsync();
+
+            context.Security.AddRange(await GetProjectMembersAsync(shares, projectId, room.CreateBy));
+            await context.SaveChangesAsync();
+
+            await context.DeleteAiAgentRoomSharesAsync(tenantId, roomId);
+
+            TagType[] tagsToMove = [TagType.Custom, TagType.Pin];
+            TagType[] tagsToDrop = [TagType.Recent, TagType.New];
+
+            await context.MoveAiAgentTagLinksAsync(tenantId, roomId.ToString(), projectId.ToString(), tagsToMove);
+            await context.DeleteAiAgentTagLinksAsync(tenantId, roomId.ToString(), tagsToDrop);
+
+            if (knowledge != null)
+            {
+                int[] knowledgeIds = [knowledge.Id];
+                string[] knowledgeKeys = [knowledge.Id.ToString()];
+
+                await context.DeleteAiAgentFileSharesAsync(tenantId, fileIds);
+                await context.MoveAiAgentKnowledgeFilesAsync(tenantId, fileIds, knowledge.Id, roomId, DateTime.UtcNow);
+
+                // the Knowledge folder goes with every row DeleteFolderAsync removes for a folder that an agent's Knowledge folder can have;
+                // DeleteOrderAsync is the query that removes its tree rows
+                await context.DeleteOrderAsync(knowledgeIds);
+                await context.DeleteTagLinksAsync(tenantId, knowledgeKeys);
+                await context.DeleteFilesSecurityAsync(tenantId, knowledgeIds);
+                await context.DeleteOrderByFolderIdsAsync(tenantId, knowledgeIds);
+                await context.DeleteAuditReferencesByFolderIdsAsync(knowledgeIds);
+                await context.DeleteAiAgentKnowledgeFolderAsync(tenantId, knowledge.Id);
+                await context.ChangeFoldersCountAsync(tenantId, roomId, -1);
+
+                context.AiProjectRooms.Add(new DbFilesAiProjectRoom { TenantId = tenantId, ProjectId = projectId, RoomId = roomId });
+                await context.SaveChangesAsync();
+            }
+
+            await tx.CommitAsync();
+
+            conversion = new AiAgentConversion(projectId, knowledge?.Id, fileIds);
+        });
+
+        return conversion;
+
+        async Task<List<DbFilesSecurity>> GetProjectMembersAsync(List<DbFilesSecurity> shares, int projectId, Guid ownerId)
+        {
+            var members = new Dictionary<Guid, DbFilesSecurity>();
+            var timeStamp = DateTime.UtcNow;
+
+            foreach (var share in shares.Where(s => s.SubjectType == SubjectType.User))
+            {
+                var role = AiAgentMigrationAccess.ToProjectRole(share.Share);
+
+                if (role == null || share.Subject == ownerId || await _userManager.IsGuestAsync(share.Subject))
+                {
+                    continue;
+                }
+
+                members[share.Subject] = NewMember(share.Subject, role.Value, share.Owner);
+            }
+
+            foreach (var share in shares.Where(s => s.SubjectType == SubjectType.Group))
+            {
+                if (AiAgentMigrationAccess.ToProjectRole(share.Share) == null)
+                {
+                    continue;
+                }
+
+                foreach (var user in await _userManager.GetUsersByGroupAsync(share.Subject))
+                {
+                    if (user.Id == ownerId || members.ContainsKey(user.Id) || await _userManager.IsGuestAsync(user))
+                    {
+                        continue;
+                    }
+
+                    members[user.Id] = NewMember(user.Id, FileShare.ContentCreator, share.Owner);
+                }
+            }
+
+            return [.. members.Values];
+
+            DbFilesSecurity NewMember(Guid userId, FileShare role, Guid grantedBy)
+            {
+                return new DbFilesSecurity
+                {
+                    TenantId = tenantId,
+                    EntryId = projectId.ToString(),
+                    InternalEntryId = projectId,
+                    EntryType = FileEntryType.Folder,
+                    SubjectType = SubjectType.User,
+                    Subject = userId,
+                    Owner = grantedBy,
+                    Share = role,
+                    TimeStamp = timeStamp
+                };
+            }
+        }
+    }
+
     private async Task PublishFolderIndexEventAsync(Folder<int> folder)
     {
         if (folder.FolderType is FolderType.DEFAULT or FolderType.Ai or FolderType.BUNCH || folder.IsRoom)
         {
-            await eventBus.PublishAsync(new FolderIndexIntegrationEvent(folder.CreateBy, _tenantManager.GetCurrentTenantId())
+            await PublishIndexEventAsync(new FolderIndexIntegrationEvent(folder.CreateBy, _tenantManager.GetCurrentTenantId())
             {
                 FolderId = folder.Id,
                 Action = FolderIndexAction.Index
             });
+        }
+    }
+
+    private async Task PublishIndexEventAsync(FolderIndexIntegrationEvent @event)
+    {
+        try
+        {
+            await eventBus.PublishAsync(@event);
+        }
+        catch (Exception e)
+        {
+            logger.WarningPublishFolderIndexEvent(@event.Action, @event.FolderId, @event.FolderIds is null ? null : string.Join(",", @event.FolderIds), e);
         }
     }
 
@@ -681,40 +910,14 @@ internal class FolderDao(
         }
     }
 
-    private static async ValueTask<FolderType> ResolveFolderTypeAsync(FilesDbContext filesDbContext, int tenantId, int folderId, int parentId, string title, FolderType folderType)
+    /// <summary>
+    /// The skills of the AI chat are the Markdown files of an Instructions room, so no ordinary folder carries a
+    /// special type any more: a folder that was typed as the former <c>.ai</c> skills folder becomes a plain one
+    /// the next time it is saved, moved or renamed.
+    /// </summary>
+    private static ValueTask<FolderType> ResolveFolderTypeAsync(FilesDbContext filesDbContext, int tenantId, int folderId, int parentId, string title, FolderType folderType)
     {
-        if (folderType is not (FolderType.DEFAULT or FolderType.Ai))
-        {
-            return folderType;
-        }
-
-        if (!string.Equals(title, FileConstant.AiFolderTitle, StringComparison.Ordinal))
-        {
-            return FolderType.DEFAULT;
-        }
-
-        var parentFolderType = await filesDbContext.FolderTypeByIdAsync(tenantId, parentId);
-        if (parentFolderType is not (FolderType.CustomRoom or FolderType.PublicRoom or FolderType.VirtualDataRoom or FolderType.EditingRoom))
-        {
-            return FolderType.DEFAULT;
-        }
-
-        if (await filesDbContext.AiFolderExistsAsync(tenantId, parentId, folderId))
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_AppsFolderExists);
-        }
-
-        return FolderType.Ai;
-    }
-
-    private async ValueTask<IDistributedLockHandle> AcquireAiFolderLockAsync(int tenantId, int parentId, string title)
-    {
-        if (!string.Equals(title, FileConstant.AiFolderTitle, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        return await _distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAiFolderCheckKey(tenantId, parentId));
+        return ValueTask.FromResult(folderType is FolderType.Ai ? FolderType.DEFAULT : folderType);
     }
 
     private async Task<(int Id, bool MetadataInherited)> InternalSaveFolderToDbAsync(FilesDbContext filesDbContext, Folder<int> folder)
@@ -1046,7 +1249,7 @@ internal class FolderDao(
                 Location.Room =>
                     query.Where(x => x.Tag == documentsTagType &&
                          filesDbContext.Folders
-                         .Where(f => f.TenantId == tenantId && (f.FolderType == FolderType.CustomRoom || f.FolderType == FolderType.EditingRoom || f.FolderType == FolderType.FillingFormsRoom || f.FolderType == FolderType.PublicRoom || f.FolderType == FolderType.VirtualDataRoom))
+                         .Where(f => f.TenantId == tenantId && (f.FolderType == FolderType.CustomRoom || f.FolderType == FolderType.EditingRoom || f.FolderType == FolderType.FillingFormsRoom || f.FolderType == FolderType.PublicRoom || f.FolderType == FolderType.VirtualDataRoom || f.FolderType == FolderType.InstructionsRoom || f.FolderType == FolderType.KnowledgeRoom))
                          .Join(filesDbContext.Tree, f => new { f.Id, x.Entry.ParentId }, t => new { Id = t.ParentId, ParentId = t.FolderId }, (folder, tree) => new { folder, tree })
                          .Any()),
                 Location.Link => query.Where(x =>
@@ -1146,7 +1349,6 @@ internal class FolderDao(
             await filesDbContext.DeleteOrderByFolderIdsAsync(tenantId, subfolders);
 
             await filesDbContext.DeleteAuditReferencesByFolderIdsAsync(subfolders);
-            await filesDbContext.DeleteAttachmentsByFolderIdsAsync(tenantId, subfolders);
             await filesDbContext.DeleteThreadsByFolderIdsAsync(tenantId, subfolders);
             await filesDbContext.DeleteAssignmentsByFolderIdsAsync(tenantId, subfolders);
             await filesDbContext.DeleteMcpServerToolPrefsByFolderIdsAsync(tenantId, subfolders);
@@ -1154,6 +1356,16 @@ internal class FolderDao(
             await filesDbContext.DeleteRoomGroupRefByFolderIdsAsync(tenantId, subfolders);
             await filesDbContext.DeleteMetadataLinksByEntriesAsync(tenantId, subfolders, FileEntryType.Folder);
             await filesDbContext.DeleteMetadataValuesByEntriesAsync(tenantId, subfolders, FileEntryType.Folder);
+
+            switch (folderToDelete.Find(f => f.Id == folderId)?.FolderType)
+            {
+                case FolderType.AiProjectRoom:
+                    await filesDbContext.DeleteAiProjectRoomsByProjectAsync(tenantId, folderId);
+                    break;
+                case FolderType.InstructionsRoom or FolderType.KnowledgeRoom:
+                    await filesDbContext.DeleteAiProjectRoomsByRoomAsync(tenantId, folderId);
+                    break;
+            }
 
             await context.SaveChangesAsync();
             await tx.CommitAsync();
@@ -1163,7 +1375,7 @@ internal class FolderDao(
 
         if (deletedFolderIds is { Count: > 0 })
         {
-            await eventBus.PublishAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+            await PublishIndexEventAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
                 FolderIds = deletedFolderIds,
                 Action = FolderIndexAction.Delete
@@ -1171,11 +1383,11 @@ internal class FolderDao(
         }
     }
 
-    public async Task<TTo> MoveFolderAsync<TTo>(int folderId, TTo toFolderId, CancellationToken? cancellationToken)
+    public async Task<TTo> MoveFolderAsync<TTo>(int folderId, TTo toFolderId, string newTitle, CancellationToken? cancellationToken)
     {
         if (toFolderId is int tId)
         {
-            return IdConverter.Convert<TTo>(await MoveFolderAsync(folderId, tId, cancellationToken));
+            return IdConverter.Convert<TTo>(await MoveFolderCoreAsync(folderId, tId, newTitle, null));
         }
 
         if (toFolderId is string tsId)
@@ -1186,9 +1398,25 @@ internal class FolderDao(
         throw new NotImplementedException();
     }
 
-    public async Task<int> MoveFolderAsync(int folderId, int toFolderId, CancellationToken? cancellationToken)
+    public Task<int> MoveFolderAsync(int folderId, int toFolderId, CancellationToken? cancellationToken)
+    {
+        return MoveFolderCoreAsync(folderId, toFolderId, null, null);
+    }
+
+    public Task<int> MoveFolderAsync(int folderId, int toFolderId, string newTitle, Func<FilesDbContext, Task> inTransaction)
+    {
+        return MoveFolderCoreAsync(folderId, toFolderId, newTitle, inTransaction);
+    }
+
+    /// <summary>
+    /// Moves the folder; a non-null <paramref name="newTitle"/> is stored in the same update, so the folder
+    /// arrives under it instead of being renamed afterwards. A non-null <paramref name="inTransaction"/> runs on the context
+    /// of the move right before its commit.
+    /// </summary>
+    private async Task<int> MoveFolderCoreAsync(int folderId, int toFolderId, string newTitle, Func<FilesDbContext, Task> inTransaction)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
+        var title = newTitle == null ? null : Global.ReplaceInvalidCharsAndTruncate(newTitle);
         var currentAccount = _authContext.CurrentAccount.ID;
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -1200,7 +1428,6 @@ internal class FolderDao(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tx = await context.Database.BeginTransactionAsync();
             var folder = await GetFolderAsync(folderId);
-            await using var aiFolderLock = await AcquireAiFolderLockAsync(tenantId, toFolderId, folder.Title);
             var oldParentId = folder.ParentId;
             movedFolderHasContent = folder.FoldersCount > 0 || folder.FilesCount > 0;
 
@@ -1232,13 +1459,19 @@ internal class FolderDao(
             }
 
             var trashId = await trashIdTask;
-            var folderType = await ResolveFolderTypeAsync(filesDbContext, tenantId, folderId, toFolderId, folder.Title, folder.FolderType);
+            var folderType = await ResolveFolderTypeAsync(filesDbContext, tenantId, folderId, toFolderId, title ?? folder.Title, folder.FolderType);
 
-            await filesDbContext.UpdateFoldersAsync(tenantId, folderId, toFolderId, folderType, currentAccount);
-            var subfolders = await filesDbContext.SubfolderAsync(folderId).ToDictionaryAsync(r => r.FolderId, r => r.Level);
+            await context.UpdateFoldersAsync(tenantId, folderId, toFolderId, folderType, currentAccount, title);
 
-            await filesDbContext.DeleteTreesBySubfoldersDictionaryAsync(subfolders.Select(r => r.Key));
-            var toInsert = await filesDbContext.TreesOrderByLevel(toFolderId).ToListAsync();
+            if (folder.FolderType is FolderType.InstructionsRoom or FolderType.KnowledgeRoom)
+            {
+                await context.DeleteAiProjectRoomsByRoomAsync(tenantId, folderId);
+            }
+
+            var subfolders = await context.SubfolderAsync(folderId).ToDictionaryAsync(r => r.FolderId, r => r.Level);
+
+            await context.DeleteTreesBySubfoldersDictionaryAsync(subfolders.Select(r => r.Key));
+            var toInsert = await context.TreesOrderByLevel(toFolderId).ToListAsync();
 
             foreach (var subfolder in subfolders)
             {
@@ -1269,8 +1502,9 @@ internal class FolderDao(
             else if (oldParentId == trashId || roomId != -1 || toFolderRoomId != -1)
             {
                 var archiveId = await GetFolderIDArchive(false);
+                var aiHubId = await GetFolderIDAiHubAsync(false);
                 var fromRoomTag = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.FromRoom).FirstOrDefaultAsync();
-                if (folder.ParentId != archiveId && toFolder.Id != archiveId &&
+                if (folder.ParentId != archiveId && toFolder.Id != archiveId && toFolder.Id != aiHubId &&
                     toFolderRoomId == -1 &&
                     ((oldParentId == trashId && fromRoomTag != null) || roomId != -1))
                 {
@@ -1323,6 +1557,11 @@ internal class FolderDao(
                 await context.ConvertOrphanedMetadataCascadeLinksInSubtreeAsync(tenantId, folderId);
             }
 
+            if (inTransaction != null)
+            {
+                await inTransaction(context);
+            }
+
             await tx.CommitAsync();
             await ChangeTreeFolderSizeAsync(toCounterFolderId, folder.Counter);
             await ChangeTreeFolderSizeAsync(fromCounterFolderId, -1 * folder.Counter);
@@ -1344,11 +1583,12 @@ internal class FolderDao(
             await metadataIndexHelper.IndexEntriesAsync(FileEntryType.Folder, [folderId]);
         }
 
-        // the worker refreshes the search document of the folder: the ancestor chain stored in it is stale after the move
-        await eventBus.PublishAsync(new FolderIndexIntegrationEvent(currentAccount, tenantId)
+        // the worker refreshes the search document of the folder: the ancestor chain stored in it is stale after
+        // the move, and so is the title when the folder arrived under a new one
+        await PublishIndexEventAsync(new FolderIndexIntegrationEvent(currentAccount, tenantId)
         {
             FolderId = folderId,
-            Action = FolderIndexAction.UpdateFolders
+            Action = title == null ? FolderIndexAction.UpdateFolders : FolderIndexAction.Index
         });
 
         // the moved folder itself is stamped inline in the transaction above; its content is
@@ -1527,30 +1767,43 @@ internal class FolderDao(
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var toUpdate = await filesDbContext.FolderForUpdateAsync(tenantId, folder.Id);
+        var toUpdate = await filesDbContext.FolderWithSettingsAsync(tenantId, folder.Id);
 
         if (toUpdate.FolderType.IsRoom())
         {
-            toUpdate.Settings = new DbRoomSettings
+            var newQuota = quota >= TenantEntityQuotaSettings.NoQuota ? quota : TenantEntityQuotaSettings.DefaultQuotaValue;
+
+            // only the quota changes: rebuilding the row from the domain object reset the settings it does not
+            // copy (the form room's SendFormToExternalDB and SaveFormAsXLSX)
+            if (toUpdate.Settings is not null)
             {
-                RoomId = toUpdate.Id,
-                TenantId = tenantId,
-                Private = folder.SettingsPrivate,
-                HasLogo = folder.SettingsHasLogo,
-                Color = folder.SettingsColor,
-                Cover = folder.SettingsCover,
-                Indexing = folder.SettingsIndexing,
-                DenyDownload = folder.SettingsDenyDownload,
-                Watermark = folder.SettingsWatermark.Map(),
-                Quota = quota >= TenantEntityQuotaSettings.NoQuota ? quota : TenantEntityQuotaSettings.DefaultQuotaValue,
-                Lifetime = folder.SettingsLifetime.Map(),
-            };
+                toUpdate.Settings.Quota = newQuota;
+            }
+            else
+            {
+                toUpdate.Settings = new DbRoomSettings
+                {
+                    RoomId = toUpdate.Id,
+                    TenantId = tenantId,
+                    Private = folder.SettingsPrivate,
+                    HasLogo = folder.SettingsHasLogo,
+                    Color = folder.SettingsColor,
+                    Cover = folder.SettingsCover,
+                    Indexing = folder.SettingsIndexing,
+                    DenyDownload = folder.SettingsDenyDownload,
+                    Watermark = folder.SettingsWatermark.Map(),
+                    Quota = newQuota,
+                    Lifetime = folder.SettingsLifetime.Map(),
+                    SendFormToExternalDB = folder.SettingsSendFormToExternalDB,
+                    SaveFormAsXLSX = folder.SettingsSaveFormAsXLSX
+                };
+            }
         }
 
         filesDbContext.Update(toUpdate);
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishIndexEventAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FolderId = folder.Id,
             Action = FolderIndexAction.Index
@@ -1633,7 +1886,7 @@ internal class FolderDao(
 
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishIndexEventAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FolderId = folder.Id,
             Action = FolderIndexAction.Index
@@ -1647,7 +1900,6 @@ internal class FolderDao(
 
         var title = Global.ReplaceInvalidCharsAndTruncate(newTitle);
 
-        await using var aiFolderLock = await AcquireAiFolderLockAsync(tenantId, folder.ParentId, title);
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var toUpdate = await filesDbContext.FolderAsync(tenantId, folder.Id);
 
@@ -1663,7 +1915,7 @@ internal class FolderDao(
 
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishIndexEventAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FolderId = folder.Id,
             Action = FolderIndexAction.Index
@@ -1686,7 +1938,7 @@ internal class FolderDao(
 
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishIndexEventAsync(new FolderIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FolderId = folder.Id,
             Action = FolderIndexAction.Index
@@ -1782,13 +2034,16 @@ internal class FolderDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        if (exceptFolderIds == null || !exceptFolderIds.Any())
+        var except = await filesDbContext.AiProjectChildFolderIdsAsync(tenantId).ToListAsync();
+        except.AddRange(exceptFolderIds ?? []);
+
+        if (except.Count == 0)
         {
             await filesDbContext.ReassignFoldersAsync(tenantId, oldOwnerId, newOwnerId);
         }
         else
         {
-            await filesDbContext.ReassignFoldersPartiallyAsync(tenantId, oldOwnerId, newOwnerId, exceptFolderIds);
+            await filesDbContext.ReassignFoldersPartiallyAsync(tenantId, oldOwnerId, newOwnerId, except);
         }
     }
 
@@ -1811,7 +2066,8 @@ internal class FolderDao(
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var items = await filesDbContext.GetRoomsFoldersReassignInfoAsync(tenantId, oldOwnerId).ToListAsync();
+        var except = await filesDbContext.AiProjectChildFolderIdsAsync(tenantId).ToListAsync();
+        var items = await filesDbContext.GetRoomsFoldersReassignInfoAsync(tenantId, oldOwnerId, except).ToListAsync();
 
         foreach (var group in items.GroupBy(x => x.RoomOwnerId))
         {
@@ -1950,9 +2206,17 @@ internal class FolderDao(
                         folder.FolderType = FolderType.AiAgents;
                         folder.Title = AiAgents;
                         break;
+                    case AiHub:
+                        folder.FolderType = FolderType.AiHub;
+                        folder.Title = AiHub;
+                        break;
                     case Forms:
                         folder.FolderType = FolderType.Forms;
                         folder.Title = Forms;
+                        break;
+                    case PrivateRooms:
+                        folder.FolderType = FolderType.PrivateRooms;
+                        folder.Title = PrivateRooms;
                         break;
                     default:
                         folder.FolderType = FolderType.BUNCH;
@@ -2092,9 +2356,17 @@ internal class FolderDao(
                     folder.FolderType = FolderType.AiAgents;
                     folder.Title = AiAgents;
                     break;
+                case AiHub:
+                    folder.FolderType = FolderType.AiHub;
+                    folder.Title = AiHub;
+                    break;
                 case Forms:
                     folder.FolderType = FolderType.Forms;
                     folder.Title = Forms;
+                    break;
+                case PrivateRooms:
+                    folder.FolderType = FolderType.PrivateRooms;
+                    folder.Title = PrivateRooms;
                     break;
                 default:
                     folder.FolderType = FolderType.BUNCH;
@@ -2217,6 +2489,11 @@ internal class FolderDao(
         return await (this as IFolderDao<int>).GetFolderIDAsync(FileConstant.ModuleId, AiAgents, null, createIfNotExists);
     }
 
+    public async Task<int> GetFolderIDAiHubAsync(bool createIfNotExists)
+    {
+        return await (this as IFolderDao<int>).GetFolderIDAsync(FileConstant.ModuleId, AiHub, null, createIfNotExists);
+    }
+
     public async Task<int> GetFolderIDFormsAsync(bool createIfNotExists)
     {
         var folderId = await (this as IFolderDao<int>).GetFolderIDAsync(FileConstant.ModuleId, Forms, null, false);
@@ -2257,6 +2534,12 @@ internal class FolderDao(
         }
 
         return folderId;
+    }
+
+    public async Task<int> GetFolderIDPrivateRoomsAsync(bool createIfNotExists)
+    {
+        // Unlike Forms, nothing is counted in this root: the space of private rooms stays in the Rooms counter.
+        return await (this as IFolderDao<int>).GetFolderIDAsync(FileConstant.ModuleId, PrivateRooms, null, createIfNotExists);
     }
 
     public async IAsyncEnumerable<OriginData> GetOriginsDataAsync(IEnumerable<int> entriesIds)
@@ -2392,7 +2675,7 @@ internal class FolderDao(
         var rootFolderType = entry.RootFolderType;
 
         if (rootFolderType != FolderType.VirtualRooms && rootFolderType != FolderType.RoomTemplates
-            && rootFolderType != FolderType.Archive && rootFolderType != FolderType.AiAgents)
+            && rootFolderType != FolderType.Archive && rootFolderType != FolderType.AiAgents && rootFolderType != FolderType.AiHub)
         {
             return Task.FromResult((-1, "", rootFolderType));
         }
@@ -2409,7 +2692,11 @@ internal class FolderDao(
 
         if (rootFolderId == folderId)
         {
-            return Task.FromResult((entryId, entry.Title, rootFolderType));
+            // The entry is the room itself: report its own type, as the lookup below does for
+            // nested entries, so a file saved straight into a knowledge room is recognized.
+            var roomType = entry is Folder<int> room ? room.FolderType : rootFolderType;
+
+            return Task.FromResult((entryId, entry.Title, roomType));
         }
 
         return ParentRoomInfoFromFileEntryFromDbAsync(folderId);
@@ -2485,11 +2772,8 @@ internal class FolderDao(
 
         if (withAiFolder)
         {
-            query = query.Where(f => filesDbContext.Folders.Any(a =>
-                a.TenantId == f.TenantId &&
-                a.ParentId == f.Id &&
-                a.Title == FileConstant.AiFolderTitle &&
-                a.FolderType == FolderType.Ai));
+            // The rooms that provide skills to the AI chat: Instructions rooms, whose Markdown files are the skills.
+            query = query.Where(f => f.FolderType == FolderType.InstructionsRoom);
         }
 
         if (withoutTags)
@@ -2520,11 +2804,14 @@ internal class FolderDao(
     }
 
     private IQueryable<DbFolder> BuildRoomsWithSubfoldersQuery(FilesDbContext filesDbContext, IEnumerable<int> roomsIds, IEnumerable<FolderType> folderTypes, IEnumerable<string> tags, bool searchByTags, bool searchByFilter, bool withoutTags,
-        bool withoutMe, Guid subjectId, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false)
+        bool withoutMe, Guid subjectId, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
+        bool excludeAiProjectContent = false)
     {
         var q1 = GetFolderQuery(filesDbContext, f => roomsIds.Contains(f.Id));
 
         q1 = BuildRoomsQuery(filesDbContext, q1, folderTypes, tags, subjectId, searchByTags, withoutTags, searchByFilter, true, withoutMe, subjectOwnerId, subjectEntriesIds, privacyFilter: privacyFilter, withAiFolder: withAiFolder);
+
+        IQueryable<DbFolder> subtree;
 
         if (searchByTags)
         {
@@ -2533,24 +2820,33 @@ internal class FolderDao(
                 .Where(r => tags.Contains(r.Name))
                 .Select(r => r.folder.Id).Distinct();
 
-            return GetFolderQuery(filesDbContext)
+            subtree = GetFolderQuery(filesDbContext)
                 .Join(filesDbContext.Tree, f => f.Id, t => t.FolderId, (folder, tree) => new { folder, tree })
                 .Where(r => q2.Contains(r.tree.ParentId))
                 .Select(r => r.folder);
         }
-
-        if (!searchByFilter && !withoutTags && !withoutMe && !withAiFolder)
+        else if (!searchByFilter && !withoutTags && !withoutMe && !withAiFolder)
         {
-            return GetFolderQuery(filesDbContext)
+            subtree = GetFolderQuery(filesDbContext)
                 .Join(filesDbContext.Tree, r => r.Id, a => a.FolderId, (folder, tree) => new { folder, tree })
                 .Where(r => roomsIds.Contains(r.tree.ParentId))
                 .Select(r => r.folder);
         }
+        else
+        {
+            subtree = GetFolderQuery(filesDbContext)
+                .Join(filesDbContext.Tree, f => f.Id, t => t.FolderId, (folder, tree) => new { folder, tree })
+                .Where(r => q1.Select(f => f.Id).Contains(r.tree.ParentId))
+                .Select(r => r.folder);
+        }
 
-        return GetFolderQuery(filesDbContext)
-                    .Join(filesDbContext.Tree, f => f.Id, t => t.FolderId, (folder, tree) => new { folder, tree })
-                    .Where(r => q1.Select(f => f.Id).Contains(r.tree.ParentId))
-                    .Select(r => r.folder);
+        if (!excludeAiProjectContent)
+        {
+            return subtree;
+        }
+
+        return subtree.Where(f => !filesDbContext.Tree.Any(t => t.FolderId == f.Id && t.Level > 0 &&
+            filesDbContext.Folders.Any(p => p.Id == t.ParentId && p.FolderType == FolderType.AiProjectRoom)));
     }
 
     private static bool CheckInvalidFilters(IEnumerable<FilterType> filterTypes)
@@ -2851,12 +3147,14 @@ internal class CacheFolderDao(
     SelectorFactory selectorFactory,
     CrossDao crossDao,
     FolderMapper mapper,
+    SecurityTreeRecordMapper securityRecordMapper,
     GlobalStore globalStore,
     GlobalFolder globalFolder,
     Global global,
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
-    IEventBus eventBus)
+    IEventBus eventBus,
+    ILogger<FolderDao> logger)
     : FolderDao(
         factoryIndexer,
         factoryIndexerFolderMetadata,
@@ -2875,12 +3173,14 @@ internal class CacheFolderDao(
         selectorFactory,
         crossDao,
         mapper,
+        securityRecordMapper,
         globalStore,
         globalFolder,
         global,
         distributedLockProvider,
         storageFactory,
-        eventBus), ICacheFolderDao<int>
+        eventBus,
+        logger), ICacheFolderDao<int>
 {
     private readonly ConcurrentDictionary<int, Folder<int>> _cache = new();
     public override async Task<Folder<int>> GetFolderAsync(int folderId)

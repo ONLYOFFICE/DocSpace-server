@@ -33,7 +33,9 @@
 
 global using System.ComponentModel.DataAnnotations;
 global using System.Data;
+global using System.Formats.Tar;
 global using System.IO.Compression;
+global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;
@@ -43,6 +45,7 @@ global using ASC.Common;
 global using ASC.Common.Log;
 global using ASC.Common.Security.Authentication;
 global using ASC.Common.Threading;
+global using ASC.Common.Utils;
 global using ASC.Common.Web;
 global using ASC.Core;
 global using ASC.Core.Common.Quota;
@@ -54,7 +57,6 @@ global using ASC.Data.Storage.DiscStorage;
 global using ASC.EventBus.Abstractions;
 global using ASC.EventBus.Events;
 global using ASC.Files.Core;
-global using ASC.Files.Core.ApiModels;
 global using ASC.Files.Core.ApiModels.RequestDto;
 global using ASC.Files.Core.Helpers;
 global using ASC.Files.Core.Resources;

@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Одобрење (бонуси)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Задужење (бонуси)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Контакт</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Кредит</value>
+    <value>Одобрење</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Валута</value>
@@ -145,10 +151,16 @@
     <value>Услуга</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
-    <value>AI функције</value>
+    <value>АИ агенти и алати</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Бекап</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Уплата бонуса</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Истек бонуса</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизација</value>
@@ -1177,7 +1189,7 @@
     <value>AI претрага</value>
   </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
-    <value>AI функције</value>
+    <value>АИ агенти и алати</value>
   </data>
   <data name="TariffsFeature_audit" xml:space="preserve">
     <value>Праћење пријава и радњи</value>
@@ -1556,5 +1568,17 @@
   </data>
   <data name="AccountingCustomerOperationProviderCost" xml:space="preserve">
     <value>Трошак провајдера</value>
+  </data>
+  <data name="ErrorWebhookRetryDisabled" xml:space="preserve">
+    <value>Webhook је онемогућен. Омогућите га пре поновног покушаја његових испорука</value>
+  </data>
+  <data name="ErrorWebhookRetryInProgress" xml:space="preserve">
+    <value>Догађај се управо шаље. Покушајте поново када се покушај заврши</value>
+  </data>
+  <data name="ErrorWebhookRetryOutdated" xml:space="preserve">
+    <value>Испорука је забележена у ранијем формату webhook-а и не може се поново послати</value>
+  </data>
+  <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
+    <value>Циљ webhook-а није постојећи корисник или група</value>
   </data>
 </root>

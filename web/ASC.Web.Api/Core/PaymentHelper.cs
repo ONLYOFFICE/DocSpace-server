@@ -44,12 +44,19 @@ public class PaymentHelper(
     MessageService messageService,
     QuotaSocketManager quotaSocketManager,
     AiGateway aiGateway,
+    ByokKeyStorage byokKeyStorage,
     DocsCloudClient docsCloudClient,
-    WalletStaticProvider walletStaticProvider,
     CoreSettings coreSettings,
     ITenantQuotaFeatureStat<MaxTotalSizeFeature, long> maxTotalSizeStatistic,
-    TenantWalletSettingsConfig walletSettingsConfig)
+    TenantWalletSettingsConfig walletSettingsConfig,
+    ILogger<PaymentHelper> logger)
 {
+    // The page size the accounting service applies when none is asked for.
+    private const int DefaultUsagePageSize = 25;
+
+    // The page size the usage totals are read with when they are merged; a portal has far fewer services than this.
+    private const int UsageReadPageSize = 1000;
+
     public void DemandConfigured()
     {
         if (!tariffService.IsConfigured())
@@ -63,6 +70,14 @@ public class PaymentHelper(
         if (!tariffService.IsConfigured() || !aiGateway.Configured)
         {
             throw new InvalidOperationException("Tariff service or AI gateway is not configured");
+        }
+    }
+
+    public async Task DemandAiEnabledAsync()
+    {
+        if (!await aiGateway.IsAiEnabledAsync())
+        {
+            throw new InvalidOperationException("AI Tools service is not enabled for the portal");
         }
     }
 
@@ -181,11 +196,13 @@ public class PaymentHelper(
     }
 
     /// <summary>
-    /// Loads the customer balance and returns the sub-account for the given currency
-    /// (defaults to the first supported accounting currency).
+    /// Demands that a purchase from the wallet in the given currency (defaults to the first supported accounting
+    /// currency) has something to be paid with: a wallet sub-account or a bonus that has not ended. The bonus is read
+    /// only when the wallet has no sub-account in the currency. A bonus that could not be read lets the purchase go on,
+    /// and billing decides.
     /// </summary>
-    /// <exception cref="ItemNotFoundException">Thrown when the balance or the matching sub-account cannot be found.</exception>
-    public async Task<SubAccount> GetSubAccountRequiredAsync(int tenantId, string currency = null, bool refresh = false)
+    /// <exception cref="ItemNotFoundException">Thrown when the balance cannot be read, or the portal is known to have neither.</exception>
+    public async Task DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false)
     {
         var balance = await tariffService.GetCustomerBalanceAsync(tenantId, refresh);
         if (balance == null)
@@ -195,13 +212,17 @@ public class PaymentHelper(
 
         currency ??= tariffService.GetSupportedAccountingCurrencies().First();
 
-        var subAccount = balance.SubAccounts.FirstOrDefault(x => x.Currency == currency);
-        if (subAccount == null)
+        if (GoodwillBalance.CanPayFromWallet(balance, null, goodwillUnknown: false, currency, DateTime.UtcNow))
+        {
+            return;
+        }
+
+        var (goodwill, known) = await tariffService.ReadCustomerGoodwillAsync(tenantId);
+
+        if (!GoodwillBalance.CanPayFromWallet(balance, goodwill, goodwillUnknown: !known, currency, DateTime.UtcNow))
         {
             throw new ItemNotFoundException("Subaccount could not be found");
         }
-
-        return subAccount;
     }
 
     /// <summary>
@@ -220,11 +241,95 @@ public class PaymentHelper(
         var correctedList = new List<string>();
         foreach (var serviceName in serviceNames.Where(serviceName => !string.IsNullOrEmpty(serviceName)))
         {
+            // The accounting service names are lower case; the quota match below ignores case as well.
+            var lowerServiceName = serviceName.ToLowerInvariant();
+
+            // A BYOK service has no quota of its own: it is checked as its AI service.
+            if (WalletServiceDescriptionManager.IsByokService(lowerServiceName))
+            {
+                _ = CheckWalletServiceName(quotaList, WalletServiceDescriptionManager.GetBaseServiceName(lowerServiceName));
+                correctedList.Add(lowerServiceName);
+                continue;
+            }
+
             var (_, correctServiceName) = CheckWalletServiceName(quotaList, serviceName);
             correctedList.Add(correctServiceName);
         }
 
         return correctedList;
+    }
+
+    /// <summary>
+    /// One page of the service usage matching the filter, with the BYOK consumption of an AI service added into the
+    /// total of that service. Every total is read first and the page is cut here: a BYOK total and the total of its AI
+    /// service may lie on different pages of the accounting service. <see cref="PagedFilter.Offset"/> and
+    /// <see cref="PagedFilter.Limit"/> of the filter select the page of the merged totals.
+    /// </summary>
+    public async Task<UsageReport> GetServiceUsageWithByokMergedAsync(int tenantId, UsageFilter filter)
+    {
+        var offset = filter.Offset is > 0 ? filter.Offset.Value : 0;
+        var limit = filter.Limit is > 0 ? filter.Limit.Value : DefaultUsagePageSize;
+
+        // The page walk sends the offset in a parameter of its own and reads with a page size of its own.
+        filter.Offset = null;
+        filter.Limit = UsageReadPageSize;
+
+        var records = new List<CustomerServiceUsage>();
+
+        try
+        {
+            await foreach (var page in tariffService.GetCustomerServiceUsagePagesAsync(tenantId, filter))
+            {
+                records.AddRange(page?.Collection ?? []);
+            }
+        }
+        catch (AccountingCustomerNotFoundException)
+        {
+            return null;
+        }
+
+        // Kept in the order the accounting service sorted them in, by the first total of each service.
+        var merged = records
+            .GroupBy(r => (Service: WalletServiceDescriptionManager.GetBaseServiceName(r.Service), r.Currency))
+            .Select(g => new CustomerServiceUsage
+            {
+                Service = g.Key.Service,
+                ServiceUnit = (g.FirstOrDefault(r => r.Service == g.Key.Service) ?? g.First()).ServiceUnit,
+                Currency = g.Key.Currency,
+                TotalQuantity = g.Sum(r => r.TotalQuantity),
+                TotalAmount = g.Sum(r => r.TotalAmount),
+                OperationCount = g.Sum(r => r.OperationCount),
+                Sources = MergeSources(g)
+            })
+            .ToList();
+
+        return new UsageReport
+        {
+            Collection = merged.Skip(offset).Take(limit).ToList(),
+            Offset = offset,
+            Limit = limit,
+            TotalQuantity = merged.Count,
+            TotalPage = (merged.Count + limit - 1) / limit,
+            CurrentPage = offset / limit + 1
+        };
+    }
+
+    // The split of the merged total by sub-account: the parts of every total added up per sub-account. A total
+    // reported without the split leaves the merged one without it too, since a partial split would not add up to it.
+    private static List<OperationSource> MergeSources(IEnumerable<CustomerServiceUsage> records)
+    {
+        var all = records.ToList();
+
+        if (all.Exists(r => r.Sources == null))
+        {
+            return null;
+        }
+
+        return all
+            .SelectMany(r => r.Sources)
+            .GroupBy(s => s.SubAccount)
+            .Select(g => new OperationSource { SubAccount = g.Key, Amount = g.Sum(s => s.Amount) })
+            .ToList();
     }
 
     /// <summary>
@@ -308,14 +413,14 @@ public class PaymentHelper(
 
         if (result)
         {
-            messageService.Send(MessageAction.CustomerWalletToppedUp, $"{amount} {currency}");
+            messageService.Send(MessageAction.CustomerWalletToppedUp, BillingAudit.Amount(amount, currency));
 
             // waitForChanges doubles as "the balance already reflects this deposit". With a delayed payment
             // method it does not: the deposit is accepted but the money is credited only once the
             // transfer settles, so pushing a refresh would just show the old value.
             if (waitForChanges)
             {
-                await quotaSocketManager.TopUpWallet(false);
+                await NotifyWalletChangedAsync(tenantId);
             }
 
             await EnsureLowBalanceThresholdAsync(waitForChanges);
@@ -363,11 +468,56 @@ public class PaymentHelper(
             throw new BillingException("Failed to move the subscription balance to the wallet");
         }
 
-        messageService.Send(MessageAction.SubscriptionBalanceMovedToWallet, $"{transfer.Amount} {transfer.Currency}");
+        messageService.Send(MessageAction.SubscriptionBalanceMovedToWallet, BillingAudit.Amount(transfer.Amount, transfer.Currency));
 
-        await quotaSocketManager.TopUpWallet(false);
+        await NotifyWalletChangedAsync(tenantId);
 
         return transfer;
+    }
+
+    /// <summary>
+    /// Redeems a promo code for the portal, records it in the audit trail and, once the bonus is credited, tells the
+    /// portal clients that the balance changed.
+    /// </summary>
+    /// <exception cref="ArgumentException">The billing service refused the code; the message is its reason code, such
+    /// as <c>promo_not_found</c>, for the client to show its own text.</exception>
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator)
+    {
+        PromoCodeResult result;
+
+        try
+        {
+            result = await tariffService.ApplyPromoCodeAsync(tenantId, promoCode, initiator);
+        }
+        catch (BillingPromoCodeException e)
+        {
+            throw new ArgumentException(e.Code, e);
+        }
+
+        // The code itself stays out of the audit trail: anyone who reads the trail could redeem a reusable one.
+        messageService.Send(MessageAction.CustomerPromoCodeApplied, BillingAudit.Amount(result.Amount, result.Currency));
+
+        // A pending bonus is not on the balance yet, so there is nothing new for the clients to read.
+        if (result.IsCredited)
+        {
+            await NotifyWalletChangedAsync(tenantId);
+        }
+
+        return result;
+    }
+
+    // Tells the portal clients that the wallet changed. The money has moved by then, so a failure to tell them must not
+    // turn the request into an error: the caller would retry an operation that already took effect.
+    private async Task NotifyWalletChangedAsync(int tenantId)
+    {
+        try
+        {
+            await quotaSocketManager.TopUpWallet(false);
+        }
+        catch (Exception e)
+        {
+            logger.WarningWalletChangeNotSent(tenantId, e);
+        }
     }
 
     public async Task<bool> SwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity, string customerParticipantName, string toProductName)
@@ -382,9 +532,9 @@ public class PaymentHelper(
         return result;
     }
 
-    public async Task<bool> GetDocsCloudTrialAsync(int tenantId, string quotaName)
+    public async Task<bool> GetDocsCloudTrialAsync(int tenantId, string quotaName, DocsCloudTrialCustomer customer)
     {
-        var result = await tariffService.GetDocsCloudTrialAsync(tenantId);
+        var result = await tariffService.GetDocsCloudTrialAsync(tenantId, customer);
 
         if (result)
         {
@@ -456,68 +606,76 @@ public class PaymentHelper(
     public async Task<AiPricesDto> GetAiPricesAsync()
     {
         var aiPrices = await aiGateway.GetPricesAsync();
-        var icons = new Dictionary<string, string>();
+        var byokProviders = (await byokKeyStorage.ReadAllAsync(tenantManager.GetCurrentTenantId()))
+            .ToDictionary(k => k.Id, k => k.Provider);
 
-        var providers = aiPrices.Chat.Select(m => m.OwnedBy.ToLower())
-            .Concat(aiPrices.Image.Select(m => m.OwnedBy.ToLower()))
-            .Distinct();
-
-        var searchTypes = aiPrices.Search.Select(s => s.Id).Distinct();
-
-        foreach (var provider in providers)
+        var chat = aiPrices.Chat.Select(m =>
         {
-            icons[provider] = await walletStaticProvider.GetImageAsync(provider);
-        }
+            var (provider, byok) = SelectProvider(m);
 
-        foreach (var searchType in searchTypes)
-        {
-            icons[searchType] = await walletStaticProvider.GetImageAsync(searchType);
-        }
-
-        var chat = aiPrices.Chat.Select(m => new AiEntryPricingDto<AiChatPriceDto>
-        {
-            Id = m.Id,
-            Image = icons[m.OwnedBy.ToLower()],
-            Alias = m.Alias,
-            Provider = m.Provider,
-            Price = new AiChatPriceDto
+            return new AiEntryPricingDto<AiChatPriceDto>
             {
-                Prompt = m.Price.Prompt,
-                Completion = m.Price.Completion,
-                PromptCacheRead = m.Price.PromptCacheRead,
-                PromptCacheWrite = m.Price.PromptCacheWrite,
-                PromptCacheWrite1H = m.Price.PromptCacheWrite1H
-            },
-            Link = m.Link
+                Id = m.Id,
+                Image = AiModelImages.Get(m.OwnedBy),
+                Alias = m.Alias,
+                Provider = provider.Name,
+                Price = new AiChatPriceDto
+                {
+                    Prompt = provider.Price.Prompt,
+                    Completion = provider.Price.Completion,
+                    PromptCacheRead = provider.Price.PromptCacheRead,
+                    PromptCacheWrite = provider.Price.PromptCacheWrite,
+                    PromptCacheWrite1H = provider.Price.PromptCacheWrite1H
+                },
+                Link = provider.Link,
+                Byok = byok
+            };
         }).ToList();
 
-        var embeddingImage = await walletStaticProvider.GetImageAsync("embedding");
+        var embeddingImage = AiModelImages.Get("embedding");
 
-        var embedding = aiPrices.Embedding.Select(e => new AiEntryPricingDto<AiEmbeddingPriceDto>
+        var embedding = aiPrices.Embedding.Select(e =>
         {
-            Id = e.Id,
-            Alias = e.Alias,
-            Provider = e.Provider,
-            Image = embeddingImage,
-            Price = new AiEmbeddingPriceDto { Prompt = e.Price.Prompt },
-            Link = e.Link
+            var (provider, byok) = SelectProvider(e);
+
+            return new AiEntryPricingDto<AiEmbeddingPriceDto>
+            {
+                Id = e.Id,
+                Alias = e.Alias,
+                Provider = provider.Name,
+                Image = embeddingImage,
+                Price = new AiEmbeddingPriceDto { Prompt = provider.Price.Prompt },
+                Link = provider.Link,
+                Byok = byok
+            };
         }).ToList();
 
-        var image = aiPrices.Image.Select(m => new AiEntryPricingDto<AiImagePriceDto>
+        var image = aiPrices.Image.Select(m =>
         {
-            Id = m.Id,
-            Image = icons[m.OwnedBy.ToLower()],
-            Alias = m.Alias,
-            Provider = m.Provider,
-            Price = new AiImagePriceDto { Prompt = m.Price.Prompt, Completion = m.Price.Completion, Image = m.Price.Image },
-            Link = m.Link
+            var (provider, byok) = SelectProvider(m);
+
+            return new AiEntryPricingDto<AiImagePriceDto>
+            {
+                Id = m.Id,
+                Image = AiModelImages.Get(m.OwnedBy),
+                Alias = m.Alias,
+                Provider = provider.Name,
+                Price = new AiImagePriceDto
+                {
+                    Prompt = provider.Price.Prompt,
+                    Completion = provider.Price.Completion,
+                    Image = provider.Price.Image
+                },
+                Link = provider.Link,
+                Byok = byok
+            };
         }).ToList();
 
         var search = aiPrices.Search.Select(s => new AiEntryPricingDto<decimal>
         {
             Id = s.Id,
             Alias = Resource.ResourceManager.GetString($"AccountingCustomerOperationServiceDesc_{s.Id}"),
-            Image = icons[s.Id],
+            Image = AiModelImages.Get(s.Id),
             Provider = s.Provider,
             Price = s.Price,
             Link = s.Link
@@ -531,6 +689,26 @@ public class PaymentHelper(
             WebSearch = search,
             Currency = aiPrices.Currency.Map()
         };
+
+        (AiProviderPricing<TPrice> Provider, bool Byok) SelectProvider<TPrice>(AiModelPricing<TPrice> model)
+        {
+            var builtIn = model.Providers.First(p => p.BuiltIn);
+
+            if (!byokProviders.TryGetValue(model.RevisionId, out var byokProvider))
+            {
+                return (builtIn, false);
+            }
+
+            var provider = model.Providers.FirstOrDefault(p => !p.BuiltIn && p.Id == byokProvider);
+            if (provider is not null)
+            {
+                return (provider, true);
+            }
+
+            logger.WarningByokProviderNotPriced(model.RevisionId, byokProvider);
+
+            return (builtIn, true);
+        }
     }
 
     public async Task<RestrictedModelsResponse> SetRestrictedAiModelsAsync(HashSet<string> models)

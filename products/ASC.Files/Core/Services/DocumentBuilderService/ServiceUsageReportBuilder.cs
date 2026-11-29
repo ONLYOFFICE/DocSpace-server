@@ -55,6 +55,7 @@ public class ServiceUsageReportBuilder(
             new(Resource.AccountingCustomerOperationQuantity, ReportColumnAlign.Right),
             new(Resource.AccountingCustomerOperationServiceUnit),
             new(Resource.AccountingCustomerOperationDebit, ReportColumnAlign.Right, Sum: true),
+            new(Resource.AccountingCustomerOperationBonusDebit, ReportColumnAlign.Right, Sum: true),
             new(Resource.AccountingCustomerOperationCurrency, Currency: true)
         };
 
@@ -85,7 +86,7 @@ public class ServiceUsageReportBuilder(
                     OrderType = taskData.OrderType
                 };
 
-                await foreach (var records in GetReportDataAsync(context.Tenant.Id, filter))
+                await foreach (var records in GetReportDataAsync(context.Tenant.Id, filter, context.CancellationToken))
                 {
                     if (records is not { Count: > 0 })
                     {
@@ -99,32 +100,13 @@ public class ServiceUsageReportBuilder(
         return RenderAsync(context, definition);
     }
 
-    private async IAsyncEnumerable<List<CustomerServiceUsage>> GetReportDataAsync(int tenantId, UsageFilter filter)
+    private async IAsyncEnumerable<List<CustomerServiceUsage>> GetReportDataAsync(int tenantId, UsageFilter filter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var offset = 0;
-        var limit = 1000;
+        filter.Limit = 1000;
 
-        while (true)
+        await foreach (var report in tariffService.GetCustomerServiceUsagePagesAsync(tenantId, filter, cancellationToken))
         {
-            filter.Offset = offset;
-            filter.Limit = limit;
-
-            var report = await tariffService.GetCustomerServiceUsageAsync(tenantId, filter);
-
-            if (report?.Collection == null)
-            {
-                yield return null;
-                break;
-            }
-
-            yield return report.Collection;
-
-            if (report.CurrentPage >= report.TotalPage)
-            {
-                break;
-            }
-
-            offset += limit;
+            yield return report?.Collection;
         }
     }
 
@@ -138,10 +120,12 @@ public class ServiceUsageReportBuilder(
 
             var properties = new List<PropertyValue>
             {
-                new(title, "@"),
+                new(WalletServiceDescriptionManager.MarkByok(title, record.Service), "@"),
                 CountValue(record.TotalQuantity),
                 new(serviceUnit, "@"),
+                // The whole amount, then how much of it the bonuses paid: the money of the wallet itself is the difference.
                 MoneyValue(record.TotalAmount),
+                MoneyValue(OperationSource.BonusAmountOf(record.Sources)),
                 new(record.Currency, "@")
             };
 

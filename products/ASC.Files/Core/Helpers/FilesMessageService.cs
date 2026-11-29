@@ -207,6 +207,11 @@ public class FilesMessageService(
             RootFolderTitle = rootFolderTitle
         };
 
+        if (IsInPrivateRoom(from, fromParents) || IsInPrivateRoom(to, toParents))
+        {
+            eventDescriptionTo.PrivateTitles = eventDescriptionFrom.PrivateTitles = GetPrivateTitles(target, [.. fromParents, from, .. toParents, to]);
+        }
+
         var crossEvent = true;
 
         if (from.RootFolderType == FolderType.VirtualRooms && to.RootFolderType == FolderType.VirtualRooms)
@@ -254,10 +259,10 @@ public class FilesMessageService(
         eventDescriptionFrom.ParentTitle = null;
         eventDescriptionFrom.ParentType = 0;
 
-        var toReferences = GetReferences(toParents);
-        var fromReferences = GetReferences(fromParents);
+        var toReferences = IsInAiProject(to, toParents) ? null : GetReferences(toParents);
+        var fromReferences = IsInAiProject(from, fromParents) ? null : GetReferences(fromParents);
 
-        toReferences.Add(new FilesAuditReference { EntryId = target.Id, EntryType = (byte)target.FileEntryType });
+        toReferences?.Add(new FilesAuditReference { EntryId = target.Id, EntryType = (byte)target.FileEntryType });
 
         var jsonTo = JsonSerializer.Serialize(eventDescriptionTo, _serializerOptions);
         messageService.SendHeadersMessage(action, MessageTarget.Create([target.Id, to.Id]), headers, Append(description, jsonTo), toReferences);
@@ -381,19 +386,26 @@ public class FilesMessageService(
 
         var desc = GetEventDescription(action, oldTitle, userid, userRole, room?.Id ?? -1, room?.Title, room is { FolderType: FolderType.AiRoom }, entry.CreateBy);
 
+        if (room is { SettingsPrivate: true })
+        {
+            desc.PrivateTitles = GetPrivateTitles(entry, parents, oldTitle);
+        }
+
         if (!HistoryService.TrackedActions.Contains(action))
         {
             return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), null);
         }
 
-        var references = parents.Where(x => !x.IsRoot).Select(x =>
-            new FilesAuditReference
-            {
-                EntryId = x.Id,
-                EntryType = (byte)x.FileEntryType
-            }).ToList();
+        var references = room is { FolderType: FolderType.AiProjectRoom }
+            ? null
+            : parents.Where(x => !x.IsRoot).Select(x =>
+                new FilesAuditReference
+                {
+                    EntryId = x.Id,
+                    EntryType = (byte)x.FileEntryType
+                }).ToList();
 
-        if (action is not (MessageAction.FileDeleted or MessageAction.FolderDeleted or MessageAction.RoomDeleted))
+        if (references != null && action is not (MessageAction.FileDeleted or MessageAction.FolderDeleted or MessageAction.RoomDeleted))
         {
             references.Add(new FilesAuditReference
             {
@@ -475,6 +487,20 @@ public class FilesMessageService(
         return desc;
     }
 
+    /// <summary>
+    /// The folders on the way to the entry and the entry itself when it is a folder. The name of a file is not on the
+    /// list: in a private room it is a generated one and says nothing.
+    /// </summary>
+    private static List<string> GetPrivateTitles(FileEntry<int> entry, IEnumerable<Folder<int>> parents, string oldTitle = null)
+    {
+        return parents.Where(x => !x.IsRoot).Select(x => x.Title)
+            .Append(entry is Folder<int> ? entry.Title : null)
+            .Append(oldTitle)
+            .Where(title => !string.IsNullOrEmpty(title))
+            .Distinct()
+            .ToList();
+    }
+
     private static string[] Append(string[] description, string value)
     {
         var newArray = new string[description.Length + 1];
@@ -492,6 +518,16 @@ public class FilesMessageService(
             FolderType.TRASH => FilesUCResource.Trash,
             _ => null
         };
+    }
+
+    private static bool IsInPrivateRoom(Folder<int> folder, List<Folder<int>> parents)
+    {
+        return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { SettingsPrivate: true };
+    }
+
+    private static bool IsInAiProject(Folder<int> folder, List<Folder<int>> parents)
+    {
+        return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { FolderType: FolderType.AiProjectRoom };
     }
 
     private static Folder<T> FindRoom<T>(Folder<T> folder, List<Folder<T>> parents)

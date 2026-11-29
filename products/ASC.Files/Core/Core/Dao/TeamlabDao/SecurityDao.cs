@@ -1,34 +1,34 @@
 ﻿// Copyright (C) Ascensio System SIA, 2009-2026
-// 
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using ASC.Files.Core.Mapping;
@@ -68,6 +68,64 @@ internal abstract class SecurityBaseDao<T>(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         await filesDbContext.RemoveSecuritiesAsync(tenantId, subject, ownerId, subjectType);
+    }
+
+    public async Task RemoveAiProjectMemberAsync(Guid userId, int projectId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tr = await context.Database.BeginTransactionAsync();
+
+            await context.DeleteForSetShareAsync(tenantId, userId, [projectId], [], FileEntryType.Folder);
+            await context.MarkProjectMemberThreadsDeletedAsync(tenantId, projectId, userId, deletedOn);
+
+            await tr.CommitAsync();
+        });
+    }
+
+    public async Task RemoveFromAiProjectsAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tr = await context.Database.BeginTransactionAsync();
+
+            await context.DeleteAiProjectSharesAsync(tenantId, userId);
+            await context.MarkAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
+
+            await tr.CommitAsync();
+        });
+    }
+
+    public async Task MarkAiProjectThreadsDeletedAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        await filesDbContext.MarkAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
+    }
+
+    public async Task MarkOwnedAiProjectThreadsDeletedAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        await filesDbContext.MarkOwnedAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
     }
 
     public async Task DeleteShareRecordsAsync(IEnumerable<FileShareRecord<T>> records)
@@ -165,9 +223,21 @@ internal abstract class SecurityBaseDao<T>(
             toInsert.EntryId = thirdPartyId;
             toInsert.InternalEntryId = internalId;
 
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            await filesDbContext.AddOrUpdateAsync(context => context.Security, toInsert);
-            await filesDbContext.SaveChangesAsync();
+            try
+            {
+                await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+                await filesDbContext.AddOrUpdateAsync(context => context.Security, toInsert);
+                await filesDbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The record was deleted between the lookup and the UPDATE (a concurrent revoke of the
+                // same link). Upsert once more on a fresh context: the row is gone, so it is inserted -
+                // the same result as updating an unknown link id sequentially.
+                await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+                await filesDbContext.AddOrUpdateAsync(context => context.Security, toInsert);
+                await filesDbContext.SaveChangesAsync();
+            }
         }
     }
 
@@ -231,10 +301,7 @@ internal abstract class SecurityBaseDao<T>(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var groupShare = await filesDbContext.Security
-            .Where(s => s.TenantId == tenantId && s.EntryId == mappedId && s.EntryType == entry.FileEntryType && s.Subject == groupId)
-            .Select(s => s.Share)
-            .FirstOrDefaultAsync();
+        var groupShare = await GetGroupShareAsync(filesDbContext, tenantId, mappedId, entry.FileEntryType, groupId);
 
         if (groupShare == FileShare.None)
         {
@@ -248,6 +315,9 @@ internal abstract class SecurityBaseDao<T>(
 
         if (!string.IsNullOrEmpty(text))
         {
+            // Normalised as in the count: where the database compares with regard to case, a value with an uppercase
+            // letter would otherwise give an empty page under a total.
+            text = GetSearchText(text);
             users = users.Where(u => u.FirstName.ToLower().Contains(text) || u.LastName.ToLower().Contains(text) || u.Email.ToLower().Contains(text));
         }
 
@@ -280,6 +350,16 @@ internal abstract class SecurityBaseDao<T>(
         }
     }
 
+    /// <summary>
+    /// The access the group has on the entry by a record of its own, or <see cref="FileShare.None"/> without one.
+    /// </summary>
+    private static async Task<FileShare> GetGroupShareAsync(FilesDbContext filesDbContext, int tenantId, string entryId, FileEntryType entryType, Guid groupId)
+    {
+        var record = await filesDbContext.EntrySharesBySubjectsAsync(tenantId, entryId, entryType, [groupId]).FirstOrDefaultAsync();
+
+        return record?.Share ?? FileShare.None;
+    }
+
     public async Task<int> GetGroupMembersWithSecurityCountAsync(FileEntry<T> entry, Guid groupId, string text)
     {
         if (entry == null)
@@ -288,8 +368,16 @@ internal abstract class SecurityBaseDao<T>(
         }
 
         var tenantId = _tenantManager.GetCurrentTenantId();
+        var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        // The same condition as the list: a group without access to the entry has no members to show here, and a count
+        // of any group would tell its size, and with a text whether a name or an email is among its members.
+        if (await GetGroupShareAsync(filesDbContext, tenantId, mappedId, entry.FileEntryType, groupId) == FileShare.None)
+        {
+            return 0;
+        }
 
         var q = filesDbContext.UserGroup.Where(g =>
             g.TenantId == tenantId && g.UserGroupId == groupId && !g.Removed && g.RefType == UserGroupRefType.Contains);
@@ -326,119 +414,102 @@ internal abstract class SecurityBaseDao<T>(
         text = GetSearchText(text);
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        var result = 0;
-        await using var ctx = await _dbContextFactory.CreateDbContextAsync();
-        var strategy = ctx.Database.CreateExecutionStrategy();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await strategy.ExecuteAsync(async () =>
+        var q = await GetPureSharesQuery(tenantId, entry, filterType, filesDbContext);
+        var textSearch = !string.IsNullOrEmpty(text);
+
+        if (filterType is not (ShareFilterType.User or ShareFilterType.Group or ShareFilterType.UserOrGroup))
         {
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            await using var tx = await filesDbContext.Database.BeginTransactionAsync();
+            return await q.CountAsync();
+        }
 
-            var everyoneGroup = GetEveryoneGroup(tenantId);
-            await filesDbContext.Groups.AddAsync(everyoneGroup);
-            await filesDbContext.SaveChangesAsync();
-            var q = await GetPureSharesQuery(tenantId, entry, filterType, filesDbContext);
-            var textSearch = !string.IsNullOrEmpty(text);
+        switch (filterType)
+        {
+            case ShareFilterType.UserOrGroup:
+                {
+                    var userQuery = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id, (security, user) => new { security, user });
+                    var groupQuery = GetGroupShareRecords(q, filesDbContext, 1);
 
-            if (filterType is not (ShareFilterType.User or ShareFilterType.Group or ShareFilterType.UserOrGroup))
-            {
-                result = await q.CountAsync();
-                return;
-            }
-
-            switch (filterType)
-            {
-                case ShareFilterType.UserOrGroup:
+                    if (textSearch)
                     {
-                        var userQuery = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id, (security, user) => new { security, user });
-                        var groupQuery = q.Join(filesDbContext.Groups, s => s.Subject, g => g.Id, (security, group) => new { security, group });
-
-                        if (textSearch)
-                        {
-                            userQuery = userQuery.Where(r => !r.user.Removed && (r.user.FirstName.ToLower().Contains(text) || r.user.LastName.ToLower().Contains(text) || r.user.Email.ToLower().Contains(text)));
-                            groupQuery = groupQuery.Where(r => r.group.Name.ToLower().Contains(text));
-                        }
-
-                        var userQuery1 = userQuery.GroupJoin(filesDbContext.UserGroup,
-                                x => new
-                                {
-                                    TenantId = tenantId,
-                                    Userid = x.user.Id,
-                                    UserGroupId = Constants.GroupGuest.ID,
-                                    RefType = UserGroupRefType.Contains,
-                                    Removed = false
-                                },
-                                ug => new
-                                {
-                                    ug.TenantId,
-                                    ug.Userid,
-                                    ug.UserGroupId,
-                                    ug.RefType,
-                                    ug.Removed
-                                },
-                                (x, ug) => new { x.security, x.user, ug })
-                            .SelectMany(
-                                x => x.ug.DefaultIfEmpty(),
-                                (x, ug) => new { x.security, x.user, ug });
-
-                        var userQuery2 = userQuery1.Select(r => new SecurityOrderRecord
-                        {
-                            Security = r.security,
-                            Order = r.user.ActivationStatus == EmployeeActivationStatus.Pending
-                                ? 4
-                                : r.ug != null
-                                    ? 3
-                                    : r.security.Share == FileShare.RoomManager
-                                        ? 0
-                                        : 2,
-                            Name = r.user.ActivationStatus == EmployeeActivationStatus.Pending ? r.user.Email : r.user.FirstName
-                        });
-
-                        var groupQuery1 = groupQuery.Select(r => new SecurityOrderRecord { Security = r.security, Order = 1, Name = r.group.Name });
-
-                        q = userQuery2.Concat(groupQuery1)
-                            .Select(r => r.Security);
-
-                        break;
+                        userQuery = userQuery.Where(r => !r.user.Removed && (r.user.FirstName.ToLower().Contains(text) || r.user.LastName.ToLower().Contains(text) || r.user.Email.ToLower().Contains(text)));
+                        groupQuery = groupQuery.Where(r => r.Name.ToLower().Contains(text));
                     }
-                case ShareFilterType.User:
+
+                    var userQuery1 = userQuery.GroupJoin(filesDbContext.UserGroup,
+                            x => new
+                            {
+                                TenantId = tenantId,
+                                Userid = x.user.Id,
+                                UserGroupId = Constants.GroupGuest.ID,
+                                RefType = UserGroupRefType.Contains,
+                                Removed = false
+                            },
+                            ug => new
+                            {
+                                ug.TenantId,
+                                ug.Userid,
+                                ug.UserGroupId,
+                                ug.RefType,
+                                ug.Removed
+                            },
+                            (x, ug) => new { x.security, x.user, ug })
+                        .SelectMany(
+                            x => x.ug.DefaultIfEmpty(),
+                            (x, ug) => new { x.security, x.user, ug });
+
+                    var userQuery2 = userQuery1.Select(r => new SecurityOrderRecord
                     {
-                        var q1 = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
-                            (s, u) => new SecurityUserRecord { Security = s, User = u }).Where(r => !r.User.Removed);
+                        Security = r.security,
+                        Order = r.user.ActivationStatus == EmployeeActivationStatus.Pending
+                            ? 4
+                            : r.ug != null
+                                ? 3
+                                : r.security.Share == FileShare.RoomManager
+                                    ? 0
+                                    : 2,
+                        Name = r.user.ActivationStatus == EmployeeActivationStatus.Pending ? r.user.Email : r.user.FirstName
+                    });
 
-                        if (textSearch)
-                        {
-                            q1 = q1.Where(r => r.User.FirstName.ToLower().Contains(text) || r.User.LastName.ToLower().Contains(text) || r.User.Email.ToLower().Contains(text));
-                        }
+                    q = userQuery2.Concat(groupQuery)
+                        .Select(r => r.Security);
 
-                        if (status.HasValue)
-                        {
-                            q1 = q1.Where(s => s.User.ActivationStatus == status.Value);
-                        }
+                    break;
+                }
+            case ShareFilterType.User:
+                {
+                    var q1 = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
+                        (s, u) => new SecurityUserRecord { Security = s, User = u }).Where(r => !r.User.Removed);
 
-                        q = q1.Select(r => r.Security);
-                        break;
-                    }
-                case ShareFilterType.Group:
+                    if (textSearch)
                     {
-                        var q1 = q.Join(filesDbContext.Groups, s => s.Subject, g => g.Id,
-                                (security, group) => new SecurityOrderRecord { Security = security, Order = 0, Name = group.Name });
-
-                        if (textSearch)
-                        {
-                            q1 = q1.Where(r => r.Name.ToLower().Contains(text));
-                        }
-
-                        q = q1.Select(r => r.Security);
-                        break;
+                        q1 = q1.Where(r => r.User.FirstName.ToLower().Contains(text) || r.User.LastName.ToLower().Contains(text) || r.User.Email.ToLower().Contains(text));
                     }
-            }
 
-            result = await q.CountAsync();
-        });
+                    if (status.HasValue)
+                    {
+                        q1 = q1.Where(s => s.User.ActivationStatus == status.Value);
+                    }
 
-        return result;
+                    q = q1.Select(r => r.Security);
+                    break;
+                }
+            case ShareFilterType.Group:
+                {
+                    var q1 = GetGroupShareRecords(q, filesDbContext, 0);
+
+                    if (textSearch)
+                    {
+                        q1 = q1.Where(r => r.Name.ToLower().Contains(text));
+                    }
+
+                    q = q1.Select(r => r.Security);
+                    break;
+                }
+        }
+
+        return await q.CountAsync();
     }
 
     public async IAsyncEnumerable<FileShareRecord<T>> GetPureSharesAsync(FileEntry<T> entry, ShareFilterType filterType, EmployeeActivationStatus? status, string text, int offset = 0, int count = -1)
@@ -453,211 +524,179 @@ internal abstract class SecurityBaseDao<T>(
         var searchByText = !string.IsNullOrEmpty(text);
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        var result = new List<FileShareRecord<T>>();
-        await using var ctx = await _dbContextFactory.CreateDbContextAsync();
-        var strategy = ctx.Database.CreateExecutionStrategy();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await strategy.ExecuteAsync(async () =>
+        var q = await GetPureSharesQuery(tenantId, entry, filterType, filesDbContext);
+
+        switch (filterType)
         {
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            await using var tx = await filesDbContext.Database.BeginTransactionAsync();
+            case ShareFilterType.User when entry is IFolder { IsRoom: true }:
+                {
+                    var predicate = ShareCompareHelper.GetCompareExpression<SecurityUserRecord>(s => s.Security.Share, entry.RootFolderType);
 
-            var everyoneGroup = GetEveryoneGroup(tenantId);
-            await filesDbContext.Groups.AddAsync(everyoneGroup);
-            await filesDbContext.SaveChangesAsync();
+                    var q1 = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
+                        (security, user) => new SecurityUserRecord { Security = security, User = user })
+                        .Where(r => !r.User.Removed);
 
-            var q = await GetPureSharesQuery(tenantId, entry, filterType, filesDbContext);
-
-            switch (filterType)
-            {
-                case ShareFilterType.User when entry is IFolder { IsRoom: true }:
+                    if (searchByText)
                     {
-                        var predicate = ShareCompareHelper.GetCompareExpression<SecurityUserRecord>(s => s.Security.Share, entry.RootFolderType);
-
-                        var q1 = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
-                            (security, user) => new SecurityUserRecord { Security = security, User = user })
-                            .Where(r => !r.User.Removed);
-
-                        if (searchByText)
-                        {
-                            q1 = q1.Where(r => r.User.FirstName.ToLower().Contains(text) || r.User.LastName.ToLower().Contains(text) || r.User.Email.ToLower().Contains(text));
-                        }
-
-                        if (status.HasValue)
-                        {
-                            q1 = q1.Where(r => r.User.ActivationStatus == status.Value);
-                        }
-
-                        q = q1.OrderBy(r => r.User.ActivationStatus)
-                            .ThenBy(predicate)
-                            .ThenBy(r => r.User.FirstName)
-                            .Select(r => r.Security);
-                        break;
+                        q1 = q1.Where(r => r.User.FirstName.ToLower().Contains(text) || r.User.LastName.ToLower().Contains(text) || r.User.Email.ToLower().Contains(text));
                     }
-                case ShareFilterType.Group:
+
+                    if (status.HasValue)
                     {
-                        var q1 = q.Join(filesDbContext.Groups, s => s.Subject, g => g.Id,
-                                (security, group) => new SecurityOrderRecord { Security = security, Order = 0, Name = group.Name });
-
-                        if (searchByText)
-                        {
-                            q1 = q1.Where(r => r.Name.ToLower().Contains(text));
-                        }
-
-                        var predicate = ShareCompareHelper.GetCompareExpression<SecurityOrderRecord>(s => s.Security.Share, entry.RootFolderType);
-
-                        q = q1.OrderBy(predicate)
-                            .ThenBy(r => r.Name)
-                            .Select(r => r.Security);
-                        break;
+                        q1 = q1.Where(r => r.User.ActivationStatus == status.Value);
                     }
-                case ShareFilterType.UserOrGroup:
+
+                    q = q1.OrderBy(r => (r.User.ActivationStatus & EmployeeActivationStatus.Activated) == EmployeeActivationStatus.Activated
+                            ? 0
+                            : r.User.ActivationStatus == EmployeeActivationStatus.Pending
+                                ? 2
+                                : 1)
+                        .ThenBy(predicate)
+                        .ThenBy(r => r.User.ActivationStatus == EmployeeActivationStatus.Pending ? r.User.Email : r.User.FirstName)
+                        .Select(r => r.Security);
+                    break;
+                }
+            case ShareFilterType.Group:
+                {
+                    var q1 = GetGroupShareRecords(q, filesDbContext, 0);
+
+                    if (searchByText)
                     {
-                        var predicate = ShareCompareHelper.GetCompareExpression<SecurityOrderRecord>(r => r.Security.Share, entry.RootFolderType);
-
-                        var userQuery = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
-                            (security, user) => new { security, user });
-
-                        var groupQuery = q.Join(filesDbContext.Groups, s => s.Subject, g => g.Id,
-                            (security, group) => new { security, group });
-
-                        if (searchByText)
-                        {
-                            userQuery = userQuery.Where(r =>
-                                !r.user.Removed && (r.user.FirstName.ToLower().Contains(text) || r.user.LastName.ToLower().Contains(text) || r.user.Email.ToLower().Contains(text)));
-                            groupQuery = groupQuery.Where(r => r.group.Name.ToLower().Contains(text));
-                        }
-
-                        var userQuery1 = userQuery.GroupJoin(filesDbContext.UserGroup,
-                                x => new
-                                {
-                                    TenantId = tenantId,
-                                    Userid = x.user.Id,
-                                    UserGroupId = Constants.GroupGuest.ID,
-                                    RefType = UserGroupRefType.Contains,
-                                    Removed = false
-                                },
-                                ug => new
-                                {
-                                    ug.TenantId,
-                                    ug.Userid,
-                                    ug.UserGroupId,
-                                    ug.RefType,
-                                    ug.Removed
-                                },
-                                (x, ug) => new { x.security, x.user, ug })
-                            .SelectMany(
-                                x => x.ug.DefaultIfEmpty(),
-                                (x, ug) => new { x.security, x.user, ug });
-
-                        var userQuery2 = userQuery1.Select(r => new SecurityOrderRecord
-                        {
-                            Security = r.security,
-                            Order = r.user.ActivationStatus == EmployeeActivationStatus.Pending
-                                ? 4
-                                : r.ug != null
-                                    ? 3
-                                    : r.security.Share == FileShare.RoomManager
-                                        ? 0
-                                        : 2,
-                            Name = r.user.ActivationStatus == EmployeeActivationStatus.Pending ? r.user.Email : r.user.FirstName
-                        });
-
-                        var groupQuery1 = groupQuery.Select(r => new SecurityOrderRecord { Security = r.security, Order = 1, Name = r.group.Name });
-
-                        q = userQuery2.Concat(groupQuery1)
-                            .OrderBy(r => r.Order)
-                            .ThenBy(predicate)
-                            .ThenBy(r => r.Name)
-                            .Select(r => r.Security);
-
-                        break;
+                        q1 = q1.Where(r => r.Name.ToLower().Contains(text));
                     }
-                case ShareFilterType.ExternalLink:
+
+                    var predicate = ShareCompareHelper.GetCompareExpression<SecurityOrderRecord>(s => s.Security.Share, entry.RootFolderType);
+
+                    q = q1.OrderBy(predicate)
+                        .ThenBy(r => r.Name)
+                        .Select(r => r.Security);
+                    break;
+                }
+            case ShareFilterType.UserOrGroup:
+                {
+                    var predicate = ShareCompareHelper.GetCompareExpression<SecurityOrderRecord>(r => r.Security.Share, entry.RootFolderType);
+
+                    var userQuery = q.Join(filesDbContext.Users, s => s.Subject, u => u.Id,
+                        (security, user) => new { security, user });
+
+                    var groupQuery = GetGroupShareRecords(q, filesDbContext, 1);
+
+                    if (searchByText)
                     {
-            var predicate = ShareCompareHelper.GetCompareExpression<DbFilesSecurity>(s => s.Share, entry.RootFolderType);
-                        q = q.OrderByDescending(x => x.SubjectType).ThenBy(predicate);
-                        break;
+                        userQuery = userQuery.Where(r =>
+                            !r.user.Removed && (r.user.FirstName.ToLower().Contains(text) || r.user.LastName.ToLower().Contains(text) || r.user.Email.ToLower().Contains(text)));
+                        groupQuery = groupQuery.Where(r => r.Name.ToLower().Contains(text));
                     }
-                default:
+
+                    var userQuery1 = userQuery.GroupJoin(filesDbContext.UserGroup,
+                            x => new
+                            {
+                                TenantId = tenantId,
+                                Userid = x.user.Id,
+                                UserGroupId = Constants.GroupGuest.ID,
+                                RefType = UserGroupRefType.Contains,
+                                Removed = false
+                            },
+                            ug => new
+                            {
+                                ug.TenantId,
+                                ug.Userid,
+                                ug.UserGroupId,
+                                ug.RefType,
+                                ug.Removed
+                            },
+                            (x, ug) => new { x.security, x.user, ug })
+                        .SelectMany(
+                            x => x.ug.DefaultIfEmpty(),
+                            (x, ug) => new { x.security, x.user, ug });
+
+                    var userQuery2 = userQuery1.Select(r => new SecurityOrderRecord
                     {
-                        var predicate = ShareCompareHelper.GetCompareExpression<DbFilesSecurity>(s => s.Share, entry.RootFolderType);
-            q = q.OrderBy(predicate);
-                        break;
-                    }
-            }
+                        Security = r.security,
+                        Order = r.user.ActivationStatus == EmployeeActivationStatus.Pending
+                            ? 4
+                            : r.ug != null
+                                ? 3
+                                : r.security.Share == FileShare.RoomManager
+                                    ? 0
+                                    : 2,
+                        Name = r.user.ActivationStatus == EmployeeActivationStatus.Pending ? r.user.Email : r.user.FirstName
+                    });
 
-            if (offset > 0)
-            {
-                q = q.Skip(offset);
-            }
+                    q = userQuery2.Concat(groupQuery)
+                        .OrderBy(r => r.Order)
+                        .ThenBy(predicate)
+                        .ThenBy(r => r.Name)
+                        .Select(r => r.Security);
 
-            if (count > 0)
-            {
-                q = q.Take(count);
-            }
+                    break;
+                }
+            case ShareFilterType.ExternalLink:
+                {
+                    var predicate = ShareCompareHelper.GetCompareExpression<DbFilesSecurity>(s => s.Share, entry.RootFolderType);
+                    q = q.OrderByDescending(x => x.SubjectType).ThenBy(predicate);
+                    break;
+                }
+            default:
+                {
+                    var predicate = ShareCompareHelper.GetCompareExpression<DbFilesSecurity>(s => s.Share, entry.RootFolderType);
+                    q = q.OrderBy(predicate);
+                    break;
+                }
+        }
 
-            await foreach (var r in q.ToAsyncEnumerable())
-            {
-                result.Add(await ToFileShareRecordAsync(r));
-            }
-        });
-
-        foreach(var r in result)
+        if (offset > 0)
         {
-            yield return r;
+            q = q.Skip(offset);
+        }
+
+        if (count > 0)
+        {
+            q = q.Take(count);
+        }
+
+        // read everything first: mapping a record queries the id mapping through another context
+        var records = await q.ToListAsync();
+
+        foreach (var r in records)
+        {
+            yield return await ToFileShareRecordAsync(r);
         }
     }
 
-    public async IAsyncEnumerable<GroupInfoWithShared> GetGroupsWithSharedAsync(FileEntry<T> entry, string text, bool excludeShared, int offset, int count, IEnumerable<Guid> parentUserIds)
+    public async IAsyncEnumerable<GroupInfoWithShared> GetGroupsWithSharedAsync(FileEntry<T> entry, string text, bool excludeShared, bool everyoneOnly, int offset, int count, IEnumerable<Guid> parentUserIds)
     {
         if (entry == null || count == 0)
         {
             yield break;
         }
 
-        List<GroupInfoWithShared> result = [];
-
         var tenantId = _tenantManager.GetCurrentTenantId();
         var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
-        await using var ctx = await _dbContextFactory.CreateDbContextAsync();
-        var strategy = ctx.Database.CreateExecutionStrategy();
 
-        await strategy.ExecuteAsync(async () =>
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var q = GetGroupsWithSharedQuery(tenantId, mappedId, text, entry, excludeShared, everyoneOnly, filesDbContext, parentUserIds);
+
+        if (offset > 0)
         {
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            await using var tx = await filesDbContext.Database.BeginTransactionAsync();
+            q = q.Skip(offset);
+        }
 
-            var everyoneGroup = GetEveryoneGroup(tenantId);
-            await filesDbContext.Groups.AddAsync(everyoneGroup);
-            await filesDbContext.SaveChangesAsync();
-
-            var q = GetGroupsWithSharedQuery(tenantId, mappedId, text, entry, excludeShared, filesDbContext, parentUserIds);
-
-            if (offset > 0)
-            {
-                q = q.Skip(offset);
-            }
-
-            if (count > 0)
-            {
-                q = q.Take(count);
-            }
-
-            foreach (var r in await q.ToListAsync())
-            {
-                result.Add(new GroupInfoWithShared { GroupInfo = r.Group.MapToGroupInfo(), Shared = r.Shared });
-            }
-
-        });
-
-        foreach (var r in result)
+        if (count > 0)
         {
-            yield return r;
+            q = q.Take(count);
+        }
+
+        foreach (var r in await q.ToListAsync())
+        {
+            yield return new GroupInfoWithShared { GroupInfo = r.Group.MapToGroupInfo(), Shared = r.Shared };
         }
     }
 
-    public async Task<int> GetGroupsWithSharedCountAsync(FileEntry<T> entry, string text, bool excludeShared, IEnumerable<Guid> parentUserIds)
+    public async Task<int> GetGroupsWithSharedCountAsync(FileEntry<T> entry, string text, bool excludeShared, bool everyoneOnly, IEnumerable<Guid> parentUserIds)
     {
         if (entry == null)
         {
@@ -665,48 +704,89 @@ internal abstract class SecurityBaseDao<T>(
         }
 
         var tenantId = _tenantManager.GetCurrentTenantId();
+        var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
 
-        await using var ctx = await _dbContextFactory.CreateDbContextAsync();
-        var strategy = ctx.Database.CreateExecutionStrategy();
-        var count = 0;
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await strategy.ExecuteAsync(async () =>
-        {
-            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-            await using var tx = await filesDbContext.Database.BeginTransactionAsync();
+        var q = GetGroupsWithSharedQuery(tenantId, mappedId, text, entry, excludeShared, everyoneOnly, filesDbContext, parentUserIds);
 
-            var everyoneGroup = GetEveryoneGroup(tenantId);
-
-            await filesDbContext.Groups.AddAsync(everyoneGroup);
-
-            await filesDbContext.SaveChangesAsync();
-
-            var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
-
-            var q = GetGroupsWithSharedQuery(tenantId, mappedId, text, entry, excludeShared, filesDbContext,  parentUserIds);
-
-            count = await q.CountAsync();
-        });
-
-        return count;
+        return await q.CountAsync();
     }
 
-    private static DbGroup GetEveryoneGroup(int tenantId)
+    /// <summary>
+    /// The share records of groups with the group name. The system group Everyone has no row in
+    /// <c>core_group</c>, so its records are matched by subject and named from the constant.
+    /// </summary>
+    // Not precompiled on purpose: composed per filterType on top of GetPureSharesQuery, whose source can be FromSqlRaw
+    private static IQueryable<SecurityOrderRecord> GetGroupShareRecords(IQueryable<DbFilesSecurity> q, FilesDbContext filesDbContext, int order)
     {
-        var everyoneGroup = new DbGroup
-        {
-            Id = Constants.GroupEveryone.ID,
-            Name = Constants.GroupEveryone.Name,
-            TenantId = tenantId,
-            LastModified = DateTime.UtcNow,
-            CategoryId = Constants.GroupEveryone.CategoryID
-        };
-        return everyoneGroup;
+        var everyoneId = Constants.GroupEveryone.ID;
+        var everyoneName = Constants.GroupEveryone.Name;
+
+        return q.GroupJoin(filesDbContext.Groups, s => s.Subject, g => g.Id, (security, groups) => new { security, groups })
+            .SelectMany(x => x.groups.DefaultIfEmpty(), (x, group) => new { x.security, group })
+            .Where(r => r.group != null || r.security.Subject == everyoneId)
+            .Select(r => new SecurityOrderRecord
+            {
+                Security = r.security,
+                Order = order,
+                Name = r.group != null ? r.group.Name : everyoneName
+            });
     }
 
-    private IQueryable<GroupWithShared> GetGroupsWithSharedQuery(int tenantId, string entryId, string text, FileEntry entry, bool excludeShared, FilesDbContext filesDbContext, IEnumerable<Guid> parentUserIds)
+    /// <summary>
+    /// The portal's groups plus the system group Everyone. Everyone has no row in <c>core_group</c>,
+    /// so it is added as one constant row per tenant, taken from <c>tenants_tenants</c>.
+    /// </summary>
+    // Not precompiled on purpose: the base of GetGroupsWithSharedQuery, which adds an optional name filter and one of two share joins
+    private static IQueryable<DbGroup> GetGroupsWithEveryone(int tenantId, FilesDbContext filesDbContext)
     {
-        var q = filesDbContext.Groups.Where(g => g.TenantId == tenantId && !g.Removed);
+        var everyoneId = Constants.GroupEveryone.ID;
+        var everyoneName = Constants.GroupEveryone.Name;
+        var everyoneCategoryId = Constants.GroupEveryone.CategoryID;
+
+        var groups = filesDbContext.Groups
+            .Where(g => g.TenantId == tenantId && !g.Removed)
+            .Select(g => new DbGroup
+            {
+                TenantId = g.TenantId,
+                Id = g.Id,
+                Name = g.Name,
+                CategoryId = g.CategoryId,
+                ParentId = g.ParentId,
+                Sid = g.Sid,
+                Removed = g.Removed,
+                LastModified = g.LastModified
+            });
+
+        var everyone = filesDbContext.Tenants
+            .Where(t => t.Id == tenantId)
+            .Select(t => new DbGroup
+            {
+                TenantId = t.Id,
+                Id = everyoneId,
+                Name = everyoneName,
+                CategoryId = everyoneCategoryId,
+                ParentId = null,
+                Sid = null,
+                Removed = false,
+                LastModified = t.CreationDateTime
+            });
+
+        return groups.Concat(everyone);
+    }
+
+    private IQueryable<GroupWithShared> GetGroupsWithSharedQuery(int tenantId, string entryId, string text, FileEntry entry, bool excludeShared, bool everyoneOnly, FilesDbContext filesDbContext, IEnumerable<Guid> parentUserIds)
+    {
+        var q = GetGroupsWithEveryone(tenantId, filesDbContext);
+
+        // Not precompiled on purpose: an optional predicate could be compiled, but the query it narrows is built per
+        // call from the request filters (text, excludeShared) and has no compiled form to add it to.
+        if (everyoneOnly)
+        {
+            var everyoneId = Constants.GroupEveryone.ID;
+            q = q.Where(g => g.Id == everyoneId);
+        }
 
         if (!string.IsNullOrEmpty(text))
         {
@@ -730,9 +810,9 @@ internal abstract class SecurityBaseDao<T>(
     }
 
     public async IAsyncEnumerable<UserInfoWithShared> GetUsersWithSharedAsync(FileEntry<T> entry, string text, EmployeeStatus? employeeStatus, EmployeeActivationStatus? activationStatus,
-        bool excludeShared, bool includeShared, string separator, bool includeStrangers, Area area, bool? invitedByMe, Guid? inviterId, IEnumerable<EmployeeType> employeeTypes, IEnumerable<Guid> parentUserIds, int offset = 0, int count = -1)
+        bool excludeShared, bool includeShared, bool sharedVisible, string separator, bool includeStrangers, IReadOnlyCollection<Guid> knownToSubjects, IEnumerable<Guid> knownFromShares, Area area, bool? invitedByMe, Guid? inviterId, IEnumerable<EmployeeType> employeeTypes, IEnumerable<Guid> parentUserIds, int offset = 0, int count = -1)
     {
-        if (entry == null || count == 0)
+        if (entry == null || count == 0 || (includeShared && !sharedVisible))
         {
             yield break;
         }
@@ -741,8 +821,8 @@ internal abstract class SecurityBaseDao<T>(
         var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        var q1 = GetUsersWithSharedQuery(tenantId, mappedId, entry, text, employeeStatus, activationStatus, excludeShared, includeShared, filesDbContext, separator,
-            includeStrangers, area, invitedByMe, inviterId, employeeTypes, parentUserIds);
+        var q1 = GetUsersWithSharedQuery(tenantId, mappedId, entry, text, employeeStatus, activationStatus, excludeShared, includeShared, sharedVisible, filesDbContext, separator,
+            includeStrangers, knownToSubjects, knownFromShares, area, invitedByMe, inviterId, employeeTypes, parentUserIds);
 
         if (offset > 0)
         {
@@ -761,9 +841,9 @@ internal abstract class SecurityBaseDao<T>(
     }
 
     public async Task<int> GetUsersWithSharedCountAsync(FileEntry<T> entry, string text, EmployeeStatus? employeeStatus, EmployeeActivationStatus? activationStatus,
-        bool excludeShared, bool includeShared, string separator, bool includeStrangers, Area area, bool? invitedByMe, Guid? inviterId, IEnumerable<EmployeeType> employeeTypes, IEnumerable<Guid> parentUserIds)
+        bool excludeShared, bool includeShared, bool sharedVisible, string separator, bool includeStrangers, IReadOnlyCollection<Guid> knownToSubjects, IEnumerable<Guid> knownFromShares, Area area, bool? invitedByMe, Guid? inviterId, IEnumerable<EmployeeType> employeeTypes, IEnumerable<Guid> parentUserIds)
     {
-        if (entry == null)
+        if (entry == null || (includeShared && !sharedVisible))
         {
             return 0;
         }
@@ -772,7 +852,7 @@ internal abstract class SecurityBaseDao<T>(
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var (mappedId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
 
-        var q1 = GetUsersWithSharedQuery(tenantId, mappedId, entry, text, employeeStatus, activationStatus, excludeShared, includeShared, filesDbContext, separator, includeStrangers, area, invitedByMe, inviterId, employeeTypes, parentUserIds);
+        var q1 = GetUsersWithSharedQuery(tenantId, mappedId, entry, text, employeeStatus, activationStatus, excludeShared, includeShared, sharedVisible, filesDbContext, separator, includeStrangers, knownToSubjects, knownFromShares, area, invitedByMe, inviterId, employeeTypes, parentUserIds);
 
         return await q1.CountAsync();
     }
@@ -786,9 +866,12 @@ internal abstract class SecurityBaseDao<T>(
         EmployeeActivationStatus? activationStatus,
         bool excludeShared,
         bool includeShared,
+        bool sharedVisible,
         FilesDbContext filesDbContext,
         string separator,
         bool includeStrangers,
+        IReadOnlyCollection<Guid> knownToSubjects,
+        IEnumerable<Guid> knownFromShares,
         Area area,
         bool? invitedByMe,
         Guid? inviterId,
@@ -798,6 +881,13 @@ internal abstract class SecurityBaseDao<T>(
         var q = filesDbContext.Users
             .Where(u => u.TenantId == tenantId && !u.Removed);
 
+        // The guests stay filtered by the caller's relations below, as for a room admin: a share to a guest is
+        // accepted only for a related one (CanUserShareAnotherUserAsync), so a guest met in a room only is not offered.
+        if (knownToSubjects != null)
+        {
+            q = FilterByKnownTo(q, tenantId, _authContext.CurrentAccount.ID, knownToSubjects, knownFromShares, filesDbContext);
+        }
+
         if (employeeStatus.HasValue)
         {
             q = q.Where(u => u.Status == employeeStatus.Value);
@@ -806,6 +896,14 @@ internal abstract class SecurityBaseDao<T>(
         if (activationStatus.HasValue)
         {
             q = q.Where(u => u.ActivationStatus == activationStatus.Value);
+        }
+
+        // Who invited an account is shown to DocSpace admins only (includeStrangers is set for them alone), so anybody
+        // else - a room admin as well as a caller limited to the accounts it knows - may filter by itself as the
+        // inviter but not by another account: the filter would tell it whom that account invited.
+        if (!includeStrangers && inviterId.HasValue && inviterId.Value != _authContext.CurrentAccount.ID)
+        {
+            inviterId = null;
         }
 
         q = UserQueryHelper.FilterByInviter(q, invitedByMe, inviterId, _authContext.CurrentAccount.ID);
@@ -903,7 +1001,12 @@ internal abstract class SecurityBaseDao<T>(
 
         q = UserQueryHelper.FilterByText(q, text, separator);
 
-        var q1 = excludeShared
+        // Who has access to the entry is told only to a caller that may see its access list (FileSharing.CanSeeSharesAsync):
+        // otherwise a reader of somebody's document would learn which of its contacts the document is shared with.
+        // includeShared without it is answered with nothing before the query is built.
+        var q1 = !sharedVisible
+            ? q.Select(u => new UserWithShared { User = u, Shared = false })
+            : excludeShared
             ? q.Where(u =>
                     !filesDbContext.Security.Any(s =>
                         s.TenantId == tenantId &&
@@ -997,10 +1100,140 @@ internal abstract class SecurityBaseDao<T>(
         }
 
         q1 = q1
-            .OrderBy(u => u.User.ActivationStatus)
-            .ThenBy(u => u.User.FirstName);
+            .OrderBy(u => (u.User.ActivationStatus & EmployeeActivationStatus.Activated) == EmployeeActivationStatus.Activated
+                ? 0
+                : u.User.ActivationStatus == EmployeeActivationStatus.Pending
+                    ? 2
+                    : 1)
+            .ThenBy(u => u.User.ActivationStatus == EmployeeActivationStatus.Pending ? u.User.Email : u.User.FirstName);
 
         return q1;
+    }
+
+    /// <summary>
+    /// Keeps the users the caller already works with: the owners and the members of the rooms it is in, directly or
+    /// through a group, the members of the groups added to those rooms, the accounts it is related to, and the accounts
+    /// in the access list of the entry as the caller sees it (<paramref name="knownFromShares"/>: the records on the
+    /// entry and its parent folders without the Restrict ones, empty unless the caller may see that list). The records
+    /// on the entry are never read here on their own: a caller that may only read the entry would learn whom else it is
+    /// shared with. The owner of a room has no record of its own - it is the author of the room folder - so it is read
+    /// from there. Restricted access is no membership - neither a Restrict record of its own, nor one that takes a
+    /// member of a group out of a room the group is in, nor one in the access list of the entry, which any member of a
+    /// room sees - and room templates are not rooms. A room in the archive stays a room of its members: they still
+    /// open it there and see each other in its access list, so its owner and members remain known to them.
+    /// Rooms on third-party storage are not taken into account: their records carry no internal folder id
+    /// to check the room type by.
+    /// </summary>
+    /// <remarks>
+    /// The known users are collected first, as one deduplicated set, and the users are joined to it, so the cost
+    /// follows the number of known users rather than the size of the portal - the count has no page limit to stop
+    /// at. Every branch selects <c>core_user.id</c> itself: the user ids of the other tables have different column
+    /// types, which a set operation does not accept. The caller's subjects come in as a list of values, so its rooms
+    /// are found through the subject index: with the caller's groups looked up in a subquery, or with the sets
+    /// written as correlated <c>Any</c> calls, every room of the portal was scanned.
+    /// <para>
+    /// Not precompiled on purpose: the set of known users has a fixed shape, but it is joined into the query of
+    /// <c>GetUsersWithSharedQuery</c>, which is built per call from the request filters (area, types, inviter, text,
+    /// shared) and has no compiled form to join it to. Read on its own it would come back as a list of ids for an
+    /// <c>IN</c>, as long as the caller's rooms are populous.
+    /// </para>
+    /// <para>
+    /// The set is evaluated once for the count and once for the page, and the caller's rooms are read by three of
+    /// its branches, so the cost follows the members of the caller's rooms: for a caller in 200 rooms of 500 members
+    /// that is about 100 000 access records to deduplicate per statement.
+    /// </para>
+    /// </remarks>
+    private static IQueryable<User> FilterByKnownTo(
+        IQueryable<User> q,
+        int tenantId,
+        Guid currentUserId,
+        IReadOnlyCollection<Guid> knownToSubjects,
+        IEnumerable<Guid> knownFromShares,
+        FilesDbContext filesDbContext)
+    {
+        var roomTypes = DocSpaceHelper.RoomTypes;
+        var users = filesDbContext.Users.Where(u => u.TenantId == tenantId);
+
+        // A Restrict record is no membership, and a room the caller is restricted from personally is hidden from it
+        // even when one of its groups has access (the same rule as the room listing in FolderDao). Room templates
+        // keep a room type but live under the RoomTemplates root: access to one only allows to create rooms from it.
+        var callerRooms =
+            from mine in filesDbContext.Security
+            join folder in filesDbContext.Folders on mine.InternalEntryId equals folder.Id
+            join parent in filesDbContext.Folders on folder.ParentId equals parent.Id
+            where mine.TenantId == tenantId &&
+                  mine.EntryType == FileEntryType.Folder &&
+                  mine.Share != Security.FileShare.Restrict &&
+                  knownToSubjects.Contains(mine.Subject) &&
+                  folder.TenantId == tenantId &&
+                  roomTypes.Contains(folder.FolderType) &&
+                  parent.FolderType != FolderType.RoomTemplates &&
+                  !filesDbContext.Security.Any(r =>
+                      r.TenantId == tenantId &&
+                      r.EntryId == mine.EntryId &&
+                      r.EntryType == FileEntryType.Folder &&
+                      r.Subject == currentUserId &&
+                      r.Share == Security.FileShare.Restrict)
+            select new { mine.TenantId, mine.EntryId, mine.EntryType, folder.CreateBy };
+
+        var roomSubjects =
+            from room in callerRooms
+            join other in filesDbContext.Security
+                on new { room.TenantId, room.EntryId, room.EntryType } equals new { other.TenantId, other.EntryId, other.EntryType }
+            where other.Share != Security.FileShare.Restrict
+            select other;
+
+        var roomOwners =
+            from room in callerRooms
+            join u in users on room.CreateBy equals u.Id
+            select u.Id;
+
+        var roomUsers =
+            from other in roomSubjects
+            join u in users on other.Subject equals u.Id
+            where other.SubjectType == SubjectType.User
+            select u.Id;
+
+        var roomGroups = roomSubjects
+            .Where(s => s.SubjectType == SubjectType.Group)
+            .Select(s => new { s.EntryId, GroupId = s.Subject })
+            .Distinct();
+
+        // Only Contains rows are membership: the manager of a group has a row of its own, which is no membership.
+        // A member restricted from the room personally is no member of that room, although its group has access -
+        // the same rule as for the caller above - so the members are taken per room, and the Restrict check is a
+        // primary-key lookup per member.
+        var roomGroupMembers =
+            from roomGroup in roomGroups
+            join ug in filesDbContext.UserGroup on roomGroup.GroupId equals ug.UserGroupId
+            join u in users on ug.Userid equals u.Id
+            where ug.TenantId == tenantId && !ug.Removed && ug.RefType == UserGroupRefType.Contains &&
+                  !filesDbContext.Security.Any(r =>
+                      r.TenantId == tenantId &&
+                      r.EntryId == roomGroup.EntryId &&
+                      r.EntryType == FileEntryType.Folder &&
+                      r.Subject == ug.Userid &&
+                      r.Share == Security.FileShare.Restrict)
+            select u.Id;
+
+        var relatedUsers = users
+            .Where(u => filesDbContext.UserRelations
+                .Where(r => r.TenantId == tenantId && r.SourceUserId == currentUserId)
+                .Select(r => r.TargetUserId)
+                .Contains(u.Id))
+            .Select(u => u.Id);
+
+        var parentUsers = users
+            .Where(u => knownFromShares.Contains(u.Id))
+            .Select(u => u.Id);
+
+        var knownUsers = roomUsers
+            .Union(roomOwners)
+            .Union(roomGroupMembers)
+            .Union(relatedUsers)
+            .Union(parentUsers);
+
+        return q.Join(knownUsers, u => u.Id, id => id, (u, _) => u);
     }
 
     internal async IAsyncEnumerable<FileShareRecord<T>> InternalGetPureShareRecordsAsync(FileEntry<T> entry)
@@ -1146,7 +1379,7 @@ internal abstract class SecurityBaseDao<T>(
                                     filesDbContext.Folders.Any(f =>
                                         f.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
                                         f.Id == r.ParentId &&
-                                        f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER) &&
+                                        f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.AiHub && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER) &&
                                     filesDbContext.Security.Any(b => b.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && b.InternalEntryId == r.ParentId && b.EntryType == FileEntryType.Folder))
                                 .OrderBy(r => r.Level)
                                 .Select(r => r.ParentId)
@@ -1190,7 +1423,7 @@ internal class SecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<int>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<int>
 {
-    public async Task<IEnumerable<FileShareRecord<int>>> GetSharesAsync(FileEntry<int> entry, HashSet<Guid> subjects = null)
+    public async Task<IEnumerable<FileShareRecord<int>>> GetSharesAsync(FileEntry<int> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         if (entry == null)
         {
@@ -1245,6 +1478,11 @@ internal class SecurityDao(
             q = q.Concat(q1);
         }
 
+        if (includeAiProjectAccess)
+        {
+            q = q.Concat(GetAiProjectAccessQuery(filesDbContext, foldersInt, subjects));
+        }
+
         if (subjects is { Count: > 0 })
         {
             q = q.Where(r => subjects.Contains(r.Subject));
@@ -1256,6 +1494,37 @@ internal class SecurityDao(
             .ThenByDescending(r => r.Share, new FileShareRecord<int>.ShareComparer(entry.RootFolderType));
 
         return await records.ToListAsync();
+    }
+
+    private IQueryable<SecurityTreeRecord> GetAiProjectAccessQuery(FilesDbContext filesDbContext, List<int> foldersInt, HashSet<Guid> subjects)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var anySubject = subjects is not { Count: > 0 };
+
+        return filesDbContext.AiProjectRooms
+            .Where(apr => apr.TenantId == tenantId && foldersInt.Contains(apr.RoomId))
+            .Join(filesDbContext.Security,
+                apr => new { apr.TenantId, EntryId = apr.ProjectId },
+                s => new { s.TenantId, EntryId = s.InternalEntryId },
+                (apr, s) => new { apr, s })
+            .Where(x => x.s.EntryType == FileEntryType.Folder &&
+                        (x.s.SubjectType == SubjectType.User || x.s.SubjectType == SubjectType.Group) &&
+                        (anySubject || subjects.Contains(x.s.Subject)))
+            .Select(x => new SecurityTreeRecord
+            {
+                TenantId = x.s.TenantId,
+                EntryId = x.apr.RoomId.ToString(),
+                EntryType = FileEntryType.Folder,
+                SubjectType = SubjectType.AiProject,
+                Subject = x.s.Subject,
+                Owner = x.s.Owner,
+                Share = FileShare.Read,
+                TimeStamp = x.s.TimeStamp,
+                Options = x.s.Options,
+                FolderId = x.apr.RoomId,
+                ParentId = x.apr.RoomId,
+                Level = 0
+            });
     }
 }
 
@@ -1276,7 +1545,7 @@ internal class ThirdPartySecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<string>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<string>
 {
-    public async Task<IEnumerable<FileShareRecord<string>>> GetSharesAsync(FileEntry<string> entry, HashSet<Guid> subjects = null)
+    public async Task<IEnumerable<FileShareRecord<string>>> GetSharesAsync(FileEntry<string> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         var result = new List<FileShareRecord<string>>();
 
@@ -1311,11 +1580,6 @@ internal class ThirdPartySecurityDao(
         }
 
         return result;
-    }
-
-    public Task<bool> IsSharedAsync(FileEntry<string> entry, IEnumerable<SubjectType> subjectTypes)
-    {
-        return Task.FromResult(entry.RootFolderType is FolderType.VirtualRooms);
     }
 
     private async ValueTask GetFoldersForShareAsync(string folderId, List<FileEntry<string>> folders)

@@ -11,6 +11,16 @@ paths:
 A warning in a file you touched is unfinished work. The API projects build with **zero** warnings
 today, so "no new warnings" is a realistic bar, not an aspiration.
 
+## Checklist
+
+- Every touched project was built with `--no-dependencies --no-incremental` and shows no new warning (See them)
+- A build that could not run (`MSB3027`, locked DLLs) is reported as "not built", never as clean (See them)
+- A changed `*.Core` DTO is followed by a build of the controller project that uses it (Documentation warnings)
+- API002-API006 are answered with real texts per the openapi rules, not placeholders (Documentation warnings)
+- An action hidden by its own `IgnoreApi` in a published controller still has its docs (Documentation warnings)
+- No warning silenced; the one exception is a commented `.editorconfig` entry for a codebase-wide analyzer (Never silence)
+- `IDE*` warnings in the code you changed are fixed; the pre-existing baseline is left alone (Style warnings)
+
 ## See them
 
 After editing `.cs` files, build every project you touched:
@@ -48,6 +58,10 @@ The analyzer is attached only to `ASC.Files`, `ASC.People`, `ASC.AI`, `ASC.Web.A
 and `ASC.ApiSystem`. A DTO declared in a `*.Core` project is checked only when the controller project
 that uses it is built, and the warning then points at the **action method**, not at the DTO. After
 changing such a DTO, build the consuming controller project too.
+
+A controller hidden as a whole with `[ApiExplorerSettings(IgnoreApi = true)]` is skipped; an action
+hidden by its own attribute inside a published controller is not, so API002–API006 still fire on it
+and on its DTOs. What such an action needs to satisfy them is in `openapi-endpoint-docs.md` §0.
 
 ## Never silence
 

@@ -80,7 +80,8 @@ public class FileMarker(
     RoomsNotificationSettingsHelper roomsNotificationSettingsHelper,
     FileMarkerCache fileMarkerCache,
     IDistributedLockProvider distributedLockProvider,
-    EntryStatusManager entryStatusManager)
+    EntryStatusManager entryStatusManager,
+    ILogger<FileMarker> logger)
 {
     private const string CacheKeyFormat = "MarkedAsNew/{0}/folder_{1}";
     private const string LockKey = "file_marker";
@@ -145,10 +146,10 @@ public class FileMarker(
         else
         {
             var additionalSubjects = Array.Empty<Guid>();
-            if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.Forms)
+            if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
             {
                 var room = parentFolders.Find(f => f.IsRoom);
-                if (room.CreateBy != obj.CurrentAccountId)
+                if (room.CreateBy != obj.CurrentAccountId && DocSpaceHelper.AnnouncesEntriesToMembers(room.FolderType))
                 {
                     additionalSubjects = [room.CreateBy];
                 }
@@ -194,7 +195,7 @@ public class FileMarker(
                     .Where(async (u, _) => !await userManager.IsGuestAsync(u))
                     .ToListAsync();
 
-                if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents)
+                if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub)
                 {
                     var parents = new List<Folder<T>>();
 
@@ -368,6 +369,25 @@ public class FileMarker(
                     {
                         var aiAgentFolderId = await globalFolder.GetFolderAiAgentsAsync(daoFactory);
                         var rootId = aiAgentFolderId.ToString();
+
+                        foreach (var id in userIDs)
+                        {
+                            if (userEntriesData.TryGetValue(id, out var data))
+                            {
+                                data.RootId = rootId;
+                            }
+                            else
+                            {
+                                userEntriesData.Add(id, new Data { RootId = rootId });
+                            }
+                        }
+
+                        break;
+                    }
+                case FolderType.AiHub:
+                    {
+                        var aiHubFolderId = await globalFolder.GetFolderAiHubAsync(daoFactory);
+                        var rootId = aiHubFolderId.ToString();
 
                         foreach (var id in userIDs)
                         {
@@ -638,6 +658,9 @@ public class FileMarker(
                 case FolderType.AiAgents:
                     cacheFolderId = rootFolderId = await globalFolder.GetFolderAiAgentsAsync(daoFactory);
                     break;
+                case FolderType.AiHub:
+                    cacheFolderId = rootFolderId = await globalFolder.GetFolderAiHubAsync(daoFactory);
+                    break;
                 case FolderType.BUNCH:
                     cacheFolderId = rootFolderId = await globalFolder.GetFolderProjectsAsync(daoFactory);
                     break;
@@ -706,6 +729,7 @@ public class FileMarker(
         var toRemove = removeTags.Select(r => new Tag(r.Name, r.Type, r.Owner) { EntryId = r.EntryId, EntryType = r.EntryType });
 
         await SendChangeNoticeAsync(updateTags.Concat(toRemove).ToList(), socketManager);
+        await SendSectionNoticeAsync(parentFolders.Find(f => f.IsRoom), userId, socketManager);
     }
 
     private async Task UpdateRemoveTags<TFolder>(FileEntry<TFolder> folder, Guid userId, int valueNew, List<Tag> updateTags, List<Tag> removeTags)
@@ -911,7 +935,8 @@ public class FileMarker(
             Equals(folder.Id, await globalFolder.GetFolderShareAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderAiAgentsAsync(daoFactory)) ||
-            Equals(folder.Id, await globalFolder.GetFolderFormsAsync(daoFactory)))
+            Equals(folder.Id, await globalFolder.GetFolderFormsAsync(daoFactory)) ||
+            Equals(folder.Id, await globalFolder.GetFolderPrivateRoomsAsync(daoFactory)))
         {
             var folderTags = tags.Where(tag => tag.EntryType == FileEntryType.Folder && tag.EntryId is string);
 
@@ -1081,9 +1106,9 @@ public class FileMarker(
         var tagDao = daoFactory.GetTagDao<T>();
         var folderDao = daoFactory.GetFolderDao<T>();
 
-        // Forms is a virtual section: its rooms physically live under VirtualRooms,
-        // so its new-item tags must be read from the VirtualRooms root.
-        var tagsSourceFolder = parent.FolderType == FolderType.Forms
+        // Forms and private rooms are virtual sections: their rooms physically live under VirtualRooms,
+        // so their new-item tags must be read from the VirtualRooms root.
+        var tagsSourceFolder = parent.FolderType is FolderType.Forms or FolderType.PrivateRooms
             ? await folderDao.GetFolderAsync(IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)))
             : parent;
 
@@ -1116,7 +1141,7 @@ public class FileMarker(
             }
         }
 
-        if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.Forms)
+        if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
         {
             var disabledRooms = await roomsNotificationSettingsHelper.GetDisabledRoomsForCurrentUserAsync();
             totalTags = totalTags.Where(e => !disabledRooms.Contains(e.EntryId.ToString())).ToList();
@@ -1124,7 +1149,8 @@ public class FileMarker(
 
         // FillingFormsRoom rooms physically live under VirtualRooms but are shown in the separate Forms
         // section, so their new-item counts must be attributed to Forms and excluded from the Rooms badge.
-        if (parent.FolderType is FolderType.VirtualRooms or FolderType.Forms)
+        // Private rooms are split off the same way.
+        if (parent.FolderType is FolderType.VirtualRooms or FolderType.Forms or FolderType.PrivateRooms)
         {
             var folderTagIds = totalTags
                 .Where(t => t.EntryType == FileEntryType.Folder && int.TryParse(t.EntryId?.ToString(), out _))
@@ -1133,6 +1159,7 @@ public class FileMarker(
                 .ToList();
 
             var formRoomIds = new HashSet<string>();
+            var privateRoomIds = new HashSet<string>();
             if (folderTagIds.Count > 0)
             {
                 await foreach (var formRoom in daoFactory.GetFolderDao<int>().GetFoldersAsync(folderTagIds))
@@ -1141,12 +1168,19 @@ public class FileMarker(
                     {
                         formRoomIds.Add(formRoom.Id.ToString());
                     }
+                    else if (formRoom.SettingsPrivate)
+                    {
+                        privateRoomIds.Add(formRoom.Id.ToString());
+                    }
                 }
             }
 
-            totalTags = parent.FolderType == FolderType.Forms
-                ? totalTags.Where(t => t.EntryType == FileEntryType.Folder && formRoomIds.Contains(t.EntryId.ToString())).ToList()
-                : totalTags.Where(t => !(t.EntryType == FileEntryType.Folder && formRoomIds.Contains(t.EntryId.ToString()))).ToList();
+            totalTags = parent.FolderType switch
+            {
+                FolderType.Forms => totalTags.Where(t => t.EntryType == FileEntryType.Folder && formRoomIds.Contains(t.EntryId.ToString())).ToList(),
+                FolderType.PrivateRooms => totalTags.Where(t => t.EntryType == FileEntryType.Folder && privateRoomIds.Contains(t.EntryId.ToString())).ToList(),
+                _ => totalTags.Where(t => !(t.EntryType == FileEntryType.Folder && (formRoomIds.Contains(t.EntryId.ToString()) || privateRoomIds.Contains(t.EntryId.ToString())))).ToList()
+            };
         }
 
         var countSubNew = 0;
@@ -1165,9 +1199,9 @@ public class FileMarker(
             ((IFolder)parent).NewForMe = parentFolderTag.Count;
         }
 
-        // The Forms anchor folder holds no physical children, so its own new-tag is never returned by the
-        // VirtualRooms-scoped query above. Surface the computed count directly so the section badge is shown.
-        if (parent.FolderType == FolderType.Forms)
+        // The anchor folders of Forms and private rooms hold no physical children, so their own new-tag is never returned by
+        // the VirtualRooms-scoped query above. Surface the computed count directly so the section badge is shown.
+        if (parent.FolderType is FolderType.Forms or FolderType.PrivateRooms)
         {
             ((IFolder)parent).NewForMe = countSubNew;
         }
@@ -1181,10 +1215,12 @@ public class FileMarker(
             countSubNew = parentFolderTag.Count;
         }
 
-        if (parent.FolderType != FolderType.Forms && parentFolderTag.Count != countSubNew)
+        if (parent.FolderType is not (FolderType.Forms or FolderType.PrivateRooms) && parentFolderTag.Count != countSubNew)
         {
-            if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents)
+            if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub)
             {
+                // The stored count may still hold the rooms of Forms and private rooms, which this section does not show.
+                ((IFolder)parent).NewForMe = countSubNew;
                 parentFolderTag.Count = countSubNew;
                 if (parentFolderTag.Id == -1)
                 {
@@ -1236,6 +1272,10 @@ public class FileMarker(
                     else if (rootFolder.RootFolderType == FolderType.AiAgents)
                     {
                         rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderAiAgentsAsync(daoFactory));
+                    }
+                    else if (rootFolder.RootFolderType == FolderType.AiHub)
+                    {
+                        rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderAiHubAsync(daoFactory));
                     }
 
                     if (!Equals(rootFolderId, default(T)))
@@ -1355,6 +1395,112 @@ public class FileMarker(
         {
             await socketManager.ExecMarkAsNewFoldersAsync(chunk);
         }
+    }
+
+    /// <summary>The section whose new-items badge counts the room, split as in <see cref="SetTagsNewAsync{T}"/>.</summary>
+    private static FolderType RoomSection<T>(Folder<T> room)
+    {
+        if (room.FolderType == FolderType.FillingFormsRoom)
+        {
+            return FolderType.Forms;
+        }
+
+        return room.SettingsPrivate ? FolderType.PrivateRooms : FolderType.VirtualRooms;
+    }
+
+    /// <summary>The ids of the rooms among the folder tags that the Forms and the Private rooms badges count.</summary>
+    private async Task<(HashSet<string> FormRoomIds, HashSet<string> PrivateRoomIds)> SplitSectionRoomsAsync(IEnumerable<Tag> tags)
+    {
+        var formRoomIds = new HashSet<string>();
+        var privateRoomIds = new HashSet<string>();
+
+        var roomIds = tags
+            .Where(t => t.EntryType == FileEntryType.Folder && int.TryParse(t.EntryId?.ToString(), out _))
+            .Select(t => int.Parse(t.EntryId.ToString()))
+            .Distinct()
+            .ToList();
+
+        if (roomIds.Count == 0)
+        {
+            return (formRoomIds, privateRoomIds);
+        }
+
+        await foreach (var room in daoFactory.GetFolderDao<int>().GetFoldersAsync(roomIds))
+        {
+            switch (RoomSection(room))
+            {
+                case FolderType.Forms:
+                    formRoomIds.Add(room.Id.ToString());
+                    break;
+                case FolderType.PrivateRooms:
+                    privateRoomIds.Add(room.Id.ToString());
+                    break;
+            }
+        }
+
+        return (formRoomIds, privateRoomIds);
+    }
+
+    /// <summary>
+    /// Forms and Private rooms have no tag of their own, and the VirtualRooms tag whose event used to refresh their
+    /// badge can be gone while a room still has marks: clearing marks there sends the section root's event itself.
+    /// </summary>
+    private async Task SendSectionNoticeAsync<T>(Folder<T> room, Guid userId, SocketManager socketManager)
+    {
+        if (room == null)
+        {
+            return;
+        }
+
+        var section = RoomSection(room);
+        if (section == FolderType.VirtualRooms)
+        {
+            return;
+        }
+
+        try
+        {
+            var sectionId = section == FolderType.Forms
+                ? await globalFolder.GetFolderFormsAsync(daoFactory)
+                : await globalFolder.GetFolderPrivateRoomsAsync(daoFactory);
+
+            if (sectionId == 0)
+            {
+                return;
+            }
+
+            var count = await GetSectionNewCountAsync(userId, section);
+            var tag = new Tag("new", TagType.New, userId, count) { EntryId = sectionId, EntryType = FileEntryType.Folder };
+
+            await socketManager.ExecMarkAsNewFoldersAsync([tag]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningSectionNotice(section, userId, e);
+        }
+    }
+
+    /// <summary>The Forms or Private rooms badge of the user, counted as <see cref="SetTagsNewAsync{T}"/> counts it.</summary>
+    private async Task<int> GetSectionNewCountAsync(Guid userId, FolderType section)
+    {
+        var virtualRooms = await daoFactory.GetFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory));
+        if (virtualRooms == null)
+        {
+            return 0;
+        }
+
+        var disabledRooms = (await roomsNotificationSettingsHelper.GetDisabledRoomsAsync(userId)).ToHashSet();
+        var tags = (await daoFactory.GetTagDao<int>().GetNewTagsAsync(userId, virtualRooms, false).ToListAsync())
+            .Distinct()
+            .Where(t => !disabledRooms.Contains(t.EntryId.ToString()))
+            .ToList();
+
+        var (formRoomIds, privateRoomIds) = await SplitSectionRoomsAsync(tags);
+        var sectionRoomIds = section == FolderType.Forms ? formRoomIds : privateRoomIds;
+
+        return tags
+            .Where(t => t.EntryType == FileEntryType.Folder && sectionRoomIds.Contains(t.EntryId.ToString()))
+            .Sum(t => t.Count);
     }
 
     private record Data

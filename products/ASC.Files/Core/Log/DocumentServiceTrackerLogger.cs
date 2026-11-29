@@ -58,6 +58,9 @@ internal static partial class DocumentServiceTrackerLogger
     [LoggerMessage(LogLevel.Error, "DocService drop failed for users {users}")]
     public static partial void ErrorDocServiceDropFailed(this ILogger<DocumentServiceTrackerHelper> logger, List<string> users);
 
+    [LoggerMessage(LogLevel.Error, "DocService save of the private room file {fileId} by {userId} refused")]
+    public static partial void ErrorDocServiceSavingPrivateFile(this ILogger<DocumentServiceTrackerHelper> logger, string fileId, Guid userId);
+
     [LoggerMessage(LogLevel.Error, "DocService saving file {fileId} ({docKey}) with key {fileData}")]
     public static partial void ErrorDocServiceSavingFile(this ILogger<DocumentServiceTrackerHelper> logger, string fileId, string docKey, string fileData);
 
@@ -75,4 +78,7 @@ internal static partial class DocumentServiceTrackerLogger
 
     [LoggerMessage(LogLevel.Information, "DocService mailMerge {index}/{count} send: {response}")]
     public static partial void InformationDocServiceMailMerge(this ILogger<DocumentServiceTrackerHelper> logger, int index, int count, string response);
+
+    [LoggerMessage(LogLevel.Information, "DocService save refused, the connected storage is out of space. File id: '{fileId}'. UserId: {userId}. DocKey '{docKey}': {reason}")]
+    public static partial void InformationDocServiceSaveStorageFull(this ILogger<DocumentServiceTrackerHelper> logger, string fileId, Guid userId, string docKey, string reason);
 }

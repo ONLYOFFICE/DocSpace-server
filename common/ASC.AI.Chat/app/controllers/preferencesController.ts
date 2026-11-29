@@ -1,34 +1,34 @@
 // Copyright (C) Ascensio System SIA, 2009-2026
-// 
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import {
@@ -37,21 +37,24 @@ import {
   TOOL_PERMISSION_MODES,
 } from "@onlyoffice/ai-chat/core";
 import { storage } from "../storage/index.js";
+import { assertAiAccess } from "./aiAccess.js";
 import { asyncHandler, unpackPositional } from "./_helpers.js";
 import { asString } from "../narrow.js";
 import { isReasoningLevel, REASONING_LEVELS } from "../storage/reasoningDepth.js";
+import { clientFault } from "../httpErrors.js";
 
 const engine = new PreferencesEngine({ storage });
 
-// The scope a preference is written to. Preferences are keyed on a folder
-// (an agent room; any other accessible folder folds to the portal-wide
-// scope downstream), and folder ids are integers on the .NET side — so
-// anything else names no scope at all. A thread id in particular used to
-// fold to the portal-wide preference and answer `{ success: true }` for a
-// write that changed nothing the caller could observe (Bug 84026); it is
-// refused with 400 instead. An absent value is the portal-wide scope. Reads
-// stay lenient: an unknown scope reads as the portal-wide fallback.
-function writeScope(value: unknown): string | undefined {
+// The `entityId` of a preference read or write. Preferences are one value
+// per user whatever folder the chat is opened from, so the id is only
+// validated, never used: the library still sends it, and folder ids are
+// integers on the .NET side — so anything else names no folder at all. A
+// thread id in particular used to answer `{ success: true }` for a write
+// that changed nothing the caller could observe (Bug 84026); it is refused
+// with 400 instead. Reads used to stay lenient and serve the value for any
+// junk id, which hid a wrong id behind a plausible answer; they are held to
+// the same rule now (Bug 84417). An absent value is the ordinary case.
+function scopeOf(value: unknown): string | undefined {
   if (value === undefined || value === null || value === "") {
     return undefined;
   }
@@ -61,20 +64,19 @@ function writeScope(value: unknown): string | undefined {
   if (typeof value === "string" && /^\d+$/.test(value)) {
     return value;
   }
-  throw Object.assign(new Error("entityId must be a room id (a positive integer)"), {
-    status: 400,
-    expose: true,
-  });
+  throw clientFault(400, "entityId must be a room id (a positive integer)");
 }
 
 export const preferencesController = {
   getDeepMode: asyncHandler(async (req, res) => {
-    const entityId = asString(req.query["entityId"]);
+    await assertAiAccess();
+    const entityId = scopeOf(req.query["entityId"]);
     const value = await engine.getDeepMode(entityId);
     res.json(value);
   }),
 
   setDeepMode: asyncHandler(async (req, res) => {
+    await assertAiAccess();
     const args = unpackPositional(req.body, ["value", "entityId"] as const);
     // Require a real boolean. `Boolean(args.value)` mis-handled non-booleans:
     // the string "false" coerced to `true` (Bug 82813), and an absent value
@@ -84,19 +86,21 @@ export const preferencesController = {
       res.status(400).json({ error: "value is required and must be a boolean" });
       return;
     }
-    const entityId = writeScope(args.entityId);
+    const entityId = scopeOf(args.entityId);
     await engine.setDeepMode(args.value, entityId);
     res.json({ success: true });
   }),
 
   clearDeepMode: asyncHandler(async (req, res) => {
+    await assertAiAccess();
     const { entityId } = unpackPositional(req.body, ["entityId"] as const);
-    await engine.clearDeepMode(writeScope(entityId));
+    await engine.clearDeepMode(scopeOf(entityId));
     res.json({ success: true });
   }),
 
   isDeepModeSet: asyncHandler(async (req, res) => {
-    const entityId = asString(req.query["entityId"]);
+    await assertAiAccess();
+    const entityId = scopeOf(req.query["entityId"]);
     const value = await engine.isDeepModeSet(entityId);
     res.json(value);
   }),
@@ -111,12 +115,14 @@ export const preferencesController = {
   // the storage answers both in one call with identical semantics: a
   // missing row is `off` (the configured deep-mode default is off).
   getReasoningLevel: asyncHandler(async (req, res) => {
-    const entityId = asString(req.query["entityId"]);
+    await assertAiAccess();
+    const entityId = scopeOf(req.query["entityId"]);
     const value = (await storage.preferences.readReasoningLevel?.(entityId)) ?? "off";
     res.json(value);
   }),
 
   setReasoningLevel: asyncHandler(async (req, res) => {
+    await assertAiAccess();
     const args = unpackPositional(req.body, ["value", "entityId"] as const);
     // Same discipline as `setDeepMode`: only a real level is accepted, so an
     // absent or mistyped value can never overwrite the stored depth.
@@ -126,7 +132,7 @@ export const preferencesController = {
       });
       return;
     }
-    const entityId = writeScope(args.entityId);
+    const entityId = scopeOf(args.entityId);
     await storage.preferences.upsertReasoningLevel?.(args.value, entityId);
     res.json({ success: true });
   }),
@@ -138,7 +144,8 @@ export const preferencesController = {
   // own (`DEFAULT_TOOL_PERMISSION_MODE`), so a failed read and a fresh user
   // look alike to the composer.
   getToolPermissionMode: asyncHandler(async (req, res) => {
-    const entityId = asString(req.query["entityId"]);
+    await assertAiAccess();
+    const entityId = scopeOf(req.query["entityId"]);
     const value = await engine.getToolPermissionMode(entityId);
     res.json(value);
   }),
@@ -154,7 +161,7 @@ export const preferencesController = {
       return;
     }
     // Validated like every other write, then dropped: the mode is per user.
-    const entityId = writeScope(args.entityId);
+    const entityId = scopeOf(args.entityId);
     await engine.setToolPermissionMode(args.value, entityId);
     res.json({ success: true });
   }),

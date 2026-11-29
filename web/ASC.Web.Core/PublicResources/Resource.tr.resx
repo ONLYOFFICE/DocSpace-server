@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Alacak (bonuslar)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Borç (bonuslar)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Temas etmek</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Kredi</value>
+    <value>Alacak</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Para birimi</value>
@@ -145,10 +151,16 @@
     <value>Hizmet</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
-    <value>Yapay Zeka özellikleri</value>
+    <value>AI ajanları ve araçları</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Yedekleme</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Bonus yükleme</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Bonus süresinin dolması</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektörleştirme</value>
@@ -1177,7 +1189,7 @@
     <value>AI araması</value>
   </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
-    <value>Yapay Zeka özellikleri</value>
+    <value>AI ajanları ve araçları</value>
   </data>
   <data name="TariffsFeature_audit" xml:space="preserve">
     <value>Oturum açma ve eylemleri izleme</value>
@@ -1556,5 +1568,17 @@
   </data>
   <data name="AccountingCustomerOperationProviderCost" xml:space="preserve">
     <value>Sağlayıcı maliyeti</value>
+  </data>
+  <data name="ErrorWebhookRetryDisabled" xml:space="preserve">
+    <value>Webhook devre dışı. Teslimatlarını yeniden denemeden önce etkinleştirin</value>
+  </data>
+  <data name="ErrorWebhookRetryInProgress" xml:space="preserve">
+    <value>Olay şu anda gönderiliyor. Deneme tamamlandıktan sonra yeniden deneyin</value>
+  </data>
+  <data name="ErrorWebhookRetryOutdated" xml:space="preserve">
+    <value>Teslimat daha eski bir webhook biçiminde kaydedilmiş ve tekrar gönderilemez</value>
+  </data>
+  <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
+    <value>Webhook hedefi mevcut bir kullanıcı veya grup değil</value>
   </data>
 </root>

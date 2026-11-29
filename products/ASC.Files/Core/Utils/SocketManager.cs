@@ -83,6 +83,19 @@ public class SocketManager(
         await MakeRequest("create-folder", folder, true, users);
     }
 
+    public async Task CreateThreadFileAsync(int projectId, Guid threadId, ThreadFolderKind kind, int fileId, IEnumerable<Guid> users)
+    {
+        var room = FolderRoom(projectId);
+        await MakeRequest("create-thread-file", new
+        {
+            room,
+            id = fileId,
+            threadId,
+            kind = kind == ThreadFolderKind.Artifacts ? "artifacts" : "attachments",
+            userIds = users
+        });
+    }
+
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
     {
         await MakeRequest("update-file", file, true, users: users);
@@ -412,7 +425,11 @@ public class SocketManager(
     {
         var (direct, shared) = await fileSecurity.WhoCanReadSeparatelyAsync(entry);
 
-        if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive)
+        // an administrator who is not a member of a private room has no access to it, so its title must not reach them either
+        if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.Archive &&
+            entry is not Folder<T> { IsRoom: true, SettingsPrivate: true } &&
+            !await DocSpaceHelper.InAiProjectAsync(entry, daoFactory.GetCacheFolderDao<T>()) &&
+            !await DocSpaceHelper.LocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>()))
         {
             var admins = await Admins();
             direct = direct.Concat(admins);

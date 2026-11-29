@@ -52,7 +52,7 @@ public class RoomDeleteFileOpsTests(
 
         // Act
         var results = (await _filesOperationsApi.DuplicateBatchItemsAsync(
-            new DuplicateRequestDto { FolderIds = [new(room.Id)] },
+            new DuplicateRequestDto { ReturnSingleOperation = true, FolderIds = [new(room.Id)] },
             TestContext.Current.CancellationToken)).Response;
 
         if (results.Exists(r => !r.Finished))
@@ -77,7 +77,7 @@ public class RoomDeleteFileOpsTests(
 
         // Act
         var results = (await _filesOperationsApi.DuplicateBatchItemsAsync(
-            new DuplicateRequestDto { FolderIds = [new(room.Id)] },
+            new DuplicateRequestDto { ReturnSingleOperation = true, FolderIds = [new(room.Id)] },
             TestContext.Current.CancellationToken)).Response;
 
         if (results.Exists(r => !r.Finished))
@@ -113,7 +113,7 @@ public class RoomDeleteFileOpsTests(
 
         // Act
         var results = (await _filesOperationsApi.DuplicateBatchItemsAsync(
-            new DuplicateRequestDto { FolderIds = [new(room.Id)] },
+            new DuplicateRequestDto { ReturnSingleOperation = true, FolderIds = [new(room.Id)] },
             TestContext.Current.CancellationToken)).Response;
 
         if (results.Exists(r => !r.Finished))
@@ -124,35 +124,49 @@ public class RoomDeleteFileOpsTests(
         // Assert
         results.Should().OnlyContain(r => r.Finished && r.Error == "");
 
-        // The room list is read raw: FolderContentDto.Folders is typed List<FileEntryBaseDto>,
-        // which carries Title but not Id, so the duplicate cannot be addressed through the SDK model.
         var duplicateId = await FindRoomId("Autotest Admin Room With File For Owner Duplicate", room.Id);
         duplicateId.Should().NotBeNull();
 
-        var info = (await _foldersApi.GetFolderInfoAsync(duplicateId.Value, TestContext.Current.CancellationToken)).Response;
+        var info = (await _foldersApi.GetFolderInfoAsync(duplicateId!.Value, TestContext.Current.CancellationToken)).Response;
         info.FilesCount.Should().Be(1);
     }
 
-    /// <summary>Reads GET /files/rooms raw and returns the id of the first room whose title contains
-    /// <paramref name="titlePart"/> and whose id differs from <paramref name="excludeId"/>.</summary>
+    /// <summary>
+    /// A Room admin who is not a member of a room has no read access to it, so duplicating it is refused
+    /// and no copy appears.
+    /// </summary>
+    [Fact]
+    public async Task DuplicateBatchItems_RoomAdminDuplicatesForeignRoom_RefusedAndNoCopy()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Owner Room For RoomAdmin Duplicate");
+
+        var roomAdmin = await InviteMember(EmployeeType.RoomAdmin);
+        await _filesClient.Authenticate(roomAdmin);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _filesOperationsApi.DuplicateBatchItemsAsync(
+                new DuplicateRequestDto { ReturnSingleOperation = true, FolderIds = [new(room.Id)] },
+                TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+
+        await _filesClient.Authenticate(Owner);
+        (await FindRoomId("Autotest Owner Room For RoomAdmin Duplicate", room.Id)).Should().BeNull();
+    }
+
+    /// <summary>The id of the first room whose title contains <paramref name="titlePart"/> and whose id differs
+    /// from <paramref name="excludeId"/>.</summary>
     private async Task<int?> FindRoomId(string titlePart, int excludeId)
     {
-        using var response = await _filesClient.GetAsync("api/2.0/files/rooms", TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
+        var content = (await _roomsApi.GetRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-        foreach (var folder in json.RootElement.GetProperty("response").GetProperty("folders").EnumerateArray())
-        {
-            var id = folder.GetProperty("id").GetInt32();
-
-            if (id != excludeId && folder.GetProperty("title").GetString()?.Contains(titlePart) == true)
-            {
-                return id;
-            }
-        }
-
-        return null;
+        return (content.Folders ?? []).OfType<FolderDto>()
+            .FirstOrDefault(f => f.Id != excludeId && f.Title?.Contains(titlePart) == true)?.Id;
     }
 
     /// <summary>

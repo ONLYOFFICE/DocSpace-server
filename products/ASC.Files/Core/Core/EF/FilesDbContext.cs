@@ -67,10 +67,13 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
     public DbSet<DbMcpServer> McpServers { get; set; }
     public DbSet<DbToolPreference> ToolPrefs { get; set; }
     public DbSet<DbAttachment> Attachments { get; set; }
+    public DbSet<DbPreference> Preferences { get; set; }
     public DbSet<DbFilesMetadataTemplate> MetadataTemplates { get; set; }
     public DbSet<DbFilesMetadataField> MetadataFields { get; set; }
     public DbSet<DbFilesMetadataLink> MetadataLinks { get; set; }
     public DbSet<DbFilesMetadataValue> MetadataValues { get; set; }
+    public DbSet<DbFilesAiProjectRoom> AiProjectRooms { get; set; }
+    public DbSet<DbFilesSkill> Skills { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -107,10 +110,13 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
             .AddDbServers()
             .AddDbToolPrefs()
             .AddDbAttachments()
+            .AddDbPreferences()
             .AddDbFilesMetadataTemplate()
             .AddDbFilesMetadataField()
             .AddDbFilesMetadataLink()
             .AddDbFilesMetadataValue()
+            .AddDbFilesAiProjectRoom()
+            .AddDbFilesSkill()
             .AddDbFunctions();
     }
 }

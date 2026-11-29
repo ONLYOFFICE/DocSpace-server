@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Gutschrift (Boni)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Belastung (Boni)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Kontakt</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Guthaben</value>
+    <value>Gutschrift</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Währung</value>
@@ -130,7 +136,7 @@
     <value>Datum</value>
   </data>
   <data name="AccountingCustomerOperationDebit" xml:space="preserve">
-    <value>Lastschrift</value>
+    <value>Belastung</value>
   </data>
   <data name="AccountingCustomerOperationDetails" xml:space="preserve">
     <value>Details</value>
@@ -145,10 +151,16 @@
     <value>Dienst</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
-    <value>KI-Funktionen</value>
+    <value>KI-Agenten und Tools</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Backup</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Bonusgutschrift</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Verfall des Bonus</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektorisierung</value>
@@ -1177,7 +1189,7 @@
     <value>KI-Suche</value>
   </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
-    <value>KI-Funktionen</value>
+    <value>KI-Agenten und Tools</value>
   </data>
   <data name="TariffsFeature_audit" xml:space="preserve">
     <value>Verfolgen von Anmeldungen und Aktionen</value>
@@ -1556,5 +1568,17 @@
   </data>
   <data name="AccountingCustomerOperationProviderCost" xml:space="preserve">
     <value>Anbieterkosten</value>
+  </data>
+  <data name="ErrorWebhookRetryDisabled" xml:space="preserve">
+    <value>Der Webhook ist deaktiviert. Aktivieren Sie ihn, bevor Sie seine Zustellungen wiederholen</value>
+  </data>
+  <data name="ErrorWebhookRetryInProgress" xml:space="preserve">
+    <value>Das Ereignis wird gerade gesendet. Wiederholen Sie den Vorgang, sobald der Versuch abgeschlossen ist</value>
+  </data>
+  <data name="ErrorWebhookRetryOutdated" xml:space="preserve">
+    <value>Die Zustellung wurde in einem früheren Webhook-Format aufgezeichnet und kann nicht erneut gesendet werden</value>
+  </data>
+  <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
+    <value>Das Webhook-Ziel ist kein vorhandener Benutzer oder keine vorhandene Gruppe</value>
   </data>
 </root>

@@ -51,20 +51,21 @@ public class WebhooksController(
     PasswordSettingsManager passwordSettingsManager,
     WebhooksConfigDtoHelper webhooksConfigDtoHelper,
     IUrlValidator urlValidator,
-    IHttpClientFactory clientFactory)
+    IHttpClientFactory clientFactory,
+    WebhookUserAccessChecker webhookUserAccessChecker,
+    WebhookSocketManager webhookSocketManager,
+    WebhookGroupAccessChecker webhookGroupAccessChecker)
     : BaseSettingsController(fusionCache, webItemManager)
 {
     /// <remarks>
-    /// Returns the webhook subscriptions of the current portal, each together with the outcome of its most recent
-    /// delivery. The portal owner and a `DocSpaceAdmin` see every subscription in the portal, while a `RoomAdmin` or
-    /// a `User` sees only the ones they created themselves, so the same call answers differently depending on who
-    /// asks. A `Guest` may not use webhooks at all and is refused, and so is any non-admin caller while the portal
-    /// keeps the developer tools restricted, which `GET api/2.0/settings/devtoolsaccess` reports. Every entry pairs
-    /// the stored configuration with `status`, the HTTP status code the target answered on the last attempt, where 0
-    /// means nothing has been delivered yet, while the secret key is not part of the response. The list is neither
-    /// paginated nor ordered, and an empty list simply means no subscription exists for the caller. Nothing is
-    /// written and the call is safe to repeat. Create a subscription with `POST api/2.0/settings/webhook`, and
-    /// inspect single deliveries with `GET api/2.0/settings/webhooks/log`.
+    /// Returns the webhook subscriptions of the portal, each with the outcome of its last delivery. Any signed-in
+    /// user can call it, except a guest. A guest gets 403. If the portal restricts the developer tools, only DocSpace
+    /// admins can call it. Other callers then get 403. To read this setting, use
+    /// `GET api/2.0/settings/devtoolsaccess`. The portal owner and DocSpace admins see every subscription. Other
+    /// users see only the subscriptions they created. The call is read-only. The response never contains the secret
+    /// key. The list has no paging and no fixed order. An empty list means that the caller has no subscriptions. To
+    /// create a subscription, use `POST api/2.0/settings/webhook`. To read single deliveries, use
+    /// `GET api/2.0/settings/webhooks/log`.
     /// </remarks>
     /// <summary>
     /// Get the portal webhooks
@@ -86,18 +87,18 @@ public class WebhooksController(
     }
 
     /// <remarks>
-    /// Creates a webhook subscription for the current portal: a target URL that the portal calls with a signed JSON
-    /// payload whenever one of the subscribed events happens. The target is checked before anything is stored, so it
-    /// has to be an absolute `http` or `https` address outside the installation's own network, and it has to answer a
-    /// HEAD request with a success code, redirects not being followed. `secretKey` is mandatory here, has to satisfy
-    /// the portal password rules published by `GET api/2.0/settings/security/password`, and signs the payloads; it
-    /// does not appear in any response. `triggers` is a bitmask of the subscribed events with 0 standing for all of
-    /// them; a flag the caller's role may not use is rejected, so take the allowed set from
-    /// `GET api/2.0/settings/webhook/triggers`. `ssl=true` additionally demands an `https` target with a valid
-    /// certificate, while `ssl=false` leaves the certificate unchecked. Set `targetId` to deliver events about a
-    /// single entity only. A subscription fires only for events its creator is allowed to see, and only while it is
-    /// enabled. Any role except `Guest` may create one, and each call adds another subscription rather than replacing
-    /// an existing one.
+    /// Creates a webhook subscription of the portal. The portal then posts a signed JSON payload to `uri` when a
+    /// subscribed event happens. Any signed-in user can call it, except a guest. A guest gets 403. If the portal
+    /// restricts the developer tools, only DocSpace admins can call it. Other callers then get 403. The call changes
+    /// data. A repeated call with the same `name` and `uri` returns 400. The response never contains the secret key.
+    /// Before saving, the call sends a HEAD request to `uri` and does not follow redirects. If you leave out `ssl`, it
+    /// is `true` for an `https` address and `false` for an `http` one. If `triggers` is 0, the subscription gets every
+    /// event that the role of its creator allows. To find the triggers your role allows, use
+    /// `GET api/2.0/settings/webhook/triggers`. A subscription delivers only while it is on, and only events that its
+    /// creator can see. The call returns 400 if `name` or `uri` is empty, a value is too long, or `uri` is not allowed.
+    /// It also returns 400 if `uri` answers the HEAD request with an error code. It also returns 400 if `secretKey`
+    /// breaks the password rules or your role does not allow a trigger. For user or group events, `targetId` must name
+    /// a user or group that you can see. If it does not, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Create a webhook
@@ -105,35 +106,37 @@ public class WebhooksController(
     /// <path>api/2.0/settings/webhook</path>
     [Tags("Settings / Webhooks")]
     [SwaggerResponse(200, "The created webhook subscription, without its secret key", typeof(WebhooksConfigDto))]
-    [SwaggerResponse(400, "The request body cannot be read, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or answers the HEAD request with a non-success code, or the secret key or a trigger flag was rejected")]
+    [SwaggerResponse(400, "The request body cannot be read, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or answers the HEAD request with a non-success code, or the secret key, a trigger flag or the `targetId` of user or group events was rejected: no user or group the creator may see has that ID, or the portal already has a subscription with the same `name` and `uri`")]
     [SwaggerResponse(403, "The caller is a `Guest`, or a non-admin caller while the developer tools are restricted")]
-    [SwaggerResponse(500, "The target URL gives no answer to the HEAD request: the connection fails or times out, or the certificate is not valid while `ssl` is `true`")]
     [HttpPost("webhook")]
     public async Task<WebhooksConfigDto> CreateWebhook(CreateWebhooksConfigRequestsDto inDto)
     {
         _ = await CheckAdminPermissionsAsync();
 
-        await CheckWebhook(inDto.Name, inDto.Uri, inDto.SecretKey, inDto.SSL, inDto.Triggers, true);
+        var ssl = ResolveSsl(inDto.SSL, inDto.Uri);
+        var targetId = await CheckWebhook(inDto.Name, inDto.Uri, inDto.SecretKey, ssl, inDto.Triggers, inDto.TargetId, authContext.CurrentAccount.ID, true);
 
-        var webhook = await dbWorker.AddWebhookConfig(inDto.Name, inDto.Uri, inDto.SecretKey, inDto.Enabled, inDto.SSL, inDto.Triggers, inDto.TargetId);
+        var webhook = await dbWorker.AddWebhookConfig(inDto.Name, inDto.Uri, inDto.SecretKey, inDto.Enabled, ssl, inDto.Triggers, targetId);
 
         messageService.Send(MessageAction.WebhookCreated, MessageTarget.Create(webhook.Id), webhook.Name);
+        await webhookSocketManager.AddWebhookAsync(webhook);
 
         return await webhooksConfigDtoHelper.GetAsync(webhook);
     }
 
     /// <remarks>
-    /// Replaces the stored parameters of one webhook subscription, which is addressed by `id` in the body rather than
-    /// in the path. Every field of the request overwrites the stored one, so a payload that leaves out `enabled`,
-    /// `ssl`, `triggers` or `targetId` resets them to off, all events and no target: read the current values with
-    /// `GET api/2.0/settings/webhook` first and send back whatever should stay. `secretKey` is the one exception, an
-    /// empty value keeping the existing secret and a new one having to satisfy the portal password rules. The new
-    /// target is validated exactly as on creation, that is it must sit outside the installation's own network and
-    /// answer a HEAD request, and trigger flags the caller's role may not use are rejected. That validation runs
-    /// before the subscription is looked up, so an unusable payload is refused with 400 even when no subscription
-    /// with this `id` exists. A `DocSpaceAdmin` may update any subscription in the portal, anyone else only their
-    /// own, and a `Guest` is refused. Sending the same payload twice leaves the same state. Use
-    /// `PUT api/2.0/settings/webhook/enable` to switch a subscription on or off without touching anything else.
+    /// Changes all parameters of a webhook subscription that the body names by `id`. The call overwrites every stored
+    /// field with the body. So a left-out `enabled`, `triggers`, or `targetId` becomes `false`, 0, or empty. First
+    /// read the current values with `GET api/2.0/settings/webhook`. Then send back the values that must stay. Two
+    /// fields are exceptions. An empty `secretKey` keeps the stored secret. A left-out `ssl` keeps the stored
+    /// setting. So pass `ssl` when you move the target between `http` and `https`. Any signed-in user can call it,
+    /// except a guest. A guest gets 403. The portal owner and DocSpace admins can change any subscription. Other
+    /// users can change only the subscriptions they created and get 403 for others. If the portal restricts the
+    /// developer tools, users who are not DocSpace admins get 403 too. The call changes data. You can repeat it with
+    /// the same body. A missing `name` or `uri` returns 400 before any other check. If no subscription has this `id`,
+    /// the call returns 404 before the access check. Then the call checks the body as `POST api/2.0/settings/webhook`
+    /// does. It checks the triggers against the role of the subscription's creator, not of the caller. If a check
+    /// fails, the call returns 400. To turn a subscription on or off only, use `PUT api/2.0/settings/webhook/enable`.
     /// </remarks>
     /// <summary>
     /// Update a webhook
@@ -141,15 +144,12 @@ public class WebhooksController(
     /// <path>api/2.0/settings/webhook</path>
     [Tags("Settings / Webhooks")]
     [SwaggerResponse(200, "The updated webhook subscription, without its secret key", typeof(WebhooksConfigDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or answers the HEAD request with a non-success code, or the secret key or a trigger flag was rejected")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or answers the HEAD request with a non-success code, or the secret key, a trigger flag or the `targetId` of user or group events was rejected: no user or group the subscription's creator may see has that ID")]
     [SwaggerResponse(403, "The subscription belongs to another member, or the caller may not use webhooks at all")]
     [SwaggerResponse(404, "No webhook subscription with this ID exists in the portal")]
-    [SwaggerResponse(500, "The target URL gives no answer to the HEAD request: the connection fails or times out, or the certificate is not valid while `ssl` is `true`")]
     [HttpPut("webhook")]
     public async Task<WebhooksConfigDto> UpdateWebhook(UpdateWebhooksConfigRequestsDto inDto)
     {
-        await CheckWebhook(inDto.Name, inDto.Uri, inDto.SecretKey, inDto.SSL, inDto.Triggers, false);
-
         var existingWebhook = await dbWorker.GetWebhookConfig(tenantManager.GetCurrentTenantId(), inDto.Id);
 
         if (existingWebhook == null)
@@ -165,12 +165,21 @@ public class WebhooksController(
             }
         }
 
+        // the triggers are the owner's to receive, so they are checked against the owner's role, not the editor's
+        var ownerId = existingWebhook.CreatedBy ?? authContext.CurrentAccount.ID;
+        // left out, ssl keeps the stored value, so a client that omits it does not switch certificate checking on for a
+        // subscription saved with it off. That covers only clients that really omit it: the C# SDK, generated while ssl
+        // was a plain boolean, always sends the field - false unless the caller sets it - so an update through it turns
+        // checking off until the SDK is regenerated from the nullable spec, which follows the merge of this change
+        var ssl = inDto.SSL ?? existingWebhook.SSL;
+        var targetId = await CheckWebhook(inDto.Name, inDto.Uri, inDto.SecretKey, ssl, inDto.Triggers, inDto.TargetId, ownerId, false);
+
         existingWebhook.Name = inDto.Name;
         existingWebhook.Uri = inDto.Uri;
         existingWebhook.Enabled = inDto.Enabled;
-        existingWebhook.SSL = inDto.SSL;
+        existingWebhook.SSL = ssl;
         existingWebhook.Triggers = inDto.Triggers;
-        existingWebhook.TargetId = inDto.TargetId;
+        existingWebhook.TargetId = targetId;
 
         if (!string.IsNullOrEmpty(inDto.SecretKey))
         {
@@ -180,22 +189,23 @@ public class WebhooksController(
         var webhook = await dbWorker.UpdateWebhookConfig(existingWebhook, true);
 
         messageService.Send(MessageAction.WebhookUpdated, MessageTarget.Create(webhook.Id), webhook.Name);
+        await webhookSocketManager.UpdateWebhookAsync(webhook);
 
         return await webhooksConfigDtoHelper.GetAsync(webhook);
     }
 
     /// <remarks>
-    /// Switches one webhook subscription on or off, leaving the rest of its parameters as they are. Only `id` and
-    /// `enabled` are read from the body: `name`, `uri`, `secretKey`, `ssl`, `triggers` and `targetId` are demanded by
-    /// the schema but ignored here, so change any of them with `PUT api/2.0/settings/webhook` instead. Switching a
-    /// subscription on re-checks what is already stored, probing the saved URL with a HEAD request and re-validating
-    /// the saved secret against the current portal password rules, and the call is refused with 400 when either
-    /// fails: a subscription whose target has gone away, or whose secret predates a tightening of the password rules,
-    /// cannot be switched on until it is updated. Switching one off is not validated. While a subscription is off its
-    /// events are dropped rather than queued, so nothing arrives from that period once it is switched on again. A
-    /// `DocSpaceAdmin` may switch any subscription in the portal, anyone else only their own, and a `Guest` is
-    /// refused. The response carries the subscription in its new state, and repeating the call changes nothing
-    /// further.
+    /// Turns a webhook subscription on or off and keeps its other parameters. The call reads only `id` and `enabled`
+    /// from the body. The schema still requires `name` and `uri`, but the call ignores their values. To change other
+    /// fields, use `PUT api/2.0/settings/webhook`. Any signed-in user can call it, except a guest. A guest gets 403.
+    /// The portal owner and DocSpace admins can switch any subscription. Other users can switch only the subscriptions
+    /// they created and get 403 for others. If the portal restricts the developer tools, users who are not DocSpace
+    /// admins get 403 too. The call changes data. You can repeat it with the same body. If no subscription has this
+    /// `id`, the call returns 404 before the access check. Turning a subscription off checks nothing. Turning it on
+    /// checks the stored values again. The call sends a HEAD request to the stored address. It checks the stored secret
+    /// against the current password rules. It checks the stored triggers against the current role of the subscription's
+    /// creator. If any of these checks fails, the call returns 400. So you cannot turn on a subscription whose address
+    /// no longer answers. A deleted `targetId` is not checked. Update the subscription first.
     /// </remarks>
     /// <summary>
     /// Switch a webhook on or off
@@ -203,10 +213,9 @@ public class WebhooksController(
     /// <path>api/2.0/settings/webhook/enable</path>
     [Tags("Settings / Webhooks")]
     [SwaggerResponse(200, "The webhook subscription in its new state, without its secret key", typeof(WebhooksConfigDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, although this call reads only `id` and `enabled`, or on switching on the saved target answers the HEAD request with a non-success code or the saved secret no longer passes the password rules")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, although this call reads only `id` and `enabled`, or on switching on the saved target answers the HEAD request with a non-success code or the saved secret no longer passes the password rules, or a saved trigger is no longer open to the creator's role")]
     [SwaggerResponse(403, "The subscription belongs to another member, or the caller may not use webhooks at all")]
     [SwaggerResponse(404, "No webhook subscription with this ID exists in the portal")]
-    [SwaggerResponse(500, "On switching on, the saved target URL gives no answer to the HEAD request: the connection fails or times out, or the certificate is not valid while the subscription has `ssl` set")]
     [HttpPut("webhook/enable")]
     public async Task<WebhooksConfigDto> EnableWebhook(UpdateWebhooksConfigRequestsDto inDto)
     {
@@ -227,7 +236,9 @@ public class WebhooksController(
 
         if (inDto.Enabled)
         {
-            await CheckWebhook(existingWebhook.Name, existingWebhook.Uri, existingWebhook.SecretKey, existingWebhook.SSL, existingWebhook.Triggers, false);
+            // the saved target is not re-validated: an entity that has gone away only means no more events
+            await CheckWebhook(existingWebhook.Name, existingWebhook.Uri, existingWebhook.SecretKey, existingWebhook.SSL, existingWebhook.Triggers, null,
+                existingWebhook.CreatedBy ?? authContext.CurrentAccount.ID, false);
         }
 
         existingWebhook.Enabled = inDto.Enabled;
@@ -235,21 +246,20 @@ public class WebhooksController(
         var webhook = await dbWorker.UpdateWebhookConfig(existingWebhook, true);
 
         messageService.Send(MessageAction.WebhookUpdated, MessageTarget.Create(webhook.Id), webhook.Name);
+        await webhookSocketManager.UpdateWebhookAsync(webhook);
 
         return await webhooksConfigDtoHelper.GetAsync(webhook);
     }
 
     /// <remarks>
-    /// Removes one webhook subscription from the current portal for good, addressed by `id` in the path. Deliveries
-    /// stop with it: matching events are no longer queued, and there is no undo, so a subscription dropped by mistake
-    /// has to be created again with `POST api/2.0/settings/webhook`, which gives it a new identifier and needs a new
-    /// secret key. To pause deliveries without losing the configuration, switch the subscription off with
-    /// `PUT api/2.0/settings/webhook/enable` instead. A `DocSpaceAdmin` may remove any subscription in the portal,
-    /// anyone else only the ones they created, and a `Guest` may not use webhooks at all. The response repeats the
-    /// subscription as it was just before the removal, so the caller can record what disappeared, again without the
-    /// secret key. An identifier that no longer exists gives 404, which is what a second removal of the same
-    /// subscription answers as well, so a repeated call is harmless but reports the state truthfully rather than
-    /// pretending to succeed.
+    /// Deletes a webhook subscription of the portal by its `id`. The portal then stops queueing its events. Any
+    /// signed-in user can call it, except a guest. A guest gets 403. The portal owner and DocSpace admins can delete
+    /// any subscription. Other users can delete only the subscriptions they created and get 403 for others. If the
+    /// portal restricts the developer tools, users who are not DocSpace admins get 403 too. The call cannot be
+    /// undone. A repeated call returns 404. The response returns the subscription as it was before the deletion,
+    /// without the secret key. To restore a subscription, create it again with `POST api/2.0/settings/webhook`. It
+    /// then gets a new `id`, and you must send the secret key again. To pause deliveries and keep the settings, use
+    /// `PUT api/2.0/settings/webhook/enable`. If no subscription has this `id`, the call returns 404.
     /// </remarks>
     /// <summary>
     /// Remove a webhook
@@ -280,21 +290,21 @@ public class WebhooksController(
         var webhook = await dbWorker.RemoveWebhookConfigAsync(inDto.Id);
 
         messageService.Send(MessageAction.WebhookDeleted, MessageTarget.Create(webhook.Id), webhook.Name);
+        await webhookSocketManager.DeleteWebhookAsync(webhook);
 
         return await webhooksConfigDtoHelper.GetAsync(webhook);
     }
 
     /// <remarks>
-    /// Returns the delivery records of the portal webhooks, one record per attempt, carrying the trigger, the request
-    /// and response headers and bodies, the HTTP `status` the target answered and the `delivery` moment, the last two
-    /// staying empty while an attempt is still on its way. Records come newest first and are paged with `startIndex`
-    /// and `count`, at most 100 at a time, while the number of records matching the filter is reported as `total`
-    /// beside the response. Filters combine with AND: `deliveryFrom` and `deliveryTo` bound the delivery moment,
-    /// `hookUri` matches the subscription URL exactly, `configId` picks one subscription, `eventId` one single
-    /// record, `groupStatus` keeps only the answered status classes it names with 0 meaning no status filter, and
-    /// `trigger` narrows to one event with 0 meaning all of them. `userId` filters by who created the subscription
-    /// rather than by who caused the event, and for a caller who is not a `DocSpaceAdmin` it is forced to the caller,
-    /// so a non-admin only ever sees deliveries of their own subscriptions. A `Guest` is refused. Nothing is written.
+    /// Returns the delivery log of the portal webhooks, newest first. Each record is one delivery of an event.
+    /// Automatic retries update the same record. A manual retry adds a new record with the same `eventId`. Any
+    /// signed-in user can call it, except a guest. A guest gets 403. If the portal restricts the developer tools,
+    /// only DocSpace admins can call it. Other callers then get 403. Users who are not DocSpace admins see only the
+    /// deliveries of their own subscriptions. For them, the call replaces `userId` with their own ID. The call is
+    /// read-only. The call pages with `startIndex` and `count`, up to 100 records a page. The response gives the
+    /// number of matching records in `total`. All filters combine with AND. A `groupStatus` or `trigger` of 0 means
+    /// no filter. To get every record of one event, filter by its `eventId`. With the `id` of a manual retry record
+    /// as `eventId`, the call returns only that record. If `count` is out of its range, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Get the webhook delivery log
@@ -318,32 +328,35 @@ public class WebhooksController(
         await foreach (var j in dbWorker.ReadJournal(inDto.StartIndex, inDto.Count, inDto.DeliveryFrom, inDto.DeliveryTo, inDto.HookUri, inDto.ConfigId, inDto.EventId, inDto.GroupStatus, inDto.UserId, inDto.Trigger))
         {
             j.Log.Config = j.Config;
-            yield return mapper.Map(j.Log);
+            yield return await mapper.MapAsync(j.Log);
         }
     }
 
     /// <remarks>
-    /// Sends one past webhook delivery again. The `id` in the path is that of a delivery record from
-    /// `GET api/2.0/settings/webhooks/log`, not of a subscription, and the payload kept in that record is sent once
-    /// more to the subscription it belongs to. The work is asynchronous: a fresh delivery record is created and
-    /// queued at once, and the response describes that new record, with an identifier of its own and with `status`
-    /// and `delivery` not filled in yet. To learn the outcome, read `GET api/2.0/settings/webhooks/log` with
-    /// `eventId` set to the returned identifier until `delivery` appears. The original record stays as it is, and
-    /// every call queues one more attempt, so this is not safe to repeat blindly. A `DocSpaceAdmin` may retry any
-    /// delivery in the portal, anyone else only deliveries of the subscriptions they created, and a `Guest` is
-    /// refused. An `id` of 0 is rejected as an invalid request and an unknown one gives 404. The operation is rate
-    /// limited, so a burst of calls is answered with 429; to retry several records use
-    /// `PUT api/2.0/settings/webhook/retry`.
+    /// Sends one past webhook delivery again. The path `id` is a delivery record from
+    /// `GET api/2.0/settings/webhooks/log`, not a subscription. Any signed-in user can call it, except a guest. A
+    /// guest gets 403. The portal owner and DocSpace admins can retry any delivery. Other users can retry only
+    /// deliveries of their own subscriptions and get 403 for others. If the portal restricts the developer tools,
+    /// users who are not DocSpace admins get 403 too. The call queues work. It returns a new delivery record with its
+    /// own `id`, the old `eventId`, and the caller in `retriedBy`. The old record keeps its outcome. Each call queues
+    /// a new delivery and stops the deliveries queued earlier for the event. The receiver gets the same event ID in a
+    /// body that the portal signs again. To learn the outcome, poll `GET api/2.0/settings/webhooks/log` with
+    /// `eventId` set to the returned `id`. Repeat it until `nextAttemptOn` is empty. Then a set `delivery` means
+    /// success, and an empty one means that the portal gave up. On the default schedule, the portal tries six more
+    /// times over about 18 hours. The call is rate limited. More calls return 429. If `id` is 0, the call
+    /// returns 400. If no delivery record has this `id`, the call returns 404. It returns 409 and queues nothing for
+    /// an event being sent now, a disabled subscription, or an outdated record.
     /// </remarks>
     /// <summary>
     /// Retry a webhook delivery
     /// </summary>
     /// <path>api/2.0/settings/webhook/{id}/retry</path>
     [Tags("Settings / Webhooks")]
-    [SwaggerResponse(200, "The newly queued delivery record, with its status and delivery moment not filled in yet", typeof(WebhooksLogDto))]
+    [SwaggerResponse(200, "The new delivery record queued for the event, with its own identifier and the retried record's event identifier", typeof(WebhooksLogDto))]
     [SwaggerResponse(400, "The delivery record identifier is 0")]
     [SwaggerResponse(403, "The delivery belongs to another member's subscription, or the caller may not use webhooks")]
     [SwaggerResponse(404, "No delivery record with this ID exists in the portal")]
+    [SwaggerResponse(409, "Nothing was queued: a delivery of the same event is being sent at this moment, the subscription is disabled, or the record predates the current delivery format")]
     [HttpPut("webhook/{id:int}/retry")]
     [EnableRateLimiting(RateLimiterPolicy.SensitiveApi)]
     public async Task<WebhooksLogDto> RetryWebhook(IdRequestDto<int> inDto)
@@ -370,21 +383,39 @@ public class WebhooksController(
 
         var result = await webhookPublisher.RetryPublishAsync(item);
 
-        return mapper.Map(result);
+        switch (result.Status)
+        {
+            case WebhookRetryStatus.NotFound:
+                // the record was removed between the read above and the requeue
+                throw new ItemNotFoundException();
+            case WebhookRetryStatus.InProgress:
+                throw new CustomHttpException(HttpStatusCode.Conflict, Resource.ErrorWebhookRetryInProgress);
+            case WebhookRetryStatus.Disabled:
+                throw new CustomHttpException(HttpStatusCode.Conflict, Resource.ErrorWebhookRetryDisabled);
+            case WebhookRetryStatus.Outdated:
+                throw new CustomHttpException(HttpStatusCode.Conflict, Resource.ErrorWebhookRetryOutdated);
+        }
+
+        messageService.Send(MessageAction.WebhookRetried, MessageTarget.Create(item.ConfigId), item.Config.Name);
+
+        return await mapper.MapAsync(result.Log);
     }
 
     /// <remarks>
-    /// Sends a batch of past webhook deliveries again. `ids` holds the identifiers of delivery records from
-    /// `GET api/2.0/settings/webhooks/log`; each of them is sent once more to the subscription it belongs to as a
-    /// fresh delivery record, queued for asynchronous delivery, and the response lists those new records with
-    /// `status` and `delivery` not filled in yet. Records that do not exist, and records of another member's
-    /// subscription when the caller is not a `DocSpaceAdmin`, are skipped in silence instead of failing the call, so
-    /// a response shorter than `ids` is the only sign that something was left out: compare the counts rather than
-    /// assuming everything was queued. An empty `ids` list is accepted and queues nothing. Read the outcomes from
-    /// `GET api/2.0/settings/webhooks/log`, matching the returned identifiers with `eventId`. Every call queues
-    /// another round of attempts, and the original records stay as they are. A `Guest` is refused. The operation is
-    /// rate limited, so a burst of calls is answered with 429. For a single record
-    /// `PUT api/2.0/settings/webhook/{id}/retry` reports a missing or forbidden record instead of skipping it.
+    /// Sends several past webhook deliveries again. The body lists delivery records from
+    /// `GET api/2.0/settings/webhooks/log` in `ids`. Any signed-in user can call it, except a guest. A guest
+    /// gets 403. If the portal restricts the developer tools, only DocSpace admins can call it. Other callers then
+    /// get 403. The call queues work. For each record, it queues a new delivery of the same event and returns the new
+    /// record. Each new record has its own `id`, the old `eventId`, and the caller in `retriedBy`. Each call also
+    /// stops the deliveries queued earlier for these events. The call retries each event once and skips other records
+    /// of the same event. It also skips unknown records and records that it cannot queue now. Users who are not
+    /// DocSpace admins can retry only records of their own subscriptions. The call skips other records for them. So
+    /// compare the response with `ids`. An empty `ids` queues nothing. Each receiver gets the same event ID in a body
+    /// that the portal signs again. To learn the outcome, poll `GET api/2.0/settings/webhooks/log` with `eventId` set
+    /// to each returned `id`. Repeat it until `nextAttemptOn` is empty. Then a set `delivery` means success, and an
+    /// empty one means that the portal gave up. The call is rate limited. More calls return 429. If `ids` has more
+    /// than 100 records, the call returns 400. To learn why the call skipped a record, use
+    /// `PUT api/2.0/settings/webhook/{id}/retry`.
     /// </remarks>
     /// <summary>
     /// Retry webhook deliveries
@@ -392,7 +423,8 @@ public class WebhooksController(
     /// <path>api/2.0/settings/webhook/retry</path>
     /// <collection>list</collection>
     [Tags("Settings / Webhooks")]
-    [SwaggerResponse(200, "The newly queued delivery records, one for every identifier that could be retried", typeof(IAsyncEnumerable<WebhooksLogDto>))]
+    [SwaggerResponse(200, "The new delivery records, one for every event that could be retried, each with its own identifier", typeof(IAsyncEnumerable<WebhooksLogDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or `ids` holds more than 100 identifiers")]
     [SwaggerResponse(403, "The caller is a `Guest`, or a non-admin caller while the developer tools are restricted")]
     [HttpPut("webhook/retry")]
     [EnableRateLimiting(RateLimiterPolicy.SensitiveApi)]
@@ -401,11 +433,16 @@ public class WebhooksController(
         var isAdmin = await CheckAdminPermissionsAsync();
         var tenantId = tenantManager.GetCurrentTenantId();
 
-        foreach (var id in inDto.Ids)
+        // each retry of an event stops the rows queued earlier for it, so a second id of the same event would cancel
+        // the record the first one has just returned
+        var events = new HashSet<int>();
+
+        // a missing list queues nothing, like an empty one
+        foreach (var id in (inDto.Ids ?? []).Distinct())
         {
             var item = await dbWorker.ReadJournal(tenantId, id);
 
-            if (item == null)
+            if (item == null || !events.Add(item.EventId))
             {
                 continue;
             }
@@ -417,22 +454,25 @@ public class WebhooksController(
 
             var result = await webhookPublisher.RetryPublishAsync(item);
 
-            yield return mapper.Map(result);
+            if (result.Status != WebhookRetryStatus.Requeued)
+            {
+                continue;
+            }
+
+            messageService.Send(MessageAction.WebhookRetried, MessageTarget.Create(item.ConfigId), item.Config.Name);
+
+            yield return await mapper.MapAsync(result.Log);
         }
     }
 
     /// <remarks>
-    /// Returns the catalogue of events a webhook subscription can listen to, in the order the portal presents them:
-    /// user events, then group, file, folder, room, form and agent ones. Each entry carries the event name as it
-    /// appears in a payload, such as `file.created`, the bit value to put into the `triggers` bitmask of a
-    /// subscription, and `available`, telling whether the caller's own role may subscribe to that event at all: a
-    /// `User` cannot subscribe to the creation of users, groups or rooms, for instance, while a `RoomAdmin` can. Add
-    /// the bit values of the wanted events together to build `triggers`; the entry named `*` has the value 0 and
-    /// stands for every event, so it is used on its own rather than added. Events unavailable to the caller are
-    /// listed all the same, but passing one to `POST api/2.0/settings/webhook` or `PUT api/2.0/settings/webhook` is
-    /// rejected as an invalid request. This is fixed reference data: the same for every portal, not paginated,
-    /// changing only with the product version, and readable by any authenticated caller, a `Guest` included. Nothing
-    /// is written.
+    /// Returns the events that a webhook subscription can listen to. Any signed-in user can call it, including a
+    /// guest. The developer tools restriction does not apply here. The call is read-only. The list is the same for
+    /// every portal and has no paging. It shows user, group, file, folder, room, form, and agent events, in this
+    /// order. To build `triggers`, add the `id` values of the wanted events. The entry `*` has the value 0 and means
+    /// every event that the role of the creator allows. Use it alone. The `available` field shows whether your role
+    /// can subscribe to the event. The list also includes the events that your role cannot use. The portal refuses
+    /// such an event when you create or change a subscription.
     /// </remarks>
     /// <summary>
     /// Get the webhook triggers
@@ -480,14 +520,27 @@ public class WebhooksController(
         return false;
     }
 
-    private async Task CheckWebhook(string name, string uri, string secret, bool ssl, WebhookTrigger triggers, bool creation)
+    /// <summary>
+    /// The certificate check a request asks for: what it sent, or, left out, on for an `https` target and off for an
+    /// `http` one - a plain `http` target with the check on would be refused here and disabled by the sender.
+    /// </summary>
+    private static bool ResolveSsl(bool? ssl, string uri)
+    {
+        return ssl ?? (Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.Scheme == Uri.UriSchemeHttps);
+    }
+
+    /// <summary>
+    /// Validates a subscription about to be saved for <paramref name="ownerId"/>, and returns its target in the form
+    /// the access checkers compare it in.
+    /// </summary>
+    private async Task<string> CheckWebhook(string name, string uri, string secret, bool ssl, WebhookTrigger triggers, string targetId, Guid ownerId, bool creation)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(uri);
 
         if (triggers != WebhookTrigger.All)
         {
-            var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
+            var userType = await userManager.GetUserTypeAsync(ownerId);
 
             foreach (var trigger in Enum.GetValues<WebhookTrigger>())
             {
@@ -536,5 +589,67 @@ public class WebhooksController(
         {
             throw new ArgumentException(Resource.ErrorWebhookUrlNotAvaliable);
         }
+
+        return await CheckTargetAsync(targetId, triggers, ownerId);
+    }
+
+    /// <summary>
+    /// A target of user or group events has to name a user or group <paramref name="ownerId"/> may see, by the same
+    /// rules the events are filtered with when they are published; it is returned as the lowercase GUID the checkers
+    /// compare with. One that does not exist and one the owner may not see are refused alike, so the answer tells
+    /// nothing about who is in the portal. A target of file, folder, room, agent or form events is not looked up
+    /// here: the Files service owns those entries, and the creator's read access to the entry is checked on every
+    /// event anyway. When such events are mixed with user or group ones, any target is accepted as it was before
+    /// the check existed: an entry ID then simply never matches the user and group events.
+    /// </summary>
+    private async Task<string> CheckTargetAsync(string targetId, WebhookTrigger triggers, Guid ownerId)
+    {
+        if (string.IsNullOrEmpty(targetId) || triggers == WebhookTrigger.All)
+        {
+            return targetId;
+        }
+
+        var families = Enum.GetValues<WebhookTrigger>()
+            .Where(t => t != WebhookTrigger.All && triggers.HasFlag(t))
+            .Select(t => t.GetTargetType())
+            .ToHashSet();
+
+        var forUsers = families.Contains("user");
+        var forGroups = families.Contains("group");
+
+        if (!forUsers && !forGroups)
+        {
+            return targetId;
+        }
+
+        if (Guid.TryParse(targetId, out var id))
+        {
+            if (forUsers)
+            {
+                var user = await userManager.GetUsersAsync(id);
+
+                if (!user.Equals(ASC.Core.Users.Constants.LostUser) && await webhookUserAccessChecker.CheckAccessAsync(user, ownerId))
+                {
+                    return id.ToString();
+                }
+            }
+
+            if (forGroups)
+            {
+                var group = await userManager.GetGroupInfoAsync(id);
+
+                if (group.ID != ASC.Core.Users.Constants.LostGroupInfo.ID && await webhookGroupAccessChecker.CheckAccessAsync(group, ownerId))
+                {
+                    return id.ToString();
+                }
+            }
+        }
+
+        if (families.Any(family => family is not "user" and not "group"))
+        {
+            return targetId;
+        }
+
+        throw new ArgumentException(Resource.ErrorWebhookTargetNotFound);
     }
 }

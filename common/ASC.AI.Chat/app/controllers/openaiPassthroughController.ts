@@ -38,10 +38,20 @@ import logger from "../log.js";
 import { markForwardHeadersToProvider } from "../requestContext.js";
 import { storage } from "../storage/index.js";
 import { safeResolveSource } from "../storage/docspaceFilesApi.js";
-import type { SourceKind, SourceMeta } from "../storage/docspaceFilesApi.js";
+import type { SourceMeta } from "../storage/docspaceFilesApi.js";
 import { sourceMetadataFields } from "@onlyoffice/ai-chat/core";
-import { asyncHandler, startStreamHeartbeat } from "./_helpers.js";
+import {
+  asyncHandler,
+  clientError,
+  ENTITY_ID_PARAM,
+  ENTITY_KIND_PARAM,
+  sourceKindOf,
+  startStreamHeartbeat,
+} from "./_helpers.js";
+import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
 import { isObject } from "../narrow.js";
+import { errorBodyText, refusalForLog } from "../storage/errorBody.js";
+import { providerFetch } from "../storage/httpClient.js";
 
 // OpenAI-compatible passthrough for the document editor's AI plugin.
 //
@@ -54,7 +64,7 @@ import { isObject } from "../narrow.js";
 // verbatim — the wire format is owned by the plugin's SDK on one end and
 // the provider on the other, so no translation happens here.
 //
-// The request body is intentionally NOT parsed: `app.ts` skips the JSON
+// The request body is intentionally NOT parsed: `app/createApp.ts` runs no
 // body parser for this path so the raw bytes (which can be megabytes for
 // vision/OCR data URLs) pass through untouched.
 
@@ -69,19 +79,11 @@ import { isObject } from "../narrow.js";
 // All are consumed here and never forwarded — the rest of the query string is
 // relayed to the provider verbatim, and an unknown parameter is at best
 // ignored and at worst a 400.
-const ENTITY_ID_PARAM = "entityId";
-const ENTITY_KIND_PARAM = "entityKind";
 const SESSION_ID_PARAM = "sessionId";
 
-function sourceKindOf(value: string | null): SourceKind {
-  return value === "file" ? "file" : "folder";
-}
-
-// The conversation-correlation header the ONLYOFFICE route reads, and the
-// Anthropic-style cache breakpoint the Claude backend behind it looks for.
-// Both mirror `OnlyOfficeProvider` in `@onlyoffice/ai-chat`.
+// The conversation-correlation header the ONLYOFFICE route reads, mirroring
+// `OnlyOfficeProvider` in `@onlyoffice/ai-chat`.
 const SESSION_HEADER = "x-session-id";
-const CACHE_CONTROL = { type: "ephemeral" } as const;
 
 // Ceiling for parsing the body. Above it the request is still forwarded and
 // still carries `metadata` (spliced without parsing), but the cache
@@ -107,63 +109,6 @@ function withSessionHeader(
     return headers;
   }
   return { ...headers, [SESSION_HEADER]: sessionId };
-}
-
-// Mark one message as a cache breakpoint, mirroring the library exactly: a
-// string content becomes a single text part carrying `cache_control`, an array
-// content gets it on its LAST text part, and a message with no text at all is
-// left alone (nothing to cache). Unlike the library — whose input is typed —
-// this runs on untrusted JSON, so non-object content parts are skipped instead
-// of dereferenced.
-function withCacheControl(message: Record<string, unknown>): Record<string, unknown> {
-  const content = message["content"];
-  if (typeof content === "string") {
-    if (!content) {
-      return message;
-    }
-    return {
-      ...message,
-      content: [{ type: "text", text: content, cache_control: CACHE_CONTROL }],
-    };
-  }
-  if (!Array.isArray(content)) {
-    return message;
-  }
-  let lastText = -1;
-  for (let i = content.length - 1; i >= 0; i--) {
-    const part = content[i];
-    if (isObject(part) && part["type"] === "text") {
-      lastText = i;
-      break;
-    }
-  }
-  if (lastText === -1) {
-    return message;
-  }
-  return {
-    ...message,
-    content: content.map((part, i) =>
-      i === lastText && isObject(part) ? { ...part, cache_control: CACHE_CONTROL } : part,
-    ),
-  };
-}
-
-// Anthropic-style prompt-caching breakpoints on the message list: the leading
-// system prompt and the last message of the history, the static prefix the
-// Claude backend behind the ONLYOFFICE route can reuse across turns. Same two
-// positions the library marks in `OnlyOfficeProvider.getStream`.
-function markCacheBreakpoints(messages: unknown[]): unknown[] {
-  if (messages.length === 0) {
-    return messages;
-  }
-  const last = messages.length - 1;
-  return messages.map((message, i) => {
-    if (!isObject(message)) {
-      return message;
-    }
-    const isLeadingSystem = i === 0 && message["role"] === "system";
-    return i === last || isLeadingSystem ? withCacheControl(message) : message;
-  });
 }
 
 // Splice a `metadata` object into a JSON request body without parsing it.
@@ -211,10 +156,12 @@ function spliceMetadata(
 // occasionally megabytes of vision data, so above `MAX_PARSE_BYTES` we fall
 // back to splicing `metadata` in and say in the log what was dropped.
 //
-// `stream: true` gates the breakpoints, matching the library: a one-shot round
-// has no follow-up turn to reuse the cache, so the write would be pure cost.
-// A body that is not a JSON object, or that fails to parse, is forwarded
-// untouched and fails at the provider, exactly as it did before.
+// `stream: true` gates the host's breakpoints: a one-shot round has no
+// follow-up turn to reuse its history, so a write of it would be pure cost.
+// (The library marks the shared system prompt of its own one-shot calls; such
+// a marker, when present, is forwarded as sent.) A body that is not a JSON
+// object, or that fails to parse, is forwarded untouched and fails at the
+// provider, exactly as it did before.
 function withOnlyofficeExtras(
   body: Buffer,
   contentType: string | undefined,
@@ -244,7 +191,11 @@ function withOnlyofficeExtras(
     return body;
   }
   const next: Record<string, unknown> = { ...parsed };
-  if (parsed["stream"] === true && Array.isArray(parsed["messages"])) {
+  if (
+    parsed["stream"] === true &&
+    Array.isArray(parsed["messages"]) &&
+    !hasCacheBreakpoints(parsed["messages"])
+  ) {
     next["messages"] = markCacheBreakpoints(parsed["messages"]);
   }
   return spliceMetadata(Buffer.from(JSON.stringify(next), "utf8"), contentType, source);
@@ -335,13 +286,18 @@ function commitJsonHeaders(res: Response): void {
 // the server log where it cannot leak the provider URL.
 function writeSseError(res: Response, detail: string, status: number): void {
   let envelope: unknown;
-  try {
-    const parsed: unknown = JSON.parse(detail);
-    if (isObject(parsed) && isObject(parsed["error"])) {
-      envelope = parsed;
+  // A 5xx envelope is never the provider's own OpenAI-shaped one worth
+  // relaying: the AI service's carries a stack trace, the gateway's its
+  // internals. Those stay in the log the caller already wrote.
+  if (status < 500) {
+    try {
+      const parsed: unknown = JSON.parse(detail);
+      if (isObject(parsed) && isObject(parsed["error"])) {
+        envelope = parsed;
+      }
+    } catch {
+      /* fall through to the generic envelope */
     }
-  } catch {
-    /* fall through to the generic envelope */
   }
   envelope ??= {
     error: {
@@ -360,6 +316,19 @@ const errorEnvelope = (message: string, type: string) => ({
 
 const openAiError = (res: Response, status: number, message: string, type: string) =>
   res.status(status).json(errorEnvelope(message, type));
+
+// What a failed profile read (a 403 of the AI service for a guest or a portal with AI switched
+// off, its 5xx, its timeout, an answer of the wrong shape) tells the caller: the status and the
+// text of the application's error boundary (`clientError`), in the OpenAI envelope these
+// operations publish for every status, since the plugin's SDK reads `error.message` out of it.
+// The upstream error's own message holds the internal URL and stays in the log.
+function answerFailure(res: Response, route: string, err: unknown): void {
+  const { status, message } = clientError(err);
+  if (status >= 500) {
+    logger.error(`${route} failed: ${String(err)}`);
+  }
+  openAiError(res, status, message, status >= 500 ? "server_error" : "invalid_request_error");
+}
 
 // The plugin never sends `Authorization` for external profiles (their key
 // is empty on the client by design); credentials are attached here from
@@ -400,27 +369,125 @@ function upstreamAbortSignal(res: Response): AbortSignal {
 }
 
 // Hard cap on the buffered body, enforced both up front (declared
-// Content-Length) and while reading (the nginx `location ~* /ai` enforces
-// the same limit) — legitimate vision/OCR data URLs stay well below.
+// Content-Length) and while reading — legitimate vision/OCR data URLs stay
+// well below. A third-party provider is called directly and keeps the
+// generous ceiling. The ONLYOFFICE provider is reached through the AI
+// service, which runs on Kestrel's default 30,000,000-byte request cap and
+// answers a bigger body with an unmapped 500 carrying its stack trace, so
+// for it the 413 has to fire here first (Bug 84415).
 const MAX_BODY_BYTES = 100 * 1024 * 1024;
+const MAX_ONLYOFFICE_BODY_BYTES = 28 * 1024 * 1024;
+
+function maxBodyBytes(providerType: string | undefined): number {
+  return providerType === "onlyoffice" ? MAX_ONLYOFFICE_BODY_BYTES : MAX_BODY_BYTES;
+}
 
 class BodyTooLargeError extends Error {}
 
+type UpstreamOutcome = { response: globalThis.Response } | { error: unknown };
+
 // Read the raw request body into a single buffer, rejecting anything over
-// MAX_BODY_BYTES as it arrives (the declared-length check upstream only
-// catches honest clients).
-async function readRequestBody(req: Readable): Promise<Buffer> {
+// `limit` as it arrives (the declared-length check upstream only catches
+// honest clients).
+async function readRequestBody(req: Readable, limit: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
-    const buf: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string);
+    const piece: Buffer | string = chunk;
+    const buf = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
     total += buf.length;
-    if (total > MAX_BODY_BYTES) {
+    if (total > limit) {
       throw new BodyTooLargeError();
     }
     chunks.push(buf);
   }
   return Buffer.concat(chunks);
+}
+
+type ShapedBody = { body: Buffer } | { error: string } | { tooLarge: true };
+
+function isJsonContentType(contentType: string | undefined): boolean {
+  return (contentType ?? "").toLowerCase().includes("json");
+}
+
+// The one parse this route spends on the plugin's body (only JSON, only up
+// to `MAX_PARSE_BYTES`; a body of another content type is forwarded
+// untouched, and so is a bigger chat body), serving two purposes:
+//
+// - `images/generations`: check the documented OpenAI fields, so a body the
+//   provider would answer with a 500 is refused here with a 400 (Bug 84414).
+//   Only those fields — the route is a passthrough by contract and a provider
+//   may accept extras of its own. A JSON body over `MAX_PARSE_BYTES` is
+//   refused as too large instead of forwarded unchecked: the request carries
+//   a prompt and a few options, no image, so the checks cannot be skipped by
+//   padding the body. A body that is not sent as JSON is not checked.
+// - `chat/completions`: fill in `model` from the profile when the body
+//   names none, which is what this route has always documented (Bug 84416).
+//   A `model` the body carries wins, so the plugin's own choice stands.
+function shapeBody(
+  body: Buffer,
+  contentType: string | undefined,
+  subPath: string,
+  modelId: string | undefined,
+): ShapedBody {
+  if (!isJsonContentType(contentType)) {
+    return { body };
+  }
+  if (body.length > MAX_PARSE_BYTES) {
+    return subPath === "images/generations" ? { tooLarge: true } : { body };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body.toString("utf8"));
+  } catch {
+    parsed = undefined;
+  }
+  if (!isObject(parsed)) {
+    // The image route checks its documented fields before forwarding (Bug 84414), and a JSON
+    // body of up to `MAX_PARSE_BYTES` that is no JSON object has none of them, so it is refused
+    // the same way. A chat body is the provider's to judge, as before.
+    return subPath === "images/generations"
+      ? { error: "The request body must be a JSON object" }
+      : { body };
+  }
+  if (subPath === "images/generations") {
+    const error = imageRequestError(parsed);
+    return error ? { error } : { body };
+  }
+  if (subPath === "chat/completions" && parsed["model"] === undefined && modelId) {
+    return { body: Buffer.from(JSON.stringify({ model: modelId, ...parsed }), "utf8") };
+  }
+  return { body };
+}
+
+function imageRequestError(body: Record<string, unknown>): string | undefined {
+  const prompt = body["prompt"];
+  if (typeof prompt !== "string" || prompt.trim().length === 0) {
+    return "prompt is required and must be a non-empty string";
+  }
+  const n = body["n"];
+  if (n !== undefined && n !== null && (typeof n !== "number" || !Number.isInteger(n) || n < 1)) {
+    return "n must be a positive integer";
+  }
+  for (const field of ["model", "size", "quality", "style", "response_format"]) {
+    const value = body[field];
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      return `${field} must be a string`;
+    }
+  }
+  return undefined;
+}
+
+// Everything the provider or the hop in front of it answers with a 5xx is
+// kept out of the reply: the AI service's error envelope carries the
+// exception's stack trace and the gateway's host, and the gateway's own 500
+// names its Go types. The log names the status and the size of that body,
+// not the body (it can quote the request and its key); the client gets a fixed
+// 502 envelope (Bugs 84414, 84415, 84433, 84434). 4xx answers keep passing
+// through — the plugin's SDK raises them as APIErrors with the provider's
+// own message.
+async function logUpstreamFailure(route: string, upstream: globalThis.Response): Promise<void> {
+  logger.error(`${route}: upstream answered ${await refusalForLog(upstream)}`);
 }
 
 function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = false) {
@@ -433,7 +500,13 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     markForwardHeadersToProvider();
 
     const profileId = req.params["profileId"] ?? "";
-    const profile = await storage.profiles.readById(profileId);
+    let profile: Awaited<ReturnType<typeof storage.profiles.readById>>;
+    try {
+      profile = await storage.profiles.readById(profileId);
+    } catch (err) {
+      answerFailure(res, `openai passthrough ${subPath}`, err);
+      return;
+    }
     if (!profile || !profile.baseUrl) {
       openAiError(res, 404, "Profile not found", "invalid_request_error");
       return;
@@ -454,8 +527,9 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     const search = remaining.length > 0 ? `?${remaining}` : "";
     const target = `${base}/${subPath}${search}`;
 
+    const bodyLimit = maxBodyBytes(profile.providerType);
     const declaredLength = Number(req.headers["content-length"]);
-    if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    if (Number.isFinite(declaredLength) && declaredLength > bodyLimit) {
       openAiError(res, 413, "Request body too large", "invalid_request_error");
       return;
     }
@@ -470,7 +544,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     // serialized-JSON requests byte for byte.
     let body: Buffer;
     try {
-      body = await readRequestBody(req);
+      body = await readRequestBody(req, bodyLimit);
     } catch (err) {
       if (err instanceof BodyTooLargeError) {
         openAiError(res, 413, "Request body too large", "invalid_request_error");
@@ -480,6 +554,17 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       logger.warn(`openai passthrough: reading request body failed: ${err}`);
       return;
     }
+
+    const shaped = shapeBody(body, req.headers["content-type"], subPath, profile.modelId);
+    if ("tooLarge" in shaped) {
+      openAiError(res, 413, "Request body too large", "invalid_request_error");
+      return;
+    }
+    if ("error" in shaped) {
+      openAiError(res, 400, shaped.error, "invalid_request_error");
+      return;
+    }
+    body = shaped.body;
 
     // Everything the ONLYOFFICE provider adds on the engine paths, added here
     // by the host instead — the engine is not involved on this route. Only for
@@ -511,15 +596,21 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     const canPing = () => atFrameBoundary;
 
     // Settled, not awaited: the grace window below races this promise, and a
-    // rejection reaching the race unhandled would take the process down.
-    const upstreamResult = fetch(target, {
-      method: "POST",
-      headers: providerHeaders(req.headers["content-type"], profile, sessionIdParam),
-      body,
-      signal: upstreamAbortSignal(res),
-    }).then(
-      (response) => ({ response }) as { response: globalThis.Response },
-      (error: unknown) => ({ error }) as { error: unknown },
+    // rejection reaching the race unhandled would take the process down. No
+    // timeout of the client's own: the reply is relayed as a stream that may
+    // run for minutes, and ends when the client hangs up.
+    const upstreamResult = providerFetch(
+      target,
+      {
+        method: "POST",
+        headers: providerHeaders(req.headers["content-type"], profile, sessionIdParam),
+        body,
+        signal: upstreamAbortSignal(res),
+      },
+      "none",
+    ).then(
+      (response): UpstreamOutcome => ({ response }),
+      (error: unknown): UpstreamOutcome => ({ error }),
     );
 
     // Keep-alive started before the provider answered. Once it exists the
@@ -606,6 +697,13 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         logger.error(
           `openai passthrough ${subPath}: padded reply met a text/event-stream body — the round cannot be relayed`,
         );
+      } else if (upstream.status >= 500) {
+        // The 200 is on the wire, so the failure is reported inside the body
+        // — with the generic envelope, never the upstream's own.
+        await logUpstreamFailure(`openai passthrough ${subPath}`, upstream);
+        res.write(JSON.stringify(errorEnvelope("Upstream request failed", "server_error")));
+        res.end();
+        return;
       } else if (
         !upstream.ok ||
         !(contentType ?? "application/json").toLowerCase().includes("json")
@@ -626,19 +724,25 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       // non-stream answer can be relayed as-is: both are re-framed as a
       // single SSE event the plugin's SDK can raise.
       earlyHeartbeat?.stop();
-      const detail = await upstream.text().catch(() => "");
+      const detail = await errorBodyText(upstream);
       logger.warn(
         `openai passthrough ${subPath}: provider answered ${upstream.status} ${
           contentType ?? "no content-type"
-        } after the keep-alive was committed: ${detail.slice(0, 500)}`,
+        }, ${detail.length} characters, after the keep-alive was committed`,
       );
       writeSseError(res, detail, upstream.status);
       res.end();
       return;
     }
 
+    if (!earlyHeartbeat && upstream.status >= 500) {
+      await logUpstreamFailure(`openai passthrough ${subPath}`, upstream);
+      openAiError(res, 502, "Upstream request failed", "server_error");
+      return;
+    }
+
     if (!earlyHeartbeat) {
-      // Provider errors (4xx/5xx) pass through with their status and body so
+      // Provider errors (4xx) pass through with their status and body so
       // the plugin's SDK raises a proper APIError instead of a generic one.
       res.status(upstream.status);
       if (contentType) {
@@ -676,11 +780,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     });
 
     try {
-      await pipeline(
-        Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream),
-        relay,
-        res,
-      );
+      await pipeline(Readable.fromWeb(upstream.body), relay, res);
     } catch (err) {
       // Aborted mid-stream (client disconnect) or upstream drop; headers
       // are already sent, so just terminate the response.

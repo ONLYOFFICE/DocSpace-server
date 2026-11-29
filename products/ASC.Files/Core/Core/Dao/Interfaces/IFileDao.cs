@@ -190,6 +190,8 @@ public interface IFileDao<T>
     /// </remarks>
     Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, bool allowQuotaGrace = false);
 
+    Task<File<T>> SaveThreadFileAsync(File<T> file, Stream fileStream, Guid threadId);
+
     /// <summary>
     ///  Saves / updates the version of the file
     ///  and save stream of file, for use in form-filling flows where the
@@ -248,6 +250,8 @@ public interface IFileDao<T>
         return deleted;
     }
 
+    IAsyncEnumerable<(T FileId, T ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds);
+
     /// <summary>
     ///     Checks whether or not file
     /// </summary>
@@ -281,9 +285,14 @@ public interface IFileDao<T>
     /// <param name="toFolderId">The ID of the destination folder</param>
     /// <param name="deleteLinks">Flag for removing links when moving</param>
     Task<T> MoveFileAsync(T fileId, T toFolderId, bool deleteLinks = false);
-    Task<TTo> MoveFileAsync<TTo>(T fileId, TTo toFolderId, bool deleteLinks = false);
+    /// <summary>
+    /// Moves the file. A non-null <paramref name="newTitle"/> is the title it arrives under, set by the move
+    /// itself; third-party storages pick a free title on their own and ignore it.
+    /// </summary>
+    Task<TTo> MoveFileAsync<TTo>(T fileId, TTo toFolderId, bool deleteLinks, string newTitle);
     Task<string> MoveFileAsync(T fileId, string toFolderId, bool deleteLinks = false);
     Task<int> MoveFileAsync(T fileId, int toFolderId, bool deleteLinks = false);
+    Task<T> MoveThreadFileAsync(T fileId, T toFolderId, Guid threadId);
 
     /// <summary>
     ///   Moves a batch of files into the given folder and returns the ids that were
@@ -522,6 +531,15 @@ public interface IFileDao<T>
 
     Task SetFileKey(T fileId, IEnumerable<FileKeyData> keys);
     Task<List<FileKeys>> GetFileKeys(T fileId, Guid userId);
+
+    /// <summary>The ones of <paramref name="fileIds"/> that hold a key for <paramref name="userId"/>.</summary>
+    IAsyncEnumerable<T> GetFileIdsWithKeyAsync(IEnumerable<T> fileIds, Guid userId);
+
+    /// <summary>Removes the keys of <paramref name="fileIds"/> held for <paramref name="userIds"/>.</summary>
+    Task DeleteFileKeysAsync(IEnumerable<T> fileIds, IEnumerable<Guid> userIds);
+
+    /// <summary>Removes every file key held for <paramref name="userId"/> on the portal.</summary>
+    Task DeleteFileKeysAsync(Guid userId);
 
     #endregion
 }

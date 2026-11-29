@@ -49,8 +49,11 @@ public class OperationsReportBuilder(
 {
     protected override async Task<DocumentBuilderInputData> BuildCoreAsync(RenderContext context, CustomerOperationsReportTaskData taskData)
     {
-        var tenantWalletService = taskData.ServiceName is { Count: 1 }
-            ? await GetTenantWalletServiceAsync(taskData.ServiceName.First())
+        // An AI service may be asked for together with its BYOK variant; the two are still one service here.
+        var serviceNames = taskData.ServiceName?.Select(WalletServiceDescriptionManager.GetBaseServiceName).Distinct().ToList();
+
+        var tenantWalletService = serviceNames is { Count: 1 }
+            ? await GetTenantWalletServiceAsync(serviceNames[0])
             : null;
 
         // Both AI services record the source of the operation and the provider's cost in its metadata.
@@ -76,6 +79,7 @@ public class OperationsReportBuilder(
 
         columns.Add(new ReportColumn(Resource.AccountingCustomerOperationServiceUnit));
         columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCredit, ReportColumnAlign.Right, Sum: true));
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusCredit, ReportColumnAlign.Right, Sum: true));
 
         if (isAiService)
         {
@@ -83,6 +87,7 @@ public class OperationsReportBuilder(
         }
 
         columns.Add(new ReportColumn(Resource.AccountingCustomerOperationDebit, ReportColumnAlign.Right, Sum: true));
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusDebit, ReportColumnAlign.Right, Sum: true));
         columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCurrency, Currency: true));
 
         if (isAiService)
@@ -137,7 +142,7 @@ public class OperationsReportBuilder(
                     OrderType = taskData.OrderType
                 };
 
-                await foreach (var records in GetReportDataAsync(context.Tenant.Id, filter))
+                await foreach (var records in GetReportDataAsync(context.Tenant.Id, filter, context.CancellationToken))
                 {
                     if (records is not { Count: > 0 })
                     {
@@ -172,22 +177,15 @@ public class OperationsReportBuilder(
         return null;
     }
 
-    private async IAsyncEnumerable<List<Operation>> GetReportDataAsync(int tenantId, OperationFilter filter)
+    private async IAsyncEnumerable<List<Operation>> GetReportDataAsync(int tenantId, OperationFilter filter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var offset = 0;
-        var limit = 1000;
+        filter.Limit = 1000;
 
-        while (true)
+        await foreach (var report in tariffService.GetCustomerOperationPagesAsync(tenantId, filter, cancellationToken))
         {
-            filter.Offset = offset;
-            filter.Limit = limit;
-
-            var report = await tariffService.GetCustomerOperationsAsync(tenantId, filter);
-
             if (report?.Collection == null)
             {
-                yield return null;
-                break;
+                continue;
             }
 
             var participantDisplayNames = await report.GetParticipantDisplayNamesAsync(displayUserSettingsHelper, false);
@@ -197,7 +195,7 @@ public class OperationsReportBuilder(
                 var (description, unitOfMeasurement, quantity) = WalletServiceDescriptionManager.GetServiceDescriptionAndUom(operation, operation.Metadata);
                 var (sourceId, sourceType, sourceTitle) = WalletServiceDescriptionManager.GetSourceInfo(operation.Metadata);
 
-                operation.Description = description;
+                operation.Description = WalletServiceDescriptionManager.MarkByok(description, operation.Service);
                 operation.Details = WalletServiceDescriptionManager.GetServiceDetails(operation.Metadata);
                 operation.ServiceUnit = unitOfMeasurement;
                 operation.Quantity = quantity;
@@ -212,13 +210,6 @@ public class OperationsReportBuilder(
             }
 
             yield return report.Collection;
-
-            if (report.CurrentPage >= report.TotalPage)
-            {
-                break;
-            }
-
-            offset += limit;
         }
     }
 
@@ -263,8 +254,14 @@ public class OperationsReportBuilder(
                 }
             }
 
+            // Credit and debit stay the whole amount of the operation; the bonus columns say how much of it
+            // was put on or taken from the bonuses, so the money of the wallet itself is the difference.
+            // The direction is already given by whether the operation is a credit or a debit.
+            var bonus = OperationSource.BonusPartsOf(record.Credit, record.Debit, record.Sources);
+
             properties.Add(new PropertyValue(record.ServiceUnit, "@"));
             properties.Add(MoneyValue(record.Credit));
+            properties.Add(MoneyValue(bonus.Credit));
 
             if (isAiService)
             {
@@ -272,6 +269,7 @@ public class OperationsReportBuilder(
             }
 
             properties.Add(MoneyValue(record.Debit));
+            properties.Add(MoneyValue(bonus.Debit));
             properties.Add(new PropertyValue(record.Currency, "@"));
 
             if (isAiService)

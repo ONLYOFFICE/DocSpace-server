@@ -44,7 +44,29 @@ var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", Strin
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-var connectionManager = new ConnectionStringManager(builder, basePath).AddEditors();
+var isIntegrationTest = launchProfile is "integration-test" or "notify-test" or "integration-test-billing";
+
+// A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
+// branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
+// port; the test fixture has already switched them on in its own process, which this AppHost runs in. Not in the
+// docker mode: the socket and the other unproxied listeners keep their constants there (the testing builder still
+// re-ports the proxied ones, the service containers included), and the fixture passes the same Docker value it
+// decided by.
+if (isIntegrationTest && !isDocker)
+{
+    HostPorts.UseFreePorts();
+}
+else if (isDocker && HostPorts.FreePorts)
+{
+    throw new InvalidOperationException(
+        "Docker=true keeps the fixed ports, but this process was switched to free ones before the AppHost started: " +
+        "pass the same Docker value to both (AspireHostFixture.IsDocker).");
+}
+
+// A test run keeps no editing state of the editors across runs, nor shares the development stack's: its database is
+// thrown away with the run (see AddEditors).
+var connectionManager = new ConnectionStringManager(builder, basePath)
+    .AddEditors(isIntegrationTest ? null : ConnectionStringManager.EditorsStateVolume);
 
 var baseConfigurationBuilder = new ConfigurationManager().AddJsonFile(Path.Combine(basePath, "buildtools", "config", "appsettings.json"), true, true);
 var baseConfig = baseConfigurationBuilder.Build();
@@ -55,7 +77,6 @@ if (otelFileLogging)
     connectionManager.AddOpenTelemetryCollector();
 }
 
-var isIntegrationTest = launchProfile is "integration-test" or "notify-test";
 var configurator = new ProjectConfigurator(builder, connectionManager, basePath, isDocker, isIntegrationTest);
 
 switch (launchProfile)
@@ -63,12 +84,18 @@ switch (launchProfile)
     case "integration-test":
         connectionManager
             .AddMySql(withDataVolume: false, withTmpfs: true)
+            // a short limit for the read-only roles, so a long query of one is ended within seconds on the test stack
+            .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
             .AddRabbitMq(withManagementPlugin: false)
             .AddRedis()
             // no data volume, like MySQL: the tenant and entry ids start over with every run, so documents
             // kept from a previous run would match the new entries by (TenantId, Id) and leak into the search
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
             .AddNextcloud()
+            .UseWebhookTestSettings()
+            // No payment services, whatever buildtools/config says: the payment tests of this profile expect the
+            // tariff service to be reported as not configured. integration-test-billing gives them a stub.
+            .UsePaymentServices()
             .AllowPortalRegistration();
 
         configurator
@@ -78,13 +105,52 @@ switch (launchProfile)
             .AddProject<ASC_Web_Api>(Constants.WebApiPort)
             .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
             .AddProject<ASC_AI>(Constants.AiPort)
+            // The AI worker subscribes to the text-to-docx export event (TextToDocxIntegrationHandler) and writes the
+            // exported file; without it an export is accepted (202) and never lands.
+            .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             // Audit events reach the bus from every service, but the only subscriber to
             // EventDataIntegrationEvent is registered in Web.Studio (WebStudioServiceExtensions).
             // Without it nothing persists them and every history endpoint - GET /files/file/{id}/log
             // and GET /files/folder/{id}/log - answers with an empty list whatever the test did.
             .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
+            // The backup API (schedule, history, start/restore requests) for ASC.Data.Backup.Tests, and
+            // the worker that receives the requested backups from the bus and writes the archives.
+            .AddProject<ASC_Data_Backup>(Constants.BackupPort)
+            .AddProject<ASC_Data_Backup_Worker>(Constants.BackupWorkerPort)
             .AddSocketIO()
-            .AddIdentity();
+            .AddIdentity()
+            // The chat surface (/api/2.0/ai) for the AI chat tests, which stand in for the model with a WireMock.
+            .AddAiChat();
+
+        break;
+    case "integration-test-billing":
+        // The payment suite's graph (ASC.Web.Api.Billing.Tests): a SaaS stack, where every portal has a payment key
+        // of its own - the standalone stack gives all of them the installation's one, so the billing answers of
+        // parallel tests could not be told apart. Billing, accounting and docscloud are a WireMock the suite runs in
+        // the test process (Constants.PaymentStubPort), started before the stack.
+        // A test fixture passes APP_HOSTING_STANDALONE itself (AspireHostFixture.Standalone), which wins over this
+        // profile's value: a suite that forgets to ask for SaaS gets this error, not portals that share one key.
+        if (string.Equals(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "The integration-test-billing profile is a SaaS stack: start it with APP_HOSTING_STANDALONE=false " +
+                "(AspireHostFixture.Standalone => false).");
+        }
+
+        connectionManager
+            .AddMySql(withDataVolume: false, withTmpfs: true)
+            .AddRabbitMq(withManagementPlugin: false)
+            .AddRedis()
+            .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
+            .UsePaymentServices($"http://{Constants.PaymentStubHost}:{HostPorts.Of(Constants.PaymentStubPort)}")
+            .AllowPortalRegistration();
+
+        configurator
+            .AddProject<ASC_Web_Api>(Constants.WebApiPort)
+            .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
+            .AddProject<ASC_People>(Constants.PeoplePort)
+            // The wallet top-up and low-balance services run in Web.Studio.
+            .AddProject<ASC_Web_Studio>(Constants.WebstudioPort);
 
         break;
     case "notify-test":
@@ -100,6 +166,7 @@ switch (launchProfile)
             // kept from a previous run would match the new entries by (TenantId, Id) and leak into the search
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
             .AddMailPit()
+            .UsePaymentServices()
             .AllowPortalRegistration();
 
         configurator
@@ -141,12 +208,14 @@ switch (launchProfile)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
             .AddSocketIO()
             .AddSsoAuth()
+            .AddDocumentAgent()
             .AddAiChat();
 
         break;
     default:
         connectionManager
             .AddMySql(withDbGate: true)
+            .AddFormsPostgres(withDbGate: true)
             .AddRabbitMq()
             .AddRedis(withRedisInsight: true)
             .AddMcpServer()
@@ -177,6 +246,7 @@ switch (launchProfile)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
             .AddSocketIO()
             .AddSsoAuth()
+            .AddDocumentAgent()
             .AddAiChat()
             .AddWebDav()
             .AddIdentity();
@@ -197,7 +267,7 @@ if (!skipClient)
         .WithPnpm()
         .WithEnvironment("NODE_OPTIONS", $"--use-system-ca")
         .WithEnvironment("NODE_EXTRA_CA_CERTS", crtPath)
-        .WithEnvironment("API_HOST", $"http://localhost:{Constants.AppHostPort.ToString()}");
+        .WithEnvironment("API_HOST", $"http://localhost:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}");
 }
 
 if (storybook)
@@ -208,14 +278,21 @@ if (storybook)
         .WithEnvironment("BROWSER", "none");
 }
 
-// The letter suite never goes through the proxy, and OpenResty binds fixed host ports (8092, 443)
-// and mounts the client packages — which a server-only checkout does not have.
-if (launchProfile != "notify-test")
+// The letter and billing suites never go through the proxy - their clients call the services directly - and
+// OpenResty mounts the client packages, which a server-only checkout does not have.
+if (launchProfile is not ("notify-test" or "integration-test-billing"))
 {
     var isPreview = launchProfile == "preview";
     var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview);
 
     playwright?.WaitFor(openresty);
+}
+
+if (HostPorts.FreePorts)
+{
+    // Which port of this run stands for which fixed one: the router is not on 8092 and the services are not on 50xx.
+    Console.WriteLine("Host ports of this run (fixed -> used): "
+        + string.Join(", ", HostPorts.Assigned.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key} -> {pair.Value}")));
 }
 
 await builder.Build().RunAsync();

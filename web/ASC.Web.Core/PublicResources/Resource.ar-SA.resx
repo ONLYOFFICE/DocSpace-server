@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>دائن (المكافآت)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>مدين (المكافآت)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>اتصال</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>مصداقية</value>
+    <value>دائن</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>عملة</value>
@@ -130,7 +136,7 @@
     <value>التاريخ</value>
   </data>
   <data name="AccountingCustomerOperationDebit" xml:space="preserve">
-    <value>الخصم</value>
+    <value>مدين</value>
   </data>
   <data name="AccountingCustomerOperationDetails" xml:space="preserve">
     <value>تفاصيل</value>
@@ -145,10 +151,16 @@
     <value>الخدمة</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
-    <value>ميزات الذكاء الاصطناعي</value>
+    <value>وكلاء وأدوات الذكاء الاصطناعي</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>دعم</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>إضافة مكافأة</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>انتهاء صلاحية المكافأة</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>التحويل المتجهي (Vectorization)</value>
@@ -1177,7 +1189,7 @@
     <value>بحث الذكاء الاصطناعي</value>
   </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
-    <value>ميزات الذكاء الاصطناعي</value>
+    <value>وكلاء وأدوات الذكاء الاصطناعي</value>
   </data>
   <data name="TariffsFeature_audit" xml:space="preserve">
     <value>تتبع عمليات تسجيل الدخول والإجراءات</value>
@@ -1556,5 +1568,17 @@
   </data>
   <data name="AccountingCustomerOperationProviderCost" xml:space="preserve">
     <value>تكلفة المزوّد</value>
+  </data>
+  <data name="ErrorWebhookRetryDisabled" xml:space="preserve">
+    <value>الخطاف التلقائي (Webhook) معطّل. قم بتفعيله قبل إعادة محاولة عمليات التسليم الخاصة به</value>
+  </data>
+  <data name="ErrorWebhookRetryInProgress" xml:space="preserve">
+    <value>يتم إرسال الحدث الآن. أعد المحاولة بعد انتهاء المحاولة الحالية</value>
+  </data>
+  <data name="ErrorWebhookRetryOutdated" xml:space="preserve">
+    <value>تم تسجيل عملية التسليم بتنسيق خطاف تلقائي (Webhook) أقدم ولا يمكن إرسالها مرة أخرى</value>
+  </data>
+  <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
+    <value>هدف الخطاف التلقائي (Webhook) ليس مستخدمًا أو مجموعة موجودة</value>
   </data>
 </root>

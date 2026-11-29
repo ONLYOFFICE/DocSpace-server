@@ -81,8 +81,15 @@ import type {
   ToolsMutationResult,
   ToolsBulkResult,
   WebSearchMutationResult,
+  ContextFolder,
+  ContextRoomRef,
+  KnowledgeRoomRef,
+  FolderContextRef,
+  RoomSkill,
 } from "@onlyoffice/ai-chat/core";
 import type { ThreadMessageLike } from "@assistant-ui/react";
+import type { ByokKey, ByokKeyInput, ByokProvider } from "../../app/storage/byokKeysStorage.js";
+import type { DocspaceProfile } from "../../app/storage/profilesStorage.js";
 
 /* ------------------------------ Common --------------------------------- */
 
@@ -127,6 +134,12 @@ export type AiReasoningLevel = "off" | "low" | "medium" | "high" | "max";
 
 /** How a tool call the model makes is approved: ask every time, auto-approve opted-out tools, or allow all. */
 export type AiChatToolPermissionMode = "ask" | "auto" | "allow";
+/**
+ * Which disabled tool list a read or write addresses: the caller's own
+ * (`user`, what an absent value means) or the one an administrator keeps for
+ * everyone (`tenant`), which every user's reads fold in.
+ */
+export type AiChatToolPrefsScope = "user" | "tenant";
 
 export type AiActionArgs = {
   /** Extra tools offered to the model for this request. */
@@ -137,6 +150,48 @@ export type AiActionArgs = {
   reasoningLevel?: AiReasoningLevel;
   /** Override the action's baked-in system prompt (replace or append). */
   prompt?: { mode: "replace" | "append"; text: string };
+  /**
+   * Usage notes of the MCP servers the caller holds the connection to, keyed by
+   * server type; folded into the system prompt as advisory text.
+   */
+  toolInstructions?: Record<string, string>;
+  /**
+   * Instructions rooms connected to the chat as context, each with the
+   * skills the round may use.
+   */
+  contextRooms?: ContextRoomRef[];
+  /**
+   * Knowledge rooms connected to the chat; the knowledge search tool of
+   * the round is limited to them. Each `id` has to be a DocSpace room id.
+   * The first 20 distinct ids are used and any further entry is ignored.
+   */
+  knowledgeRooms?: KnowledgeRoomRef[];
+  /**
+   * A single knowledge room, as an older client sends it. Read only when
+   * `knowledgeRooms` is absent; send `knowledgeRooms` instead.
+   *
+   * @deprecated
+   */
+  knowledgeRoom?: KnowledgeRoomRef;
+  /**
+   * The folders and rooms connected to the chat as the round's data sources.
+   * Each is read again under the caller's credentials, so only its `id` is
+   * trusted; one that is gone or that the caller cannot read is left out.
+   * The first 20 distinct ids are used and any further entry is ignored.
+   */
+  folderContexts?: FolderContextRef[];
+  /**
+   * A single data source, as an older client sends it. Read as a list of one
+   * when `folderContexts` is absent; send `folderContexts` instead.
+   *
+   * @deprecated
+   */
+  folderContext?: FolderContextRef;
+  /**
+   * The entry the round is attributed to. A hint, resolved against the
+   * caller's own access.
+   */
+  entityId?: string;
 };
 
 export type Req_aiSend = {
@@ -144,10 +199,15 @@ export type Req_aiSend = {
   actionType: ActionType;
   /** The user turn to send. */
   userMessage: ThreadMessageLike;
-  /** Per-request engine options: extra tools, reasoning, prompt override. */
+  /** Per-request options of the round: extra tools, reasoning, a prompt override and the connected context. */
   actionArgs?: AiActionArgs;
   /** Optional entity (room) scope for profile resolution. */
   entityId?: string;
+  /**
+   * The folder or room the user is in. Tools run against it and the model is
+   * told it is the user's location; falls back to `entityId` when omitted.
+   */
+  contextEntityId?: string;
 };
 export type Res_aiSend = ThreadMessageLike;
 
@@ -157,8 +217,13 @@ export type Req_aiSendCustom = {
   /** Caller-supplied system prompt for this one-turn call. */
   systemPrompt: string;
   userMessage: ThreadMessageLike;
-  /** Per-request engine options: extra tools, reasoning, prompt override. */
+  /** Per-request options of the round: extra tools, reasoning, a prompt override and the connected context. */
   actionArgs?: AiActionArgs;
+  /**
+   * Profile to run this call on. When omitted, or when no profile has this
+   * id, the `Default` assignment is used.
+   */
+  profileId?: string;
 };
 /**
  * One-shot mode (`isStream: false`) returns the assistant message shown here;
@@ -176,10 +241,15 @@ export type AiSendStreamBody = {
   threadId?: string;
   /** The user turn to send. */
   userMessage: ThreadMessageLike;
-  /** Per-request engine options: extra tools, reasoning, prompt override. */
+  /** Per-request options of the round: extra tools, reasoning, a prompt override and the connected context. */
   actionArgs?: AiActionArgs;
   /** Optional entity (room) scope for profile resolution. */
   entityId?: string;
+  /**
+   * The folder or room the user is in. Tools run against it and the model is
+   * told it is the user's location; falls back to `entityId` when omitted.
+   */
+  contextEntityId?: string;
   /** Session-level profile override for this request only. */
   profileId?: string;
 };
@@ -193,10 +263,36 @@ export type Res_aiSendWithStreamOpenAI = OpenAIStreamChunk;
 export type Req_aiRegenerateStream = {
   /** Target thread (must already exist). */
   threadId: string;
-  /** Per-request engine options: extra tools, reasoning, prompt override. */
+  /**
+   * The user message to re-roll from: everything stored after it is deleted.
+   * When omitted, or no longer in the thread, the last user message is used.
+   */
+  messageId?: string;
+  /**
+   * How many messages from the start of the thread to keep, used when
+   * `messageId` does not resolve. The message at `keepCount - 1` has to be a
+   * user message; otherwise the value is ignored.
+   *
+   * @asType integer
+   */
+  keepCount?: number;
+  /**
+   * The thread length the caller saw when it computed `keepCount`. When it
+   * differs from the stored length, `keepCount` is discarded and the last
+   * user message is used instead.
+   *
+   * @asType integer
+   */
+  expectedLength?: number;
+  /** Per-request options of the round: extra tools, reasoning, a prompt override and the connected context. */
   actionArgs?: AiActionArgs;
   /** Optional entity (room) scope for profile resolution. */
   entityId?: string;
+  /**
+   * The folder or room the user is in. Tools run against it and the model is
+   * told it is the user's location; falls back to `entityId` when omitted.
+   */
+  contextEntityId?: string;
   /** Session-level profile override for this request only. */
   profileId?: string;
 };
@@ -213,12 +309,21 @@ export type AiToolCallData = {
   messageId: string;
   /** Index of the tool-call content part inside `message.content`. */
   idx: number;
-  /** Snapshot of the assistant message at the time the tool call surfaced. */
-  message: ThreadMessageLike;
-  /** Per-request engine options: extra tools, reasoning, prompt override. */
+  /**
+   * A copy of the assistant message as it was when the tool call surfaced.
+   * Optional and ignored: the round resumes from the stored message. Leave it
+   * out - a long conversation's copy can push the body past the size limit.
+   */
+  message?: ThreadMessageLike;
+  /** Per-request options of the round: extra tools, reasoning, a prompt override and the connected context. */
   actionArgs?: AiActionArgs;
   /** Optional entity (room) scope for profile resolution. */
   entityId?: string;
+  /**
+   * The folder or room the user is in. Tools run against it and the model is
+   * told it is the user's location; falls back to `entityId` when omitted.
+   */
+  contextEntityId?: string;
   /** Session-level profile override for this request only. */
   profileId?: string;
 };
@@ -249,7 +354,36 @@ export type Req_aiAssignmentsUnassign = ActionType;
 export type Req_aiAssignmentsBulkAssign = Record<string, string>;
 export type Res_aiAssignmentsBulkAssign = BulkAssignmentResult;
 export type Res_aiAssignmentsGetAssignment = string | null;
-export type Res_aiAssignmentsGetAllAssignments = Record<string, string>;
+/**
+ * Every action-to-profile binding of the scope: the action type is the key, the
+ * bound profile's id the value. An action with no binding is absent.
+ */
+export type AiAssignmentsMap = Record<string, string>;
+/**
+ * The bindings with `expand=profile`: the bound profiles themselves, plus how
+ * many profiles the portal has, so a chat can start on this one read.
+ */
+export type AiAssignmentsExpanded = {
+  /**
+   * The bound profiles keyed by action type, as `GET api/2.0/ai/profiles/list`
+   * describes them. A binding whose profile no longer exists is left out.
+   */
+  assignments: Record<string, Profile>;
+  /**
+   * How many profiles the portal has.
+   *
+   * @asType integer
+   */
+  profilesTotal: number;
+  /**
+   * How many of those profiles can chat; a profile without declared
+   * capabilities counts as one that can.
+   *
+   * @asType integer
+   */
+  chatProfilesTotal: number;
+};
+export type Res_aiAssignmentsGetAllAssignments = AiAssignmentsMap | AiAssignmentsExpanded;
 export type Req_aiAssignmentsCascadeProfileDelete = string;
 
 /* ---------------------------- Attachments ------------------------------ */
@@ -265,16 +399,6 @@ type SaveFileInput = {
   /** Optional display title. */
   title?: string;
 };
-/** An image attachment draft to persist. */
-type SaveImageInput = {
-  /** Image name. */
-  name: string;
-  /** Full `data:image/...;base64,…` data URL. */
-  base64: string;
-  /** Optional display title. */
-  title?: string;
-};
-
 export type Req_aiAttachmentsSaveFile = {
   input: SaveFileInput;
   /** Optional entity (room) scope. */
@@ -286,22 +410,33 @@ export type Req_aiAttachmentsSaveFilesMany = {
   entityId?: string;
 };
 export type Res_aiAttachmentsSaveFilesMany = Attachment[];
-export type Req_aiAttachmentsSaveImage = {
-  input: SaveImageInput;
-  entityId?: string;
-};
-export type Res_aiAttachmentsSaveImage = Attachment;
-export type Req_aiAttachmentsSaveImagesMany = {
-  inputs: SaveImageInput[];
-  entityId?: string;
-};
-export type Res_aiAttachmentsSaveImagesMany = Attachment[];
 export type Req_aiAttachmentsGet = string;
 export type Res_aiAttachmentsGet = Attachment | null;
 export type Req_aiAttachmentsGetMany = string[];
 export type Res_aiAttachmentsGetMany = (Attachment | null)[];
 export type Req_aiAttachmentsDelete = string;
 export type Req_aiAttachmentsDeleteMany = string[];
+export type Req_aiAttachmentsGetSuggestedQuestions = string;
+/** A starter question proposed for an attached form. */
+export type AiSuggestedQuestion = {
+  /** The question as it is shown to the user. */
+  question: string;
+  /** The prompt sent to the chat when the user picks the question. */
+  prompt: string;
+};
+/** The starter questions of an attached form, and whether they are ready. */
+export type AiSuggestedQuestionsResult = {
+  /**
+   * `ready` - the questions are there; `pending` - they are being generated
+   * and arrive over the socket, ask again later; `unavailable` - the
+   * attachment is not a form that can have any.
+   */
+  status: "ready" | "pending" | "unavailable";
+  /** The questions; empty unless `status` is `ready`. */
+  questions: AiSuggestedQuestion[];
+};
+export type Res_aiAttachmentsGetSuggestedQuestions = AiSuggestedQuestionsResult;
+
 export type Req_aiAttachmentsLinkToMessage = {
   /** Attachment ids to bind. */
   ids: string[];
@@ -310,6 +445,14 @@ export type Req_aiAttachmentsLinkToMessage = {
   /** Owning thread id. */
   threadId: string;
 };
+
+/* ------------------------------ Context -------------------------------- */
+
+export type Res_aiContextGetContextFolders = ContextFolder[];
+export type Res_aiContextGetKnowledgeFolders = ContextFolder[];
+export type Res_aiContextGetRoomSkills = RoomSkill[];
+/** The skill's whole Markdown file. */
+export type Res_aiContextGetRoomSkill = string;
 
 /* ---------------------------- Preferences ------------------------------ */
 
@@ -352,11 +495,25 @@ export type Req_aiProfilesListProviderModels = {
 };
 export type Res_aiProfilesListProviderModels = Model[];
 export type Req_aiProfilesTestConnection = string;
-export type Res_aiProfilesTestConnection = true | { message?: string };
+export type Res_aiProfilesTestConnection =
+  | true
+  | {
+      /** The field of the profile the provider refused, when the engine can tell. */
+      field?: string;
+      /** Why the test failed. */
+      message?: string;
+    };
 // `key` and `headers` are stripped from the HTTP response (Bug 82821) —
 // see profilesController.getById.
 export type Res_aiProfilesGetById = Omit<Profile, "key" | "headers">;
 export type Res_aiProfilesList = Profile[];
+
+/* -------------------------------- BYOK --------------------------------- */
+
+export type Res_aiByokKeysList = ByokKey[];
+export type Res_aiByokProviders = ByokProvider[];
+export type Req_aiByokKeysSet = ByokKeyInput;
+export type Res_aiByokKeysSet = ByokKey;
 
 /* ------------------------------- Prompts ------------------------------- */
 
@@ -442,7 +599,14 @@ export type Req_aiThreadsAppendUserMessage = {
   message: ThreadMessageLike;
   profileId?: string;
 };
-export type Res_aiThreadsAppendUserMessage = ThreadMessageLike;
+export type Res_aiThreadsAppendUserMessage = {
+  /**
+   * The stored message itself - with its storage-assigned `id` and
+   * `createdAt` - despite the field name, which is kept for the clients that
+   * already read it. The message ID is `messageId.id`.
+   */
+  messageId: ThreadMessageLike;
+};
 export type Req_aiThreadsTouch = {
   threadId: string;
   profileId?: string;
@@ -511,6 +675,8 @@ export type Req_aiToolsSetDisabled = {
   /** Tool names to disable. */
   toolNames: string[];
   entityId?: string;
+  /** The list the write lands in; omitted means the caller's own. */
+  scope?: AiChatToolPrefsScope;
 };
 export type Res_aiToolsGetDisabled = Record<string, string[]>;
 export type Res_aiToolsIsToolDisabled = boolean;
@@ -529,7 +695,14 @@ export type Res_aiToolsIsAllowAlways = boolean;
 export type Res_aiWebSearchGetActiveConfig = WebSearchConfig | null;
 export type Res_aiWebSearchIsConfigured = boolean;
 export type Req_aiWebSearchTestConnection = WebSearchConfig;
-export type Res_aiWebSearchTestConnection = true | { message?: string };
+export type Res_aiWebSearchTestConnection =
+  | true
+  | {
+      /** The field of the configuration the provider refused, when the engine can tell. */
+      field?: string;
+      /** Why the test failed. */
+      message?: string;
+    };
 export type Req_aiWebSearchConfigure = {
   config: WebSearchConfig;
   entityId?: string;
@@ -541,7 +714,7 @@ export type Req_aiWebSearchSetActiveConfig = {
 };
 export type Req_aiWebSearchClear = string;
 
-/* --------------------- Custom routes (agents / export) ----------------- */
+/* --------------------- Custom routes (export) ------------------------- */
 
 export type Req_aiExportTextToDocx = {
   /** Document title (also the file name). */
@@ -550,83 +723,206 @@ export type Req_aiExportTextToDocx = {
   content: string;
   /** Target folder id (int or string). */
   folderId: string | number;
+  /**
+   * Output format: `Docx` (the default when omitted), `Pdf`, or `Md`, which
+   * stores the markdown verbatim instead of converting it.
+   */
+  format?: "Docx" | "Pdf" | "Md";
 };
 /** Accepted-for-processing acknowledgement (conversion is asynchronous). */
 export type Res_aiExportTextToDocx = { success: boolean };
-/**
- * A DocSpace room id: an integer for native rooms, a string for
- * third-party-backed ones.
- */
-type RoomId = number | string;
 
-/**
- * Room fields shared by agent creation and update, mirroring the .NET
- * `CreateAgentRequestDto` / `UpdateRoomRequest` (see
- * `products/ASC.AI/Server/Api/AgentsController.cs`). The nested objects
- * (`lifetime`, `watermark`, `logo`) are DocSpace room DTOs forwarded
- * verbatim; they are documented as open objects rather than duplicating the
- * full .NET shape here.
- */
-type AgentRoomFields = {
-  /** Agent (room) title. */
+export type Req_aiMetaGenerate = {
+  /** The entry's table. Only `file` for now: a folder or a room answers 400. */
+  kind: "file";
+  /** The entry's integer id. */
+  id: string | number;
+  /** What kind of metadata fields the caller is interested in; a hint for the model. */
+  prompt?: string;
+};
+export type Res_aiMetaGenerate = {
+  /** The proposed custom metadata fields with the values the text supports. */
+  fields: {
+    /** Field name, at most 255 characters. */
+    name: string;
+    /** The value found in the documents, or null when the text does not state one. */
+    value: string | null;
+  }[];
+  /** The documents the proposal was read from. */
+  sources: {
+    id: string;
+    title: string;
+    /** Whether the document was cut to fit the model's budget. */
+    truncated: boolean;
+  }[];
+  /** The entries that were left out, with the reason for each. */
+  skipped: {
+    id: string;
+    title?: string;
+    reason: "unsupported" | "limit" | "forbidden" | "not_found" | "empty" | "failed";
+  }[];
+};
+
+/* --------------------- Custom routes (skills) ------------------------- */
+
+export type Req_aiSkillsGenerate = {
+  /** The integer id of the Instructions room the skill is written for. */
+  destId: string | number;
+  /**
+   * The skill's title, at most 64 characters; its kebab-case form is the
+   * skill's name. Optional: the model titles the skill when it is absent
+   * or empty.
+   */
   title?: string;
-  /** Room quota in bytes. */
-  quota?: number;
-  /** Whether room content is indexed for search. */
-  indexing?: boolean;
-  /** Whether downloading room content is denied. */
-  denyDownload?: boolean;
-  /** Room data lifetime policy (`RoomDataLifetimeDto`). */
-  lifetime?: Record<string, unknown>;
-  /** Watermark settings (`WatermarkRequestDto`). */
-  watermark?: Record<string, unknown>;
-  /** Room logo (`LogoRequest`). */
-  logo?: Record<string, unknown>;
-  /** Room tags. */
-  tags?: string[];
-  /** Room accent color. */
+  /** What the skill should do, at most 2000 characters; a specification for the model. */
+  description: string;
+};
+export type Res_aiSkillsGenerate = {
+  /** The skill's title: the one given, or the one the model chose. */
+  title: string;
+  /** The skill's name as written in the frontmatter; the file is saved as `<name>.md`. */
+  name: string;
+  /** The whole Markdown file, frontmatter included. Nothing is saved. */
+  content: string;
+};
+
+export type Req_aiSkillsCreate = {
+  /** The integer id of the Instructions room the skill is created in. */
+  destId: string | number;
+  /** The file's title without the extension, at most 165 characters, with a letter or a digit. */
+  title: string;
+};
+export type Res_aiSkillsCreate = {
+  /** The ID of the new skill file. */
+  id: string;
+  /** The title the file was saved under, extension included. */
+  title: string;
+};
+
+/** A skill set or a knowledge base of the catalog. */
+type TemplateSource = {
+  /** The template's id: its path in the catalog. */
+  id: string;
+  kind: "skillSet" | "knowledgeBase";
+  name: string;
+  description: string;
+  /** The category the template is listed under. */
+  category: string;
+  /** The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it. */
   color?: string;
-  /** Room cover image id. */
+  /** The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`. */
   cover?: string;
+  /** The names of the files the template holds, in the order they are uploaded. */
+  files: string[];
+};
+/** An agent of the catalog. */
+type TemplateAgent = {
+  /** The template's id: its path in the catalog. */
+  id: string;
+  kind: "agent";
+  name: string;
+  description: string;
+  /** The category the template is listed under. */
+  category: string;
+  /** The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it. */
+  color?: string;
+  /** The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`. */
+  cover?: string;
+  /** The agent's instructions to the chat. */
+  instructions: string;
+  /** The ids of the skill set templates the agent is linked to. */
+  skills: string[];
+  /** The ids of the knowledge base templates the agent is linked to. */
+  knowledges: string[];
+};
+/** A room an installation made. */
+type TemplateRoom = {
+  /** The id of the template the room was made from. */
+  templateId: string;
+  /** The ID of the new room. */
+  id: string;
+  /** The title the room was created with. */
+  title: string;
+};
+export type Res_aiSettingsGetPluginAgent = {
+  /** Whether the chat offers the caller its plugin tools. */
+  available: boolean;
+};
+export type Res_aiTemplatesList = {
+  agents: TemplateAgent[];
+  skillSets: TemplateSource[];
+  knowledgeBases: TemplateSource[];
+};
+export type Req_aiTemplatesInstall = {
+  /** The id of the template to install, as the catalog lists it. */
+  id: string;
+};
+export type Res_aiTemplatesInstall = TemplateRoom & {
+  kind: "agent" | "skillSet" | "knowledgeBase";
+  /** The Instructions rooms made for an agent's skill sets; empty for the other kinds. */
+  skillSets: TemplateRoom[];
+  /** The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds. */
+  knowledgeBases: TemplateRoom[];
+  /** What was skipped: `modelNotSaved` when the agent could not be given the portal's chat model, `modelUnconfirmed` when the write of that model got no usable answer (a timeout, a dropped connection, a 5xx) and the model may be stored, `instructionsNotSaved` for every agent, as its instructions are not installed yet. */
+  warnings: string[];
 };
 
-export type Req_aiAgentsCreate = AgentRoomFields & {
-  /** Profile id bound to the agent. */
-  profileId: string;
-  /** Agent system prompt; stored as the room's `chatSettings.prompt`. */
-  prompt: string;
-  /** Whether the agent room is private. */
-  private?: boolean;
-  /** Initial share entries (`FileShareParams`). */
-  share?: Record<string, unknown>[];
-  /** Whether to attach the default DocSpace MCP tool server. */
-  attachDefaultTools?: boolean;
+export type Req_aiMetaFill = {
+  /** The entry's table. Only `file` for now: a folder or a room answers 400. */
+  kind: "file";
+  /** The entry's integer id. */
+  id: string | number;
+  /** What to pay attention to; a hint for the model. */
+  prompt?: string;
+  /** Also replace the fields that already carry a value. Default false. */
+  overwrite?: boolean;
+  /** Resolve the values but write nothing; the caller writes what the user confirms. Default true: a write needs an explicit false. */
+  dryRun?: boolean;
 };
-
-export type Req_aiAgentsUpdate = AgentRoomFields & {
-  /** Profile id to rebind (optional). */
-  profileId?: string;
-  /** Chat settings (`ChatSettings`); requires a valid provider/model. */
-  chatSettings?: Record<string, unknown>;
-  /** Whether form results are sent to an external DB. */
-  sendFormToExternalDB?: boolean;
-  /** Whether forms are saved as XLSX. */
-  saveFormAsXLSX?: boolean;
+/** A metadata value: exactly one member, by the field's type. */
+export type AiMetadataValue = {
+  stringValue?: string;
+  numberValue?: number;
+  /** ISO 8601 date-time, UTC midnight of the date. */
+  dateValue?: string;
+  optionIds?: string[];
 };
-
-export type Req_aiAgentsDelete = {
-  /** Delete the room after the editing session finishes. */
-  deleteAfter?: boolean;
+export type AiEntryMetadataField = {
+  id: number;
+  name: string;
+  /** `MetadataFieldType`: 0 String, 1 Date, 2 Number, 3 SingleChoice, 4 MultiChoice. */
+  type: number;
+  options: { id: string; value: string }[];
+  value?: AiMetadataValue;
 };
-
-export type Req_aiAgentsUpdateQuota = {
-  /** Agent (room) ids to update. */
-  roomIds: RoomId[];
-  /** New quota in bytes; a negative value disables the custom quota. */
-  quota: number;
+export type AiEntryMetadata = {
+  templates: { id: number; name: string; visible: boolean; fields: AiEntryMetadataField[] }[];
+  customFields: { name: string; value: string }[];
 };
-
-export type Req_aiAgentsResetQuota = {
-  /** Agent (room) ids to reset to the tenant default quota. */
-  roomIds: RoomId[];
+export type Res_aiMetaFill = {
+  /** Whether the values were only proposed (`true`) or written as well. */
+  dryRun: boolean;
+  /** The entry's metadata after the write (or as it stands, with `dryRun`), as `GET api/2.0/files/metadata/{kind}/{id}` returns it. */
+  metadata: AiEntryMetadata;
+  /** The values written, or proposed with `dryRun`: a typed value for a template field, a string for a custom field. */
+  filled: {
+    /** Absent for a custom field. */
+    fieldId?: number;
+    name: string;
+    value: AiMetadataValue | string;
+  }[];
+  /** The fields left as they were, with the reason for each. */
+  unresolved: {
+    fieldId?: number;
+    name: string;
+    reason: "already_set" | "not_found" | "invalid_value" | "unknown_option" | "write_failed";
+  }[];
+  /** The documents the values were read from. */
+  sources: { id: string; title: string; truncated: boolean }[];
+  /** The entries that were left out, with the reason for each. */
+  skipped: {
+    id: string;
+    title?: string;
+    reason: "unsupported" | "limit" | "forbidden" | "not_found" | "empty" | "failed";
+  }[];
 };

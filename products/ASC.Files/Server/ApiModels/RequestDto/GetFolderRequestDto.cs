@@ -209,14 +209,27 @@ public class GetFolderRequestDto<T>
 
     /// <summary>
     /// The URL-encoded JSON array of the metadata filter conditions,
-    /// e.g. [{"fieldId":1,"op":"eq","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
-    /// The range bounds are inclusive; a date-only bound covers the whole day, so "to":"2026-06-30" includes the values stored on 30 June.
+    /// e.g. [{"fieldId":1,"op":"contains","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
+    /// A string field takes "eq" (the whole value) or "contains" (a part of it); a number or a date field takes "range" with inclusive bounds,
+    /// or "gt", "gte", "lt", "lte" with the single bound in "value"; a choice field takes "in". A date-only bound covers the whole day,
+    /// so "to":"2026-06-30" includes the values stored on 30 June and "gt":"2026-06-30" starts after it.
     /// A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
     /// The same filter is taken as a typed request body by POST api/2.0/files/{folderId}/search.
     /// </summary>
     /// <example>[{"fieldId":1,"op":"eq","value":"ACME"}]</example>
     [FromQuery(Name = "metadataFilters")]
     public string MetadataFilters { get; set; }
+
+    /// <summary>
+    /// Whether the text search, and the "metadataMatches" it reports, also look at the values of the hidden metadata
+    /// templates (created with "visible" false for the metadata a service keeps for itself, which the web client never
+    /// shows). False, the default, leaves them out, so an entry is not found by such a value; true takes them in.
+    /// "metadataTemplateId" and "metadataFilters" are not concerned: a hidden template or field named there is searched
+    /// either way.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "includeHiddenMetadata")]
+    public bool? IncludeHiddenMetadata { get; set; }
 }
 
 /// <summary>
@@ -260,17 +273,14 @@ public class GetCommonFolderRequestDto
     /// <summary>
     /// The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:
     /// `DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,
-    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the
-    /// account and reused by later listings that omit the parameter, while a value matching none of the fields leaves
-    /// that saved order in place.
+    /// `CustomOrder`, `LastOpened` and `UsedSpace`. Omit it to use the saved default order of the account.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]
     public string SortBy { get; set; }
 
     /// <summary>
-    /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account.
+    /// The direction in which the `sortBy` field is ordered.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]
@@ -283,15 +293,9 @@ public class GetCommonFolderRequestDto
     /// <example>My Document</example>
     [FromQuery(Name = "filterValue")]
     public string Text { get; set; }
-}
 
-/// <summary>
-/// The request parameters for getting the "Favorites" folder.
-/// </summary>
-public class GetFavoritesFolderRequestDto : GetCommonFolderRequestDto
-{
     /// <summary>
-    /// The ID of the metadata template the favorite entries must be assigned to. On its own it narrows the listing to the entries
+    /// The ID of the metadata template the entries must be assigned to. On its own it narrows the listing to the entries
     /// carrying the template; together with the metadata filters it also pins the template the filtered fields belong to.
     /// The third-party entries never carry metadata and are left out when the filter is set.
     /// </summary>
@@ -301,13 +305,30 @@ public class GetFavoritesFolderRequestDto : GetCommonFolderRequestDto
 
     /// <summary>
     /// The URL-encoded JSON array of the metadata filter conditions,
-    /// e.g. [{"fieldId":1,"op":"eq","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
-    /// The range bounds are inclusive; a date-only bound covers the whole day. A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
+    /// e.g. [{"fieldId":1,"op":"contains","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
+    /// A string field takes "eq" or "contains"; a number or a date field takes "range" with inclusive bounds, or "gt", "gte", "lt", "lte" with the bound in "value";
+    /// a date-only bound covers the whole day. A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
     /// </summary>
     /// <example>[{"fieldId":1,"op":"eq","value":"ACME"}]</example>
     [FromQuery(Name = "metadataFilters")]
     public string MetadataFilters { get; set; }
+
+    /// <summary>
+    /// Whether the text search, and the "metadataMatches" it reports, also look at the values of the hidden metadata
+    /// templates (created with "visible" false for the metadata a service keeps for itself, which the web client never
+    /// shows). False, the default, leaves them out, so an entry is not found by such a value; true takes them in.
+    /// "metadataTemplateId" and "metadataFilters" are not concerned: a hidden template or field named there is searched
+    /// either way.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "includeHiddenMetadata")]
+    public bool? IncludeHiddenMetadata { get; set; }
 }
+
+/// <summary>
+/// The request parameters for getting the "Favorites" folder.
+/// </summary>
+public class GetFavoritesFolderRequestDto : GetCommonFolderRequestDto;
 
 /// <summary>
 /// The request parameters for getting the "My trash" folder.
@@ -358,29 +379,55 @@ public class GetMyTrashFolderRequestDto
     /// <summary>
     /// The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:
     /// `DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,
-    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the
-    /// account and reused by later listings that omit the parameter, while a value matching none of the fields leaves
-    /// that saved order in place.
+    /// `CustomOrder`, `LastOpened` and `UsedSpace`. Omit it to use the saved default order of the account.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]
     public string SortBy { get; set; }
 
     /// <summary>
-    /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account.
+    /// The direction in which the `sortBy` field is ordered.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]
     public SortOrder SortOrder { get; set; }
 
     /// <summary>
-    /// The search string the section is filtered by, matched as a substring of entry titles. Omit it to list the
-    /// section unfiltered.
+    /// The text to search for in the section. Omit it to list the section unfiltered.
     /// </summary>
     /// <example>My Document</example>
     [FromQuery(Name = "filterValue")]
     public string Text { get; set; }
+
+    /// <summary>
+    /// The ID of the metadata template the entries must be assigned to. On its own it narrows the listing to the entries
+    /// carrying the template; together with the metadata filters it also pins the template the filtered fields belong to.
+    /// The third-party entries never carry metadata and are left out when the filter is set.
+    /// </summary>
+    /// <example>1</example>
+    [FromQuery(Name = "metadataTemplateId")]
+    public int? MetadataTemplateId { get; set; }
+
+    /// <summary>
+    /// The URL-encoded JSON array of the metadata filter conditions,
+    /// e.g. [{"fieldId":1,"op":"contains","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
+    /// A string field takes "eq" or "contains"; a number or a date field takes "range" with inclusive bounds, or "gt", "gte", "lt", "lte" with the bound in "value";
+    /// a date-only bound covers the whole day. A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
+    /// </summary>
+    /// <example>[{"fieldId":1,"op":"eq","value":"ACME"}]</example>
+    [FromQuery(Name = "metadataFilters")]
+    public string MetadataFilters { get; set; }
+
+    /// <summary>
+    /// Whether the text search, and the "metadataMatches" it reports, also look at the values of the hidden metadata
+    /// templates (created with "visible" false for the metadata a service keeps for itself, which the web client never
+    /// shows). False, the default, leaves them out, so an entry is not found by such a value; true takes them in.
+    /// "metadataTemplateId" and "metadataFilters" are not concerned: a hidden template or field named there is searched
+    /// either way.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "includeHiddenMetadata")]
+    public bool? IncludeHiddenMetadata { get; set; }
 }
 
 /// <summary>
@@ -432,17 +479,14 @@ public class GetRootFolderRequestDto
     /// <summary>
     /// The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:
     /// `DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,
-    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the
-    /// account and reused by later listings that omit the parameter, while a value matching none of the fields leaves
-    /// that saved order in place.
+    /// `CustomOrder`, `LastOpened` and `UsedSpace`. Omit it to use the saved default order of the account.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]
     public string SortBy { get; set; }
 
     /// <summary>
-    /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account.
+    /// The direction in which the `sortBy` field is ordered.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]
@@ -487,18 +531,18 @@ public class GetRecentFolderRequestDto
     public bool? ExcludeSubject { get; set; }
 
     /// <summary>
-    /// Chooses which half of a listing `filterType` and `filterValue` are applied to. The "Recent" section holds
-    /// files only, so the value does not change what comes back.
+    /// Accepted for compatibility with the other folder listings and ignored: the "Recent" section holds files only.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "applyFilterOption")]
     public ApplyFilterOption? ApplyFilterOption { get; set; }
 
     /// <summary>
-    /// The area a listing is taken from. The "Recent" section is assembled from the caller's own open history rather
-    /// than from an area, so the value does not change which files are returned.
+    /// The section of the portal that the recent files must come from. `Active`, which is what an omitted parameter
+    /// means, stands for the personal sections and the rooms other than form-filling rooms; `Forms` stands for the
+    /// form-filling rooms.
     /// </summary>
-    /// <example>1</example>
+    /// <example>8</example>
     [FromQuery(Name = "searchArea")]
     public SearchArea? SearchArea { get; set; }
 
@@ -530,19 +574,14 @@ public class GetRecentFolderRequestDto
     /// <summary>
     /// The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:
     /// `DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,
-    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the
-    /// account and reused by later listings that omit the parameter, while a value matching none of the fields leaves
-    /// that saved order in place. The "Recent" section keeps its own newest-first order, so the value does not
-    /// reorder this listing.
+    /// `CustomOrder`, `LastOpened` and `UsedSpace`.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]
     public string SortBy { get; set; }
 
     /// <summary>
-    /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account. The "Recent" section keeps its own newest-first order, so the value does not reorder this
-    /// listing.
+    /// The direction in which the `sortBy` field is ordered.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]
@@ -567,10 +606,22 @@ public class GetRecentFolderRequestDto
 
     /// <summary>
     /// The URL-encoded JSON array of the metadata filter conditions,
-    /// e.g. [{"fieldId":1,"op":"eq","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
-    /// The range bounds are inclusive; a date-only bound covers the whole day. A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
+    /// e.g. [{"fieldId":1,"op":"contains","value":"ACME"},{"fieldId":2,"op":"range","from":"2026-01-01","to":"2026-06-30"},{"fieldId":3,"op":"in","optionIds":["..."]}].
+    /// A string field takes "eq" or "contains"; a number or a date field takes "range" with inclusive bounds, or "gt", "gte", "lt", "lte" with the bound in "value";
+    /// a date-only bound covers the whole day. A custom field is addressed by its name instead of the fieldId: {"name":"Client","op":"eq","value":"ACME"}.
     /// </summary>
     /// <example>[{"fieldId":1,"op":"eq","value":"ACME"}]</example>
     [FromQuery(Name = "metadataFilters")]
     public string MetadataFilters { get; set; }
+
+    /// <summary>
+    /// Whether the text search, and the "metadataMatches" it reports, also look at the values of the hidden metadata
+    /// templates (created with "visible" false for the metadata a service keeps for itself, which the web client never
+    /// shows). False, the default, leaves them out, so an entry is not found by such a value; true takes them in.
+    /// "metadataTemplateId" and "metadataFilters" are not concerned: a hidden template or field named there is searched
+    /// either way.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "includeHiddenMetadata")]
+    public bool? IncludeHiddenMetadata { get; set; }
 }

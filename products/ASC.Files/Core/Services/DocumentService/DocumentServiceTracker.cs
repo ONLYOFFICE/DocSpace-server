@@ -425,6 +425,23 @@ public class DocumentServiceTrackerHelper(
             }
         }
 
+        // End-to-end encrypted content: a save without the flag would store ciphertext as an open file, a submitted form
+        // would go out in the clear, and somebody removed from the room has no business adding a version to it.
+        var fileToSave = await fileDao.GetFileAsync(fileId);
+        if (await DocSpaceHelper.LocatedInPrivateRoomAsync(fileToSave, daoFactory.GetCacheFolderDao<T>()) &&
+            (!fileData.Encrypted || fileData.ForceSaveType == TrackerData.ForceSaveInitiator.UserSubmit || !await documentServiceHelper.CanStayInEditorAsync(fileToSave, userId)))
+        {
+            logger.ErrorDocServiceSavingPrivateFile(fileId.ToString(), userId);
+
+            if (!forceSave)
+            {
+                await fileTracker.RemoveAsync(fileId);
+                await socketManager.StopEditAsync(fileId);
+            }
+
+            return new TrackResponse { Message = FilesCommonResource.ErrorMessage_SecurityException_EditFile };
+        }
+
         File<T> file = null;
         var saveMessage = "Not saved";
 
@@ -484,7 +501,16 @@ public class DocumentServiceTrackerHelper(
             }
             catch (Exception ex)
             {
-                logger.ErrorDocServiceSave(fileId.ToString(), userId, fileData.Key, fileData.Url, ex);
+                if (ex is ThirdPartyStorageQuotaException)
+                {
+                    // the connected storage is full: the user has to free space there, it is not a server fault
+                    logger.InformationDocServiceSaveStorageFull(fileId.ToString(), userId, fileData.Key, ex.InnerException?.Message ?? ex.Message);
+                }
+                else
+                {
+                    logger.ErrorDocServiceSave(fileId.ToString(), userId, fileData.Key, fileData.Url, ex);
+                }
+
                 saveMessage = ex.Message;
 
                 await StoringFileAfterErrorAsync(fileId, userId.ToString(), documentServiceConnector.ReplaceDocumentAddress(fileData.Url), fileData.Filetype);

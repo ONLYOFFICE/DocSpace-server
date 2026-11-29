@@ -1,34 +1,34 @@
 // Copyright (C) Ascensio System SIA, 2009-2026
-// 
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Files.Core.EF;
@@ -105,12 +105,6 @@ public partial class FilesDbContext
     public Task<FolderType> FolderTypeByIdAsync(int tenantId, int id)
     {
         return FolderQueries.FolderTypeByIdAsync(this, tenantId, id);
-    }
-
-    [PreCompileQuery]
-    public Task<bool> AiFolderExistsAsync(int tenantId, int parentId, int exceptFolderId)
-    {
-        return FolderQueries.AiFolderExistsAsync(this, tenantId, parentId, exceptFolderId);
     }
 
     [PreCompileQuery]
@@ -201,6 +195,12 @@ public partial class FilesDbContext
     public IAsyncEnumerable<DbFolderQuery> DbFolderQueriesByIdsAsync(int tenantId, IEnumerable<int> ids)
     {
         return FolderQueries.DbFolderQueriesByIdsAsync(this, tenantId, ids);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFolderQuery> AiHubRootProjectsAsync(int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count)
+    {
+        return FolderQueries.AiHubRootProjectsAsync(this, tenantId, pinnedIds, parentId, userId, count);
     }
 
     [PreCompileQuery]
@@ -300,9 +300,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> UpdateFoldersAsync(int tenantId, int folderId, int parentId, FolderType folderType, Guid modifiedBy)
+    public Task<int> UpdateFoldersAsync(int tenantId, int folderId, int parentId, FolderType folderType, Guid modifiedBy, string title)
     {
-        return FolderQueries.UpdateFoldersAsync(this, tenantId, folderId, parentId, folderType, modifiedBy);
+        return FolderQueries.UpdateFoldersAsync(this, tenantId, folderId, parentId, folderType, modifiedBy, title);
     }
 
     [PreCompileQuery]
@@ -336,9 +336,21 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<FolderReassignInfo> GetRoomsFoldersReassignInfoAsync(int tenantId, Guid ownerId)
+    public IAsyncEnumerable<FolderReassignInfo> GetRoomsFoldersReassignInfoAsync(int tenantId, Guid ownerId, IEnumerable<int> exceptFolderIds)
     {
-        return FolderQueries.GetRoomsFoldersReassignInfoAsync(this, tenantId, ownerId, DocSpaceHelper.RoomTypes);
+        return FolderQueries.GetRoomsFoldersReassignInfoAsync(this, tenantId, ownerId, DocSpaceHelper.RoomTypes, exceptFolderIds);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> AiProjectIdsAsync(int tenantId)
+    {
+        return FolderQueries.AiProjectIdsAsync(this, tenantId);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> AiProjectChildFolderIdsAsync(int tenantId)
+    {
+        return FolderQueries.AiProjectChildFolderIdsAsync(this, tenantId);
     }
 
     [PreCompileQuery]
@@ -399,6 +411,41 @@ public partial class FilesDbContext
 
 static file class FolderQueries
 {
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, Guid, int, IAsyncEnumerable<DbFolderQuery>> AiHubRootProjectsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom && f.ParentId == parentId)
+                    .Join(ctx.Folders,
+                        f => new { f.TenantId, Id = f.ParentId },
+                        root => new { root.TenantId, root.Id },
+                        (f, root) => new { Folder = f, Root = root })
+                    .GroupJoin(ctx.RoomSettings,
+                        x => new { x.Folder.TenantId, RoomId = x.Folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (x, settings) => new { x.Folder, x.Root, settings })
+                    .SelectMany(x => x.settings.DefaultIfEmpty(), (x, rs) => new { x.Folder, x.Root, Settings = rs })
+                    .GroupJoin(ctx.Security.Where(s =>
+                            s.EntryType == FileEntryType.Folder &&
+                            s.Subject == userId &&
+                            s.Share != FileShare.Restrict),
+                        x => new { x.Folder.TenantId, x.Folder.Id },
+                        s => new { s.TenantId, Id = s.InternalEntryId },
+                        (x, records) => new { x.Folder, x.Root, x.Settings, records })
+                    .SelectMany(x => x.records.DefaultIfEmpty(), (x, s) => new { x.Folder, x.Root, x.Settings, Record = s })
+                    .Where(x => x.Folder.CreateBy == userId || x.Record != null)
+                    .OrderByDescending(x => pinnedIds.Contains(x.Folder.Id))
+                    .ThenByDescending(x => x.Folder.ModifiedOn)
+                    .ThenByDescending(x => x.Folder.Id)
+                    .Take(count)
+                    .Select(x => new DbFolderQuery
+                    {
+                        Folder = x.Folder,
+                        Root = x.Root,
+                        Settings = x.Settings,
+                        SharedRecord = x.Record
+                    }));
+
     public static readonly Func<FilesDbContext, int, int, Task<DbFolderQuery>> DbFolderQueryAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
@@ -611,15 +658,6 @@ static file class FolderQueries
                     .Select(r => r.FolderType)
                     .FirstOrDefault());
 
-    public static readonly Func<FilesDbContext, int, int, int, Task<bool>> AiFolderExistsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int parentId, int exceptFolderId) =>
-                ctx.Folders
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.ParentId == parentId)
-                    .Where(r => r.Title == FileConstant.AiFolderTitle)
-                    .Any(r => r.FolderType == FolderType.Ai && r.Id != exceptFolderId));
-
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<DbFolder>> DbFoldersForDeleteAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> subfolders) =>
@@ -707,13 +745,15 @@ static file class FolderQueries
                     .Where(r => r.EntryType == (byte)FileEntryType.Folder)
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, int, int, FolderType, Guid, Task<int>> UpdateFoldersAsync =
-        (FilesDbContext ctx, int tenantId, int folderId, int parentId, FolderType folderType, Guid modifiedBy) =>
+    // a null title keeps the one the folder has
+    public static readonly Func<FilesDbContext, int, int, int, FolderType, Guid, string, Task<int>> UpdateFoldersAsync =
+        (FilesDbContext ctx, int tenantId, int folderId, int parentId, FolderType folderType, Guid modifiedBy, string title) =>
             ctx.Folders
                 .Where(r => r.TenantId == tenantId)
                 .Where(r => r.Id == folderId)
                 .ExecuteUpdateAsync(toUpdate => toUpdate
                     .SetProperty(p => p.ParentId, parentId)
+                    .SetProperty(p => p.Title, p => title ?? p.Title)
                     .SetProperty(p => p.FolderType, folderType)
                     .SetProperty(p => p.ModifiedOn, DateTime.UtcNow)
                     .SetProperty(p => p.ModifiedBy, modifiedBy)
@@ -853,14 +893,30 @@ static file class FolderQueries
                 .Where(r => r.TenantId == tenantId && roomTypes.Contains(r.FolderType) && r.CreateBy == oldOwnerId)
                 .ExecuteUpdateAsync(p => p.SetProperty(f => f.CreateBy, newOwnerId));
 
-    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IAsyncEnumerable<FolderReassignInfo>> GetRoomsFoldersReassignInfoAsync =
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid ownerId, IEnumerable<FolderType> roomTypes) =>
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom)
+                    .Select(f => f.Id));
+
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectChildFolderIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId &&
+                                ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.AiProjectRoom))
+                    .Select(f => f.Id));
+
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IEnumerable<int>, IAsyncEnumerable<FolderReassignInfo>> GetRoomsFoldersReassignInfoAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid ownerId, IEnumerable<FolderType> roomTypes, IEnumerable<int> exceptFolderIds) =>
                 ctx.Folders
                     .Where(f =>
                         f.TenantId == tenantId &&
                         f.CreateBy == ownerId &&
-                        (f.FolderType == FolderType.DEFAULT || f.FolderType == FolderType.Ai))
+                        (f.FolderType == FolderType.DEFAULT || f.FolderType == FolderType.Ai) &&
+                        ctx.Tree.FirstOrDefault(t => t.FolderId == f.Id && exceptFolderIds.Contains(t.ParentId)) == null)
                     .Select(f => new FolderReassignInfo
                     {
                         FolderId = f.Id,

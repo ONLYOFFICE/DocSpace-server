@@ -1,34 +1,34 @@
 // Copyright (C) Ascensio System SIA, 2009-2026
-// 
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import {
@@ -37,11 +37,10 @@ import {
   DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE,
 } from "../../config/index.js";
 import { aiService, AiServiceHttpError, type QueryValue } from "./httpClient.js";
-import { resolveAgentEntityId } from "./docspaceFilesApi.js";
 import { isObject } from "../narrow.js";
-import type { ToolPrefsStorage } from "@onlyoffice/ai-chat/core";
+import { objectOrNone } from "./upstreamShape.js";
+import type { ToolPrefsScope, ToolPrefsStorage } from "@onlyoffice/ai-chat/core";
 import {
-  chatContextScope,
   invalidateChatContext,
   readChatContext,
   reportChatContextMiss,
@@ -51,43 +50,52 @@ const BASE_PATH = "/tool-prefs";
 const DISABLED_PATH = `${BASE_PATH}/disabled`;
 const ALLOW_ALWAYS_PATH = `${BASE_PATH}/allow-always`;
 
-function entityIdQuery(entityId: string | undefined): Record<string, QueryValue> | undefined {
-  return entityId ? { entityId } : undefined;
+// Tool preferences are one list per user (plus the tenant list). The
+// `entityId` the library passes with every call (the folder the chat is
+// opened from) is accepted for the interface's sake and ignored; the C#
+// storage keeps the user's list under `entityId: null`.
+
+// The `scope` the AI service is asked for. Only the tenant list is named on
+// the wire: a request without a scope is the user's effective list, which
+// is what every reader expected before scopes existed, so an AI service that
+// predates them keeps answering exactly as it did.
+function scopeQuery(scope: ToolPrefsScope | undefined): Record<string, QueryValue> | undefined {
+  return scope === TENANT_SCOPE ? { scope } : undefined;
 }
 
-// The round snapshot's raw `serverType -> { disabled, allowAlways }` map for
-// the scope `entityId` folds to, or `undefined` when the read must go to the
-// AI service (no snapshot, stale after a write, or an id the snapshot does
-// not describe).
-function snapshotToolPrefs(entityId: string | undefined): unknown {
-  const snapshot = readChatContext("toolPrefs");
-  const scope = snapshot ? chatContextScope(snapshot, entityId) : undefined;
-  return scope?.toolPrefs;
+const TENANT_SCOPE: ToolPrefsScope = "tenant";
+
+// The round snapshot's raw `serverType -> { disabled, allowAlways }` map, or
+// `undefined` when the read must go to the AI service (no snapshot, or stale
+// after a write).
+function snapshotToolPrefs(): unknown {
+  return readChatContext("toolPrefs")?.global.toolPrefs;
 }
 
-// `scopedEntityId` must already be gated via `resolveAgentEntityId`.
-async function fetchToolPrefs(scopedEntityId: string | undefined): Promise<unknown> {
-  const fromSnapshot = snapshotToolPrefs(scopedEntityId);
+// The round snapshot carries the effective (user) list only, so a
+// tenant-scoped read always goes to the AI service.
+async function fetchToolPrefs(scope?: ToolPrefsScope): Promise<unknown> {
+  const fromSnapshot = scope === TENANT_SCOPE ? undefined : snapshotToolPrefs();
   if (fromSnapshot !== undefined) {
     return fromSnapshot;
   }
-  reportChatContextMiss(`toolPrefs.read(${scopedEntityId ?? "-"})`);
-  const query = entityIdQuery(scopedEntityId);
-  return aiService.get(BASE_PATH, query ? { query } : undefined);
-}
-
-async function readToolPrefsRaw(entityId: string | undefined): Promise<unknown> {
-  const fromSnapshot = snapshotToolPrefs(entityId);
-  if (fromSnapshot !== undefined) {
-    return fromSnapshot;
+  if (scope !== TENANT_SCOPE) {
+    reportChatContextMiss("toolPrefs.read");
   }
-  return fetchToolPrefs(await resolveAgentEntityId(entityId));
+  const query = scopeQuery(scope);
+  // Nothing stored is no body; a body of another shape is unknown. Read as "nothing disabled",
+  // it switched back on every tool the administrator had switched off, and a write built on it
+  // cleared none of the stored keys (ts-ai-failure-paths.md §1).
+  return objectOrNone(
+    await aiService.get(BASE_PATH, query ? { query } : undefined),
+    "GET tool-prefs",
+  );
 }
 
 // Same fetch, but a missing prefs row (404) reads as "nothing stored".
-async function fetchToolPrefsSafe(scopedEntityId: string | undefined): Promise<unknown> {
+async function fetchToolPrefsSafe(scope?: ToolPrefsScope): Promise<unknown> {
   try {
-    return await fetchToolPrefs(scopedEntityId);
+    return await fetchToolPrefs(scope);
   } catch (err) {
     if (err instanceof AiServiceHttpError && err.status === 404) {
       return {};
@@ -189,14 +197,12 @@ function withClearedKeys(
 }
 
 // The portal MCP server's tools are always enabled and cannot be disabled
-// anywhere (global chat, agents, the editor plugin). Its "disabled"
+// anywhere (the chat, the editor plugin). Its "disabled"
 // entries are dropped on read — so a legacy stored entry has no effect —
 // and never persisted on write. Enforced here, at the single storage
 // chokepoint every consumer (engine tool context, UI permission cards)
 // goes through.
-function withoutPortalServer(
-  disabled: Record<string, string[]>,
-): Record<string, string[]> {
+function withoutPortalServer(disabled: Record<string, string[]>): Record<string, string[]> {
   if (!(PORTAL_MCP_SERVER_NAME in disabled)) {
     return disabled;
   }
@@ -213,9 +219,7 @@ function withoutPortalServer(
 // under either takes effect regardless of the group the tool is emitted in
 // (Bug 83013). The filter matches names within a group, so an unrelated
 // name in the merged list is inert.
-function aliasIntegrationGroups(
-  disabled: Record<string, string[]>,
-): Record<string, string[]> {
+function aliasIntegrationGroups(disabled: Record<string, string[]>): Record<string, string[]> {
   const base = disabled[DOCSPACE_INTEGRATION_SERVER_TYPE] ?? [];
   const approval = disabled[DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE] ?? [];
   if (base.length === 0 && approval.length === 0) {
@@ -229,28 +233,29 @@ function aliasIntegrationGroups(
   };
 }
 
+// `scope` names the list the write lands in. The tenant scope travels on
+// the wire as `scope: "tenant"`; an AI service that predates the field
+// ignores it and stores the caller's own list, as it always did. The
+// cleared-keys pass reads the same list, so a tenant write never re-adds the
+// caller's personal server types to the tenant list.
 async function putDisabled(
   disabled: Record<string, string[]>,
-  entityId: string | undefined,
+  scope?: ToolPrefsScope,
 ): Promise<void> {
-  const scopedEntityId = await resolveAgentEntityId(entityId);
-  const stored = parseDisabled(await fetchToolPrefsSafe(scopedEntityId));
+  const stored = parseDisabled(await fetchToolPrefsSafe(scope));
   await aiService.put(DISABLED_PATH, {
     disabled: withoutPortalServer(withClearedKeys(disabled, stored)),
-    entityId: scopedEntityId,
+    entityId: null,
+    ...(scope === TENANT_SCOPE ? { scope } : {}),
   });
   invalidateChatContext("toolPrefs");
 }
 
-async function putAllowAlways(
-  allowAlways: Record<string, string[]>,
-  entityId: string | undefined,
-): Promise<void> {
-  const scopedEntityId = await resolveAgentEntityId(entityId);
-  const stored = parseAllowAlwaysGrouped(await fetchToolPrefsSafe(scopedEntityId));
+async function putAllowAlways(allowAlways: Record<string, string[]>): Promise<void> {
+  const stored = parseAllowAlwaysGrouped(await fetchToolPrefsSafe());
   await aiService.put(ALLOW_ALWAYS_PATH, {
     allowAlways: withClearedKeys(allowAlways, stored),
-    entityId: scopedEntityId,
+    entityId: null,
   });
   invalidateChatContext("toolPrefs");
 }
@@ -258,14 +263,18 @@ async function putAllowAlways(
 export class HttpToolPrefsStorage implements ToolPrefsStorage {
   async createDisabled(
     disabled: Record<string, string[]>,
-    entityId?: string,
+    _entityId?: string,
+    scope?: ToolPrefsScope,
   ): Promise<void> {
-    await putDisabled(disabled, entityId);
+    await putDisabled(disabled, scope);
   }
 
-  async readDisabled(entityId?: string): Promise<Record<string, string[]>> {
+  async readDisabled(
+    _entityId?: string,
+    scope?: ToolPrefsScope,
+  ): Promise<Record<string, string[]>> {
     try {
-      const raw = await readToolPrefsRaw(entityId);
+      const raw = await fetchToolPrefs(scope);
       return aliasIntegrationGroups(withoutPortalServer(parseDisabled(raw)));
     } catch (err) {
       if (err instanceof AiServiceHttpError && err.status === 404) {
@@ -277,31 +286,33 @@ export class HttpToolPrefsStorage implements ToolPrefsStorage {
 
   async updateDisabled(
     disabled: Record<string, string[]>,
-    entityId?: string,
+    _entityId?: string,
+    scope?: ToolPrefsScope,
   ): Promise<void> {
-    await putDisabled(disabled, entityId);
+    await putDisabled(disabled, scope);
   }
 
   async upsertDisabled(
     disabled: Record<string, string[]>,
-    entityId?: string,
+    _entityId?: string,
+    scope?: ToolPrefsScope,
   ): Promise<void> {
-    await putDisabled(disabled, entityId);
+    await putDisabled(disabled, scope);
   }
 
-  async deleteDisabled(entityId?: string): Promise<void> {
+  async deleteDisabled(_entityId?: string, scope?: ToolPrefsScope): Promise<void> {
     // No DELETE endpoint on the C# side; clear by upserting an empty map
     // (`putDisabled` re-adds every stored key with an empty list).
-    await putDisabled({}, entityId);
+    await putDisabled({}, scope);
   }
 
-  async createAllowAlways(tokens: string[], entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens), entityId);
+  async createAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
+    await putAllowAlways(groupAllowAlwaysTokens(tokens));
   }
 
-  async readAllowAlways(entityId?: string): Promise<string[]> {
+  async readAllowAlways(_entityId?: string): Promise<string[]> {
     try {
-      const raw = await readToolPrefsRaw(entityId);
+      const raw = await fetchToolPrefs();
       return parseAllowAlwaysTokens(raw);
     } catch (err) {
       if (err instanceof AiServiceHttpError && err.status === 404) {
@@ -311,15 +322,15 @@ export class HttpToolPrefsStorage implements ToolPrefsStorage {
     }
   }
 
-  async updateAllowAlways(tokens: string[], entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens), entityId);
+  async updateAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
+    await putAllowAlways(groupAllowAlwaysTokens(tokens));
   }
 
-  async upsertAllowAlways(tokens: string[], entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens), entityId);
+  async upsertAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
+    await putAllowAlways(groupAllowAlwaysTokens(tokens));
   }
 
-  async deleteAllowAlways(entityId?: string): Promise<void> {
-    await putAllowAlways({}, entityId);
+  async deleteAllowAlways(_entityId?: string): Promise<void> {
+    await putAllowAlways({});
   }
 }

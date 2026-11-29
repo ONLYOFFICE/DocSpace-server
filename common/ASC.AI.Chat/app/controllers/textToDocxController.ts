@@ -44,7 +44,7 @@ const OUTPUT_FORMATS = ["Docx", "Pdf", "Md"] as const;
 type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 const isOutputFormat = (value: unknown): value is OutputFormat =>
-  OUTPUT_FORMATS.includes(value as OutputFormat);
+  OUTPUT_FORMATS.some((format) => format === value);
 
 // Proxy for the .NET md export pipeline
 // (`POST internal/ai/text-to-docx/start`,
@@ -52,8 +52,7 @@ const isOutputFormat = (value: unknown): value is OutputFormat =>
 // it with the caller's credentials. The conversion itself is asynchronous —
 // the AI Worker renders the markdown into the requested format via
 // DocumentService (`Md` is stored verbatim instead) and saves the file into
-// the target folder (an agent room resolves to its Result Storage
-// subfolder); completion surfaces to the client as the standard
+// the target folder; completion surfaces to the client as the standard
 // `s:modify-folder` create-file socket event for every format. The source URL
 // the worker hands to DocumentService is rebased via ReplaceCommunityAddress
 // (`files.docservice.url.portal`) on the .NET side.
@@ -71,7 +70,11 @@ export const textToDocxController = {
       res.status(400).json({ error: "title and content are required" });
       return;
     }
-    if (typeof folderId !== "number" && typeof folderId !== "string") {
+    if (
+      (typeof folderId !== "number" && typeof folderId !== "string") ||
+      // The Files side reads a number as an integer id; a fraction made it throw.
+      (typeof folderId === "number" && !Number.isInteger(folderId))
+    ) {
       res.status(400).json({ error: "folderId is required" });
       return;
     }

@@ -117,6 +117,12 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Կրեդիտ (բոնուսներ)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Դեբետ (բոնուսներ)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Կոնտակտ</value>
   </data>
@@ -145,10 +151,16 @@
     <value>Ծառայություն</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
-    <value>ԱԲ գործառույթներ</value>
+    <value>ԱԲ գործակալներ և գործիքներ</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Պահուստավորում</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Բոնուսի հաշվեգրում</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Բոնուսի ժամկետի ավարտ</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Վեկտորացում</value>
@@ -1177,7 +1189,7 @@
     <value>ԱԲ որոնում</value>
   </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
-    <value>ԱԲ գործառույթներ</value>
+    <value>ԱԲ գործակալներ և գործիքներ</value>
   </data>
   <data name="TariffsFeature_audit" xml:space="preserve">
     <value>Մուտքերի և գործողությունների հետևում</value>
@@ -1556,5 +1568,17 @@
   </data>
   <data name="AccountingCustomerOperationProviderCost" xml:space="preserve">
     <value>Մատակարարի արժեք</value>
+  </data>
+  <data name="ErrorWebhookRetryDisabled" xml:space="preserve">
+    <value>Webhook-ն անջատված է։ Ակտիվացրեք այն՝ նախքան դրա առաքումները կրկին փորձելը</value>
+  </data>
+  <data name="ErrorWebhookRetryInProgress" xml:space="preserve">
+    <value>Իրադարձությունը ուղարկվում է հենց հիմա։ Կրկին փորձեք՝ երբ փորձն ավարտվի</value>
+  </data>
+  <data name="ErrorWebhookRetryOutdated" xml:space="preserve">
+    <value>Առաքումը գրանցվել է ավելի վաղ Webhook-ի ձևաչափով և չի կարող կրկին ուղարկվել</value>
+  </data>
+  <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
+    <value>Webhook-ի թիրախը գոյություն ունեցող օգտատեր կամ խումբ չէ</value>
   </data>
 </root>

@@ -125,6 +125,16 @@ public class ConfigurationDto<T>
     public StartFillingMode StartFillingMode { get; set; }
 
     /// <summary>
+    /// True when the editor should report the form fields renamed while the original form of a form-filling room is
+    /// edited, which is exactly when `PUT api/2.0/files/file/{fileId}/fieldchanges` accepts the reports. It is false
+    /// when the form is opened for viewing or filling, when the caller may not edit it, for a copy of a form, outside
+    /// a form-filling room, and with Document Server Community Edition, whose editors cannot tell the fields of the
+    /// open form.
+    /// </summary>
+    /// <example>true</example>
+    public bool TrackFormFieldChanges { get; set; }
+
+    /// <summary>
     /// Identifies the filling session this opening belongs to, and is empty when the document is not opened as part
     /// of one. Submissions made in the editor are collected under it.
     /// </summary>
@@ -613,7 +623,10 @@ public class ConfigurationConverter<T>(
 
 [Scope(GenericArguments = [typeof(int)])]
 [Scope(GenericArguments = [typeof(string)])]
-public class EditorConfigurationConverter<T>(CustomizationConfigConverter<T> configConverter, AuthContext authContext)
+public class EditorConfigurationConverter<T>(
+    CustomizationConfigConverter<T> configConverter,
+    AuthContext authContext,
+    ILogger<EditorConfigurationConverter<T>> logger)
 {
     public async Task<EditorConfigurationDto> Convert(Configuration<T> configuration, File<T> file)
     {
@@ -625,7 +638,7 @@ public class EditorConfigurationConverter<T>(CustomizationConfigConverter<T> con
         }
 
         var fileType = configuration.GetFileType(file);
-        var recent = await source.GetRecent(fileType, file.Id).ToListAsync();
+        var recent = await GetRecentAsync(source, fileType, file);
         var result = new EditorConfigurationDto
         {
             CallbackUrl = await source.GetCallbackUrl(file),
@@ -644,6 +657,25 @@ public class EditorConfigurationConverter<T>(CustomizationConfigConverter<T> con
         };
 
         return result;
+    }
+
+    /// <summary>
+    /// The recent list is an optional part of the configuration: it reads the caller's history, including
+    /// entries of connected storages that may no longer answer, so a failure there must not keep the
+    /// document itself from opening. The configuration is then returned without the list.
+    /// </summary>
+    private async Task<List<RecentConfigDto>> GetRecentAsync(EditorConfiguration<T> source, FileType fileType, File<T> file)
+    {
+        try
+        {
+            return await source.GetRecent(fileType, file.Id).ToListAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.ErrorGetRecent(file.Id.ToString(), ex);
+
+            return [];
+        }
     }
 }
 
