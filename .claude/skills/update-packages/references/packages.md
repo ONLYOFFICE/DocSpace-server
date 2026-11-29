@@ -145,8 +145,8 @@ skill re-checks usage through LSP on every run anyway.
 
 ## Roslyn (`Microsoft.CodeAnalysis.Common`, `Microsoft.CodeAnalysis.CSharp`)
 
-- **Traps:** they are referenced only by `ASC.Analyzers`, with `VersionOverride` in its csproj and no central pin: with transitive pinning a central pin also forced the Roslyn that `Microsoft.EntityFrameworkCore.Design` brings, whose Workspaces packages pin Common/CSharp exactly, and a different value dropped `Microsoft.CodeAnalysis.Common` from those projects. `ASC.Analyzers`, which the services load as an analyzer — so it runs
-  inside the compiler of whatever SDK builds the code, not on our pinned Roslyn. The pin must not exceed the
+- **Traps:** they are referenced only by `ASC.Analyzers`, with `VersionOverride` in its csproj and no central pin: with transitive pinning a central pin also forced the Roslyn that `Microsoft.EntityFrameworkCore.Design` brings, whose Workspaces packages pin Common/CSharp exactly, and a different value dropped `Microsoft.CodeAnalysis.Common` from those projects. The services load `ASC.Analyzers` as an analyzer, so it runs
+  inside the compiler of whatever SDK builds the code, not on the Roslyn it references. Its `VersionOverride` must not exceed the
   Roslyn of the oldest SDK feature band we support (11.0.1xx: 11.0.100 ships Roslyn 5.12.0; distro packages install that
   band), otherwise that compiler skips the analyzer with CS9057 — a new warning, and the analyzer silently stops
   checking. A local build on a newer SDK stays green and hides it. Recheck: the file version of

@@ -97,6 +97,113 @@ public class SwaggerSuccessApiResponseFilterTests
             .Should().BeOfType<OpenApiSchemaReference>().Which.Reference.Id.Should().Be(nameof(SwaggerProbeDto));
     }
 
+    /// <summary>
+    /// A schema with no type is "any JSON value" only when it carries none of the keywords that constrain it. Each case
+    /// sets one keyword on an otherwise empty schema; none of them may be documented as <c>JsonValueWrapper</c>.
+    /// </summary>
+    public static TheoryData<string> KeywordsOfAConstrainedSchema =>
+    [
+        "Extensions", "Pattern", "Required", "AdditionalPropertiesAllowed", "Format", "Enum", "Const", "Not",
+        "AdditionalProperties", "Discriminator", "Items", "Properties", "OneOf", "AnyOf", "AllOf"
+    ];
+
+    [Theory]
+    [MemberData(nameof(KeywordsOfAConstrainedSchema))]
+    public void Filter_ASchemaWithAConstrainingKeyword_IsNotAnyJsonValue(string keyword)
+    {
+        var schema = new OpenApiSchema();
+        switch (keyword)
+        {
+            case "Extensions":
+                // What MapType<IFormFile> writes: a file part described by its content media type alone.
+                schema.Extensions = new Dictionary<string, IOpenApiExtension> { ["contentMediaType"] = new JsonNodeExtension(JsonValue.Create("application/octet-stream")) };
+                break;
+            case "Pattern":
+                schema.Pattern = "^[a-z]+$";
+                break;
+            case "Required":
+                schema.Required = new HashSet<string> { "name" };
+                break;
+            case "AdditionalPropertiesAllowed":
+                schema.AdditionalPropertiesAllowed = false;
+                break;
+            case "Format":
+                schema.Format = "uuid";
+                break;
+            case "Enum":
+                schema.Enum = [JsonValue.Create("a")];
+                break;
+            case "Const":
+                schema.Const = "a";
+                break;
+            case "Not":
+                schema.Not = new OpenApiSchema { Type = JsonSchemaType.String };
+                break;
+            case "AdditionalProperties":
+                schema.AdditionalProperties = new OpenApiSchema { Type = JsonSchemaType.String };
+                break;
+            case "Discriminator":
+                schema.Discriminator = new OpenApiDiscriminator { PropertyName = "kind" };
+                break;
+            case "Items":
+                schema.Items = new OpenApiSchema { Type = JsonSchemaType.String };
+                break;
+            case "Properties":
+                schema.Properties = new Dictionary<string, IOpenApiSchema> { ["name"] = new OpenApiSchema { Type = JsonSchemaType.String } };
+                break;
+            case "OneOf":
+                schema.OneOf = [new OpenApiSchema { Type = JsonSchemaType.String }];
+                break;
+            case "AnyOf":
+                schema.AnyOf = [new OpenApiSchema { Type = JsonSchemaType.String }];
+                break;
+            case "AllOf":
+                schema.AllOf = [new OpenApiSchema { Type = JsonSchemaType.String }];
+                break;
+        }
+
+        WrapperOf(schema).Should().NotBe("JsonValueWrapper");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Filter_AnEmptySchemaWithOrWithoutTheNullType_IsAnyJsonValue(bool nullType)
+    {
+        var schema = nullType ? new OpenApiSchema { Type = JsonSchemaType.Null } : new OpenApiSchema();
+
+        WrapperOf(schema).Should().Be("JsonValueWrapper");
+    }
+
+    // Runs the filter on a document of one GET operation whose 200 response has the given schema, and returns the name
+    // of the schema the response refers to afterwards.
+    private static string? WrapperOf(OpenApiSchema schema)
+    {
+        var operation = new OpenApiOperation
+        {
+            Responses = new OpenApiResponses
+            {
+                ["200"] = new OpenApiResponse
+                {
+                    Description = "OK",
+                    Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = new OpenApiMediaType { Schema = schema } }
+                }
+            }
+        };
+        var document = new Microsoft.OpenApi.OpenApiDocument
+        {
+            Components = new OpenApiComponents { Schemas = new Dictionary<string, IOpenApiSchema>() },
+            Paths = new OpenApiPaths
+            {
+                ["/probe"] = new OpenApiPathItem { Operations = new Dictionary<HttpMethod, OpenApiOperation> { [HttpMethod.Get] = operation } }
+            }
+        };
+
+        new SwaggerSuccessApiResponseFilter().Apply(document, null!);
+
+        return (operation.Responses["200"].Content!["application/json"].Schema as OpenApiSchemaReference)?.Reference.Id;
+    }
+
     private static Microsoft.OpenApi.OpenApiDocument Generate(bool withFilter)
     {
         var services = new ServiceCollection();
