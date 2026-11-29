@@ -422,7 +422,7 @@ public class FileEntryDtoHelper(
     ILogger<FileEntryDtoHelper> logger)
 {
     // The working links of each private room a request lists, read once per room.
-    private readonly Dictionary<int, List<ShareLinkInRoom>> _privateRoomLinks = [];
+    private readonly ConcurrentDictionary<int, List<ShareLinkInRoom>> _privateRoomLinks = new();
 
     protected readonly FileSecurity _fileSecurity = fileSecurity;
     protected readonly GlobalFolderHelper _globalFolderHelper = globalFolderHelper;
@@ -719,8 +719,8 @@ public class FileEntryDtoHelper(
 
         if (!_privateRoomLinks.TryGetValue(roomId, out var links))
         {
-            links = await shareLinkKeyDao.GetWorkingLinksInRoomAsync(roomId);
-            _privateRoomLinks[roomId] = links;
+            // The DTOs of a listing are built in parallel (FolderContentDtoHelper), so entries of one room can race here.
+            links = _privateRoomLinks.GetOrAdd(roomId, await shareLinkKeyDao.GetWorkingLinksInRoomAsync(roomId));
         }
 
         var entryType = entry.FileEntryType;

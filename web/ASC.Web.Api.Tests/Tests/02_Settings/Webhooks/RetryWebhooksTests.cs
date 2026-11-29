@@ -85,6 +85,32 @@ public class RetryWebhooksTests(
     }
 
     [Fact]
+    public async Task RetryWebhooks_OneOfTwoRecordsAndAnUnknownId_RetriesOnlyTheNamedOne()
+    {
+        // Arrange: two events, so that retrying one says something about the other
+        var configId = await CreateSubscriptionAsync();
+        await FireEventAsync();
+        await FireEventAsync();
+        var records = (await WaitForAttemptedDeliveriesAsync(configId, 2)).Where(l => l.Status != 0).ToList();
+        records.Should().HaveCount(2, "both events should have been attempted by now");
+        var retried = records[0];
+        var untouched = records[1];
+
+        // Act
+        var result = await _webhooksApi.RetryWebhooksAsync(
+            new WebhookRetryRequestDto([retried.Id, int.MaxValue]), TestContext.Current.CancellationToken);
+
+        // Assert: the unknown id is dropped without failing the call, and the record that came back is a new one of the named event
+        var queued = result.Response.Should().ContainSingle().Subject;
+        queued.EventId.Should().Be(retried.EventId);
+        queued.Id.Should().NotBe(retried.Id);
+
+        var after = await GetLogAsync(configId);
+        after.Where(r => r.RetriedBy is not null).Select(r => r.EventId).Should().Equal(retried.EventId);
+        after.Single(r => r.Id == untouched.Id).RetriedBy.Should().BeNull("the record that was not named stays as it was");
+    }
+
+    [Fact]
     public async Task RetryWebhooks_TwoRecordsOfTheSameEvent_QueuesOneRetry()
     {
         // Arrange: an event's first record and a manual retry of it, attempted, so nothing of the event is in flight

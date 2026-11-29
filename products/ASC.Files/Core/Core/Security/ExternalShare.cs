@@ -50,7 +50,7 @@ public class ExternalShare(
 {
     private ExternalSessionSnapshot _snapshot;
     private string _dbKey;
-    private readonly Dictionary<Guid, DbFilesShareLinkKey> _linkKeys = [];
+    private readonly ConcurrentDictionary<Guid, DbFilesShareLinkKey> _linkKeys = new();
     private const string RoomLinkPattern = "rooms/share?key={0}";
     private const string PrivateLinkPath = "share/private";
 
@@ -259,8 +259,9 @@ public class ExternalShare(
         // Read once per request: a listing in a link session validates the link for every entry it shows.
         if (!_linkKeys.TryGetValue(linkId, out var keyMaterial))
         {
-            keyMaterial = await shareLinkKeyDao.GetAsync(linkId);
-            _linkKeys[linkId] = keyMaterial;
+            // The DTOs of a listing are built in parallel: the first read stored wins, so every check of the request
+            // sees one record.
+            keyMaterial = _linkKeys.GetOrAdd(linkId, await shareLinkKeyDao.GetAsync(linkId));
         }
 
         if (keyMaterial == null)
@@ -303,8 +304,9 @@ public class ExternalShare(
     {
         if (!_linkKeys.TryGetValue(linkId, out var keyMaterial))
         {
-            keyMaterial = await shareLinkKeyDao.GetAsync(linkId);
-            _linkKeys[linkId] = keyMaterial;
+            // The DTOs of a listing are built in parallel: the first read stored wins, so every check of the request
+            // sees one record.
+            keyMaterial = _linkKeys.GetOrAdd(linkId, await shareLinkKeyDao.GetAsync(linkId));
         }
 
         return keyMaterial;

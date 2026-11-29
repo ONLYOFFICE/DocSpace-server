@@ -122,6 +122,10 @@ fields, they call the operations through `RawApiClient`.
     `T/ExternalLinks/PrivateLinkProofTests.cs`; prove-red.sh --patch (the branch that calls it): RED as expected, both
     failed without it. `_08_Privacy` 379 of 379. A signed-in visitor who is not a member still got the member answer of
     the file, which holds no wrap they can open; closed under 3.5.
+  - 2026-11-29: the release brought `PrivateRoomPublicKeysTests` and `PrivateRoomIsolationTests`, which expect 401 for an
+    anonymous caller and a main-spec scenario "Refused public keys" saying the same. The tests now expect 403
+    (`Anonymous_WithoutALinkSession_Gets403`), the delta has the scenario "Anonymous caller without a link session", and the
+    main-spec scenario is to change with the sync of this change.
 - [x] 3.5 Make a link session of a private item read-only in `FileSecurity`, view mode in `openEditFile`, and refuse its
   save callback; tests for "A visitor of a link reads only": view mode with the public document address, upload 403,
   delete, move, rename and sharing 403.

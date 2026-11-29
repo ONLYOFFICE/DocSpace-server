@@ -421,6 +421,11 @@ say it is not ready yet.
 - **WHEN** the visitor asks for a file of another folder of the room
 - **THEN** the answer is 403
 
+#### Scenario: Anonymous caller without a link session
+
+- **WHEN** a caller who is not signed in and has opened no link asks for the keys of a file of a private room
+- **THEN** the answer is 403, not 401, since the call is open without signing in, and it carries no key
+
 ### Requirement: A visitor of a link reads only
 
 A visitor of a link of a private item SHALL get the read right on the items the link covers and no other: no upload, delete,

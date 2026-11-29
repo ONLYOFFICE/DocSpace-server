@@ -1150,12 +1150,11 @@ public class FileSharingHelper(
             }
         }
 
-        _linkManagers[key] = managers;
-
-        return managers;
+        // The DTOs of a listing are built in parallel, so two entries of one room can get here at the same time.
+        return _linkManagers.GetOrAdd(key, managers);
     }
 
-    private readonly Dictionary<string, HashSet<Guid>> _linkManagers = [];
+    private readonly ConcurrentDictionary<string, HashSet<Guid>> _linkManagers = new();
 
     /// <summary>
     /// Whether the current user may set or revoke an external link of the entry. Nobody manages the access of a file
