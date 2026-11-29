@@ -1,5 +1,7 @@
 # Known deviations between the specifications and the server
 
+2026-11-28: PR7, PR8, MD11, FS3, PG-3, A38 and A39 added from the port of the TypeScript tests written since `d462123` (red tests of that day).
+
 Last updated 2026-11-24: the rows whose 500 answers were fixed (D7, SI11, Q1, T2, T4, the taken name of T7, M3, L9, SI9,
 FX8, PS-3 to PS-5, FW6) moved to the closed table; T7 keeps the malformed name. Before that, 2026-11-18: a test run on `2a64d461e6` of every test marked `Category=Bug` (248) and of every test
 with a `Bug` trait and no `Category=Bug` (1 101). The rows it reaches name the run in their evidence; R4 and N4 moved
@@ -126,6 +128,13 @@ Evidence column:
 | R7 | shared-links | `getFilePrimaryExternalLink` answers 200 to a caller without access to the file. | test passes, run 365d87fe60 | NOT REPRODUCED; no fixing commit identified |
 | H3 | history-and-audit | The owner check runs only when the login event has a `UserId`, but no caller can create such an event: a failed sign-in under an unknown login is stored with no row a stranger can close, so a User cannot close another's connection through the API. | probe test `LogOutActiveConnection_FailedSignInOfUnknownLogin_UserCannotCloseIt` passes, run 2026-11-10 | NOT REPRODUCED; the check stays conditional in the code |
 | PR1 | private-rooms | Deleting a subfolder of a private room still sends it to Trash. | per commit message | OPEN |
+| PR7 | private-rooms | `createRoom` of a Public or a Form filling room with `private:true` answers 403, yet a private room is left behind and listed under `searchArea` `PrivateRooms`. | red test, run 2026-11-28 (`PrivateRoomPlanningAndTypesTests::APrivateRoomOfATypeThatCannotBePrivate_IsRefusedAndLeavesNoRoomBehind`, `Category=Bug`) | OPEN |
+| PR8 | private-rooms | `setRoomSecurity` naming the owner's own id on a private room answers without an error and `getRoomSecurityInfo` then lists the owner twice. | red test, run 2026-11-28 (`PrivateRoomInviteTests::InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice`, `Category=Bug`) | OPEN |
+| MD11 | metadata | Templates can be assigned and values written on a private room and on a file in it, so a plain description of encrypted content is stored on the server; bug 85235 asks for 403. The spec scenario "Private rooms section" describes the assignment as working. | red test, run 2026-11-28 (`MetadataPrivateRoomTests`, bug 85235) | OPEN (product decision) |
+| FS3 | file-sharing | A user admitted by an external link stays in `getSharedUsers` of the file after the link expires, although they no longer read the file; a revoked link drops them. | red test, run 2026-11-28 (`SharedUsersViaLinkTests::GetSharedUsers_UserAdmittedByALink_IsDroppedWhenTheLinkExpires`, bug 85375) | OPEN |
+| PG-3 | people-and-groups | `linkThirdPartyAccount` and `signupThirdPartyAccount` answer 500 (`FormatException`) for a `serializedProfile` that is not Base64, instead of 400; for the signup the profile is parsed before the key is checked. | red test, run 2026-11-28 (`ThirdPartyAccountLinkTests`, bugs 85084, 85085) | OPEN |
+| A38 | ai-agents | `changeFileOwner` of an AI project to a Room admin, or by a DocSpace admin taking a Room admin's project, answers 403: the former owner would get Room manager, which a project does not offer (bug 85475). | red test, run 2026-11-28 (`AgentOwnerChangeTests`) | OPEN |
+| A39 | ai-agents | `updateRoomsQuota` sets a room quota on an AI project; the TS suite expects it refused, no bug number yet. | red test, run 2026-11-28 (`AgentRoomQuotaTests`, `Category=Bug`) | OPEN (product decision) |
 | Q2 | quotas | Moving a file between two accounts' My documents silently raises the receiver's custom user quota by the file size. | red test, run 2026-11-18 | OPEN |
 | S6 | webhooks-and-api-keys | The "limited Developer Tools access for Users" setting also blocks Room admins, and now drops the events of their subscriptions; notes and endpoint text say Users only. Intent unclear. | test pins, run 2026-11-18 (bug 81236) | OPEN, widened |
 | P1 | plugins | A manifest with `"enabled": true` is reported as on for every portal without a stored row, and switching it off deletes the row so the manifest value returns: the plugin cannot be switched off; manifest `createBy`/`createOn` are trusted. | red test, run 2026-11-18 | OPEN |

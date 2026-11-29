@@ -78,4 +78,26 @@ public class SkillFolderListingTests(AspireAppFixture fixture) : SkillTestBase(f
 
         exception.ErrorCode.Should().Be(404);
     }
+
+    /// <summary>
+    /// The skills listing is scoped to Instructions rooms, not to a folder anyone may create: a folder named
+    /// <c>.ai</c> put into another room by hand does not open it (the workaround of Bug 84329 relied on that).
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "84329")]
+    public async Task GetRoomAiFolder_RoomOfAnotherTypeWithAFolderNamedAi_StillIs404()
+    {
+        await FilesHttpClient.Authenticate(Owner);
+        var customRoom = (await RoomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto($"Autotest Not Instructions {Guid.NewGuid():N}", roomType: RoomType.CustomRoom),
+            TestContext.Current.CancellationToken)).Response;
+
+        var created = await FoldersApi.CreateFolderAsync(customRoom.Id, new CreateFolderRequest(".ai"), TestContext.Current.CancellationToken);
+        created.Response.Title.Should().Be(".ai", "the premise: the folder is there");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await RoomsApi.GetRoomAiFolderAsync(customRoom.Id, cancellationToken: TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(404);
+    }
 }

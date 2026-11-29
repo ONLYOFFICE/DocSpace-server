@@ -399,6 +399,11 @@ unknown field is 400. `aiAssignmentsBulkAssign` SHALL apply a flat task-to-profi
 `aiAssignmentsUnassign` removes one binding (repeat accepted); `aiAssignmentsCascadeProfileDelete` drops
 every binding of one profile.
 
+#### Scenario: Cascade by a bare id
+
+- **WHEN** `aiAssignmentsCascadeProfileDelete` names the profile by a bare id as the body, by a `profileId` field, or not at all
+- **THEN** the first two drop the profile's bindings alike, and a body without the id is 400
+
 #### Scenario: Bulk assignment is all or nothing
 
 - **WHEN** `aiAssignmentsBulkAssign` carries an unknown task key, a null value or a malformed profile id
@@ -633,6 +638,11 @@ and a member whose invitation was revoked; anonymous 401.
 
 - **WHEN** a member calls `aiContextGetContextFolders` and `aiContextGetRoomSkills` for a room they read
 - **THEN** the readable Instructions rooms and that room's current skills are answered
+
+#### Scenario: Context folders refused
+
+- **WHEN** an anonymous caller asks for `aiContextGetContextFolders`, or anybody while AI is off on the portal
+- **THEN** the answer is 401, or 403 while AI is off
 
 ### Requirement: An AI agent as a room: the deltas
 
@@ -1693,6 +1703,11 @@ or the linked Knowledge rooms of its project, limited to the rooms the caller ca
 them; inside an agent its Knowledge folder is searched when it holds files. The search tool is offered only
 while vectorization is enabled and some room is searchable. `aiContextGetKnowledgeFolders` lists the
 Knowledge rooms the caller can connect.
+
+#### Scenario: Knowledge rooms to connect
+
+- **WHEN** `aiContextGetKnowledgeFolders` is called by a caller with no Knowledge room, anonymously, or while AI is off
+- **THEN** the answer is an empty list, 401 or 403 respectively
 
 #### Scenario: Other room's knowledge
 

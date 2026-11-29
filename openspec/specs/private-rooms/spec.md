@@ -274,6 +274,35 @@ recorded in the file's history; one that stores nothing records nothing.
 - **WHEN** nobody named can read the file
 - **THEN** nothing is stored and `getFileHistory` has no entry for it
 
+#### Scenario: Caller who may not add content
+
+- **WHEN** a Read member, a removed member, a member of another private room, or anybody for a file of an archived private room
+  calls `setEncryptionInfo`
+- **THEN** the answer is 403 and no key is stored; a member raised to Content creator may issue keys, and lowered to Read again
+  may not
+
+### Requirement: Reading file keys and public keys of a file
+
+`getEncryptionInfo` SHALL return the caller's own key pair and their own wrapped file keys only, and MUST answer 403 to a removed
+member or a member of another private room. `getEncryptionAccess` (`files/file/{fileId}/publickeys`) SHALL list the public key of
+every member who holds one, with `privateKeyEnc` in the caller's own entry only.
+
+#### Scenario: Refused public keys
+
+- **WHEN** `getEncryptionAccess` is called anonymously, by a caller who is not a member of the file's room, for an unknown file or
+  for a file outside a private room
+- **THEN** the answer is 401, 403, 404 or 415 respectively
+
+#### Scenario: Member reads
+
+- **WHEN** a Read member asks for the public keys of a file in their room
+- **THEN** every member's public key is listed and only the caller's entry carries `privateKeyEnc`
+
+#### Scenario: Not a member
+
+- **WHEN** a user who is not a member of the room asks
+- **THEN** the answer is 403 and carries no member's public key
+
 ### Requirement: File keys of an archived room stay readable
 
 `getEncryptionAccess` SHALL still answer for a file of an archived private room, so that its readers can open the content.
@@ -338,6 +367,17 @@ able to read the room (403 on `getRoomInfo`) when they left as a member.
 
 - **WHEN** the owner calls it
 - **THEN** the members lose their keys
+
+#### Scenario: Manager clears the access
+
+- **WHEN** a Room manager calls it
+- **THEN** every member but the owner loses the room and their keys, the owner keeps the room and their own key, and a repeated
+  call answers 200 and changes nothing
+
+#### Scenario: Member below manager
+
+- **WHEN** a member with Read access calls it
+- **THEN** only the caller leaves, and the others keep the room and their keys
 
 ### Requirement: The owner always keeps the room and its keys
 
@@ -442,6 +482,11 @@ succeeds once they hold one. A guest, who cannot hold one, is always refused, th
 - **WHEN** a user without a key is invited, and then invited again after storing one
 - **THEN** the first call is 403 and the second succeeds
 
+#### Scenario: Group or address without an account
+
+- **WHEN** a group, which an ordinary room accepts, or an e-mail address with no account is invited into a private room
+- **THEN** the group is refused with a 4xx answer and nobody joins the room
+
 ### Requirement: No links to a private room
 
 `setRoomLink` MUST answer 403 for an external and for an invitation link on a private room, because somebody entering by a link
@@ -469,8 +514,15 @@ reports `Duplicate`, `Copy` and `IndexExport` as false.
 
 ### Requirement: Content does not cross the border of a private room
 
-Folders and files MUST NOT be moved or copied into or out of a private room. `copyBatchItems` directly answers 403 when it can tell;
-otherwise the queued operation leaves things where they were. Moving within the room stays allowed.
+Folders and files MUST NOT be moved or copied into or out of a private room, and nothing MUST be copied inside one: `copyBatchItems`
+and `moveBatchItems` answer 403, queue no operation and leave the source, the destination and the issued file keys as they were.
+Moving within the room stays allowed and keeps the file's keys.
+
+#### Scenario: Refused at the request
+
+- **WHEN** a file or folder is copied or moved from a private room into another private room, an ordinary room or My documents, a
+  file from an ordinary room or My documents into a private room, or a file is copied inside one private room
+- **THEN** the answer is 403 and no operation is queued
 
 #### Scenario: Copy across the border
 
@@ -505,6 +557,37 @@ otherwise the queued operation leaves things where they were. Moving within the 
 
 - **WHEN** a member creates a file, or opens a session without the flag
 - **THEN** the answer is 403
+
+### Requirement: Who may upload into a private room
+
+`createUploadSessionInFolder` in a private room MUST answer 403 to a Read member, a removed member, a user who is not a member and
+the portal owner outside a DocSpace admin's private room, and for an archived private room. A refused call opens no session and adds
+no file.
+
+#### Scenario: Other refusals
+
+- **WHEN** the caller is anonymous, the folder does not exist or was deleted, or the `fileSize` is negative or the `fileName` empty
+- **THEN** the answer is 401, 404 or 400 respectively and no session is opened
+
+#### Scenario: Read member
+
+- **WHEN** a member with Read access opens a session
+- **THEN** the answer is 403 and the room holds no new file
+
+### Requirement: An upload session belongs to its opener and its folder
+
+Only the member who opened a session SHALL abort it: anybody else gets 403 (an anonymous caller 401) and leaves it usable. A session
+SHALL store the file in the folder it was opened for, whatever folder the route of a later part names.
+
+#### Scenario: Abort by somebody else
+
+- **WHEN** another member aborts an open session
+- **THEN** the answer is 403 and the opener can still send into it
+
+#### Scenario: Part sent through another folder
+
+- **WHEN** a part of a session is sent through the route of another room
+- **THEN** the file is stored in the session's own folder and the other room stays empty
 
 ### Requirement: File names in a private room are generated
 
