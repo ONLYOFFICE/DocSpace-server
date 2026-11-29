@@ -56,7 +56,7 @@ public class CustomExceptionHandlerLockTests
 
         handled.Should().BeTrue();
         context.Response.StatusCode.Should().Be((int)HttpStatusCode.ServiceUnavailable);
-        context.Response.Headers.RetryAfter.ToString().Should().NotBeEmpty();
+        context.Response.Headers.RetryAfter.ToString().Should().Be("10");
 
         context.Response.Body.Position = 0;
         var response = await JsonSerializer.DeserializeAsync<ErrorApiResponse>(context.Response.Body, _responseOptions, TestContext.Current.CancellationToken);

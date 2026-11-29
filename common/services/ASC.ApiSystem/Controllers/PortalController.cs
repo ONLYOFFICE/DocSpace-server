@@ -78,7 +78,12 @@ public class PortalController(
     #region API methods
 
     /// <remarks>
-    /// Registers a new portal with the parameters specified in the request.
+    /// Creates a portal with its owner account from the request body. The answer has a sign-in link for the owner in
+    /// `reference` and the new portal in `tenant`. The call changes data. Do not repeat it. A repeated call with the
+    /// same `portalName` returns 400. The call returns 400 if a field is invalid or too long. A password that breaks
+    /// the password policy also returns 400. It also returns 400 for a taken portal name or a wrong reCAPTCHA
+    /// response. Too many registrations from one network address also return 400. If the server fails while saving
+    /// the portal or after it, the call returns 500. A portal saved before that failure stays registered.
     /// </remarks>
     /// <summary>
     /// Register a portal
@@ -512,7 +517,13 @@ public class PortalController(
     }
 
     /// <remarks>
-    /// Signs in to the portal with the parameters specified in the request.
+    /// Returns the portals of the installation where an account has the email address and password hash of the body.
+    /// Each item has a sign-in link for that portal. With a third-party profile in the body, the call lists the portals
+    /// of that profile instead. Anyone can call it without signing in. The call changes no data and does not sign the
+    /// caller in. It counts each call as an attempt of the network address. After too many attempts, the call needs a
+    /// reCAPTCHA response. Without
+    /// one, the call returns 403. With a wrong one, it returns 401. If no portal has an account with these
+    /// credentials, the call returns 401. If `email` or `passwordHash` is empty, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Sign in to the portal

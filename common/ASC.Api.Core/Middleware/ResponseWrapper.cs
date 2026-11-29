@@ -144,6 +144,13 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 status = HttpStatusCode.BadGateway;
                 criticalException = true;
                 break;
+            // An address a user of the portal chose (a photo URL, a connected storage) did not answer or failed: 502 as
+            // for a service behind the portal, but not ours to look into, and any caller can repeat it, so it is not
+            // logged as critical.
+            case UserAddressFailedException:
+                status = HttpStatusCode.BadGateway;
+                withStackTrace = false;
+                break;
             // A failure of a service behind the portal (502) is ours to look into, as the 502 cases above are, so it is
             // logged as critical; a refusal of the caller (4xx) is not.
             case CustomHttpException httpException:

@@ -35,25 +35,14 @@ namespace ASC.Web.Api.Tests.Tests._07_Migration;
 
 /// <summary>
 /// POST /api/2.0/migration/finish with <c>isSendWelcomeEmail</c> on a portal whose import never reached the user step
-/// answers 404, as the log of such a portal does, and leaves the job in place. Without a job the controller raised a
-/// plain exception, and with a job that imported no users it read a list that was never built: both came back as 500.
+/// answers 404, as the log of such a portal does, and leaves the job in place. With a job that imported no users it
+/// read a list that was never built, a 500. The portal without a job is <see cref="MigrationParseTests"/>.
 /// </summary>
 [Trait("Category", "Migration")]
 public class FinishMigrationWelcomeEmailTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)
 {
-    [Fact]
-    public async Task FinishMigration_WelcomeEmailWithoutJob_Returns404()
-    {
-        // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _migrationApi.FinishMigrationAsync(new FinishDto(true), TestContext.Current.CancellationToken));
-
-        // Assert
-        exception.ErrorCode.Should().Be(404);
-    }
-
     [Fact]
     public async Task FinishMigration_WelcomeEmailAfterFailedJob_Returns404AndKeepsJob()
     {
@@ -69,6 +58,7 @@ public class FinishMigrationWelcomeEmailTests(
 
         // Assert
         exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("No migration is in progress");
         (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response
             .Should().NotBeNull("a refused finish queues no clean-up");
     }

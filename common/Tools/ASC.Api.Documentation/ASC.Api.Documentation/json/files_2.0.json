@@ -2825,7 +2825,7 @@
           "Files / Files"
         ],
         "summary": "Create a file",
-        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. Otherwise, `formId`\r\ncopies a form from the form gallery. Without both, the call uses the blank template of the format in the\r\ncaller's language. Requires the right to create files in the folder. Other callers get 403. The call changes\r\ndata. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and\r\nthe template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable template. The\r\ncall returns 404 for an unknown `formId` or a gallery form without a file of this format. It also returns 404 if\r\n`templateId` is a string that matches no third-party file. If the new file exceeds the storage quota, the call\r\nreturns 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if\r\n`templateId` is a number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A\r\nguest without My documents gets 404 for it. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. Otherwise, `formId`\r\ncopies a form from the form gallery. Without both, the call uses the blank template of the format in the\r\ncaller's language. Requires the right to create files in the folder. Other callers get 403. The call changes\r\ndata. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and\r\nthe template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable template. The\r\ncall returns 404 for an unknown `formId` or a gallery form without a file of this format. It also returns 404 if\r\n`templateId` is a string that matches no third-party file. If the new file exceeds the storage quota, the call\r\nreturns 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if\r\n`templateId` is a number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A\r\nguest without My documents gets 404 for it. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
         "operationId": "createFile",
         "parameters": [
           {
@@ -2888,6 +2888,9 @@
           "404": {
             "description": "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
           },
+          "502": {
+            "description": "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -2922,9 +2925,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -5710,7 +5710,7 @@
           "Files / Files"
         ],
         "summary": "Save a file as PDF",
-        "description": "Converts a file to PDF and saves the PDF as a new file in the folder from the body. It returns the created\r\nfile, and the source stays as it is. The call adds `.pdf` to `title`. An empty `title` uses the name of the\r\nsource. The document service converts the file within the request, so the call takes as long as the\r\nconversion. Requires read access to the source file and the right to create files in the destination folder.\r\nOther callers get 403. The call changes data. Do not repeat it. Each call adds another PDF with the same\r\ntitle. In a third-party storage, each PDF gets a unique title instead. The call marks the result as new in the\r\nroom. It saves the result as a PDF form if the portal recognizes the source as a form. If the body has no\r\n`folderId` or `title`, the call returns 400. A source with a password, a too large source, or a format without\r\nPDF conversion also returns 400. If the file or the folder does not exist, the call returns 404. If the PDF\r\nexceeds the storage quota, the call returns 402. To convert the file itself, use `PUT\r\napi/2.0/files/file/{fileId}/checkconversion`. If the destination folder is in a full connected storage other\r\nthan SharePoint, the call returns 400. The user has to free up space there first.\n\nRaises the `file.created` webhook.",
+        "description": "Converts a file to PDF and saves the PDF as a new file in the folder from the body. It returns the created\r\nfile, and the source stays as it is. The call adds `.pdf` to `title`. An empty `title` uses the name of the\r\nsource. The document service converts the file within the request, so the call takes as long as the\r\nconversion. Requires read access to the source file and the right to create files in the destination folder.\r\nOther callers get 403. The call changes data. Do not repeat it. Each call adds another PDF with the same\r\ntitle. In a third-party storage, each PDF gets a unique title instead. The call marks the result as new in the\r\nroom. It saves the result as a PDF form if the portal recognizes the source as a form. If the body has no\r\n`folderId` or `title`, the call returns 400. A source with a password, a too large source, or a format without\r\nPDF conversion also returns 400. If the file or the folder does not exist, the call returns 404. If the PDF\r\nexceeds the storage quota, the call returns 402. To convert the file itself, use `PUT\r\napi/2.0/files/file/{fileId}/checkconversion`. If the destination folder is in a full connected storage other\r\nthan SharePoint, the call returns 400. The user has to free up space there first. If the document service does\r\nnot answer or fails, the call returns 502 and creates no PDF.\n\nRaises the `file.created` webhook.",
         "operationId": "saveFileAsPdf",
         "parameters": [
           {
@@ -5773,6 +5773,9 @@
           "404": {
             "description": "The source file or the destination folder does not exist"
           },
+          "502": {
+            "description": "The document service did not answer, failed to convert the file, or the converted copy could not be fetched from it; no PDF is created"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -5807,9 +5810,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -6844,7 +6844,7 @@
           "Files / Files"
         ],
         "summary": "Create a file in My documents",
-        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. Otherwise, a nonzero `formId` makes the portal copy that form\r\nfrom the form gallery. If neither is set, the portal uses its blank template for the format and the language of\r\nthe caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any signed-in user\r\ncan call it, except a guest. A guest who has My documents gets 403, and a guest without it gets 404. The call\r\nchanges data. Do not repeat it.\r\nEach call creates another file. The returned title shows the extension that the portal stored. To create a file\r\nin a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is\r\nmissing, empty, or too long. It also returns 400 if `templateId` is a number that is not a 32-bit integer. It\r\nreturns 402 if the file does not fit into a storage quota. It returns 403 if the\r\ntemplate does not exist or the caller cannot read it. It returns 404 for an unknown `formId` or a gallery form\r\nwithout a file of the format of the title. If a string `templateId` is not a file of a connected third-party\r\nstorage, the call also returns 404.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. Otherwise, a nonzero `formId` makes the portal copy that form\r\nfrom the form gallery. If neither is set, the portal uses its blank template for the format and the language of\r\nthe caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any signed-in user\r\ncan call it, except a guest. A guest who has My documents gets 403, and a guest without it gets 404. The call\r\nchanges data. Do not repeat it.\r\nEach call creates another file. The returned title shows the extension that the portal stored. To create a file\r\nin a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is\r\nmissing, empty, or too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns\r\n402 if the file does not fit into a storage quota. It returns 403 for a missing template. A template the caller\r\ncannot read also returns 403. It returns 404 for an unknown `formId` or a gallery form\r\nwithout a file of the format of the title. If a string `templateId` is not a file of a connected third-party\r\nstorage, the call also returns 404. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
         "operationId": "createFileInMyDocuments",
         "requestBody": {
           "content": {
@@ -6890,6 +6890,9 @@
           "404": {
             "description": "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
           },
+          "502": {
+            "description": "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -6924,9 +6927,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -10249,7 +10249,7 @@
           "Files / Folders"
         ],
         "summary": "Get a folder by ID",
-        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read\r\naccess to the folder. Other callers get 403. Without signing in, a caller needs an external link to the\r\nfolder. The call changes data of the caller only. It clears the new-item marks of the folder. It also saves a\r\nvalid `sortBy` and `sortOrder` as the default order of the account. You can repeat it. With a filter, the\r\ncall searches the whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub,\r\nlist rooms only. An AI project lists no files or folders, with a `total` of 0. The text filter also searches\r\nindexed document content. Indexing\r\nruns in the background, so a new file can be missing from the results at first. Use `count` and `startIndex`\r\nto page through the result. The `total` field counts all matching entries. To filter by metadata with a typed\r\nbody, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type, a `count`\r\nout of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns 400 if `roomId` is not a\r\nnumber but the folder ID is. It also returns 403 for a folder in the trash. If the folder does not exist, the\r\ncall returns 404. For an anonymous caller, it returns 403 instead.",
+        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read\r\naccess to the folder. Other callers get 403. Without signing in, a caller needs an external link to the\r\nfolder. The call changes data of the caller only. It clears the new-item marks of the folder. It also saves a\r\nvalid `sortBy` and `sortOrder` as the default order of the account. You can repeat it. With a filter, the\r\ncall searches the whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub,\r\nlist rooms only. An AI project lists no files or folders, with a `total` of 0. The text filter also searches\r\nindexed document content. Indexing\r\nruns in the background, so a new file can be missing from the results at first. Use `count` and `startIndex`\r\nto page through the result. The `total` field counts all matching entries. To filter by metadata with a typed\r\nbody, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type, a `count`\r\nout of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns 400 if `roomId` is not a\r\nnumber but the folder ID is. It also returns 403 for a folder in the trash. If the folder does not exist, the\r\ncall returns 404. For an anonymous caller, it returns 403 instead. If the connected storage of the folder does\r\nnot answer or fails, the call returns 502.",
         "operationId": "getFolderByFolderId",
         "parameters": [
           {
@@ -10660,6 +10660,9 @@
           "404": {
             "description": "The folder does not exist"
           },
+          "502": {
+            "description": "The connected storage of the folder did not answer or failed to list it"
+          },
           "429": {
             "description": "Too Many Requests.",
             "headers": {
@@ -10684,9 +10687,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -10774,7 +10774,7 @@
           "Files / Folders"
         ],
         "summary": "Search a folder by metadata",
-        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of\r\n`metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder\r\nunfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`\r\nand `startIndex` to page through the result. The `total` field counts all matches. Take the template and\r\nfield IDs from\r\n`GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there\r\nreturns an empty page. The call returns 400 for an unknown template or field, or a field outside the named\r\ntemplate. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If\r\nthe folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,\r\nuse `GET api/2.0/files/{folderId}`.",
+        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of\r\n`metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder\r\nunfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`\r\nand `startIndex` to page through the result. The `total` field counts all matches. Take the template and\r\nfield IDs from\r\n`GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there\r\nreturns an empty page. The call returns 400 for an unknown template or field, or a field outside the named\r\ntemplate. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If\r\nthe folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,\r\nuse `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call\r\nreturns 502.",
         "operationId": "searchFolder",
         "parameters": [
           {
@@ -10834,6 +10834,9 @@
           "404": {
             "description": "The required folder was not found"
           },
+          "502": {
+            "description": "The connected storage of the folder did not answer or failed to list it"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -10868,9 +10871,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -12513,7 +12513,7 @@
           "Files / Folders"
         ],
         "summary": "Get filtered sections",
-        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists only the AI projects the caller pinned and\r\ncan access. They are sorted like pinned rooms in the section listing. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear\r\nnew-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`\r\nreturns one entry per other section, each with its own `total`. AI hub always lists every pinned\r\nproject. This is the most expensive listing of the module. When you\r\nneed one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`\r\nis outside its allowed range.",
+        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller\r\ncreated or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,\r\nnewest first. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear\r\nnew-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`\r\nreturns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed\r\nprojects. This is the most expensive listing of the module. When you\r\nneed one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`\r\nis outside its allowed range.",
         "operationId": "getRootFolders",
         "parameters": [
           {
@@ -17602,7 +17602,7 @@
           "Files / Operations"
         ],
         "summary": "Copy files and folders",
-        "description": "Starts a background job that copies files and folders into `destFolderId`. With `content` true, the call copies\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto copy every listed item. Other callers get 403. In a room, room managers and content creators can create\r\ncontent. A room that forbids downloads denies copying to the Read role. Into an AI project, the right to chat\r\nthere is enough, and only files can be copied. Each copy is stored there as a new file, whatever\r\n`conflictResolveType` says. A listed folder returns 403 there. A file that is neither a picture nor a document\r\nwith readable text returns 415. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. Its `files` and `folders` then name the copies. What a repeated\r\ncall does depends on `conflictResolveType`. With `Skip`, it skips clashing files, except encrypted files, rooms,\r\nand copies into knowledge folders. With `Overwrite`, it adds a new version to each earlier copy of a file. With\r\n`Duplicate`, it makes new copies under new names. The call returns the copy operations of the caller, including\r\nthe new one. An empty selection queues nothing and returns the existing operations. To find name clashes first,\r\nuse `GET api/2.0/files/fileops/move`. To check that the destination accepts the files, use `GET\r\napi/2.0/files/fileops/checkdestfolder`. To move the items instead, use `PUT api/2.0/files/fileops/move`. The\r\ncall also returns 403 if the destination is inside a listed folder. A listed folder that would exceed a room or\r\nuser quota also returns 403. It also returns 403 if a file to overwrite is locked, open for editing, or not\r\neditable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed\r\nfile too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not\r\nexist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It\r\nalso returns 415 for a format a knowledge folder cannot index.\n\nRaises the `folder.copied` webhook for every copied folder, and for its subfolders only within one storage. Raises the `room.copied` webhook for every listed room copied into its own section, an AI agent included. Raises the `file.copied` webhook for every copied file, and for files inside copied folders only within one storage.",
+        "description": "Starts a background job that copies files and folders into `destFolderId`. With `content` true, the call copies\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto copy every listed item. Other callers get 403. In a room, room managers and content creators can create\r\ncontent. A room that forbids downloads denies copying to the Read role. Into an AI project, the right to chat\r\nthere is enough, and only files can be copied. Each copy is stored there as a new file, whatever\r\n`conflictResolveType` says. A listed folder returns 403 there. A file that is neither a picture nor a document\r\nwith readable text returns 415. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. Its `files` and `folders` then name the copies. What a repeated\r\ncall does depends on `conflictResolveType`. With `Skip`, it skips clashing files, except encrypted files, rooms,\r\nand copies into knowledge folders. With `Overwrite`, it adds a new version to each earlier copy of a file. With\r\n`Duplicate`, it makes new copies under new names. The call returns the copy operations of the caller, including\r\nthe new one. An empty selection queues nothing and returns the existing operations. To find name clashes first,\r\nuse `GET api/2.0/files/fileops/move`. To check that the destination accepts the files, use `GET\r\napi/2.0/files/fileops/checkdestfolder`. To move the items instead, use `PUT api/2.0/files/fileops/move`. The\r\ncall also returns 403 if the destination is inside a listed folder. A listed folder that would exceed a room or\r\nuser quota also returns 403. It also returns 403 if a file to overwrite is locked, open for editing, or not\r\neditable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed\r\nfile too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not\r\nexist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It\r\nalso returns 415 for a format a knowledge folder cannot index. If a number in `folderIds` or `fileIds` is not a\r\n32-bit integer, the call returns 400.\n\nRaises the `folder.copied` webhook for every copied folder, and for its subfolders only within one storage. Raises the `room.copied` webhook for every listed room copied into its own section, an AI agent included. Raises the `file.copied` webhook for every copied file, and for files inside copied folders only within one storage.",
         "operationId": "copyBatchItems",
         "requestBody": {
           "content": {
@@ -17735,7 +17735,7 @@
           "Files / Operations"
         ],
         "summary": "Delete files and folders",
-        "description": "Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the\r\nTrash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in\r\nthe Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.\r\nRequires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any\r\nitem, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a\r\nstatus code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.\r\nIt moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call\r\nreturns 404. The call returns the delete operations of the caller, including the new one. An empty selection\r\nqueues nothing and returns the existing operations. To empty the Trash, use `PUT\r\napi/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for\r\nediting. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,\r\nthe call returns 404.\n\nRaises the `folder.trashed` webhook for every listed folder moved to the trash, not for the folders inside it. Raises the `folder.deleted` webhook instead for a listed folder deleted for good, not moved to the trash. Raises the `room.deleted` webhook for every listed room. Raises the `agent.deleted` webhook instead for a listed AI agent. Raises the `file.trashed` webhook for every listed file moved to the trash, not for the files inside listed folders. Raises the `file.deleted` webhook instead for a listed file deleted for good, not moved to the trash.",
+        "description": "Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the\r\nTrash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in\r\nthe Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.\r\nRequires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any\r\nitem, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a\r\nstatus code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.\r\nIt moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call\r\nreturns 404. The call returns the delete operations of the caller, including the new one. An empty selection\r\nqueues nothing and returns the existing operations. To empty the Trash, use `PUT\r\napi/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for\r\nediting. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,\r\nthe call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.\n\nRaises the `folder.trashed` webhook for every listed folder moved to the trash, not for the folders inside it. Raises the `folder.deleted` webhook instead for a listed folder deleted for good, not moved to the trash. Raises the `room.deleted` webhook for every listed room. Raises the `agent.deleted` webhook instead for a listed AI agent. Raises the `file.trashed` webhook for every listed file moved to the trash, not for the files inside listed folders. Raises the `file.deleted` webhook instead for a listed file deleted for good, not moved to the trash.",
         "operationId": "deleteBatchItems",
         "requestBody": {
           "content": {
@@ -18496,7 +18496,7 @@
           "Files / Operations"
         ],
         "summary": "Mark files and folders as read",
-        "description": "Starts a background job that clears the new-item badges of files and folders for the caller. Marking a folder\r\nalso clears the badges of its content. Other members keep their badges. Any signed-in user can call it. The\r\ncall skips the items the caller cannot read and the ids that do not exist, without an error. The call queues\r\nwork. Repeat `GET api/2.0/files/fileops` until `finished` is true. You can repeat it with the same body. The\r\ncall returns the mark-as-read operations of the caller, including the new one. An empty selection queues\r\nnothing and returns the existing operations. To see new items, use `GET api/2.0/files/{folderId}/news` for a\r\nfolder or `GET api/2.0/files/rooms/news` for rooms.",
+        "description": "Starts a background job that clears the new-item badges of files and folders for the caller. Marking a folder\r\nalso clears the badges of its content. Other members keep their badges. Any signed-in user can call it. The\r\ncall skips the items the caller cannot read and the ids that do not exist, without an error. The call queues\r\nwork. Repeat `GET api/2.0/files/fileops` until `finished` is true. You can repeat it with the same body. The\r\ncall returns the mark-as-read operations of the caller, including the new one. An empty selection queues\r\nnothing and returns the existing operations. To see new items, use `GET api/2.0/files/{folderId}/news` for a\r\nfolder or `GET api/2.0/files/rooms/news` for rooms. If a number in `folderIds` or `fileIds` is not a 32-bit\r\ninteger, the call returns 400.",
         "operationId": "markAsRead",
         "requestBody": {
           "content": {
@@ -18606,7 +18606,7 @@
           "Files / Operations"
         ],
         "summary": "Move files and folders",
-        "description": "Starts a background job that moves files and folders into `destFolderId`. With `content` true, the call moves\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto remove the items from their source. Other callers get 403. In a room, room managers and content creators\r\nhave the right to create content. In a room, a content creator can move only the items they created. The call\r\nqueues work. Repeat `GET api/2.0/files/fileops` until `finished` is true. What a repeated call does depends on\r\n`conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds to each listed file a new\r\nversion of itself. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the\r\nmove operations of the caller, including the new one. An empty selection queues nothing and returns the\r\nexisting operations. A room can move only between the Rooms section and the archive. Moving into an AI project\r\nreturns 403. To archive a room, use\r\n`PUT api/2.0/files/rooms/{id}/archive`. To find name clashes first, use `GET api/2.0/files/fileops/move`. To\r\ncheck that the destination accepts the files, use `GET api/2.0/files/fileops/checkdestfolder`. To keep the\r\noriginals, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 if the destination is inside a\r\nlisted folder. A listed folder that would exceed a room or user quota also returns 403. It also returns 403 if\r\na listed file is locked or open for editing. A file open for editing inside a listed folder also returns 403.\r\nA file to overwrite that is locked, open for editing, or not editable by the caller also returns 403. A file\r\nthat is not a PDF form sent to a form-filling room also returns 403. A folder or several files moved into a\r\nform-filling room from outside also return 403. A listed file too large for a knowledge folder also returns\r\n403. If the destination or a listed file or folder does not exist, the call returns 404. The call returns 415\r\nfor a file format the portal does not accept for upload. It also returns 415 for a format a knowledge folder\r\ncannot index.\n\nRaises the `folder.moved` webhook for each listed folder, and for subfolders of a merged folder. Raises the `folder.copied` webhook instead for a listed folder merged into an existing one. Raises the `folder.restored` webhook instead for a folder moved out of the trash. Raises the `room.archived` webhook for every listed room moved to the archive. Raises the `room.restored` webhook for every listed room moved out of the archive. Raises the `file.moved` webhook for each listed file, and for files of merged folders. Raises the `file.restored` webhook instead for a file moved out of the trash.",
+        "description": "Starts a background job that moves files and folders into `destFolderId`. With `content` true, the call moves\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto remove the items from their source. Other callers get 403. In a room, room managers and content creators\r\nhave the right to create content. In a room, a content creator can move only the items they created. The call\r\nqueues work. Repeat `GET api/2.0/files/fileops` until `finished` is true. What a repeated call does depends on\r\n`conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds to each listed file a new\r\nversion of itself. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the\r\nmove operations of the caller, including the new one. An empty selection queues nothing and returns the\r\nexisting operations. A room can move only between the Rooms section and the archive. Moving into an AI project\r\nreturns 403. To archive a room, use\r\n`PUT api/2.0/files/rooms/{id}/archive`. To find name clashes first, use `GET api/2.0/files/fileops/move`. To\r\ncheck that the destination accepts the files, use `GET api/2.0/files/fileops/checkdestfolder`. To keep the\r\noriginals, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 if the destination is inside a\r\nlisted folder. A listed folder that would exceed a room or user quota also returns 403. It also returns 403 if\r\na listed file is locked or open for editing. A file open for editing inside a listed folder also returns 403.\r\nA file to overwrite that is locked, open for editing, or not editable by the caller also returns 403. A file\r\nthat is not a PDF form sent to a form-filling room also returns 403. A folder or several files moved into a\r\nform-filling room from outside also return 403. A listed file too large for a knowledge folder also returns\r\n403. If the destination or a listed file or folder does not exist, the call returns 404. The call returns 415\r\nfor a file format the portal does not accept for upload. It also returns 415 for a format a knowledge folder\r\ncannot index. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.\n\nRaises the `folder.moved` webhook for each listed folder, and for subfolders of a merged folder. Raises the `folder.copied` webhook instead for a listed folder merged into an existing one. Raises the `folder.restored` webhook instead for a folder moved out of the trash. Raises the `room.archived` webhook for every listed room moved to the archive. Raises the `room.restored` webhook for every listed room moved out of the archive. Raises the `file.moved` webhook for each listed file, and for files of merged folders. Raises the `file.restored` webhook instead for a file moved out of the trash.",
         "operationId": "moveBatchItems",
         "requestBody": {
           "content": {
@@ -18974,7 +18974,7 @@
           "Files / Operations"
         ],
         "summary": "Duplicate files and folders",
-        "description": "Starts a background job that copies each listed file and folder into the folder that holds it. A copy gets the\r\nname of the original with a number added. The call copies a folder with its content. Requires the right to\r\ncreate content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing\r\nor Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.\r\nDo not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations\r\nof the caller, including the new one. An empty selection queues nothing and returns the existing operations.\r\nTo copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item\r\nin an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call\r\nreturns 415 for a file format the portal does not accept for upload.\n\nRaises the `folder.copied` webhook for every duplicated folder, the folders inside it included. Raises the `room.copied` webhook for every listed room, an AI agent included. Raises the `file.copied` webhook for every duplicated file, including the files inside duplicated folders and rooms.",
+        "description": "Starts a background job that copies each listed file and folder into the folder that holds it. A copy gets the\r\nname of the original with a number added. The call copies a folder with its content. Requires the right to\r\ncreate content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing\r\nor Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.\r\nDo not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations\r\nof the caller, including the new one. An empty selection queues nothing and returns the existing operations.\r\nTo copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item\r\nin an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call\r\nreturns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or `fileIds` is\r\nnot a 32-bit integer, the call returns 400.\n\nRaises the `folder.copied` webhook for every duplicated folder, the folders inside it included. Raises the `room.copied` webhook for every listed room, an AI agent included. Raises the `file.copied` webhook for every duplicated file, including the files inside duplicated folders and rooms.",
         "operationId": "duplicateBatchItems",
         "requestBody": {
           "content": {
@@ -20761,7 +20761,7 @@
           "Files / Quota"
         ],
         "summary": "Change the room quota limit",
-        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI agents, it checks the agent\r\nquota feature instead. It also returns 403 for a room in Trash or in the archive. To restore the portal\r\ndefault, use `PUT api/2.0/files/rooms/resetquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI agents, it checks the agent\r\nquota feature instead. It also returns 403 for a room in Trash or in the archive. To restore the portal\r\ndefault, use `PUT api/2.0/files/rooms/resetquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`. If a number in `roomIds` is not a 32-bit integer, the call returns 400.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "updateRoomsQuota",
         "requestBody": {
           "content": {
@@ -20888,7 +20888,7 @@
           "Files / Quota"
         ],
         "summary": "Reset the room quota limit",
-        "description": "Restores the default room quota of the portal on each listed room. It returns the updated rooms in the order\r\nof `roomIds`. This does not remove the limit. The room then follows the portal default, which a DocSpace admin\r\ncan change at any time. Requires the room manager role in each room. Other callers get 403. The call changes\r\ndata, and you can repeat it with the same body. The call skips unknown rooms and rooms in third-party storage.\r\nThe call is not atomic. If a room fails, the rooms before it keep the default, and the rest keep their limit.\r\nIt returns 403 if the room quota feature is off, or a room is in Trash or the archive. For AI agents, it\r\nchecks the agent quota feature instead. To give the rooms their own value, use\r\n`PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Restores the default room quota of the portal on each listed room. It returns the updated rooms in the order\r\nof `roomIds`. This does not remove the limit. The room then follows the portal default, which a DocSpace admin\r\ncan change at any time. Requires the room manager role in each room. Other callers get 403. The call changes\r\ndata, and you can repeat it with the same body. The call skips unknown rooms and rooms in third-party storage.\r\nThe call is not atomic. If a room fails, the rooms before it keep the default, and the rest keep their limit.\r\nIt returns 403 if the room quota feature is off, or a room is in Trash or the archive. For AI agents, it\r\nchecks the agent quota feature instead. To give the rooms their own value, use\r\n`PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`. If a number in `roomIds` is not a 32-bit integer, the call returns 400.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "resetRoomQuota",
         "requestBody": {
           "content": {
@@ -21015,7 +21015,7 @@
           "Files / Settings"
         ],
         "summary": "Set the document service address",
-        "description": "Changes the ONLYOFFICE Docs connection settings of the portal and checks them on the running Document Server.\r\nAn empty address deletes the portal's own value, and the deployment default applies again. The portal adds\r\n`http://` to an address without a scheme. Requires the EditPortalSettings permission, which the portal owner\r\nand DocSpace admins have. Other callers get 403. The call changes data, and you can repeat it with the same\r\nbody. The check calls the editor api script, the healthcheck, the converter, the command service, and the\r\ndocument builder. If one fails, the portal restores all previous settings, and the call returns 502. On success,\r\nit returns what `GET api/2.0/files/docservice` returns without `version`. The call returns 400 if an address\r\ncannot be parsed or is an absolute address with a query string. It also returns 400 for a secret without a\r\nheader. It also returns 400 for an `http` public address on a portal served over `https`.",
+        "description": "Changes the ONLYOFFICE Docs connection settings of the portal and checks them on the running Document Server.\r\nAn empty address deletes the portal's own value, and the deployment default applies again. The portal adds\r\n`http://` to an address without a scheme. Requires the EditPortalSettings permission, which the portal owner\r\nand DocSpace admins have. Other callers get 403. The call changes data. You can repeat it with the same\r\nbody. The check calls the editor api script, the healthcheck, the converter, the command service, and the\r\ndocument builder. If one fails, the portal restores all previous settings. The call then returns 502. On success,\r\nit returns what `GET api/2.0/files/docservice` returns without `version`. The call returns 400 if an address\r\ncannot be parsed or is an absolute address with a query string. It also returns 400 for a secret without a\r\nheader. It also returns 400 for an `http` public address on a portal served over `https`.",
         "operationId": "checkDocServiceUrl",
         "requestBody": {
           "content": {
@@ -21450,7 +21450,7 @@
           "Files / Third-party integration"
         ],
         "summary": "Connect a third-party account",
-        "description": "Connects a third-party storage account as room storage, or re-authenticates the caller's account with\r\n`providerId`. It returns the root folder of the account. Third-party storage must be turned on with\r\n`PUT api/2.0/files/thirdparty`. Requires the right to create rooms. Other callers get 403. The call changes data.\r\nIt checks the credentials at the service before it saves anything. Without `providerId`, each call adds a new\r\naccount, so do not repeat it. You can repeat a re-authentication with the same body if it has no `token`. A\r\n`token` is a one-time code of Google Drive, Box, Dropbox, or OneDrive. So the service rejects a repeat with the\r\nsame `token`. A re-authenticated room account keeps its server address. The call returns 400 if `customerTitle`\r\nor `providerKey` is missing, or `providerKey` names no known service. For a new account, it also returns 400 if a\r\nneeded `token`, `password`, or `url` is missing. The call returns 403 if third-party storage is turned off or the\r\nservice rejects the credentials. It also returns 403 if `providerId` names the account of another user. For a new\r\naccount, a title that is empty after the call removes invalid characters also returns 403. If no account has the\r\n`providerId`, the call returns 404. To create a room on the account, use\r\n`POST api/2.0/files/rooms/thirdparty/{id}`. To connect backup storage, use\r\n`POST api/2.0/files/thirdparty/backup`.",
+        "description": "Connects a third-party storage account as room storage, or re-authenticates the caller's account with\r\n`providerId`. It returns the root folder of the account. Third-party storage must be turned on with\r\n`PUT api/2.0/files/thirdparty`. Requires the right to create rooms. Other callers get 403. The call changes data.\r\nIt checks the credentials at the service before it saves anything. Without `providerId`, each call adds a new\r\naccount, so do not repeat it. You can repeat a re-authentication with the same body if it has no `token`. A\r\n`token` is a one-time code of Google Drive, Box, Dropbox, or OneDrive. So the service rejects a repeat with the\r\nsame `token`. A re-authenticated room account keeps its server address. The call returns 400 if `customerTitle`\r\nor `providerKey` is missing, or `providerKey` names no known service. For a new account, it also returns 400 if a\r\nneeded `token`, `password`, or `url` is missing. The call returns 403 if third-party storage is turned off or the\r\nservice rejects the credentials. It also returns 403 if `providerId` names the account of another user. For a new\r\naccount, a title that is empty after the call removes invalid characters also returns 403. If no account has the\r\n`providerId`, the call returns 404. To create a room on the account, use\r\n`POST api/2.0/files/rooms/thirdparty/{id}`. To connect backup storage, use\r\n`POST api/2.0/files/thirdparty/backup`. If the service does not answer the check of the credentials, the call\r\nreturns 502 and saves nothing.",
         "operationId": "saveThirdParty",
         "requestBody": {
           "content": {
@@ -21493,6 +21493,9 @@
           "404": {
             "description": "`providerId` names no third-party account on the portal"
           },
+          "502": {
+            "description": "The storage service did not answer when the credentials were checked; nothing is saved"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -21527,9 +21530,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -26270,7 +26270,7 @@
           "Files / Sharing"
         ],
         "summary": "Get sharing rights in batch",
-        "description": "Returns who has access to the listed files and folders, merged into one list. Each account or group appears\r\nonce. To read the rights of one entry, use `GET api/2.0/files/file/{id}/share` or\r\n`GET api/2.0/files/rooms/{id}/share`. Requires read access to every listed entry. If the caller cannot read\r\none entry, the whole call returns 403, so filter the list first. The call is read-only. It skips IDs that\r\nmatch nothing, and an empty list gives an empty answer. The caller's own record comes first, then the owner's\r\nrecord, then the rest by display name. If a subject has different rights on the entries, or none on some, its\r\naccess is `Varies`. To see the difference, read the entries one by one. It shows external links only to a\r\ncaller who may read them.",
+        "description": "Returns who has access to the listed files and folders, merged into one list. Each account or group appears\r\nonce. To read the rights of one entry, use `GET api/2.0/files/file/{id}/share` or\r\n`GET api/2.0/files/rooms/{id}/share`. Requires read access to every listed entry. If the caller cannot read\r\none entry, the whole call returns 403. So filter the list first. The call is read-only. It skips IDs that\r\nmatch nothing. An empty list gives an empty answer. The caller's own record comes first, then the owner's\r\nrecord, then the rest by display name. If a subject has different rights on the entries, or none on some, its\r\naccess is `Varies`. To see the difference, read the entries one by one. It shows external links only to a\r\ncaller who may read them. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.",
         "operationId": "getSecurityInfo",
         "requestBody": {
           "content": {
@@ -26381,7 +26381,7 @@
           "Files / Sharing"
         ],
         "summary": "Remove sharing rights in batch",
-        "description": "Deletes all sharing rights on the listed files and folders, or removes them from the caller's own list. The\r\nowner's record and external links stay. To delete external links, use the link operations of the entry.\r\nRequires read access to each entry. Other callers get 403. Only a caller who may manage access, or a DocSpace\r\nadmin outside a private room, deletes the rights. Any other caller only removes the entry from their own list.\r\nFor a room member, this means leaving the room. On an AI project, every member the call removes also loses the\r\nchat threads they created there. The call changes data, and you can repeat it. It stops at the\r\nfirst entry it may not change, and earlier entries stay changed. In both modes, it clears the caller's\r\nfavorite, recent, and new marks on the entry. In a private room, every account\r\nthat loses access also loses its file keys. The call always returns `true` and skips IDs that match nothing.\r\nTo check the result, use `POST api/2.0/files/share`. To delete the rights of one account, use\r\n`PUT api/2.0/files/share` with the access `None`.",
+        "description": "Deletes all sharing rights on the listed files and folders, or removes them from the caller's own list. The\r\nowner's record and external links stay. To delete external links, use the link operations of the entry.\r\nRequires read access to each entry. Other callers get 403. Only a caller who may manage access, or a DocSpace\r\nadmin outside a private room, deletes the rights. Any other caller only removes the entry from their own list.\r\nFor a room member, this means leaving the room. On an AI project, every member the call removes also loses the\r\nchat threads they created there. The call changes data, and you can repeat it. It stops at the\r\nfirst entry it may not change, and earlier entries stay changed. In both modes, it clears the caller's\r\nfavorite, recent, and new marks on the entry. In a private room, every account\r\nthat loses access also loses its file keys. The call always returns `true` and skips IDs that match nothing.\r\nTo check the result, use `POST api/2.0/files/share`. To delete the rights of one account, use\r\n`PUT api/2.0/files/share` with the access `None`. If a number in `folderIds` or `fileIds` is not a 32-bit\r\ninteger, the call returns 400.",
         "operationId": "removeSecurityInfo",
         "requestBody": {
           "content": {
@@ -27283,7 +27283,7 @@
           "Files / Third-party integration"
         ],
         "summary": "Connect the third-party backup storage",
-        "description": "Connects the third-party storage account where the portal saves backups, and returns its root folder. Third-party\r\nstorage must be turned on with `PUT api/2.0/files/thirdparty`. Requires a DocSpace admin. Other callers get 403.\r\nThe call changes data. A portal has one backup account. A second call re-authenticates and renames that account\r\ninstead of adding one. So you can repeat the call with the same body if it has no `token`. A `token` is a\r\none-time code of Google Drive, Box, Dropbox, or OneDrive. So the service rejects a repeat with the same `token`.\r\nThe credentials follow the rules of `POST api/2.0/files/thirdparty`. The call checks them at the service before\r\nit saves anything. So wrong credentials leave the current account unchanged. The call returns 400 if\r\n`providerKey` names no known service or a needed `url` is missing. While no backup account exists, a missing\r\n`token` or `password` also returns 400. The call returns 403 if third-party storage is turned off or the service\r\nrejects the credentials. While no backup account exists, a title that is empty after the call removes invalid\r\ncharacters also returns 403. The list of `GET api/2.0/files/thirdparty` does not have this account. To read it,\r\nuse `GET api/2.0/files/thirdparty/backup`. To remove it, use `DELETE api/2.0/files/thirdparty/{providerId}`.",
+        "description": "Connects the third-party storage account where the portal saves backups, and returns its root folder. Third-party\r\nstorage must be turned on with `PUT api/2.0/files/thirdparty`. Requires a DocSpace admin. Other callers get 403.\r\nThe call changes data. A portal has one backup account. A second call re-authenticates and renames that account\r\ninstead of adding one. So you can repeat the call with the same body if it has no `token`. A `token` is a\r\none-time code of Google Drive, Box, Dropbox, or OneDrive. So the service rejects a repeat with the same `token`.\r\nThe credentials follow the rules of `POST api/2.0/files/thirdparty`. The call checks them at the service before\r\nit saves anything. So wrong credentials leave the current account unchanged. The call returns 400 if\r\n`providerKey` names no known service or a needed `url` is missing. While no backup account exists, a missing\r\n`token` or `password` also returns 400. The call returns 403 if third-party storage is turned off or the service\r\nrejects the credentials. While no backup account exists, a title that is empty after the call removes invalid\r\ncharacters also returns 403. The list of `GET api/2.0/files/thirdparty` does not have this account. To read it,\r\nuse `GET api/2.0/files/thirdparty/backup`. To remove it, use `DELETE api/2.0/files/thirdparty/{providerId}`. If\r\nthe service does not answer the check of the credentials, the call returns 502 and saves nothing.",
         "operationId": "saveThirdPartyBackup",
         "requestBody": {
           "content": {
@@ -27323,6 +27323,9 @@
           "403": {
             "description": "The caller is not a DocSpace administrator, the portal-wide third-party switch is off or no storage service is enabled, the service rejects the credentials, or, while no backup account is connected yet, the title is empty once invalid characters are removed"
           },
+          "502": {
+            "description": "The storage service did not answer when the credentials were checked; nothing is saved"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -27357,9 +27360,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
@@ -27979,7 +27979,7 @@
           "Rooms"
         ],
         "summary": "Create a room",
-        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room,\r\nor an AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace admin\r\nor a room admin. Other callers get 403. The call changes data. Do not repeat it. Each call creates another room.\r\nA repeat with the same `logo` returns 404 but still creates a room. That room has no logo, tags, or primary\r\nexternal link. The call adds the tag names that the portal does not have yet. A public room and a form filling\r\nroom get a primary external link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call.\r\nThe call returns 400 if `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if\r\n`private` is set together with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also\r\nreturns 400 with settings that do not apply to its type. The call returns 402 if the portal reached the room\r\nlimit of its plan or its payment is overdue. Rooms of the AI rooms section do not count toward this limit. A\r\nlogo that does not fit into the storage quota also returns 402. The call returns 403 if `quota` is set while\r\nroom quotas are turned off, or is over the portal limit. It also returns 403 for a public room while the portal\r\nforbids external sharing. A private room also returns 403 if the caller has no encryption keys. A Knowledge room\r\nreturns 403 while vectorization is turned off. If `logo.tmpFile` names no uploaded picture, or one already used,\r\nthe call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section.",
+        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room,\r\nor an AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace admin\r\nor a room admin. Other callers get 403. The call changes data. Do not repeat it. Each call creates another room.\r\nA repeat with the same `logo` returns 404 but still creates a room. That room has no logo, tags, or primary\r\nexternal link. The call adds the tag names that the portal does not have yet. A public room and a form filling\r\nroom get a primary external link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call.\r\nThe call returns 400 if `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if\r\n`private` is set together with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also\r\nreturns 400 with settings that do not apply to its type. The call returns 402 if the portal reached the room\r\nlimit of its plan or its payment is overdue. Rooms of the AI rooms section do not count toward this limit. A\r\nlogo that does not fit into the storage quota also returns 402. The call returns 403 if `quota` is set while\r\nroom quotas are turned off, or is over the portal limit. It also returns 403 for a public room while the portal\r\nforbids external sharing. A private room also returns 403 if the caller has no encryption keys. A Knowledge room\r\nreturns 403 while vectorization is turned off. An AI project returns 403 while the portal has no AI service and\r\nno AI provider. If `logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section.",
         "operationId": "createRoom",
         "requestBody": {
           "content": {
@@ -28020,7 +28020,7 @@
             "description": "The portal has reached the room limit of its pricing plan or its payment is overdue, or the logo does not fit into the portal storage quota"
           },
           "403": {
-            "description": "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
+            "description": "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider, or `logo.tmpFile` is not a picture the caller uploaded"
           },
           "404": {
             "description": "`logo.tmpFile` names no uploaded picture, or one already used"
@@ -29945,43 +29945,6 @@
         "responses": {
           "200": {
             "description": "The access entries of the named subjects, plus a warning or an error when something was not applied",
-            "headers": {
-              "X-RateLimit-Limit": {
-                "description": "Rate limit: 5 invitations per day per tenant.",
-                "schema": {
-                  "examples": [
-                    5
-                  ],
-                  "maximum": 5,
-                  "minimum": 0,
-                  "type": "integer",
-                  "format": "int32"
-                }
-              },
-              "X-RateLimit-Remaining": {
-                "description": "Invitations remaining today per tenant.",
-                "schema": {
-                  "examples": [
-                    1
-                  ],
-                  "maximum": 5,
-                  "minimum": 0,
-                  "type": "integer",
-                  "format": "int32"
-                }
-              },
-              "X-RateLimit-Reset": {
-                "description": "Unix timestamp (seconds) when the daily invitation limit resets.",
-                "schema": {
-                  "examples": [
-                    1750000000
-                  ],
-                  "minimum": 0,
-                  "type": "integer",
-                  "format": "int64"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -30001,30 +29964,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before retrying (5 invitations/day limit per tenant).",
-                "schema": {
-                  "examples": [
-                    30
-                  ],
-                  "maximum": 86400,
-                  "minimum": 0,
-                  "type": "integer",
-                  "format": "int32"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -30278,7 +30217,7 @@
           "Rooms"
         ],
         "summary": "Set the room external or invitation link",
-        "description": "Sets one link of a room and returns it. The call creates, changes, or deletes the link. The `linkType` field\r\nselects the type. An invitation link makes each person who opens it a member with `access`. An external link\r\nopens the room without an account. Without `linkId`, the call creates a link. With the ID of a link, it\r\nchanges that link. An unknown ID creates a link with this ID. A change replaces all settings, so send every\r\nfield to keep. A change keeps the link type. An `access` of `None` deletes the link. Deleting the primary\r\nexternal link of a public or form-filling room creates and returns a new one. After any other deletion, the\r\nbody is empty. Requires the right to manage the links of the room. Other callers get 403. The call changes\r\ndata. You can repeat a call with `linkId`, but each call without it creates another link. The `password`,\r\n`denyDownload`, and `internal` fields apply only to external links, and `maxUseCount` only to invitation\r\nlinks. Without `linkId`, an `internal` of false gives the portal default. In a public room, external links\r\nare never internal. There, a change with `internal` true saves nothing. The call reads a past\r\n`expirationDate` of an external link as none. It ignores the date for the primary link of a public or\r\nform-filling room. For an invitation link, a past date returns 400. Only custom, public, and form-filling\r\nrooms take external links, and a form-filling room only its primary one. A room has at most one invitation\r\nlink, and a second one returns 403. While an admin restricts external links, the call makes each external link\r\nit sets internal. Then, setting an external link in a public room or deleting its primary link returns 403. Deleting the\r\nprimary link of a form-filling room also returns 403 if that link is not internal. The call also returns 403\r\nfor a private room, a room template, or too many links. It also returns 403 for a link type or access level\r\nthe room does not take. The call returns 400 for a too long title or password, a weak password, or an invalid\r\n`maxUseCount` or `expirationDate`. If the room does not exist, the call returns 404.",
+        "description": "Sets one link of a room and returns it. The call creates, changes, or deletes the link. The `linkType` field\r\nselects the type. An invitation link makes each person who opens it a member with `access`. An external link\r\nopens the room without an account. Without `linkId`, the call creates a link. With the ID of a link, it\r\nchanges that link. An unknown ID creates a link with this ID. A change replaces all settings, so send every\r\nfield to keep. A change keeps the link type. An `access` of `None` deletes the link. Deleting the primary\r\nexternal link of a public or form-filling room creates and returns a new one. After any other deletion, the\r\nbody is empty. Requires the right to manage the links of the room. Other callers get 403. The call changes\r\ndata. You can repeat a call with `linkId`, but each call without it creates another link. The `password`,\r\n`denyDownload`, and `internal` fields apply only to external links, and `maxUseCount` only to invitation\r\nlinks. Without `linkId`, an `internal` of false gives the portal default. In a public room, external links\r\nare never internal. There, a change with `internal` true saves nothing. The call reads a past\r\n`expirationDate` of an external link as none. It ignores the date for the primary link of a public or\r\nform-filling room. For an invitation link, a past date returns 400. Only custom, public, and form-filling\r\nrooms take external links, and a form-filling room only its primary one. A room has at most one invitation\r\nlink, and a second one returns 403. While an admin restricts external links, the call makes each external link\r\nit sets internal. Then, setting an external link in a public room or deleting its primary link returns 403. Deleting the\r\nprimary link of a form-filling room also returns 403 if that link is not internal. The call also returns 403\r\nfor a private room, a room template, or too many links. It also returns 403 for a link type or access level\r\nthe room does not take. The call returns 400 for a too long title or password, a weak password, or an invalid\r\n`maxUseCount` or `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an\r\naccount. If the room does not exist, the call returns 404.",
         "operationId": "setRoomLink",
         "parameters": [
           {
@@ -30330,7 +30269,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, or a third-party identifier refers to a storage account that is not connected"
+            "description": "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, or a third-party identifier refers to a storage account that is not connected"
           },
           "403": {
             "description": "The caller may not manage the links of this room, the room is private or a room template, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room"
@@ -34861,7 +34800,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the AI thread artifacts",
-        "description": "Returns the artifacts of a thread in an AI project, one page at a time.\r\nThey are the files that the chat tools created in the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no artifacts yet gives an empty list.\r\nA valid `sortBy` also becomes the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the user sent with the messages of the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/attachments`.",
+        "description": "Returns the artifacts of a thread in an AI project, one page at a time.\r\nThey are the files that the chat tools created in the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no artifacts yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the user sent with the messages of the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/attachments`.",
         "operationId": "getThreadArtifacts",
         "parameters": [
           {
@@ -35054,7 +34993,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the AI thread attachments",
-        "description": "Returns the attachments of a thread in an AI project, one page at a time.\r\nThey are the files that the user sent with the messages of the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no attachments yet gives an empty list.\r\nA valid `sortBy` also becomes the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the chat tools created in the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/artifacts`.",
+        "description": "Returns the attachments of a thread in an AI project, one page at a time.\r\nThey are the files that the user sent with the messages of the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no attachments yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the chat tools created in the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/artifacts`.",
         "operationId": "getThreadAttachments",
         "parameters": [
           {

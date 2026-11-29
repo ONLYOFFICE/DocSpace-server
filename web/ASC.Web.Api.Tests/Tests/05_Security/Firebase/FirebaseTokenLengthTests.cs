@@ -36,8 +36,9 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.Firebase;
 /// <summary>
 /// POST /api/2.0/settings/push/docregisterdevice with a Firebase token longer than the 255 characters its column holds.
 /// The token used to reach the INSERT, which the stack's MySQL in strict mode refused, so the call returned 500; the
-/// request model now refuses it with 400. A token of exactly 255 characters is still registered, so the limit is not
-/// stricter than the column.
+/// registration now refuses it with 400. A token of exactly 255 characters is still registered, so the limit is not
+/// stricter than the column. The subscription change keeps no such limit: a token longer than the column was never
+/// registered, so it answers empty, as for any unknown token.
 /// </summary>
 [Trait("Category", "Security")]
 public class FirebaseTokenLengthTests(
@@ -72,6 +73,21 @@ public class FirebaseTokenLengthTests(
 
         // Assert
         result.Response.FirebaseDeviceToken.Should().Be(token);
+    }
+
+    [Fact]
+    public async Task DocSubscribe_TokenLongerThan255_AnswersEmpty()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        var request = new FirebaseRequestDto(Token(256), false);
+
+        // Act
+        var result = await _firebaseApi.SubscribeDocumentsPushNotificationAsync(request, TestContext.Current.CancellationToken);
+
+        // Assert
+        // an empty response: the envelope carries no registration
+        (result?.Response).Should().BeNull();
     }
 
     /// <summary>A unique token of <paramref name="length"/> characters.</summary>

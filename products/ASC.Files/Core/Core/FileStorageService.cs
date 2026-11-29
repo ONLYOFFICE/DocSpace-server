@@ -294,7 +294,7 @@ public class FileStorageService //: IFileStorageService
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool pinnedAiProjects = false)
+        bool aiHubRootProjects = false)
     {
         var subjectId = subject ?? Guid.Empty;
         var subjectOwnerIdGuid = subjectOwnerId ?? Guid.Empty;
@@ -467,7 +467,7 @@ public class FileStorageService //: IFileStorageService
                 groupId,
                 privacyFilter,
                 folderType,
-                withAiFolder, metadataFilter, pinnedAiProjects);
+                withAiFolder, metadataFilter, aiHubRootProjects);
         }
         catch (Exception e)
         {
@@ -4859,12 +4859,20 @@ public class FileStorageService //: IFileStorageService
 
         var result = await SetAceLinkAsync(room, SubjectType.InvitationLink, linkId, share, options);
 
-        // SetAceObjectAsync skips a link whose id is the id of the room's creator, or of a removed or terminated
-        // account, and then sets nothing. Reading the result made that a NullReferenceException, a 500; nothing is
-        // changed, so the call answers with what that id already holds, as SetExternalLinkAsync does.
+        // SetAceObjectAsync sets nothing for a repeat with the same settings, and skips a link whose id is the id of
+        // the room's creator, or of a removed or terminated account. Reading the result made both a
+        // NullReferenceException, a 500. A repeat answers with the link it left as it was. An id that names an account,
+        // not a link, is the caller's input: 400, instead of the record of that account as a link.
         if (result == null)
         {
-            return await fileSharing.GetPureSharesAsync(room, [linkId]).FirstOrDefaultAsync();
+            var stored = await fileSharing.GetPureSharesAsync(room, [linkId]).FirstOrDefaultAsync();
+
+            if (stored is not { SubjectType: SubjectType.InvitationLink })
+            {
+                throw new ArgumentException("The link ID is the ID of an account, not of a link", nameof(linkId));
+            }
+
+            return stored;
         }
 
         await filesMessageService.SendAsync(_roomMessageActions[SubjectType.InvitationLink][result.EventType], room, result.Ace.Id, result.Ace.FileShareOptions?.Title,
@@ -6736,21 +6744,25 @@ public class FileStorageService //: IFileStorageService
     /// <summary>
     /// A third-party storage that cannot deliver a folder or its contents (unreachable, credentials rejected, an error of
     /// its API) is a failure of the upstream storage, so it is 502, as a failing document server is. A plain exception
-    /// with this text was a 500. The cause stays inside.
+    /// with this text was a 500. The cause stays inside. The storage is one a user connected, not a service behind the
+    /// portal, so it is not logged as critical.
     /// </summary>
-    private static CustomHttpException ThirdPartyFolderUnavailable(Exception inner)
+    private static UserAddressFailedException ThirdPartyFolderUnavailable(Exception inner)
     {
-        return new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_SharpBoxException, inner);
+        return new UserAddressFailedException(FilesCommonResource.ErrorMessage_SharpBoxException, inner);
     }
 
     /// <summary>
     /// The refusals the module throws on purpose (the types <see cref="GenerateException{T}"/> logs as warnings, and the
-    /// statuses already chosen). Under a third-party folder they keep their own status (400, 403, 404, 402, 502) instead
-    /// of being reported as an unavailable storage.
+    /// statuses already chosen) and the failures of the portal itself (a busy lock, the database, a defect). Under a
+    /// third-party folder they keep their own status (400, 403, 404, 402, 502, 503, 500) instead of being reported as
+    /// an unavailable storage.
     /// </summary>
-    private static bool IsOwnRefusal(Exception e)
+    internal static bool IsOwnRefusal(Exception e)
     {
-        return e is ItemNotFoundException or SecurityException or ArgumentException or TenantQuotaException or ThirdPartyStorageQuotaException or InvalidOperationException or HttpException;
+        return e is ItemNotFoundException or FileNotFoundException or DirectoryNotFoundException or SecurityException or ArgumentException
+            or TenantQuotaException or ThirdPartyStorageQuotaException or InvalidOperationException or HttpException
+            or DistributedLockException or System.Data.Common.DbException or NullReferenceException;
     }
 
     private Exception GenerateException<T>(T error, bool warning = false) where T : Exception

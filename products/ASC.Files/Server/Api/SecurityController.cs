@@ -427,11 +427,11 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// Returns who has access to the listed files and folders, merged into one list. Each account or group appears
     /// once. To read the rights of one entry, use `GET api/2.0/files/file/{id}/share` or
     /// `GET api/2.0/files/rooms/{id}/share`. Requires read access to every listed entry. If the caller cannot read
-    /// one entry, the whole call returns 403, so filter the list first. The call is read-only. It skips IDs that
-    /// match nothing, and an empty list gives an empty answer. The caller's own record comes first, then the owner's
+    /// one entry, the whole call returns 403. So filter the list first. The call is read-only. It skips IDs that
+    /// match nothing. An empty list gives an empty answer. The caller's own record comes first, then the owner's
     /// record, then the rest by display name. If a subject has different rights on the entries, or none on some, its
     /// access is `Varies`. To see the difference, read the entries one by one. It shows external links only to a
-    /// caller who may read them.
+    /// caller who may read them. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Get sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
@@ -466,7 +466,8 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// favorite, recent, and new marks on the entry. In a private room, every account
     /// that loses access also loses its file keys. The call always returns `true` and skips IDs that match nothing.
     /// To check the result, use `POST api/2.0/files/share`. To delete the rights of one account, use
-    /// `PUT api/2.0/files/share` with the access `None`.
+    /// `PUT api/2.0/files/share` with the access `None`. If a number in `folderIds` or `fileIds` is not a 32-bit
+    /// integer, the call returns 400.
     /// </remarks>
     /// <summary>Remove sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>

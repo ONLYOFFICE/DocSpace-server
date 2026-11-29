@@ -432,7 +432,8 @@ public abstract class FoldersController<T>(
     /// body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type, a `count`
     /// out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns 400 if `roomId` is not a
     /// number but the folder ID is. It also returns 403 for a folder in the trash. If the folder does not exist, the
-    /// call returns 404. For an anonymous caller, it returns 403 instead.
+    /// call returns 404. For an anonymous caller, it returns 403 instead. If the connected storage of the folder does
+    /// not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get a folder by ID
@@ -444,6 +445,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the `roomId` is not a number while the folder id is one")]
     [SwaggerResponse(403, "The caller may not read this folder, the folder lies inside Trash, or an anonymous caller asks for a folder that does not exist")]
     [SwaggerResponse(404, "The folder does not exist")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [AllowAnonymous]
     [HttpGet("{folderId}")]
     public async Task<FolderContentDto<T>> GetFolderByFolderId(GetFolderRequestDto<T> inDto)
@@ -483,7 +485,8 @@ public abstract class FoldersController<T>(
     /// returns an empty page. The call returns 400 for an unknown template or field, or a field outside the named
     /// template. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If
     /// the folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,
-    /// use `GET api/2.0/files/{folderId}`.
+    /// use `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call
+    /// returns 502.
     /// </remarks>
     /// <summary>
     /// Search a folder by metadata
@@ -494,6 +497,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "Invalid metadata filter, or a metadata filter on a section that cannot apply it")]
     [SwaggerResponse(403, "You don't have enough permission to view the folder content")]
     [SwaggerResponse(404, "The required folder was not found")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [HttpPost("{folderId}/search")]
     public async Task<FolderContentDto<T>> SearchFolder(SearchFolderRequestDto<T> inDto)
     {
@@ -982,14 +986,15 @@ public class FoldersControllerCommon(
     /// Returns every top-level section that the caller can see, each with its first page of content. Sections come
     /// in this order: "Favorites", "Recent", "Shared with me", "My documents", "Trash", "Rooms", "Forms", and
     /// "Archive". While the private rooms app is on, "Private rooms" comes before "Archive". While AI access is on for
-    /// the portal, the AI agents and AI hub sections follow. AI hub lists only the AI projects the caller pinned and
-    /// can access. They are sorted like pinned rooms in the section listing. The list has
+    /// the portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller
+    /// created or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,
+    /// newest first. The list has
     /// "Recent" only after `PUT api/2.0/files/displayrecent` turns it on. It skips "My documents" if the account has
     /// none, which is usual for a guest. To skip "Trash", set `withoutTrash` to `true`. Any signed-in user can call
     /// it. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear
     /// new-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`
-    /// returns one entry per other section, each with its own `total`. AI hub always lists every pinned
-    /// project. This is the most expensive listing of the module. When you
+    /// returns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed
+    /// projects. This is the most expensive listing of the module. When you
     /// need one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`
     /// is outside its allowed range.
     /// </remarks>
@@ -1008,7 +1013,7 @@ public class FoldersControllerCommon(
         {
             if (isAiHub)
             {
-                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, pinnedAiProjects: true);
+                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true);
                 continue;
             }
 

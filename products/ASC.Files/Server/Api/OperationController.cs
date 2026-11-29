@@ -110,7 +110,8 @@ public class OperationController(
     /// editable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed
     /// file too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not
     /// exist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It
-    /// also returns 415 for a format a knowledge folder cannot index.
+    /// also returns 415 for a format a knowledge folder cannot index. If a number in `folderIds` or `fileIds` is not a
+    /// 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Copy files and folders</summary>
     /// <path>api/2.0/files/fileops/copy</path>
@@ -149,7 +150,7 @@ public class OperationController(
     /// queues nothing and returns the existing operations. To empty the Trash, use `PUT
     /// api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for
     /// editing. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,
-    /// the call returns 404.
+    /// the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Delete files and folders</summary>
     /// <path>api/2.0/files/fileops/delete</path>
@@ -319,7 +320,8 @@ public class OperationController(
     /// work. Repeat `GET api/2.0/files/fileops` until `finished` is true. You can repeat it with the same body. The
     /// call returns the mark-as-read operations of the caller, including the new one. An empty selection queues
     /// nothing and returns the existing operations. To see new items, use `GET api/2.0/files/{folderId}/news` for a
-    /// folder or `GET api/2.0/files/rooms/news` for rooms.
+    /// folder or `GET api/2.0/files/rooms/news` for rooms. If a number in `folderIds` or `fileIds` is not a 32-bit
+    /// integer, the call returns 400.
     /// </remarks>
     /// <summary>Mark files and folders as read</summary>
     /// <path>api/2.0/files/fileops/markasread</path>
@@ -359,7 +361,7 @@ public class OperationController(
     /// form-filling room from outside also return 403. A listed file too large for a knowledge folder also returns
     /// 403. If the destination or a listed file or folder does not exist, the call returns 404. The call returns 415
     /// for a file format the portal does not accept for upload. It also returns 415 for a format a knowledge folder
-    /// cannot index.
+    /// cannot index. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Move files and folders</summary>
     /// <path>api/2.0/files/fileops/move</path>
@@ -398,7 +400,8 @@ public class OperationController(
     /// of the caller, including the new one. An empty selection queues nothing and returns the existing operations.
     /// To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item
     /// in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call
-    /// returns 415 for a file format the portal does not accept for upload.
+    /// returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or `fileIds` is
+    /// not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Duplicate files and folders</summary>
     /// <path>api/2.0/files/fileops/duplicate</path>

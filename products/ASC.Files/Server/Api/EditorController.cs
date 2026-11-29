@@ -589,9 +589,9 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
     /// Changes the ONLYOFFICE Docs connection settings of the portal and checks them on the running Document Server.
     /// An empty address deletes the portal's own value, and the deployment default applies again. The portal adds
     /// `http://` to an address without a scheme. Requires the EditPortalSettings permission, which the portal owner
-    /// and DocSpace admins have. Other callers get 403. The call changes data, and you can repeat it with the same
+    /// and DocSpace admins have. Other callers get 403. The call changes data. You can repeat it with the same
     /// body. The check calls the editor api script, the healthcheck, the converter, the command service, and the
-    /// document builder. If one fails, the portal restores all previous settings, and the call returns 502. On success,
+    /// document builder. If one fails, the portal restores all previous settings. The call then returns 502. On success,
     /// it returns what `GET api/2.0/files/docservice` returns without `version`. The call returns 400 if an address
     /// cannot be parsed or is an absolute address with a query string. It also returns 400 for a secret without a
     /// header. It also returns 400 for an `http` public address on a portal served over `https`.
@@ -664,8 +664,9 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
             {
                 // The check failed on the Document Server at the new addresses; the connector has logged the failure.
                 // Wrapped in a plain exception it was a 500. It is a failure of the server behind the portal, a 502
-                // as in DocumentServiceConnector.GetConvertedFileAsync, and the step that failed is passed on.
-                throw new CustomHttpException(HttpStatusCode.BadGateway, $"Unable to establish a connection with the Document Server. {ex.Message}");
+                // as in DocumentServiceConnector.GetConvertedFileAsync. The admin has just chosen the addresses, so it
+                // is not logged as critical; the step that failed stays in the log with the cause.
+                throw new UserAddressFailedException("Unable to establish a connection with the Document Server at the new addresses", ex);
             }
 
             messageService.Send(MessageAction.DocumentServiceLocationSetting);

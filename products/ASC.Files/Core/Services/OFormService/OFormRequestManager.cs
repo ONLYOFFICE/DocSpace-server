@@ -60,7 +60,7 @@ public class OFormRequestManager(
             }
             catch (JsonException e)
             {
-                throw GalleryFailed(e.Message, e);
+                throw GalleryFailed("unreadable answer", e);
             }
 
             var file = GetFile(data, ext) ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
@@ -90,8 +90,9 @@ public class OFormRequestManager(
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            // No token is passed, so a cancelled request is the client's timeout, not the caller giving up.
-            throw GalleryFailed(e.Message, e);
+            // No token is passed, so a cancelled request is the client's timeout, not the caller giving up. The message
+            // of the failure names the address of the gallery: it stays in the log.
+            throw GalleryFailed("no answer", e);
         }
 
         if (!response.IsSuccessStatusCode)

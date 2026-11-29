@@ -240,7 +240,8 @@ public class AuthenticationController(
     /// a sign-in with a `confirmData` link, a repeated call with this link returns 404. A new `culture` also becomes
     /// the user's language. With SMS codes on, the answer has `sms` and no `token`. Without an activated phone number,
     /// `confirmUrl` holds a phone activation link for `POST api/2.0/authentication/setphone`. Otherwise the call sends
-    /// an SMS code. It sends none while an earlier code is still valid. With an authenticator app on, the answer has
+    /// an SMS code. It sends none while an earlier code is still valid. After too many codes for the number, the call
+    /// returns 403. With an authenticator app on, the answer has
     /// `tfa` and no `token`. Before the app is connected, the answer also has its setup key in `tfaKey`. To finish such
     /// a sign-in, send the code to `POST api/2.0/authentication/{code}`. The call returns 401 for a wrong password, an
     /// unknown user, or a rejected third-party account. It also returns 401 if the portal does not allow third-party
@@ -258,7 +259,7 @@ public class AuthenticationController(
     [SwaggerResponse(200, "The authentication token, or the second factor that has to be passed before a token is issued", typeof(AuthenticationTokenDto))]
     [SwaggerResponse(400, "The request body could not be validated, for example `confirmData.email` is not an email address")]
     [SwaggerResponse(401, "The password, the confirmation key or the third-party profile was rejected, or third-party sign-in is not allowed for this portal")]
-    [SwaggerResponse(403, "The user is disabled, or too many failed attempts and CAPTCHA failures have blocked further sign-ins for these credentials")]
+    [SwaggerResponse(403, "The user is disabled, too many failed attempts and CAPTCHA failures have blocked further sign-ins for these credentials, or too many SMS codes were sent to the phone number of the user")]
     [SwaggerResponse(404, "No user of this portal matches the credentials in the request body")]
     [SwaggerResponse(429, "The portal rate limiter rejected the call - retry after the interval in the `Retry-After` header")]
     [AllowNotPayment, AllowAnonymous]

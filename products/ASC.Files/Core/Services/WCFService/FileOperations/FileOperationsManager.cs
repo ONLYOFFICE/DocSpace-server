@@ -297,7 +297,8 @@ public static class FileOperationsManager
     /// <summary>
     /// Reads an ID sent as a JSON number. GetInt32 threw a FormatException - a 500 - for a number that is not a
     /// 32-bit integer (a fraction, an exponent, a value out of range), which can name no file, folder or room.
-    /// Shared by every request that takes an ID as a JsonElement (batch operations, copyas, file templates).
+    /// Used by the batch operations, copyas and file templates. Other readers of an ID as a JsonElement (the text to
+    /// .docx conversion, the AI tools, the product entry point) still call GetInt32.
     /// </summary>
     public static int ReadInt32Id(JsonElement id)
     {

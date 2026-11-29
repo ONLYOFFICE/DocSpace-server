@@ -129,6 +129,30 @@ public abstract class PeopleControllerBase(
     }
 
     /// <summary>
+    /// The deadline of a photo download, the send and the body together: the 10 seconds the pinned client allows a send.
+    /// </summary>
+    private static readonly TimeSpan _photoDownloadTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Reads at most <paramref name="limit"/> bytes and one more of a body whose length was not announced, so a body
+    /// over the limit is refused by the length check after the read without being read whole.
+    /// </summary>
+    private static async Task<byte[]> ReadLimitedAsync(HttpContent content, long limit, CancellationToken cancellationToken)
+    {
+        await using var body = await content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+
+        while (buffer.Length <= limit && (read = await body.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    /// <summary>
     /// Downloads photo from a validated URL and saves it.
     /// Uses the already-resolved IP addresses from <paramref name="photoValidation"/> to pin the TCP
     /// connection, preventing DNS rebinding between validation and download.
@@ -145,8 +169,8 @@ public abstract class PeopleControllerBase(
         await _permissionContext.DemandPermissionsAsync(new UserSecurityProvider(user.Id), Constants.Action_EditUser);
 
         // Each failure below used to leave as an exception that nothing maps (500), except an error answer, which was
-        // InvalidOperationException (403) and stays so. The address that did not answer or timed out (the pinned
-        // client allows 10 seconds) is a remote failure: 502, as for a Document Server that does not answer. What it
+        // InvalidOperationException (403) and stays so. The address that did not answer or timed out (10 seconds for
+        // the send and the body) is a remote failure: 502, as for a Document Server that does not answer. What it
         // returned is the caller's input: 400 with the texts the photo upload of PhotoController gives.
         var httpClient = httpClientFactory.CreateClient(UrlValidator.PinnedHttpClient);
         using var request = new HttpRequestMessage(HttpMethod.Get, photoValidation.ParsedUri);
@@ -155,7 +179,9 @@ public abstract class PeopleControllerBase(
         byte[] imageByteArray;
         try
         {
-            using var response = await httpClient.SendAsync(request);
+            // the headers are read first, so the body is read under the same deadline as the send, up to the limit
+            using var cts = new CancellationTokenSource(_photoDownloadTimeout);
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -168,11 +194,12 @@ public abstract class PeopleControllerBase(
                 throw new ArgumentException(PeopleResource.ErrorImageSizetLimit);
             }
 
-            imageByteArray = await response.Content.ReadAsByteArrayAsync();
+            imageByteArray = await ReadLimitedAsync(response.Content, _setupInfo.MaxImageUploadSize, cts.Token);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
-            throw new CustomHttpException(HttpStatusCode.BadGateway, $"Failed to download photo: {e.Message}");
+            // the address is the caller's: the message of the failure stays in the log, with the exception
+            throw new UserAddressFailedException("Failed to download photo: the address did not answer", e);
         }
 
         if (imageByteArray.Length > _setupInfo.MaxImageUploadSize)

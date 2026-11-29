@@ -750,8 +750,6 @@ public class PortalRegistrationService(
         }
         catch (Exception e)
         {
-            logger.ErrorTenantRegistrationFailed(e);
-
             // Every failure here used to be a 500. Two of them are the caller's: a value RegisterTenantAsync refuses
             // (an ArgumentException, e.g. an empty first name next to a last name), and a name another request took
             // between the check and the insert, which fails on the unique alias. Both get the 400 the checks before
@@ -768,6 +766,9 @@ public class PortalRegistrationService(
             {
                 return (null, PortalNameExistError(), StatusCodes.Status400BadRequest);
             }
+
+            // logged here, not before: the two answers above are refusals of the caller, not failures of the server
+            logger.ErrorTenantRegistrationFailed(e);
 
             return (null, new PortalRegistrationErrorDto { Error = "registerNewTenantError", Message = e.Message }, StatusCodes.Status500InternalServerError);
         }

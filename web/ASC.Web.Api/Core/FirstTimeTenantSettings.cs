@@ -154,8 +154,9 @@ public class FirstTimeTenantSettings(
         }
         // the license the caller uploaded before the wizard is missing, unreadable, refused by validation or of the wrong
         // type: these were turned into plain exceptions, each a 500. It is the caller's file: 400 with the same texts, as
-        // the license upload answers for the same faults
-        catch (BillingNotFoundException ex)
+        // the license upload answers for the same faults. An installation without a license path also throws
+        // BillingNotFoundException; that is a fault of the installation, not of the file, and stays a 500.
+        catch (BillingNotFoundException ex) when (!string.IsNullOrEmpty(licenseReader.LicensePath))
         {
             throw new ArgumentException(UserControlsCommonResource.LicenseKeyNotFound, ex);
         }

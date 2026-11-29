@@ -200,7 +200,7 @@ internal class ProviderAccountDao(
         }
         catch (Exception e) when (e is not (ArgumentException or UnauthorizedAccessException or SecurityException or InvalidOperationException or HttpException))
         {
-            throw new CustomHttpException(HttpStatusCode.BadGateway, $"The {providerInfo.ProviderKey} storage could not be reached to check the credentials: {e.Message}", e);
+            throw new UserAddressFailedException($"The {providerInfo.ProviderKey} storage could not be reached to check the credentials", e);
         }
     }
 

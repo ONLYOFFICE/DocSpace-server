@@ -106,7 +106,7 @@ public class DocumentServiceHelper(IDaoFactory daoFactory,
     {
         if (file != null && !string.IsNullOrEmpty(file.Error))
         {
-            throw new CustomHttpException(HttpStatusCode.BadGateway, "The third-party storage of the file could not deliver it",
+            throw new UserAddressFailedException("The third-party storage of the file could not deliver it",
                 new HttpRequestException(file.Error));
         }
     }

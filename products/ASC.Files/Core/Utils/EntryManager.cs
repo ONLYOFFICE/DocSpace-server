@@ -364,7 +364,7 @@ public class EntryManager(IDaoFactory daoFactory,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool pinnedAiProjects = false)
+        bool aiHubRootProjects = false)
     {
         int total;
         var withShared = true;
@@ -567,11 +567,11 @@ public class EntryManager(IDaoFactory daoFactory,
 
             CalculateTotal();
         }
-        else if (pinnedAiProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
+        else if (aiHubRootProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
         {
-            entries = await fileSecurity.GetPinnedAiProjectsAsync();
+            entries = await fileSecurity.GetAiHubRootProjectsAsync();
 
-            return ((await SortEntries<T>(entries, orderBy)).ToList(), entries.Count);
+            return (entries, entries.Count);
         }
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
@@ -1694,7 +1694,9 @@ public class EntryManager(IDaoFactory daoFactory,
                     throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
                 }
 
-                await using var editedFileStream = await response.Content.ReadAsStreamAsync();
+                // a body that breaks off is a failure of the same server; a failure of the temporary stream is not
+                await using var editedFileStream = await ResponseStream.FromUpstreamMessageAsync(response,
+                    e => new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e));
                 await editedFileStream.CopyToAsync(tmpStream);
             }
             tmpStream.Position = 0;

@@ -70,7 +70,8 @@ public class PhotoController(
     /// You can repeat it without `tmpFile` and with new coordinates.
     /// A repeated call with the same `tmpFile` returns 404.
     /// The call returns the URLs of every size, as `GET api/2.0/people/{userId}/photo` does.
-    /// If no user has the ID or no temporary file has the name in `tmpFile`, the call returns 404.
+    /// If no user has the ID or no temporary file has the name in `tmpFile`, the call returns 404. If `tmpFile` is
+    /// empty or not an image, the call returns 400. A too large image also returns 400.
     /// </remarks>
     /// <summary>
     /// Create photo thumbnails

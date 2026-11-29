@@ -140,9 +140,9 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
 
             // Deleting the clients of a user who has none is idempotent: a 404 must not abort
             // the user-deletion flow this cleanup is part of.
-            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
+            if (response.StatusCode != HttpStatusCode.NotFound)
             {
-                throw new InvalidOperationException(response.ReasonPhrase);
+                ThrowIfFailed(response);
             }
         }
     }
@@ -156,11 +156,31 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
             request.Headers.Add("x-signature", jwt);
             using var response = await SendAsync(request);
 
-            if (!response.IsSuccessStatusCode && throwIfNotSuccess)
+            if (throwIfNotSuccess)
             {
-                throw new InvalidOperationException(response.ReasonPhrase);
+                ThrowIfFailed(response);
             }
         }
+    }
+
+    /// <summary>
+    /// Turns an answer with an error into the caller's refusal. An answer of 500 or above is a failure of the identity
+    /// service itself, not a refusal: it is 502 with a fixed text, as a service that does not answer. Any other error
+    /// status is a refusal of the request (403).
+    /// </summary>
+    internal static void ThrowIfFailed(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        if ((int)response.StatusCode >= 500)
+        {
+            throw new CustomHttpException(HttpStatusCode.BadGateway, "The OAuth service failed");
+        }
+
+        throw new InvalidOperationException(response.ReasonPhrase);
     }
 
     /// <summary>

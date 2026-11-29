@@ -156,13 +156,15 @@ public class AgentsController(
     }
 
     /// <remarks>
-    /// Returns an ai agent.
+    /// Returns one AI agent of the portal by its ID. Requires the right to read the agent. Other callers get 403.
+    /// The call also returns 403 if AI is turned off on the portal. It is read-only. If no AI agent has this ID, the
+    /// call returns 404. A room or folder that is not an AI agent also returns 404.
     /// </remarks>
     /// <summary>Return an ai agent</summary>
     /// <path>api/2.0/ai/agents/{id}</path>
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "Agent information", typeof(FolderDto<int>))]
-    [SwaggerResponse(403, "The caller cannot read the AI agent")]
+    [SwaggerResponse(403, "The caller cannot read the AI agent, or AI is turned off on the portal")]
     [SwaggerResponse(404, "The AI agent is not found")]
     [HttpGet("agents/{id}")]
     public async Task<FolderDto<int>> GetAgentInfo(RoomIdRequestDto<int> inDto)
@@ -233,7 +235,13 @@ public class AgentsController(
 
 
     /// <remarks>
-    /// Changes the quota limit for the AI agents with the IDs specified in the request.
+    /// Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit
+    /// each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.
+    /// Agents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole
+    /// numbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use
+    /// `PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also
+    /// returns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body
+    /// cannot be read or an ID is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Change the AI agent quota limit
@@ -246,7 +254,7 @@ public class AgentsController(
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "List of AI agents with the detailed information", typeof(IAsyncEnumerable<FolderDto<int>>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed agent")]
+    [SwaggerResponse(403, "AI or the storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, the caller may not edit a listed agent, or a listed agent is in Trash or the archive")]
     [HttpPut("agents/agentquota")]
     public async IAsyncEnumerable<FolderDto<int>> UpdateAgentsQuota(UpdateRoomsQuotaRequestDto<int> inDto)
     {
@@ -282,7 +290,12 @@ public class AgentsController(
     }
 
     /// <remarks>
-    /// Resets the quota limit for the AI agents with the IDs specified in the request.
+    /// Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to
+    /// edit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.
+    /// Agents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole
+    /// numbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call
+    /// returns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a
+    /// 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Reset the AI agents quota limit
@@ -295,7 +308,7 @@ public class AgentsController(
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "List of AI agents with the detailed information", typeof(IAsyncEnumerable<FolderDto<int>>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The storage quota for AI agents is turned off, or the caller may not edit a listed agent")]
+    [SwaggerResponse(403, "AI or the storage quota for AI agents is turned off, the caller may not edit a listed agent, or a listed agent is in Trash or the archive")]
     [HttpPut("agents/resetquota")]
     public async IAsyncEnumerable<FolderDto<int>> ResetAgentsQuota(UpdateRoomsRoomIdsRequestDto<int> inDto)
     {

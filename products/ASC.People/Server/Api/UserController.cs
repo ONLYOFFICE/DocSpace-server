@@ -442,8 +442,8 @@ public class UserController(
     /// and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation
     /// to its address soon after the first sends no email. The first link still works. If the invitations need more
     /// paid seats than the tariff has left, the call returns 402 and sends nothing. The call returns 400 for a
-    /// malformed or punycode address, for the address of a disabled account, or for an address linked to a
-    /// third-party profile of another account. The call handles the addresses in
+    /// malformed or punycode address, or for the address of a disabled account. An address linked to a third-party
+    /// profile of another account also returns 400. The call handles the addresses in
     /// order. So a 400 or 403 in the middle leaves the earlier invitations sent. The call returns every pending account
     /// that the caller can see, not only the new ones. The portal limits the rate of these calls. To send an invitation
     /// again, use `PUT api/2.0/people/invite`.
@@ -738,7 +738,8 @@ public class UserController(
     /// `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own section, the job moves
     /// them to a new folder of the caller. To move rooms and shared files to another user first, use
     /// `POST api/2.0/people/reassign/start`. While a reassignment of the account's data runs, the call returns 409.
-    /// If the OAuth service does not answer, the call returns 502 and deletes nothing. The call returns the profile as
+    /// If the OAuth service does not answer or fails, the call returns 502 and deletes nothing. If the data deletion queue is
+    /// busy, the call returns 503 and keeps the account. The call returns the profile as
     /// it was before the deletion. To delete several accounts, use `PUT api/2.0/people/delete`.
     /// </remarks>
     /// <summary>
@@ -752,7 +753,8 @@ public class UserController(
     [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace administrator, or the OAuth service refused to remove the OAuth clients of the account")]
     [SwaggerResponse(404, "No user has the specified ID")]
     [SwaggerResponse(409, "Data of the user is still being reassigned to another user")]
-    [SwaggerResponse(502, "The OAuth service did not answer when the OAuth apps of the user were deleted; the user is not deleted")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of the user were deleted; the user is not deleted")]
+    [SwaggerResponse(503, "The data deletion queue is busy; the user is not deleted, repeat the call after the time in `Retry-After`")]
     [HttpDelete("{userId}")]
     public async Task<EmployeeFullDto> DeleteMember(GetMemberByIdRequestDto inDto)
     {
@@ -792,12 +794,25 @@ public class UserController(
             }
 
             await _userPhotoManager.RemovePhotoAsync(user.Id);
-            await _userManager.DeleteUserAsync(user.Id);
-            await fileSecurity.RemoveSubjectAsync(user.Id, true);
+
+            // The data deletion job is queued before the account row goes: queuing can fail (503 on a busy queue
+            // lock), and an account deleted without its job could not get one again, since the data deletion
+            // calls need an existing account. The job does not need the row to be gone: the data deletion of
+            // `POST api/2.0/people/remove/start` runs on an existing account too.
             var tenant = tenantManager.GetCurrentTenant();
             await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
+            await _userManager.DeleteUserAsync(user.Id);
 
-            messageService.Send(MessageAction.UserDeleted, MessageTarget.Create(user.Id), userName);
+            try
+            {
+                await fileSecurity.RemoveSubjectAsync(user.Id, true);
+            }
+            finally
+            {
+                // the row is gone, so the deletion is recorded even when the cleanup of its shares fails
+                messageService.Send(MessageAction.UserDeleted, MessageTarget.Create(user.Id), userName);
+            }
+
             if (isGuest)
             {
                 await socketManager.DeleteGuestAsync(user.Id);
@@ -1259,8 +1274,8 @@ public class UserController(
     /// Returns a page of the accounts with the status from the route, with full profiles. Requires a room admin, a
     /// DocSpace admin, or an admin of the People module. Other callers get 403. The call is read-only. The response
     /// has the total number of matches. If `count` is out of range, the call returns 400. The call filters the
-    /// accounts by name and email with `filterValue`. With `filterBy` set to `group`, `filterValue` must be a group
-    /// ID, or the call returns 400. The call keeps the members of that group and also matches the ID against names
+    /// accounts by name and email with `filterValue`. If `filterBy` is `group` and `filterValue` is not a group ID,
+    /// the call returns 400. The call keeps the members of that group and also matches the ID against names
     /// and emails. So it usually finds nothing. To filter by group, use `GET api/2.0/people/filter` with `groupId`.
     /// For active accounts only, the same call is `GET api/2.0/people`.
     /// </remarks>
@@ -1504,8 +1519,9 @@ public class UserController(
     /// If an account shared files from its own section, the job moves them to a new folder of the caller. To move rooms
     /// and shared files to another user first, use `POST api/2.0/people/reassign/start`. While a reassignment of the
     /// data of a listed account runs, the call returns 409. If `userIds` is missing, the call returns 400. The call
-    /// deletes the accounts one by one. If the OAuth service refuses or does not answer, the call stops with 403 or 502.
-    /// The accounts before that one in the list stay deleted.
+    /// deletes the accounts one by one. If the OAuth service refuses, the call stops with 403. If it fails, the call stops with 502.
+    /// The accounts before that one in the list stay deleted. If the data deletion queue is busy, the call returns 503
+    /// and keeps that account.
     /// </remarks>
     /// <summary>
     /// Delete users
@@ -1519,7 +1535,8 @@ public class UserController(
     [SwaggerResponse(400, "The userIds field is missing")]
     [SwaggerResponse(403, "No permissions to perform this action, one of the listed accounts is not disabled, or the OAuth service refused to remove the OAuth clients of an account; the accounts before that one in the list stay deleted")]
     [SwaggerResponse(409, "Data of the user is still being reassigned to another user")]
-    [SwaggerResponse(502, "The OAuth service did not answer when the OAuth apps of an account were deleted; that account is not deleted, the accounts before it in the list stay deleted")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of an account were deleted; that account is not deleted, the accounts before it in the list stay deleted")]
+    [SwaggerResponse(503, "The data deletion queue is busy; that account is not deleted, the accounts before it in the list stay deleted")]
     [HttpPut("delete", Order = -1)]
     public async IAsyncEnumerable<EmployeeFullDto> RemoveUsers(UpdateMembersRequestDto inDto)
     {
@@ -1545,8 +1562,9 @@ public class UserController(
         var currentUser = await _userManager.GetUsersAsync(authContext.CurrentAccount.ID);
         var currentUserType = await _userManager.GetUserTypeAsync(currentUser.Id);
 
-        // The accounts are deleted one by one, and a failure of the OAuth service (403, 502) stops the loop. The accounts
-        // deleted before it stay deleted, so they get their audit record before the failure reaches the caller.
+        // The accounts are deleted one by one, and a failure (the OAuth service with 403 or 502, a busy queue with 503)
+        // stops the loop. Every account whose row is already deleted, the failing one included once its row is gone,
+        // stays deleted with its data deletion job, so it gets its audit record before the failure reaches the caller.
         var deleted = new List<UserInfo>();
 
         try
@@ -1571,12 +1589,16 @@ public class UserController(
                     }
 
                     await _userPhotoManager.RemovePhotoAsync(user.Id);
-                    await _userManager.DeleteUserAsync(user.Id);
-                    await fileSecurity.RemoveSubjectAsync(user.Id, true);
-                    await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
-                });
 
-                deleted.Add(user);
+                    // queued before the row goes, as in DeleteMember: an account deleted without its job could not get one again
+                    await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
+                    await _userManager.DeleteUserAsync(user.Id);
+
+                    // the row is gone: the account gets its audit record even if the cleanup of its shares fails
+                    deleted.Add(user);
+
+                    await fileSecurity.RemoveSubjectAsync(user.Id, true);
+                });
             }
         }
         catch (Exception) when (deleted.Count > 0)

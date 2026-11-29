@@ -336,7 +336,7 @@ public abstract class FilesController<T>(
     /// guest without My documents gets 404 for it. To create the file in your own section, use
     /// `POST api/2.0/files/@my/file`.
     /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
-    /// The user has to free up space there first.
+    /// The user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Create a file
@@ -349,6 +349,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the template does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
     [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it")]
+    [SwaggerResponse(502, "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created")]
     [HttpPost("{folderId}/file")]
     public async Task<FileDto<T>> CreateFile(CreateFileRequestDto<T> inDto)
     {
@@ -1075,7 +1076,8 @@ public abstract class FilesController<T>(
     /// PDF conversion also returns 400. If the file or the folder does not exist, the call returns 404. If the PDF
     /// exceeds the storage quota, the call returns 402. To convert the file itself, use `PUT
     /// api/2.0/files/file/{fileId}/checkconversion`. If the destination folder is in a full connected storage other
-    /// than SharePoint, the call returns 400. The user has to free up space there first.
+    /// than SharePoint, the call returns 400. The user has to free up space there first. If the document service does
+    /// not answer or fails, the call returns 502 and creates no PDF.
     /// </remarks>
     /// <summary>
     /// Save a file as PDF
@@ -1088,6 +1090,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(402, "The PDF does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller cannot read the source file or may not create files in the destination folder")]
     [SwaggerResponse(404, "The source file or the destination folder does not exist")]
+    [SwaggerResponse(502, "The document service did not answer, failed to convert the file, or the converted copy could not be fetched from it; no PDF is created")]
     [HttpPost("file/{id}/saveaspdf")]
     public async Task<FileDto<T>> SaveFileAsPdf(SaveAsPdfRequestDto<T> inDto)
     {
@@ -1325,11 +1328,11 @@ public class FilesControllerCommon(
     /// changes data. Do not repeat it.
     /// Each call creates another file. The returned title shows the extension that the portal stored. To create a file
     /// in a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is
-    /// missing, empty, or too long. It also returns 400 if `templateId` is a number that is not a 32-bit integer. It
-    /// returns 402 if the file does not fit into a storage quota. It returns 403 if the
-    /// template does not exist or the caller cannot read it. It returns 404 for an unknown `formId` or a gallery form
+    /// missing, empty, or too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns
+    /// 402 if the file does not fit into a storage quota. It returns 403 for a missing template. A template the caller
+    /// cannot read also returns 403. It returns 404 for an unknown `formId` or a gallery form
     /// without a file of the format of the title. If a string `templateId` is not a file of a connected third-party
-    /// storage, the call also returns 404.
+    /// storage, the call also returns 404. If the form gallery does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Create a file in My documents
@@ -1342,6 +1345,7 @@ public class FilesControllerCommon(
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the template does not exist or cannot be read")]
     [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it")]
+    [SwaggerResponse(502, "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created")]
     [HttpPost("@my/file")]
     public async Task<FileDto<int>> CreateFileInMyDocuments(CreateFileRequest<JsonElement> inDto)
     {

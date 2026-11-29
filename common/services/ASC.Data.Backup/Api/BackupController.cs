@@ -131,8 +131,8 @@ public class BackupController(
     /// the scheduled backup failed. The call returns 400 if `cronParams` is missing or a value is out of range.
     /// A weekly or monthly schedule without `day` also returns 400. It also returns 400 if `storageParams` has
     /// no key that the storage needs, or repeats a key. An item of `storageParams` without a key or a value also
-    /// returns 400. So does `Local` storage on a portal that is not a standalone installation. It also returns 400
-    /// for an unknown `module` or a `Documents` folder ID that is not a number. If the target folder does not exist,
+    /// returns 400. On a portal that is not a standalone installation, `Local` storage also returns 400. It also
+    /// returns 400 for an unknown `module` or a `Documents` folder ID that is not a number. If the target folder does not exist,
     /// the call returns 404.
     /// It returns 403 if you cannot create files in the folder. The root folders of rooms, the archive, and
     /// room templates also return 403. If the plan has no free backups and the paid backup service is off, the
@@ -238,11 +238,10 @@ public class BackupController(
     /// to the portal wallet. It then also turns on the paid backup service. If the wallet cannot pay for the backup,
     /// the call returns 402. It also returns 402 for a `Documents` backup if the portal is over its storage quota. The
     /// call returns 400 if `folderId` is missing or does not match `storageType`. It also returns 400 if an item of
-    /// `storageParams` has no key or value, or repeats a key. `Local` storage without `filePath` also returns 400. So
-    /// does `Local` storage on a portal that is not a standalone installation. If the target folder does not exist,
-    /// the call returns 404. It returns 403 if you cannot create files in the folder. The root folders of rooms, the
-    /// archive, and room
-    /// templates also return 403.
+    /// `storageParams` has no key or value, or repeats a key. If `Local` storage has no `filePath`, the call also
+    /// returns 400. On a portal that is not a standalone installation, `Local` storage also returns 400. If the target
+    /// folder does not exist, the call returns 404. It returns 403 if you cannot create files in the folder. The root
+    /// folders of rooms, the archive, and room templates also return 403.
     /// </remarks>
     /// <summary>Start the backup</summary>
     /// <path>api/2.0/backup/startbackup</path>

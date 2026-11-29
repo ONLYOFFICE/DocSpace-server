@@ -20,7 +20,7 @@ root (`server/`); `yaml` is `sdk/docspace-api-spec/docspace-backend.yaml`; `Mana
 integration test asserts it), **CODE-ONLY** (read from the product code, the configuration or the OpenAPI
 document, no test), **NOTES-ONLY** (only the release notes say it — nothing of that kind was written into the
 spec). Exception → status mapping: `SecurityException` 403, `InvalidOperationException` 403, `ArgumentException`
-400, `ItemNotFoundException` 404 (`common/ASC.Api.Core/Middleware/ResponseWrapper.cs:44-199`); messages are the
+400, `ItemNotFoundException` 404 (`common/ASC.Api.Core/Middleware/ResponseWrapper.cs::TryHandleAsync`); messages are the
 values of the `ErrorWebPlugin*` keys of `web/ASC.Web.Core/PublicResources/Resource.resx:924-953`. `CustomHttpException` answers the status it carries, 502 among them for a service behind the portal that fails (logged as critical); a failing DocsCloud, accounting service or AI gateway is 502, and `DistributedLockException` (a busy lock) 503 with `Retry-After`.
 
 The .NET suite for this capability is the two ported tests (both carrying a bug trait) plus the classes
@@ -35,7 +35,7 @@ raw JSON because of P8. The TS suite the ported tests come from has the same two
 | Claim | Source | Status |
 |---|---|---|
 | **Installation-wide plugin switches** | | |
-| Three flags read from the `plugins` section; `getSettings` fills `plugins` for a signed-in caller, false when the keys are missing | `web/ASC.Web.Api/Api/Settings/SettingsController.cs:181-196`; `PluginsDto`; `appsettings:391-400`; yaml `PluginsDto` (101881-101912), `SettingsDto.plugins` (103970-103975); `Tests/WebPluginReadTests.cs:49-77` (signed-in DocSpaceAdmin/User/Guest see all three true; anonymous gets no `plugins`) | TEST-CONFIRMED [run: PASS]; CODE-ONLY: false when the keys are missing (configuration of the stand) |
+| Three flags read from the `plugins` section; `getSettings` fills `plugins` for a signed-in caller, false when the keys are missing | `web/ASC.Web.Api/Api/Settings/SettingsController.cs::GetPortalSettings`; `PluginsDto`; `appsettings:391-400`; yaml `PluginsDto` (101881-101912), `SettingsDto.plugins` (103970-103975); `Tests/WebPluginReadTests.cs:49-77` (signed-in DocSpaceAdmin/User/Guest see all three true; anonymous gets no `plugins`) | TEST-CONFIRMED [run: PASS]; CODE-ONLY: false when the keys are missing (configuration of the stand) |
 | 403 "Plugins disabled" on every operation while not enabled; "Forbidden action" for upload / delete while that flag is off | `Manager:92-103` (`DemandWebPlugins`), called at `Manager:141, 280, 410, 545` (update reaches it through `GetWebPluginByNameAsync` → `GetWebPluginsAsync`, `Manager:473-487`); `ConfigSettings:44-46` | CODE-ONLY (unreachable: installation-wide `plugins:*` switches cannot be changed on the stand) |
 | No tariff/edition gate; hosted portals upload since v3.5 | no quota or tariff check anywhere in `Manager` / `Controller`; release notes v3.5 line 66 ("upload plugins in the SaaS version"), v2.0 line 32 | CODE-ONLY (unreachable: hosted tariff; the billing suite has no plugin harness; the standalone stand uploads in every test of this folder) |
 | **Listing the plugins of a portal** | | |

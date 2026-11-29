@@ -47,6 +47,8 @@ public class CustomExceptionHandlerUpstreamTests
 
     [Theory]
     [InlineData(HttpStatusCode.BadGateway, LogLevel.Critical)]
+    [InlineData(HttpStatusCode.InternalServerError, LogLevel.Critical)]
+    [InlineData((HttpStatusCode)499, LogLevel.Information)]
     [InlineData(HttpStatusCode.BadRequest, LogLevel.Information)]
     public async Task CustomHttpException_IsLoggedByItsStatus(HttpStatusCode status, LogLevel expected)
     {

@@ -33,11 +33,11 @@ next to this file.
 
 ### Requirement: Registering a portal through the system API
 
-`register` SHALL create a portal with its owner from the request body and answer 200 with `reference`
-(a sign-in link for the owner) and `tenant` (`tenantId`, `portalName`, `domain`, `status` "Active",
-`ownerId`, `language`, time zone). The owner is the only member and a DocSpace admin. 400 names the
-failing rule in `error` (`portalNameExist` for a taken name); 500 "registerNewTenantError" when the server fails
-to create the portal.
+`register` SHALL create a portal with its owner, the only member and a DocSpace admin, and answer 200 with
+`reference` (the owner's sign-in link) and `tenant` (`tenantId`, `portalName`, `domain`, `status` "Active",
+`ownerId`, `language`, time zone). 400 names the failing rule in `error` (`portalNameExist`, or
+`registerNewTenantError` for a refused value); 500 "registerNewTenantError" means a failure while saving the
+portal or after it, which keeps a portal already saved.
 
 #### Scenario: Fields of the registration body
 

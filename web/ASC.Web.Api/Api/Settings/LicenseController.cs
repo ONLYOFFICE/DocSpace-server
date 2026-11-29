@@ -252,7 +252,8 @@ public class LicenseController(
     /// to the user. For a license past its due date, the text adds the date when support and updates ended. The call
     /// still accepts such a license. The call returns 400 if the request has no file or the license starts later. It
     /// also returns 400 for a file that is empty, cannot be read, or has no customer ID or signature. It returns 415
-    /// on a SaaS or open-source installation, which takes no license file. The editing service checks the license
+    /// on a SaaS or open-source installation, which takes no license file. An installation without a license path also
+    /// returns 415. The editing service checks the license
     /// only at activation.
     /// </remarks>
     /// <summary>Upload a license</summary>
@@ -261,7 +262,7 @@ public class LicenseController(
     [SwaggerResponse(200, "A localized confirmation that the file was staged, carrying the date support and updates ended when the license is already overdue", typeof(string))]
     [SwaggerResponse(400, "The request carried no license file, the file is empty, cannot be read or has no customer ID or signature, or the license does not start until a later date")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or a confirmation link was used after the setup wizard had already been completed")]
-    [SwaggerResponse(415, "The installation has no license path configured, so it cannot be given a license file")]
+    [SwaggerResponse(415, "The installation takes no license file: it is SaaS or open source, or it has no license path configured")]
     [AllowNotPayment]
     [HttpPost("")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "Wizard, Administrators")]
@@ -275,7 +276,9 @@ public class LicenseController(
                 throw new SecurityException(Resource.PortalSecurity);
             }
 
-            if (!tenantExtra.Enterprise)
+            // An installation without a license path refused every upload with a billing exception, which the catch
+            // below turned into the 400 of a bad file; it takes no license file, as one that is not Enterprise.
+            if (!tenantExtra.Enterprise || string.IsNullOrEmpty(licenseReader.LicensePath))
             {
                 throw new NotSupportedException(Resource.ErrorNotAllowedOption);
             }

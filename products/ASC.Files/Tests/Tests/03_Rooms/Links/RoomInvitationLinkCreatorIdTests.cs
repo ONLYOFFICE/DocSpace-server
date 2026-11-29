@@ -36,8 +36,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Links;
 /// <summary>
 /// PUT /files/rooms/{id}/links with an invitation link whose <c>linkId</c> is the id of the room creator's account.
 /// The sharing code never turns that id into a link and sets nothing, and the invitation path then read the missing
-/// result, a 500. Nothing is changed, so the call now answers 200 with what that id already holds, as the external
-/// link path does for the same id, and the room gets no invitation link.
+/// result, a 500. Answering with what the id holds returned the creator's own record as a link; the id names an
+/// account, not a link, so the call answers 400 and the room gets no invitation link.
 /// </summary>
 [Trait("Category", "Rooms")]
 public class RoomInvitationLinkCreatorIdTests(
@@ -45,19 +45,21 @@ public class RoomInvitationLinkCreatorIdTests(
     : BaseTest(fixture)
 {
     [Fact]
-    public async Task SetRoomLink_InvitationWithCreatorId_SetsNothing()
+    public async Task SetRoomLink_InvitationWithCreatorId_Returns400AndSetsNothing()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
         var room = await CreateCustomRoom("Autotest Invitation Creator Id");
 
         // Act
-        await _roomsApi.SetRoomLinkAsync(
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _roomsApi.SetRoomLinkAsync(
             room.Id,
             new RoomLinkRequest(linkId: room.CreatedBy.Id, access: FileShare.Read, linkType: LinkType.Invitation, title: "Autotest Creator Id Invitation"),
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken));
 
         // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("The link ID is the ID of an account, not of a link");
         var links = (await _roomsApi.GetRoomLinksAsync(room.Id, LinkType.Invitation, TestContext.Current.CancellationToken)).Response;
         links.Should().BeEmpty();
     }

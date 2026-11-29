@@ -397,7 +397,7 @@
           "AI / Agents"
         ],
         "summary": "Return an ai agent",
-        "description": "Returns an ai agent.",
+        "description": "Returns one AI agent of the portal by its ID. Requires the right to read the agent. Other callers get 403.\r\nThe call also returns 403 if AI is turned off on the portal. It is read-only. If no AI agent has this ID, the\r\ncall returns 404. A room or folder that is not an AI agent also returns 404.",
         "operationId": "getAgentInfo",
         "parameters": [
           {
@@ -437,7 +437,7 @@
             }
           },
           "403": {
-            "description": "The caller cannot read the AI agent"
+            "description": "The caller cannot read the AI agent, or AI is turned off on the portal"
           },
           "404": {
             "description": "The AI agent is not found"
@@ -809,7 +809,7 @@
           "AI / Agents"
         ],
         "summary": "Change the AI agent quota limit",
-        "description": "Changes the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit\r\neach listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use\r\n`PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also\r\nreturns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body\r\ncannot be read or an ID is not a 32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "updateAgentsQuota",
         "requestBody": {
           "content": {
@@ -847,7 +847,7 @@
             "description": "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer"
           },
           "403": {
-            "description": "The storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed agent"
+            "description": "AI or the storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, the caller may not edit a listed agent, or a listed agent is in Trash or the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -936,7 +936,7 @@
           "AI / Agents"
         ],
         "summary": "Reset the AI agents quota limit",
-        "description": "Resets the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to\r\nedit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call\r\nreturns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a\r\n32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "resetAgentsQuota",
         "requestBody": {
           "content": {
@@ -974,7 +974,7 @@
             "description": "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer"
           },
           "403": {
-            "description": "The storage quota for AI agents is turned off, or the caller may not edit a listed agent"
+            "description": "AI or the storage quota for AI agents is turned off, the caller may not edit a listed agent, or a listed agent is in Trash or the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -1160,7 +1160,7 @@
           "AI / Settings"
         ],
         "summary": "Set the vectorization settings",
-        "description": "Configures the document vectorization embedding provider.",
+        "description": "Sets the embedding provider and its API key that the portal uses to vectorize documents. With `type` set to\r\n`None`, the call removes the provider and its key. For any other type, the call first checks `key` with the\r\nprovider. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the\r\nportal. An installation with an AI gateway also returns 403. The call changes data, and you can repeat it with\r\nthe same body. The call returns 400 if `type` is `PortalAi` or unknown, or `key` is empty. It also returns 400\r\nif the provider refuses `key` or the body cannot be read. If the provider does not answer or fails, the call\r\nreturns 502.",
         "operationId": "setVectorizationSettings",
         "requestBody": {
           "description": "The embedding provider configuration parameters.",
@@ -1197,10 +1197,10 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is not a known provider type, `key` is empty for a provider, or the provider rejects `key`"
+            "description": "The request body cannot be read, `type` is `PortalAi` or not a known provider type, `key` is empty for a provider, or the provider rejects `key`"
           },
           "403": {
-            "description": "The installation has an AI gateway configured, which manages these settings, or the caller is not a DocSpace administrator"
+            "description": "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal"
           },
           "502": {
             "description": "The embedding provider did not answer or answered with an error status (a server error, a limit of the requests, or any other refusal)"
@@ -1273,7 +1273,7 @@
           "AI / Settings"
         ],
         "summary": "Get the vectorization settings",
-        "description": "Returns the document vectorization settings.",
+        "description": "Returns the embedding provider that the portal uses to vectorize documents. The answer does not include the API\r\nkey. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the\r\nportal or the installation has an AI gateway. It is read-only. If `needReset` is true, the stored key cannot be\r\nread. Then set the provider again with `PUT api/2.0/ai/config/vectorization`.",
         "operationId": "getVectorizationSettings",
         "responses": {
           "200": {
@@ -1298,7 +1298,7 @@
             }
           },
           "403": {
-            "description": "The installation has an AI gateway configured, which manages these settings, or the caller is not a DocSpace administrator"
+            "description": "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal"
           },
           "401": {
             "description": "Unauthorized",
@@ -5211,7 +5211,7 @@
               "null",
               "string"
             ],
-            "description": "The API key for the selected embedding provider. Pass null to keep the existing key unchanged."
+            "description": "The API key for the selected embedding provider. Required for every type except `None`."
           }
         },
         "description": "Parameters for configuring the embedding provider."

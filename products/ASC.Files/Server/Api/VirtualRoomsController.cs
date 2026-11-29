@@ -496,7 +496,7 @@ public abstract class VirtualRoomsController<T>(
     /// quota feature is turned off, or `quota` exceeds the portal storage limit. For AI agents, it checks the agent
     /// quota feature instead. It also returns 403 for a room in Trash or in the archive. To restore the portal
     /// default, use `PUT api/2.0/files/rooms/resetquota`. To remove the custom limit, send a `quota` of `-1` to
-    /// `PUT api/2.0/files/rooms/{id}`.
+    /// `PUT api/2.0/files/rooms/{id}`. If a number in `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Change the room quota limit</summary>
     /// <path>api/2.0/files/rooms/roomquota</path>
@@ -551,7 +551,7 @@ public abstract class VirtualRoomsController<T>(
     /// It returns 403 if the room quota feature is off, or a room is in Trash or the archive. For AI agents, it
     /// checks the agent quota feature instead. To give the rooms their own value, use
     /// `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a `quota` of `-1` to
-    /// `PUT api/2.0/files/rooms/{id}`.
+    /// `PUT api/2.0/files/rooms/{id}`. If a number in `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Reset the room quota limit</summary>
     /// <path>api/2.0/files/rooms/resetquota</path>
@@ -862,13 +862,14 @@ public abstract class VirtualRoomsController<T>(
     /// primary link of a form-filling room also returns 403 if that link is not internal. The call also returns 403
     /// for a private room, a room template, or too many links. It also returns 403 for a link type or access level
     /// the room does not take. The call returns 400 for a too long title or password, a weak password, or an invalid
-    /// `maxUseCount` or `expirationDate`. If the room does not exist, the call returns 404.
+    /// `maxUseCount` or `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an
+    /// account. If the room does not exist, the call returns 404.
     /// </remarks>
     /// <summary>Set the room external or invitation link</summary>
     /// <path>api/2.0/files/rooms/{id}/links</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The link as it is after the call, the new primary link that replaced a deleted one, or an empty body after any other deletion", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, or a third-party identifier refers to a storage account that is not connected")]
+    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, or a third-party identifier refers to a storage account that is not connected")]
     [SwaggerResponse(403, "The caller may not manage the links of this room, the room is private or a room template, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room")]
     [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
     [HttpPut("{id}/links")]

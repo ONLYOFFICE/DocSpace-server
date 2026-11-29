@@ -1299,7 +1299,7 @@ public class PaymentController(
         {
             UtcStartDate = GetUtcStartDate(inDto.StartDate, tenant),
             UtcEndDate = tenantUtil.DateTimeToUtc(inDto.EndDate ?? DateTime.UtcNow),
-            TimeZome = tenant.TimeZone ?? "UTC"
+            TimeZone = tenant.TimeZone ?? "UTC"
         };
 
         var usage = await tariffService.GetCustomerMonthlyUsageAsync(tenant.Id, filter);
@@ -1814,7 +1814,8 @@ public class PaymentController(
     /// amounts are in the currency of the service, which the records do not name. The installation caches the list
     /// for all portals for up to an hour. So a change in the accounting service can take an hour to appear. To read
     /// the current prices that the customer sees, use `GET api/2.0/portal/payment/quotas`. If `serviceName` is too
-    /// long, the call returns 400.
+    /// long, the call returns 400. If the accounting service knows no service with this name, the call returns 404. If
+    /// it does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get the service prices from the accounting service
@@ -1825,6 +1826,7 @@ public class PaymentController(
     [SwaggerResponse(400, "The `serviceName` is longer than 255 characters")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the billing and accounting services are not configured on the server")]
     [SwaggerResponse(404, "The accounting service does not know a service named `serviceName`")]
+    [SwaggerResponse(502, "The accounting service did not answer or answered with a server error")]
     [HttpGet("accounting/prices/{serviceName}")]
     public async Task<List<ServicePriceDto>> GetAccountingServicePrices(ServicePricesRequestDto inDto)
     {
@@ -2421,7 +2423,8 @@ public class PaymentController(
     /// prices are per million tokens, and all prices are in the `currency` of the answer. Each entry has the model ID
     /// that the AI operations take. The list does not show what the portal spent. To read the spending, use
     /// `GET api/2.0/portal/payment/customer/usage`. To read the models that the portal bars, use
-    /// `GET api/2.0/portal/payment/ai-model/restrictions`.
+    /// `GET api/2.0/portal/payment/ai-model/restrictions`. If the billing service has no customer for the portal or
+    /// does not answer, the call returns 402. If the AI gateway does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get AI model prices
@@ -2448,7 +2451,8 @@ public class PaymentController(
     /// empty set. That answer looks the same as a portal without restrictions. An empty `models` means that every
     /// model of `GET api/2.0/portal/payment/ai-prices` is allowed. The call returns 402 if AI tools is on but the
     /// billing service has no customer or fails. To replace the set, use
-    /// `PUT api/2.0/portal/payment/ai-model/restrictions`.
+    /// `PUT api/2.0/portal/payment/ai-model/restrictions`. If the AI gateway does not answer or fails, the call returns
+    /// 502.
     /// </remarks>
     /// <summary>
     /// Get restricted AI models
@@ -2482,7 +2486,8 @@ public class PaymentController(
     /// billing service or no AI gateway. The call changes data, and you can repeat it with the same body. The set
     /// applies from the next AI request. The AI gateway applies the new set from the next AI request, also in open
     /// conversations. The call returns the stored set. If `models` is missing or has a null entry, the call returns
-    /// 400.
+    /// 400. If the billing service does not answer, the call returns 402. If the AI gateway does not answer or fails,
+    /// the call returns 502.
     /// </remarks>
     /// <summary>
     /// Set restricted AI models

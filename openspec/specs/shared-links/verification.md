@@ -38,7 +38,7 @@ skipped (`FileSharing.cs:217-231`); the role sets of links per room type are `Fi
 (`AvailableRoomAccesses`, the link subject rows; the Instructions, Knowledge and AI project entries at
 `:237-263` carry no external-link subject) with the message "The role is not available for this user
 type" (`FilesCommonResource.resx:331`, `FileSharing.cs:169-216`). Neither message is asserted by a test —
-every "403 + message" row is confirmed for the status only. Shared theory data: `BaseTest.cs:87-110`
+every "403 + message" row is confirmed for the status only. Shared theory data: `products/ASC.Files/Tests/Tests/BaseTest.cs::ValidFileShare, InvalidFileShare, InvalidFileShareFillingForms, ValidRoomTypesForShare, InValidRoomTypesForShare`
 (valid file-link rights Editing / Review / Comment / Read; invalid ReadWrite / Varies / RoomManager /
 ContentCreator; room types with links Custom, Public; without Collaboration, VDR). Trap in several
 "limit" and "expiration" tests: the request omits `access`, which the server reads as a revocation, and a
@@ -187,4 +187,4 @@ D-numbers are the ones of `openspec/deviations.md`; R-numbers are new.
 | Claim | Source | Status |
 |---|---|---|
 | Public room: auto-created external link, primary true; custom room empty by default; `type` external / invitation / none | `products/ASC.Files/Tests/Tests/03_Rooms/Links/RoomLinkReadTests.cs:50,67,83,173,193,213` | TEST-CONFIRMED [run: PASS] (by name) |
-| Read access required (403), unknown room 404, member without the link right gets an empty list, at most 100, paging ignored | `products/ASC.Files/Server/Api/VirtualRoomsController.cs:906-927`; yaml `getRoomLinks` | CODE-ONLY |
+| Read access required (403), unknown room 404, member without the link right gets an empty list, at most 100, paging ignored | `products/ASC.Files/Server/Api/VirtualRoomsController.cs::GetRoomLinks`; yaml `getRoomLinks` | CODE-ONLY |

@@ -362,28 +362,9 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
-        // The converted copy is fetched from the address the document service gave. A failure here was a plain exception,
-        // a 500; it is a failure of the document service, a 502, as for the conversion itself.
-        HttpResponseMessage response;
-        try
-        {
-            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            // No token is passed, so a cancelled send is the client's timeout, not the caller giving up.
-            throw new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
-        }
+        var response = await SendToDocServiceAsync(httpClient, request);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            var statusCode = response.StatusCode;
-            response.Dispose();
-
-            throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {statusCode}");
-        }
-
-        return await ResponseStream.FromMessageAsync(response);
+        return await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
     }
 
     public async Task<FileOperationResult> ExecSynchronouslyAsync<T>(File<T> file, bool updateIfExist, string outputType)
@@ -566,27 +547,10 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
-        try
-        {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-            newFile.ContentLength = convertedFileStream.Length;
-            newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        {
-            // The converted copy is fetched from the address the document service gave. This failure, and the answer with
-            // an error above, were plain exceptions, a 500; they are failures of the document service, a 502, as for the
-            // conversion itself. No token is passed, so a cancelled send is the client's timeout.
-            // The message of the failure names the internal address of the document service: it stays inside.
-            throw new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
-        }
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+        newFile.ContentLength = convertedFileStream.Length;
+        newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
 
         await NotifyConvertedFileAsync(newFile, isNewFile);
 
@@ -674,29 +638,45 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+
+        return await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+    }
+
+    /// <summary>
+    /// Fetches the converted copy from the address the document service gave. A failed send, an answer with an error
+    /// and a body that breaks off were plain exceptions, a 500; they are failures of the document service, a 502, as
+    /// for the conversion itself. Only these steps are: the save of the copy, its audit and its marks keep their own
+    /// statuses. No token is passed, so a cancelled send is the client's timeout. The message of the failure names the
+    /// internal address of the document service: it stays inside.
+    /// </summary>
+    private static async Task<HttpResponseMessage> SendToDocServiceAsync(HttpClient httpClient, HttpRequestMessage request)
+    {
+        HttpResponseMessage response;
         try
         {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-
-            newFile = await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            // The converted copy is fetched from the address the document service gave. This failure, and the answer with
-            // an error above, were plain exceptions, a 500; they are failures of the document service, a 502, as for the
-            // conversion itself. No token is passed, so a cancelled send is the client's timeout.
-            // The message of the failure names the internal address of the document service: it stays inside.
-            throw new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
+            throw DocServiceReadFailed(e);
         }
 
-        return newFile;
+        if (!response.IsSuccessStatusCode)
+        {
+            var statusCode = response.StatusCode;
+            response.Dispose();
+
+            throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {statusCode}");
+        }
+
+        return response;
+    }
+
+    private static CustomHttpException DocServiceReadFailed(Exception e)
+    {
+        return new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
     }
 
     /// <summary>

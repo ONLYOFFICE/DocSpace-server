@@ -392,8 +392,8 @@ public partial class SettingsController(
     /// plan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can
     /// repeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new rooms. A
     /// zero or negative size saves 0. It returns the saved settings, not the usage of rooms. The call returns 400 if
-    /// `defaultQuota` is not a JSON number or not a whole number of the 64-bit range. It also returns 400 if the size
-    /// exceeds the storage quota of the portal.
+    /// `defaultQuota` is not a JSON number. A number that is not a whole 64-bit number also returns 400. A size over
+    /// the storage quota of the portal also returns 400.
     /// </remarks>
     /// <summary>
     /// Save the room quota settings
@@ -457,8 +457,8 @@ public partial class SettingsController(
     /// plan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can
     /// repeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new agents. A
     /// zero or negative size saves 0. It returns the saved settings, not the usage of agents. The call returns 400 if
-    /// `defaultQuota` is not a JSON number or not a whole number of the 64-bit range. It also returns 400 if the size
-    /// exceeds the storage quota of the portal.
+    /// `defaultQuota` is not a JSON number. A number that is not a whole 64-bit number also returns 400. A size over
+    /// the storage quota of the portal also returns 400.
     /// </remarks>
     /// <summary>
     /// Save the AI Agent quota settings
@@ -727,8 +727,8 @@ public partial class SettingsController(
     /// SaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace
     /// admins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat
     /// a removal. After the change, CSP settings that named the old domain name the new one. The call returns 400 if
-    /// `dnsName` is not a valid domain name, is too short or too long, or is reserved or used by another portal. If the
-    /// installation hides this section, the call returns 402.
+    /// `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another
+    /// portal also returns 400. If the installation hides this section, the call returns 402.
     /// </remarks>
     /// <summary>Save the DNS settings</summary>
     /// <path>api/2.0/settings/dns</path>
@@ -819,7 +819,7 @@ public partial class SettingsController(
     /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns 400
     /// and does not complete the wizard. Sign the request with the confirmation token of the setup wizard, whose account
     /// also needs the EditPortalSettings permission. Other callers get 403. Take the token from `wizardToken` of
-    /// `GET api/2.0/settings` before setup is complete. The call changes data, and a repeated call returns 409. If the
+    /// `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns 409. If the
     /// email changes, the owner must confirm the new address. It returns the wizard settings with `completed` set. The
     /// call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also returns 400 if the
     /// new password is the owner's current password. A license that is invalid or starts later also returns 400.

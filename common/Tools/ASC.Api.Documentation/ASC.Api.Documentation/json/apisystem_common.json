@@ -50,7 +50,7 @@
           "Portal"
         ],
         "summary": "Register a portal",
-        "description": "Registers a new portal with the parameters specified in the request.",
+        "description": "Creates a portal with its owner account from the request body. The answer has a sign-in link for the owner in\r\n`reference` and the new portal in `tenant`. The call changes data. Do not repeat it. A repeated call with the\r\nsame `portalName` returns 400. The call returns 400 if a field is invalid or too long. A password that breaks\r\nthe password policy also returns 400. It also returns 400 for a taken portal name or a wrong reCAPTCHA\r\nresponse. Too many registrations from one network address also return 400. If the server fails while saving\r\nthe portal or after it, the call returns 500. A portal saved before that failure stays registered.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -1467,7 +1467,7 @@
           "Portal"
         ],
         "summary": "Sign in to the portal",
-        "description": "Signs in to the portal with the parameters specified in the request.",
+        "description": "Returns the portals of the installation where an account has the email address and password hash of the body.\r\nEach item has a sign-in link for that portal. With a third-party profile in the body, the call lists the portals\r\nof that profile instead. Anyone can call it without signing in. The call changes no data and does not sign the\r\ncaller in. It counts each call as an attempt of the network address. After too many attempts, the call needs a\r\nreCAPTCHA response. Without\r\none, the call returns 403. With a wrong one, it returns 401. If no portal has an account with these\r\ncredentials, the call returns 401. If `email` or `passwordHash` is empty, the call returns 400.",
         "operationId": "signInToPortal",
         "requestBody": {
           "content": {
