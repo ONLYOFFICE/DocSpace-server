@@ -689,7 +689,6 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
         var socketManager = scope.ServiceProvider.GetService<SocketManager>();
         var webhookManager = scope.ServiceProvider.GetService<WebhookManager>();
         var globalStorage = scope.ServiceProvider.GetService<GlobalStore>();
-        var fileStorageService = scope.ServiceProvider.GetService<FileStorageService>();
         var cachedFolderDao = scope.ServiceProvider.GetService<ICacheFolderDao<T>>();
         var fileSecurity = scope.ServiceProvider.GetService<FileSecurity>();
         var permissionsManager = scope.ServiceProvider.GetService<PermissionCheckStarter<T, TTo>>();
@@ -904,14 +903,10 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
 
                                     if (toRoom?.FolderType == FolderType.FillingFormsRoom)
                                     {
-                                        var numberRoomMembers = await fileStorageService.GetPureSharesCountAsync(toFolder.Id, FileEntryType.Folder, ShareFilterType.UserOrGroup, "");
-                                        var properties = await fileDao.GetProperties(newFile.Id) ?? new EntryProperties<TTo> { FormFilling = new FormFillingProperties<TTo>() };
-                                        properties.FormFilling.StartFilling = true;
+                                        var properties = await fileDao.GetProperties(newFile.Id) ?? new EntryProperties<TTo>();
+                                        properties.FormFilling ??= new FormFillingProperties<TTo>();
                                         properties.FormFilling.OriginalFormId = newFile.Id;
-
-                                        await Task.WhenAll(
-                                            fileDao.SaveProperties(newFile.Id, properties)
-                                        );
+                                        await fileDao.SaveProperties(newFile.Id, properties);
                                     }
                                 }
 

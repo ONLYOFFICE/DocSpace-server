@@ -92,10 +92,10 @@ that a client can refuse it before uploading.
 - **WHEN** a member with the right to copy from My documents copies an ONLYOFFICE PDF form into the room
 - **THEN** the form is added to the room
 
-#### Scenario: Moving a PDF into the room starts collecting
+#### Scenario: Visibility of a PDF moved into the room
 
 - **WHEN** a PDF is moved from My documents into a Form filling room
-- **THEN** the file arrives with collecting already started and is visible to Form Fillers
+- **THEN** the file is hidden from Form Fillers until someone with the right to start filling starts it
 
 ### Requirement: PDF forms and folders by role
 
