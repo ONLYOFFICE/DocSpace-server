@@ -67,6 +67,7 @@ code or the yaml, no test). No row is cited by test name alone. Exception mappin
 | **Reading the Content Security Policy** | | |
 | All roles and anonymous read configured domain and header | `Csp/CspGetTests.cs:58-60,82-84,101-103` | TEST-CONFIRMED [run: PASS] |
 | 304; empty list when nothing is stored | `Csp/CspGetRulesTests.cs:48,63` | TEST-CONFIRMED [run: PASS] |
+| `blob:` in `frame-src`, not in `frame-ancestors` of the test stack (bug 82674) | `Csp/CspGetTests.cs::GetCspSettings_Header_FrameSrcAllowsBlob` | TEST-CONFIRMED |
 | **Reading the session lifetime** | | |
 | Owner and admin 200, anonymous 401, others 403 "Access denied" | `Cookies/CookieSettingsGetTests.cs:55-56,70-71,85,103-104` | TEST-CONFIRMED [run: PASS] |
 | Body carries `lifeTime` and `enabled` | `Cookies/CookieSettingsUpdateTests.cs:140-141`; `Message::GetCookieSettings` | TEST-CONFIRMED [run: PASS] |

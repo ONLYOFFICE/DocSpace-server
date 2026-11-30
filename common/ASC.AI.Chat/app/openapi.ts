@@ -349,9 +349,9 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Editor tools - DocSpace tools exposed to the document editor's AI plugin.
   aiEditorToolsList:
-    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports.",
+    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the Knowledge rooms the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
   aiEditorToolsCall:
-    "Executes one DocSpace tool on behalf of the document editor's AI plugin, server-side and under the caller's own credentials, so the browser never holds the transport. `name` has to be exactly one of the tools `GET api/2.0/ai/editor-tools/list` reports (surrounding whitespace is ignored, letter case is not); anything else, including a tool the editor is not allowed to reach, is refused with 400 before anything runs. The result is always returned as a string - a structured result is serialised - because the plugin relays it to the model verbatim. A tool that fails does so inside that string as an error payload rather than as an HTTP status, so check the content before trusting it.",
+    "Executes one DocSpace tool on behalf of the document editor's AI plugin, server-side and under the caller's own credentials, so the browser never holds the transport. `name` has to be exactly one of the tools `GET api/2.0/ai/editor-tools/list` reports (surrounding whitespace is ignored, letter case is not); anything else, including a tool the editor is not allowed to reach, is refused with 400 before anything runs. The result is always returned as a string - a structured result is serialised - because the plugin relays it to the model verbatim. A tool that fails does so inside that string as an error payload rather than as an HTTP status, so check the content before trusting it. The knowledge search runs only over the rooms in `knowledgeRoomIds` - pass the same ones the catalogue was listed with; without them the tool is unknown here.",
 
   // Export.
   aiExportTextToDocx:
@@ -1891,8 +1891,15 @@ const OPERATION_RESPONSE_SCHEMAS: Readonly<Record<string, Json>> = {
           additionalProperties: false,
         },
       },
+      prompt: {
+        type: "string",
+        description:
+          "The system-prompt fragment the DocSpace tools ship for this catalog - the one the " +
+          "DocSpace chat appends to its own system prompt, such as the knowledge search's " +
+          "instructions. Empty when the tools have none or it could not be read.",
+      },
     },
-    required: ["tools"],
+    required: ["tools", "prompt"],
     additionalProperties: false,
   },
 
@@ -2299,7 +2306,7 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
     additionalProperties: false,
   },
 
-  // The controller reads exactly these three keys and ignores anything else.
+  // The controller reads exactly these four keys and ignores anything else.
   aiEditorToolsCall: {
     type: "object",
     properties: {
@@ -2322,6 +2329,16 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
         type: "string",
         description: "Room the call is scoped to. Left out for a portal-wide call.",
         examples: [EXAMPLE_IDS.room],
+      },
+      knowledgeRoomIds: {
+        type: "array",
+        description:
+          "Knowledge rooms the editor's chat has connected, the same ones it passed to the " +
+          "tools endpoint. They scope the knowledge search: without them that tool is not " +
+          "known here and its call is rejected with 400. Values that are not positive " +
+          "integer ids are skipped, duplicates count once, and only the first 20 are read.",
+        items: { type: ["integer", "string"] },
+        examples: [[1234, 1235]],
       },
     },
     required: ["name"],
@@ -2458,9 +2475,32 @@ function engineOperation(
 // Query parameters of a custom route. Engine routes get theirs from
 // `RouteSpec.params`, but a custom route has no such list, so a route that reads
 // the query says so here. These carry their own types and prose because they are
-// richer than the bare-name mechanism above. No custom route reads its query
-// at the moment.
-const OPERATION_QUERY_PARAMS: Readonly<Record<string, readonly Json[]>> = {};
+// richer than the bare-name mechanism above.
+const OPERATION_QUERY_PARAMS: Readonly<Record<string, readonly Json[]>> = {
+  aiEditorToolsList: [
+    {
+      name: "entityId",
+      in: "query",
+      description: "Room the catalogue is scoped to. Left out for a portal-wide catalogue.",
+      required: false,
+      schema: { type: "string", examples: [EXAMPLE_IDS.room] },
+    },
+    {
+      name: "knowledgeRoomIds",
+      in: "query",
+      description:
+        "Knowledge rooms the editor's chat has connected, one parameter per room. With at " +
+        "least one Knowledge room the caller can read, and vectorization set up on the " +
+        "portal, the catalogue carries the knowledge search, scoped to those rooms. Values " +
+        "that are not positive integer ids are skipped, duplicates count once, and only the " +
+        "first 20 are read.",
+      required: false,
+      style: "form",
+      explode: true,
+      schema: { type: "array", items: { type: "integer" }, examples: [[1234, 1235]] },
+    },
+  ],
+};
 
 function customOperation(
   route: CustomRouteDoc,

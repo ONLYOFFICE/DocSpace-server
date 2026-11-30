@@ -170,16 +170,27 @@ room; a member holding only the form-filling right SHALL be refused (403).
 
 ### Requirement: Filling state follows a move or copy
 
-A PDF moved or copied from outside into a Form filling room SHALL arrive with filling started. A PDF moved out
-of a Form filling room or a Virtual Data Room to another room or section SHALL lose its filling properties. A
-copy or move with `toFillOut` SHALL mark the new PDF as copied to fill out, the flag the client reads to offer
-the role assignment. Only PDFs enter a Form filling room; the file-type rule and the deviation for ordinary
-PDFs are in `form-filling-room-roles`.
+A PDF that a move or copy brings into a Form filling room from outside it SHALL arrive with filling not
+started. A move within the same room SHALL keep the form's `startFilling` value. An `Overwrite` onto an
+existing form and the forms inside a moved folder are outside this requirement. A PDF moved out of a Form
+filling room or a Virtual Data Room SHALL lose its filling properties. A copy or move with `toFillOut`
+SHALL mark the new PDF as copied to fill out.
 
-#### Scenario: Form moved from My documents into a Form filling room
+#### Scenario: Form moved or copied from My documents into a Form filling room
 
-- **WHEN** a PDF is moved from My documents into a Form filling room through `fileops/move`
-- **THEN** the file is started for filling on arrival (`startFilling` true, the new file being its own original form) and visible to the members with the form-filling right
+- **WHEN** a PDF is moved or copied from My documents into a Form filling room
+- **THEN** the destination form has `startFilling` false and is hidden from Form Fillers
+- **AND** when the owner calls `manageFormFilling` with `Start` on the destination file, it becomes visible to Form Fillers
+
+#### Scenario: Started form moved within its room
+
+- **WHEN** a started form is moved to another folder of the same Form filling room
+- **THEN** filling stays active and Form Fillers can still open the form
+
+#### Scenario: Stopped form moved within its room
+
+- **WHEN** a form whose filling was stopped is moved to another folder of the same Form filling room
+- **THEN** it stays stopped (`startFilling` false) and Form Fillers are refused (403)
 
 #### Scenario: Form moved out of the room
 
