@@ -41,8 +41,10 @@ namespace ASC.Web.Api.Billing.Tests.ApiFactories;
 /// the portal's balance - meets limits of other portals as it would in production.
 /// </summary>
 /// <remarks>
-/// It answers as <c>AccountingClient</c> documents the service: a missing limit is 404 on a read and 400
-/// "Service limit 'N' not found" on a change or a deletion; a second limit of the same scope, or for the same user, is
+/// It answers as the accounting service does: a missing limit is 404 "Service limit 'N' not found" on a read, a change
+/// and a deletion by id, and 404 "Customer '...' has no total limit on service '...'" (or "no global limit") on the total
+/// and global reads; a
+/// second limit of the same scope, or for the same user, is
 /// 409; the list of the participants holds the limit in force for each of them, the switched-off ones left out, a page
 /// of 25 unless asked otherwise, with its paging echoed; the
 /// reads that are asked for it carry the spending of the current period, all of it still available.
@@ -102,7 +104,7 @@ internal sealed class ServiceLimitStore
             return (call.Method, byCustomer.Groups["kind"].Value) switch
             {
                 ("POST", "participants/disable") => DisableParticipants(account, group),
-                ("GET", var kind and not "participants/disable") => ByCustomer(account, group, kind, HttpUtility.ParseQueryString(call.Query)),
+                ("GET", var kind and not "participants/disable") => ByCustomer(call.PortalId!, account, group, kind, HttpUtility.ParseQueryString(call.Query)),
                 _ => null
             };
         }
@@ -111,7 +113,7 @@ internal sealed class ServiceLimitStore
         {
             return call.Method switch
             {
-                "GET" => _limits.TryGetValue(id, out var limit) ? PaymentServiceAnswer.Json(limit.ToJsonString()) : NotFound(),
+                "GET" => _limits.TryGetValue(id, out var limit) ? PaymentServiceAnswer.Json(limit.ToJsonString()) : LimitNotFound(id),
                 "PUT" => Update(call, id),
                 "DELETE" => Delete(id),
                 _ => null
@@ -270,7 +272,7 @@ internal sealed class ServiceLimitStore
 
     // The limit of the portal comes with its spending when it is asked for; the list of the participants comes with it
     // unless it is asked not to, as accounting attaches it by default; the limit for every user never does.
-    private PaymentServiceAnswer ByCustomer(int accountNumber, string group, string kind, NameValueCollection query)
+    private PaymentServiceAnswer ByCustomer(string portalId, int accountNumber, string group, string kind, NameValueCollection query)
     {
         var limits = OfAccount(accountNumber, group).ToList();
 
@@ -283,7 +285,7 @@ internal sealed class ServiceLimitStore
         var found = limits.FirstOrDefault(limit => (string?)limit["scope"] == scope);
 
         return found is null
-            ? NotFound()
+            ? NoLimit(portalId, kind, group)
             : PaymentServiceAnswer.Json(WithUsage(found, kind == "total" && query["includeUsage"] == "true").ToJsonString());
     }
 
@@ -424,15 +426,18 @@ internal sealed class ServiceLimitStore
         };
     }
 
-    private static PaymentServiceAnswer NotFound()
+    // A customer without a total or a global limit, as the accounting service answers it.
+    private static PaymentServiceAnswer NoLimit(string portalId, string kind, string group)
     {
-        return PaymentServiceAnswer.Json(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}""");
+        return PaymentServiceAnswer.Json(HttpStatusCode.NotFound,
+            $$"""{"title":"Resource not found","status":404,"detail":"Customer '{{portalId}}' has no {{kind}} limit on service '{{group}}'","code":"not_found"}""");
     }
 
+    // A limit id that does not exist, on GET, PUT and DELETE serviceLimit/{id} alike.
     private static PaymentServiceAnswer LimitNotFound(int id)
     {
-        return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest,
-            $$"""{"title":"Bad request","status":400,"detail":"Service limit '{{id}}' not found"}""");
+        return PaymentServiceAnswer.Json(HttpStatusCode.NotFound,
+            $$"""{"title":"Resource not found","status":404,"detail":"Service limit '{{id}}' not found","instance":"/api/serviceLimit/{{id}}","code":"not_found"}""");
     }
 
     // The paths with the customer in them answer a missing customer with 404, the bodies that name it with 400.

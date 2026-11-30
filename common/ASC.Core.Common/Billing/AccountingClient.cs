@@ -383,7 +383,7 @@ public enum OperationOrderType
 /// <summary>
 /// The operation type
 /// </summary>
-[JsonConverter(typeof(TolerantOperationTypeConverter))]
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum OperationType
 {
     [Description("Unknown")]
@@ -437,10 +437,12 @@ public enum OperationType
 }
 
 /// <summary>
-/// Reads <see cref="OperationType"/> from the accounting answer as <see cref="JsonStringEnumConverter"/> does, except that a
-/// type this enum does not know yet reads as <see cref="OperationType.Unknown"/> instead of failing the whole page: the
-/// accounting service adds operation types on its own schedule, and one new row must not hide the history of a portal.
-/// Writes the name, as before.
+/// Reads <see cref="Operation.Type"/> from the accounting answer: a name this enum has (in any case) or a number it
+/// defines reads as that member, and anything else - a name this enum does not know yet, an undefined number, a null -
+/// reads as <see cref="OperationType.Unknown"/> instead of failing the whole page. The accounting service adds operation
+/// types on its own schedule, and one new row must not hide the history of a portal. Writes the name. It is put on the
+/// property of the accounting model only: everywhere else, the API requests of DocSpace among them, the enum keeps
+/// <see cref="JsonStringEnumConverter"/>, which refuses a name it does not know.
 /// </summary>
 internal sealed class TolerantOperationTypeConverter : JsonConverter<OperationType>
 {
@@ -449,7 +451,7 @@ internal sealed class TolerantOperationTypeConverter : JsonConverter<OperationTy
         switch (reader.TokenType)
         {
             case JsonTokenType.String:
-                // Enum.TryParse would also take numbers and comma lists, so only a name matches.
+                // Only a member name matches; a number written as a string reads as Unknown.
                 var text = reader.GetString();
 
                 foreach (var name in Enum.GetNames<OperationType>())
@@ -466,6 +468,7 @@ internal sealed class TolerantOperationTypeConverter : JsonConverter<OperationTy
                 return (OperationType)number;
 
             case JsonTokenType.Number:
+            case JsonTokenType.Null:
                 return OperationType.Unknown;
 
             default:
@@ -1447,9 +1450,10 @@ public class Operation
     public string ParticipantName { get; set; }
 
     /// <summary>
-    /// Type of the operation
+    /// Type of the operation; Unknown for a type this version does not know.
     /// </summary>
     /// <example>Unknown</example>
+    [JsonConverter(typeof(TolerantOperationTypeConverter))]
     public OperationType Type { get; set; }
 
     /// <summary>
@@ -2000,9 +2004,9 @@ public static class AccountingHttpClientExtension
                         }
 
                         // "Customer not found" is a definitive result, not a transient error - retrying won't change it.
-                        // The paths with the customer in them answer it with 404, which counts only when it names the
-                        // customer; a 400 counts whenever it says "not found" (accounting versions before November 2026
-                        // answered so on the service limit paths). Other 404s and 400s are retried.
+                        // A 404 counts as one only when its detail names a missing customer ("Customer '...' not
+                        // found"); a 400 counts whenever its body says "not found", whatever it names. Every other 404
+                        // and 400 of a GET is retried.
                         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
@@ -2065,18 +2069,18 @@ public static class AccountingHttpClientExtension
         var detail = GetProblemDetail(content);
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
-        // A missing customer is a 404 on the paths with the customer in them and a 400 when a body names it (and on the
-        // service limit paths of accounting versions before November 2026). On the service limit operations a "not
-        // found" may name something other than the customer - a service group the accounting service does not have - and
-        // reporting that as a missing customer would hide the real reason.
+        // A missing customer is a 404 whose detail names the customer ("Customer '...' not found"), or any 400 whose body
+        // says "not found", whatever it names. On the service limit operations the detail has to start with "Customer":
+        // there a "not found" may name something else - a service group the accounting service does not have, a limit -
+        // and reporting that as a missing customer would hide the real reason.
         if (IsCustomerNotFound(response.StatusCode, content) &&
             (!serviceLimitRequest || detail.StartsWith("Customer", StringComparison.OrdinalIgnoreCase)))
         {
             return new AccountingCustomerNotFoundException();
         }
 
-        // A service group named in the path that the accounting service does not have is a gap in its setup, as the 400
-        // it used to answer, not a missing limit.
+        // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
+        // limit, and is reported as the bad request the older routes answered with 400.
         if (response.StatusCode == HttpStatusCode.NotFound && serviceLimitRequest && IsServiceGroupNotFound(detail))
         {
             return new AccountingBadRequestException(detail);
@@ -2087,9 +2091,9 @@ public static class AccountingHttpClientExtension
             return new AccountingNotFoundException($"Accounting resource not found {content}");
         }
 
-        // A limit that does not exist is answered with 404; accounting versions before November 2026 answered 400 on an
-        // update or a deletion. Both mean the same, and only this one 400 must not be confused with a threshold the
-        // accounting service rejects.
+        // A limit that does not exist is a 404 (taken above) or, from the older PUT serviceLimit with the id in the body,
+        // a 400 "Service limit '...' not found". Both mean the same, and only this one 400 must not be confused with a
+        // threshold the accounting service rejects.
         if (response.StatusCode == HttpStatusCode.BadRequest && serviceLimitRequest && IsServiceLimitNotFound(detail))
         {
             return new AccountingNotFoundException($"Accounting resource not found {content}");

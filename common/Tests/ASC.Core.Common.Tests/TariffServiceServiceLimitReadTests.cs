@@ -77,12 +77,17 @@ public class TariffServiceServiceLimitReadTests : TariffServiceServiceLimitTestB
         handler.LastUri!.AbsolutePath.Should().Be($"/api/serviceLimit/by-customer-name/{PaymentRegion}{TenantId}/by-group-name/ai-services/global");
     }
 
-    [Fact]
-    public async Task TotalAndGlobalLimits_PortalUnknownToTheAccountingService_ReturnNull()
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task TotalAndGlobalLimits_PortalUnknownToTheAccountingService_ReturnNull(HttpStatusCode status)
     {
-        // The accounting service answers an unknown customer with 400; for the portal that simply means no limit.
+        // The accounting service answers an unknown customer with 404 on the by-customer-name routes and answered 400 on
+        // the older ones; for the portal either simply means no limit.
         var (tariffService, _) = await CreateTariffServiceAsync(new Balance(),
-            _ => Reply(HttpStatusCode.BadRequest, """{"title":"Bad request","status":400,"detail":"Customer 'portal-1' not found"}"""));
+            _ => status == HttpStatusCode.NotFound
+                ? CustomerNotFound()
+                : Reply(HttpStatusCode.BadRequest, """{"title":"Bad request","status":400,"detail":"Customer 'portal-1' not found"}"""));
 
         var total = await tariffService.GetTotalServiceLimitAsync(TenantId, "ai-services");
         var global = await tariffService.GetGlobalServiceLimitAsync(TenantId, "ai-services");
@@ -94,8 +99,7 @@ public class TariffServiceServiceLimitReadTests : TariffServiceServiceLimitTestB
     [Fact]
     public async Task GetParticipantServiceLimits_PortalUnknownToTheAccountingService_ReturnsAnEmptyPage()
     {
-        var (tariffService, _) = await CreateTariffServiceAsync(new Balance(),
-            _ => Reply(HttpStatusCode.BadRequest, """{"title":"Bad request","status":400,"detail":"Customer 'portal-1' not found"}"""));
+        var (tariffService, _) = await CreateTariffServiceAsync(new Balance(), _ => CustomerNotFound());
 
         var report = await tariffService.GetParticipantServiceLimitsAsync(TenantId, "ai-services", new ServiceLimitFilter { Offset = 50, Limit = 10 });
 

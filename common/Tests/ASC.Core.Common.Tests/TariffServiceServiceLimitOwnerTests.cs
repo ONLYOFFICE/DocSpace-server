@@ -85,7 +85,7 @@ public class TariffServiceServiceLimitOwnerTests : TariffServiceServiceLimitTest
         // check reads it again and gets the same answer.
         var (tariffService, _) = await CreateTariffServiceAsync(new Balance(),
             request => IsBalanceRequest(request)
-                ? Reply(HttpStatusCode.BadRequest, """{"title":"Bad request","status":400,"detail":"Customer 'portal-1' not found"}""")
+                ? CustomerNotFound()
                 : ServiceLimitResponse(OwnAccountNumber));
 
         var serviceLimit = await tariffService.GetServiceLimitAsync(TenantId, "ai-services", 42);

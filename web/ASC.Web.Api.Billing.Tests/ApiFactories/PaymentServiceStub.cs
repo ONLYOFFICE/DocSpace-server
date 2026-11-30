@@ -57,7 +57,9 @@ namespace ASC.Web.Api.Billing.Tests.ApiFactories;
 /// </remarks>
 public sealed class PaymentServiceStub : IDisposable
 {
-    private static readonly Regex _portalInPath = new(@"/(?:customer/by-name|customer|by-customer)/(?<portal>[^/]+)", RegexOptions.Compiled);
+    // The routes of IAccountingApi that name the portal in their path: customer/by-name/{portalId}/... and
+    // serviceLimit/by-customer-name/{portalId}/...; PaymentServiceStubTests walks every route to keep this in step.
+    private static readonly Regex _portalInPath = new(@"/(?:customer/by-name|by-customer-name)/(?<portal>[^/]+)", RegexOptions.Compiled);
 
     /// <summary>Where the checkout addresses of the stub lead; the query names the products and the portal.</summary>
     public const string CheckoutUrl = "https://checkout.example.com/pay";
@@ -258,7 +260,8 @@ public sealed class PaymentServiceStub : IDisposable
 
             (PaymentService.Accounting, "GET", "/currency/all") => PaymentServiceAnswer.Json("[]"),
 
-            // The customer reads answer a missing customer with 404, the spending limits still with 400.
+            // The customer reads answer a missing customer with 404 (the spending limits do so in ServiceLimitStore); what
+            // names the customer in a body, and any other request no answer above takes, gets the 400 below.
             (PaymentService.Accounting, "GET", _) when call.Route.StartsWith("/customer/by-name/{portalId}/", StringComparison.Ordinal) =>
                 PaymentServiceAnswer.Json(HttpStatusCode.NotFound,
                     $$"""{"title":"Resource not found","status":404,"detail":"Customer '{{call.PortalId}}' not found","code":"not_found"}"""),
@@ -283,6 +286,14 @@ public sealed class PaymentServiceStub : IDisposable
             : [];
     }
 
+    /// <summary>The portal an accounting route names in its path, or null when the route names none there.</summary>
+    internal static string? PortalIdInAccountingPath(string route)
+    {
+        var match = _portalInPath.Match(route);
+
+        return match.Success ? Uri.UnescapeDataString(match.Groups["portal"].Value) : null;
+    }
+
     internal static string? PortalIdFrom(PaymentService service, string route, IRequestMessage message)
     {
         switch (service)
@@ -301,10 +312,9 @@ public sealed class PaymentServiceStub : IDisposable
                         : null;
                 }
             case PaymentService.Accounting:
-                var match = _portalInPath.Match(route);
-                if (match.Success)
+                if (PortalIdInAccountingPath(route) is { } portalInPath)
                 {
-                    return Uri.UnescapeDataString(match.Groups["portal"].Value);
+                    return portalInPath;
                 }
 
                 // A new limit names its customer in the body: {"customerName":"stub-42", ...}.

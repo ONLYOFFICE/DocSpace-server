@@ -50,10 +50,10 @@ public interface IAccountingApi
     Task<Session> OpenCustomerSessionAsync([Body] SessionOpenOperation data);
 
     [Post("/session/{sessionId}/close")]
-    Task CloseCustomerSessionAsync(long sessionId);
+    Task CloseCustomerSessionAsync(int sessionId);
 
     [Post("/session/{sessionId}/extend")]
-    Task<Session> ExtendCustomerSessionAsync(long sessionId, [Body] SessionExtendOperation data);
+    Task<Session> ExtendCustomerSessionAsync(int sessionId, [Body] SessionExtendOperation data);
 
     [Post("/session/complete")]
     Task CompleteCustomerSessionAsync([Body] SessionCompleteOperation data);

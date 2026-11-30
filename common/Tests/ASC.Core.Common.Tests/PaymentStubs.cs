@@ -192,8 +192,9 @@ internal static class PaymentStubs
     }
 
     /// <summary>
-    /// What the accounting service answers on the customer reads (<c>customer/by-name/{name}/...</c>) for a portal it
-    /// has no customer for: 404 with the customer named in <c>detail</c>.
+    /// What the accounting service answers on the routes with the customer name in them (<c>customer/by-name/{name}/...</c>,
+    /// <c>serviceLimit/by-customer-name/{name}/...</c>) for a portal it has no customer for: 404 with the customer named
+    /// in <c>detail</c>.
     /// </summary>
     public static StubResponse CustomerNotFound(string portalId = "portal-1")
     {

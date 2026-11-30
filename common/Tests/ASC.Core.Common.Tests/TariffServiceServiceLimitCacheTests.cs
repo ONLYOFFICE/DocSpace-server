@@ -69,8 +69,7 @@ public class TariffServiceServiceLimitCacheTests : TariffServiceServiceLimitTest
     [Fact]
     public async Task GetCachedParticipantServiceLimits_PortalNotACustomer_ReturnsEmpty()
     {
-        var (tariffService, handler) = await CreateTariffServiceAsync(new Balance(),
-            _ => Reply(HttpStatusCode.BadRequest, "Customer not found"));
+        var (tariffService, handler) = await CreateTariffServiceAsync(new Balance(), _ => CustomerNotFound());
 
         var serviceLimits = await tariffService.GetCachedParticipantServiceLimitsAsync(TenantId, "ai-services");
 

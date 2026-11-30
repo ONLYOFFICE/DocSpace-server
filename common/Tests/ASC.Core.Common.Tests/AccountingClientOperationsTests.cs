@@ -109,12 +109,33 @@ public class AccountingClientOperationsTests
     public async Task GetCustomerOperations_TypeTheClientDoesNotKnow_ReadsAsUnknownAndKeepsThePage()
     {
         var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
-            """{"collection":[{"type":"Deposit"},{"type":"SubscriptionRefund"},{"type":"goodwillCredit"},{"type":4}],"totalQuantity":4}"""));
+            """{"collection":[{"type":"Deposit"},{"type":"SubscriptionRefund"},{"type":"goodwillCredit"},{"type":4},{"type":99},{"type":"4"},{"type":null}],"totalQuantity":7}"""));
 
         var report = await client.GetCustomerOperationsAsync("portal-1", new OperationFilter());
 
         report.Collection.Select(operation => operation.Type).Should().Equal(
-            OperationType.Deposit, OperationType.Unknown, OperationType.GoodwillCredit, OperationType.Deposit);
+            OperationType.Deposit, OperationType.Unknown, OperationType.GoodwillCredit, OperationType.Deposit,
+            OperationType.Unknown, OperationType.Unknown, OperationType.Unknown);
+    }
+
+    [Fact]
+    public void OperationType_OutsideTheAccountingAnswer_RefusesANameItDoesNotKnow()
+    {
+        // The tolerant reading is for the accounting answer only; a DocSpace request with a misspelt type stays a 400.
+        var act = () => JsonSerializer.Deserialize<OperationType>("\"GoodwilCredit\"", JsonSerializerOptions.Web);
+
+        act.Should().Throw<JsonException>();
+    }
+
+    [Fact]
+    public void OperationType_IsWrittenByName_InTheAccountingModelAndOutsideIt()
+    {
+        foreach (var type in Enum.GetValues<OperationType>())
+        {
+            JsonSerializer.Serialize(type, JsonSerializerOptions.Web).Should().Be($"\"{type}\"");
+            JsonSerializer.Serialize(new Operation { Type = type }, JsonSerializerOptions.Web)
+                .Should().Contain($"\"type\":\"{type}\"");
+        }
     }
 
     [Fact]

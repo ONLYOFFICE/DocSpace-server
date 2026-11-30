@@ -299,6 +299,19 @@ public class AccountingClientTests
         handler.CallCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetRequest_BadRequestThatNamesNothingMissing_IsRetried()
+    {
+        // Only a 400 that says "not found" is definitive; any other 400 of a GET is asked again.
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"title":"Bad request","status":400,"detail":"The request is not valid"}"""));
+
+        var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<AccountingException>();
+        handler.CallCount.Should().Be(3);
+    }
+
     [Theory]
     [InlineData("""{"title":"Resource not found","status":404}""")]
     [InlineData("""{"title":"Resource not found","status":404,"detail":"Customer 'portal-1' has no wallet","code":"not_found"}""")]

@@ -142,9 +142,10 @@ public class AccountingClientServiceLimitErrorTests
     }
 
     [Fact]
-    public async Task UpdateServiceLimit_UnknownId_ThrowsNotFound()
+    public async Task UpdateServiceLimit_UnknownIdAs400OfTheOlderRoute_ThrowsNotFound()
     {
-        // A read of a missing limit answers 404, an update or a deletion 400 with this detail; both mean the same.
+        // The older PUT serviceLimit with the id in the body answered a missing limit with 400 and this detail; it
+        // means the same as the 404 of PUT serviceLimit/{id}.
         var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
             """{"title":"Bad request","status":400,"detail":"Service limit '42' not found","instance":"/api/serviceLimit"}"""));
 
@@ -154,8 +155,33 @@ public class AccountingClientServiceLimitErrorTests
     }
 
     [Fact]
+    public async Task UpdateServiceLimit_UnknownIdAs404_ThrowsNotFound()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NotFound,
+            """{"title":"Resource not found","status":404,"detail":"Service limit '42' not found","instance":"/api/serviceLimit/42","code":"not_found"}"""));
+
+        var act = async () => await client.UpdateServiceLimitAsync(42, 1m, null, null);
+
+        await act.Should().ThrowExactlyAsync<AccountingNotFoundException>();
+        handler.CallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task DeleteServiceLimit_UnknownIdAs404_ThrowsNotFound()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NotFound,
+            """{"title":"Resource not found","status":404,"detail":"Service limit '42' not found","instance":"/api/serviceLimit/42","code":"not_found"}"""));
+
+        var act = async () => await client.DeleteServiceLimitAsync(42);
+
+        await act.Should().ThrowExactlyAsync<AccountingNotFoundException>();
+        handler.CallCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task GetTotalServiceLimit_UnknownCustomer_ThrowsCustomerNotFoundWithoutRetry()
     {
+        // The older by-customer routes answered a customer they did not know with 400.
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
             """{"title":"Bad request","status":400,"detail":"Customer account 'portal-1' not found"}"""));
 
@@ -206,9 +232,10 @@ public class AccountingClientServiceLimitErrorTests
     [Fact]
     public async Task GetTotalServiceLimit_NoLimitSet_ThrowsNotFoundWithoutRetry()
     {
-        // A missing limit is a definitive result, so the GET must not be retried.
+        // A missing limit is a definitive result, so the GET must not be retried. The detail starts with "Customer" but
+        // names no missing customer: it is the answer the accounting service gives a customer without a total limit.
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NotFound,
-            """{"title":"Resource not found","status":404,"detail":"Customer 'portal-1' has no total limit on group 'ai-services'"}"""));
+            """{"title":"Resource not found","status":404,"detail":"Customer 'portal-1' has no total limit on service 'ai-services'","instance":"/api/serviceLimit/by-customer-name/portal-1/by-group-name/ai-services/total","code":"not_found"}"""));
 
         var act = async () => await client.GetTotalServiceLimitAsync("portal-1", "ai-services", includeUsage: true);
 
@@ -220,7 +247,7 @@ public class AccountingClientServiceLimitErrorTests
     public async Task GetServiceLimit_UnknownId_ThrowsNotFoundWithoutRetry()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NotFound,
-            """{"title":"Resource not found","status":404}"""));
+            """{"title":"Resource not found","status":404,"detail":"Service limit '999999' not found","instance":"/api/serviceLimit/999999","code":"not_found"}"""));
 
         var act = async () => await client.GetServiceLimitAsync(999999);
 
