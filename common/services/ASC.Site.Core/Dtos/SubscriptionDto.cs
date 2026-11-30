@@ -73,12 +73,8 @@ public enum SubscribeResult
 [JsonConverter(typeof(JsonStringEnumConverter<SubscribeType>))]
 public enum SubscribeType
 {
-    /// <summary>The list every subscription form of the site uses.</summary>
     Common = 0,
-
-    /// <summary>A list the site declares but never writes; kept because the mailing system may still read it.</summary>
     AppServer = 1,
-
-    /// <summary>A list the site declares but never writes; kept because the mailing system may still read it.</summary>
-    Opensource = 2
+    Opensource = 2,
+    SecurityAlerts = 3
 }
