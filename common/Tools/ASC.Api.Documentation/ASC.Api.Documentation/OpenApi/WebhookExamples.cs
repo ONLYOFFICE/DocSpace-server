@@ -50,6 +50,10 @@ namespace ASC.Api.Documentation;
 /// <c>{{! body FileDelivery: payload.id=12, payload.title }}</c> (<c>*</c> for those of every delivery). Anything the
 /// run cannot fill fails it, rather than leaving a page without its tab or with a broken example.
 /// </para>
+/// <para>
+/// The lines between <c>{{! sorted }}</c> and <c>{{! /sorted }}</c> are put in ordinal order once filled in: a list
+/// whose order depends on a variable, such as imports that name the delivery model next to fixed names.
+/// </para>
 /// </remarks>
 internal sealed class WebhookExamples
 {
@@ -73,6 +77,8 @@ internal sealed class WebhookExamples
     private static readonly Regex _field = new(@"^\{\{!\s*field\s+(\S+?)\s*:\s*(.+?)\s*\}\}$", RegexOptions.Compiled);
 
     private static readonly Regex _body = new(@"^\{\{!\s*body\s+(\S+?)\s*:\s*(.+?)\s*\}\}$", RegexOptions.Compiled);
+
+    private static readonly Regex _sorted = new(@"^\{\{!\s*(/?)sorted\s*\}\}$", RegexOptions.Compiled);
 
     private readonly IReadOnlyList<Template> _templates;
 
@@ -141,6 +147,8 @@ internal sealed class WebhookExamples
         var code = new List<string>();
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         var bodies = new Dictionary<string, IReadOnlyList<BodyProperty>>(StringComparer.Ordinal);
+        var runs = new List<SortedRun>();
+        int? sortedFrom = null;
 
         foreach (var line in lines)
         {
@@ -149,6 +157,30 @@ internal sealed class WebhookExamples
             // a comment takes its line, so the line goes with it, as a standalone Mustache tag does
             if (trimmed.StartsWith("{{!", StringComparison.Ordinal) && trimmed.EndsWith("}}", StringComparison.Ordinal))
             {
+                var sorted = _sorted.Match(trimmed);
+
+                if (sorted.Success)
+                {
+                    if (sorted.Groups[1].Value.Length == 0)
+                    {
+                        sortedFrom = sortedFrom is null
+                            ? code.Count
+                            : throw new Exception($"The {tab.Label} webhook example opens a sorted run inside another: {path}");
+                    }
+                    else
+                    {
+                        if (sortedFrom is not { } start || start == code.Count)
+                        {
+                            throw new Exception($"The {tab.Label} webhook example closes a sorted run it has not opened, or an empty one: {path}");
+                        }
+
+                        runs.Add(new SortedRun(start, code.Count - start));
+                        sortedFrom = null;
+                    }
+
+                    continue;
+                }
+
                 var field = _field.Match(trimmed);
 
                 if (field.Success && !fields.TryAdd(field.Groups[1].Value, field.Groups[2].Value))
@@ -183,6 +215,12 @@ internal sealed class WebhookExamples
             code.Add(line);
         }
 
+        if (sortedFrom is not null)
+        {
+            throw new Exception($"The {tab.Label} webhook example opens a sorted run it does not close: {path}");
+        }
+
+        var leading = code.TakeWhile(string.IsNullOrWhiteSpace).Count();
         var example = MarkdownSlicer.Trim(code);
 
         if (example.Count == 0)
@@ -190,7 +228,15 @@ internal sealed class WebhookExamples
             throw new Exception($"The {tab.Label} webhook example is empty: {path}");
         }
 
-        return new Template(tab, path, example, fields, bodies);
+        // the runs count the lines before the blank ones around the example are trimmed off
+        runs = [.. runs.Select(run => run with { Start = run.Start - leading })];
+
+        if (runs.Any(run => run.Start < 0 || run.Start + run.Count > example.Count))
+        {
+            throw new Exception($"The {tab.Label} webhook example has a sorted run outside its code: {path}");
+        }
+
+        return new Template(tab, path, example, fields, bodies, runs);
     }
 
     /// <summary>
@@ -289,19 +335,32 @@ internal sealed class WebhookExamples
     private sealed record BodyProperty(string Path, JsonNode? Value);
 
     /// <summary>
-    /// One tab's template: the lines of the example, and by delivery model the field the handler prints and the
-    /// properties of a delivery body.
+    /// The lines of an example, by index and count, that are put in ordinal order once filled in.
+    /// </summary>
+    private sealed record SortedRun(int Start, int Count);
+
+    /// <summary>
+    /// One tab's template: the lines of the example, by delivery model the field the handler prints and the
+    /// properties of a delivery body, and the runs of lines to sort.
     /// </summary>
     private sealed record Template(
         ExampleTabs.Tab Tab,
         string Path,
         IReadOnlyList<string> Lines,
         IReadOnlyDictionary<string, string> Fields,
-        IReadOnlyDictionary<string, IReadOnlyList<BodyProperty>> Bodies)
+        IReadOnlyDictionary<string, IReadOnlyList<BodyProperty>> Bodies,
+        IReadOnlyList<SortedRun> Sorted)
     {
         public IReadOnlyList<string> Render(WebhookMarkdown.WebhookPage page, JsonObject schemas)
         {
-            return [.. Lines.Select(line => _variable.Replace(line, variable => Value(variable.Groups[1].Value, page, schemas)))];
+            var lines = Lines.Select(line => _variable.Replace(line, variable => Value(variable.Groups[1].Value, page, schemas))).ToList();
+
+            foreach (var run in Sorted)
+            {
+                lines.Sort(run.Start, run.Count, StringComparer.Ordinal);
+            }
+
+            return lines;
         }
 
         private string Value(string variable, WebhookMarkdown.WebhookPage page, JsonObject schemas)
