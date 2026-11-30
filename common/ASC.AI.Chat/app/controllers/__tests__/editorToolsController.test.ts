@@ -50,14 +50,17 @@ vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
 vi.mock("../../tools/systemTools.js", () => ({
   systemToolsSource: { getServerTypes: () => ["docspace", "custom-mcp"] },
 }));
+// The .NET tools' prompt fragment, read next to the catalog.
+const prompts = vi.hoisted(() => ({ safeGetToolsPrompt: vi.fn() }));
 vi.mock("../../tools/httpToolsAdapter.js", () => ({
   DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE: "docspace-integration-approval",
   HttpToolsAdapter: class {},
+  safeGetToolsPrompt: prompts.safeGetToolsPrompt,
 }));
 
 const upstream = useUpstream();
 const { aiServiceBaseUrl } = await import("../../storage/httpClient.js");
-const { requestContextMiddleware, shouldForwardHeadersToProvider } =
+const { getKnowledgeRoomIds, requestContextMiddleware, shouldForwardHeadersToProvider } =
   await import("../../requestContext.js");
 const { editorToolsController } = await import("../editorToolsController.js");
 // After the adapter mock exists: the schema helper loads the library through apiCatalog.ts.
@@ -98,9 +101,23 @@ const offered = {
   "docspace-integration": [{ name: "docspace_web_crawling" }, { name: "docspace_list_rooms" }],
 };
 
+// The .NET side offers the knowledge search only for the knowledge bases the request names.
+const KNOWLEDGE_SEARCH = "onlyoffice_knowledge_search";
+function offerKnowledgeSearchWhenScoped(): void {
+  adapter.getTools.mockImplementation(() =>
+    Promise.resolve(
+      (getKnowledgeRoomIds().length > 0
+        ? { ...offered, "docspace-integration": [{ name: KNOWLEDGE_SEARCH }] }
+        : offered) as never,
+    ),
+  );
+}
+
 beforeEach(() => {
   mockReset(adapter);
   adapter.getTools.mockResolvedValue(offered as never);
+  prompts.safeGetToolsPrompt.mockReset();
+  prompts.safeGetToolsPrompt.mockResolvedValue("");
 });
 
 describe("editorToolsController.list", () => {
@@ -166,6 +183,7 @@ describe("editorToolsController.list", () => {
           requireApproval: false,
         },
       ],
+      prompt: "",
     });
     expect(JSON.stringify(reply.body)).not.toContain("mcp.internal");
     expect(responseViolations("aiEditorToolsList", 200, reply.body)).toEqual([]);
@@ -188,8 +206,73 @@ describe("editorToolsController.list", () => {
 
     const reply = await invoke(editorToolsController.list, { method: "GET" });
 
-    expect(reply.body).toEqual({ tools: [] });
+    expect(reply.body).toEqual({ tools: [], prompt: "" });
     expect(responseViolations("aiEditorToolsList", 200, reply.body)).toEqual([]);
+  });
+
+  it("answers the tools' prompt fragment next to the catalog", async () => {
+    prompts.safeGetToolsPrompt.mockResolvedValue("Search the knowledge base first.");
+
+    const reply = await invoke(inContext(editorToolsController.list), {
+      method: "GET",
+      query: { entityId: "17" },
+    });
+
+    expect(reply.status).toBe(200);
+    expect((reply.body as { prompt: string }).prompt).toBe("Search the knowledge base first.");
+    expect(responseViolations("aiEditorToolsList", 200, reply.body)).toEqual([]);
+    expect(prompts.safeGetToolsPrompt).toHaveBeenCalledWith(expect.anything(), "17", []);
+  });
+
+  it.each([
+    ["absent", {}, []],
+    ["one value", { knowledgeRoomIds: "12" }, [12]],
+    [
+      "repeated, with duplicates and values that name no room",
+      { knowledgeRoomIds: ["12", "9abc", "-3", "0", "13", "12"] },
+      [12, 13],
+    ],
+  ])("scopes the catalog to the knowledge bases when knowledgeRoomIds is %s", async (_what, query, ids) => {
+    let seen: number[] | undefined;
+    adapter.getTools.mockImplementation(() => {
+      seen = getKnowledgeRoomIds();
+      return Promise.resolve(offered as never);
+    });
+
+    const reply = await invoke(inContext(editorToolsController.list), { method: "GET", query });
+
+    expect(reply.status).toBe(200);
+    expect(seen).toEqual(ids);
+  });
+
+  it("reads the first 20 knowledge bases only", async () => {
+    let seen: number[] | undefined;
+    adapter.getTools.mockImplementation(() => {
+      seen = getKnowledgeRoomIds();
+      return Promise.resolve(offered as never);
+    });
+    const sent = Array.from({ length: 25 }, (_, i) => String(i + 1));
+
+    await invoke(inContext(editorToolsController.list), {
+      method: "GET",
+      query: { knowledgeRoomIds: sent },
+    });
+
+    expect(seen).toEqual(sent.slice(0, 20).map(Number));
+  });
+
+  it("lists the knowledge search only for a request that names knowledge bases", async () => {
+    offerKnowledgeSearchWhenScoped();
+    const names = (body: unknown) => (body as { tools: { name: string }[] }).tools.map((t) => t.name);
+
+    const unscoped = await invoke(inContext(editorToolsController.list), { method: "GET" });
+    const scoped = await invoke(inContext(editorToolsController.list), {
+      method: "GET",
+      query: { knowledgeRoomIds: ["12"] },
+    });
+
+    expect(names(unscoped.body)).not.toContain(KNOWLEDGE_SEARCH);
+    expect(names(scoped.body)).toContain(KNOWLEDGE_SEARCH);
   });
 
   it("answers 500 when the adapter fails", async () => {
@@ -308,6 +391,46 @@ describe("editorToolsController.call", () => {
     expect(reply.body).toEqual({ error });
     expect(responseViolations("aiEditorToolsCall", status, reply.body)).toEqual([]);
     expect(adapter.getTools).not.toHaveBeenCalled();
+    expect(adapter.callTool).not.toHaveBeenCalled();
+  });
+
+  it("runs the knowledge search over the knowledge bases the body names", async () => {
+    gateAnswers(404);
+    offerKnowledgeSearchWhenScoped();
+    let seen: number[] | undefined;
+    adapter.callTool.mockImplementation(() => {
+      seen = getKnowledgeRoomIds();
+      return Promise.resolve("[]");
+    });
+
+    const reply = await call({
+      name: KNOWLEDGE_SEARCH,
+      arguments: { query: "vacation policy" },
+      knowledgeRoomIds: [12, "13", "x", 12],
+    });
+
+    expect(reply.status).toBe(200);
+    expect(responseViolations("aiEditorToolsCall", 200, reply.body)).toEqual([]);
+    expect(adapter.callTool).toHaveBeenCalledWith(
+      KNOWLEDGE_SEARCH,
+      { query: "vacation policy" },
+      undefined,
+    );
+    expect(seen).toEqual([12, 13]);
+  });
+
+  it.each([
+    ["absent", {}],
+    ["empty", { knowledgeRoomIds: [] }],
+    ["not a list of ids", { knowledgeRoomIds: "twelve" }],
+  ])("answers 400 to the knowledge search when knowledgeRoomIds is %s", async (_what, extra) => {
+    gateAnswers(404);
+    offerKnowledgeSearchWhenScoped();
+
+    const reply = await call({ name: KNOWLEDGE_SEARCH, arguments: { query: "q" }, ...extra });
+
+    expect(reply.status).toBe(400);
+    expect(reply.body).toEqual({ error: "Unknown tool name" });
     expect(adapter.callTool).not.toHaveBeenCalled();
   });
 
