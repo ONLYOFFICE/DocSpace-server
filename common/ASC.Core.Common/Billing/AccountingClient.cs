@@ -69,21 +69,21 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
         return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration));
     }
 
-    public async Task CloseCustomerSessionAsync(int sessionId)
+    public async Task CloseCustomerSessionAsync(long sessionId)
     {
         EnsureConfigured();
 
         await accountingApi.CloseCustomerSessionAsync(sessionId);
     }
 
-    public async Task<Session> ExtendCustomerSessionAsync(int sessionId, int duration)
+    public async Task<Session> ExtendCustomerSessionAsync(long sessionId, int duration)
     {
         EnsureConfigured();
 
         return await accountingApi.ExtendCustomerSessionAsync(sessionId, new SessionExtendOperation(duration));
     }
 
-    public async Task CompleteCustomerSessionAsync(string portalId, string serviceName, int sessionId, int quantity,
+    public async Task CompleteCustomerSessionAsync(string portalId, string serviceName, long sessionId, int quantity,
         string customerParticipantName, Dictionary<string, string> metadata = null)
     {
         EnsureConfigured();
@@ -949,7 +949,7 @@ public class Session
     /// <summary>
     /// Unique identifier of the session.
     /// </summary>
-    public int SessionId { get; init; }
+    public long SessionId { get; init; }
 
     /// <summary>
     /// Amount reserved for the session.
@@ -1924,7 +1924,7 @@ public record SessionExtendOperation(int Duration);
 public record SessionCompleteOperation(
     string CustomerName,
     string ServiceName,
-    int SessionId,
+    long SessionId,
     int Quantity,
     string CustomerParticipantName,
     Dictionary<string, string> Metadata);

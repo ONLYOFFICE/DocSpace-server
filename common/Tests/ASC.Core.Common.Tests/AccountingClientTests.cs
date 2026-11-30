@@ -103,6 +103,32 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task Session_IdAboveTheIntRange_IsReadAndSentWhole()
+    {
+        // The accounting service numbers its sessions as int64.
+        const long sessionId = 2147483648L;
+        var (client, handler) = CreateAccountingClient(request => request.Uri.AbsolutePath.EndsWith("/close", StringComparison.Ordinal)
+            ? Reply(HttpStatusCode.NoContent, "")
+            : Reply(HttpStatusCode.OK, $$"""{"sessionId":{{sessionId}},"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        var opened = await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+        var extended = await client.ExtendCustomerSessionAsync(opened.SessionId, 600);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/2147483648/extend");
+
+        await client.CompleteCustomerSessionAsync("portal-1", "backup", extended.SessionId, 1, "3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+        using (var body = JsonDocument.Parse(handler.LastRequestBody!))
+        {
+            body.RootElement.GetProperty("sessionId").GetInt64().Should().Be(sessionId);
+        }
+
+        await client.CloseCustomerSessionAsync(opened.SessionId);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/2147483648/close");
+
+        opened.SessionId.Should().Be(sessionId);
+        extended.SessionId.Should().Be(sessionId);
+    }
+
+    [Fact]
     public async Task GetProductPriceInfo_SendsNamesInOneRequest_AndLeavesUnknownServicesOut()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, ServicesPage(totalQuantity: 2,
