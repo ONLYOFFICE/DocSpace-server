@@ -269,9 +269,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                         if (isNeedSendActions)
                         {
                             var action = isRoom
-                                ? folder.FolderType == FolderType.AiRoom
-                                    ? MessageAction.AgentDeleted
-                                    : MessageAction.RoomDeleted
+                                ? folder.FolderType.RoomDeletedAction()
                                 : MessageAction.ThirdPartyDeleted;
 
                             await filesMessageService.SendAsync(action, folder, _headers, folder.Id.ToString(), folder.ProviderKey);
@@ -376,7 +374,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                                 {
                                     await notifyClient.SendRoomRemovedAsync(folder, aces, authContext.CurrentAccount.ID);
                                     await filesMessageService.SendAsync(
-                                        folder.FolderType == FolderType.AiRoom ? MessageAction.AgentDeleted : MessageAction.RoomDeleted,
+                                        folder.FolderType.RoomDeletedAction(),
                                         folder,
                                         _headers,
                                         folder.Title);
@@ -484,7 +482,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                                     {
                                         await notifyClient.SendRoomRemovedAsync(folder, aces, authContext.CurrentAccount.ID);
                                         await filesMessageService.SendAsync(
-                                            folder.FolderType == FolderType.AiRoom ? MessageAction.AgentDeleted : MessageAction.RoomDeleted,
+                                            folder.FolderType.RoomDeletedAction(),
                                             folder,
                                             _headers,
                                             folder.Title);

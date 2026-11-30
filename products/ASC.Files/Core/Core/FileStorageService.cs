@@ -1093,7 +1093,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         await filesMessageService.SendAsync(
-            folder.FolderType == FolderType.AiRoom ? MessageAction.AgentCreated : MessageAction.RoomCreated,
+            folder.FolderType.RoomCreatedAction(),
             folder,
             folder.Title);
 
@@ -1672,7 +1672,7 @@ public class FileStorageService //: IFileStorageService
                 if (isRoom)
                 {
                     await filesMessageService.SendAsync(
-                        folder.FolderType == FolderType.AiRoom ? MessageAction.AgentRenamed : MessageAction.RoomRenamed,
+                        folder.FolderType.RoomRenamedAction(),
                         oldTitle,
                         folder,
                         folder.Title);
@@ -1834,7 +1834,7 @@ public class FileStorageService //: IFileStorageService
             if (renamedFolder.IsRoom)
             {
                 await filesMessageService.SendAsync(
-                    folder.FolderType == FolderType.AiRoom ? MessageAction.AgentRenamed : MessageAction.RoomRenamed,
+                    folder.FolderType.RoomRenamedAction(),
                     oldTitle,
                     renamedFolder,
                     renamedFolder.Title);

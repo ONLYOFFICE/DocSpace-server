@@ -115,7 +115,7 @@ lifecycle and settings, room links, room members, forms (see `form-filling-workf
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
 - **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
-- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, and the agent actions `AgentCreated` and `AgentRenamed`
+- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (also written for an AI project), the skill set actions `SkillSetCreated` and `SkillSetRenamed` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated` and `KnowledgeBaseRenamed` (a Knowledge room)
 
 #### Scenario: Room creation, rename, archive and restore
 
@@ -361,10 +361,10 @@ in these events is in `private-rooms`.
 ### Requirement: Location (`context`) of an audit event
 
 The system SHALL set the `context` of an audit event from the module of its action — Files, Folders,
-Rooms, Settings, Contacts, AI agents — and, for Documents events that carry room information, SHALL
-replace it with `Rooms: <room title>` (for `RoomRenamed`, the title before the rename), `AI agents:
-<agent title>` for agent entries, and the root folder title (My documents or Trash) for entries outside
-rooms. No product or "General" prefix is written.
+Rooms, Settings, Contacts, AI Chat — and, for Documents events that carry room information, SHALL
+replace it with `<module>: <room title>` — AI Chat for an AI agent, an AI project, an Instructions or
+a Knowledge room, otherwise Rooms; for a rename, the title before it — and the root folder title (My
+documents or Trash) outside rooms. No product or "General" prefix is written.
 
 #### Scenario: Action inside a room
 
@@ -375,6 +375,12 @@ rooms. No product or "General" prefix is written.
 
 - **WHEN** a file is created in My documents
 - **THEN** the event's `context` is the title of the My documents root
+
+#### Scenario: AI Chat entries
+
+- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, or a file is uploaded to an Instructions room
+- **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted` ("AI agent created", "Skill set created", "Knowledge base created" …), in the AI Chat location (`location` `Agents`), never `RoomCreated`
+- **AND** their `context` is `AI Chat: <title>` — for a rename the title before it, for the file the title of the Instructions room
 
 ### Requirement: Reading the audit trail
 

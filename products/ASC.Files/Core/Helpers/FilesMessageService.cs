@@ -384,7 +384,7 @@ public class FilesMessageService(
             ? folder
             : parents.FirstOrDefault(x => x.IsRoom);
 
-        var desc = GetEventDescription(action, oldTitle, userid, userRole, room?.Id ?? -1, room?.Title, room is { FolderType: FolderType.AiRoom }, entry.CreateBy);
+        var desc = GetEventDescription(action, oldTitle, userid, userRole, room?.Id ?? -1, room?.Title, room?.FolderType, entry.CreateBy);
 
         if (room is { SettingsPrivate: true })
         {
@@ -454,25 +454,26 @@ public class FilesMessageService(
 
         var (roomId, roomTitle, folderType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(entry);
 
-        var desc = GetEventDescription(action, oldTitle, userid, userRole, roomId, roomTitle, folderType == FolderType.AiRoom);
+        var desc = GetEventDescription(action, oldTitle, userid, userRole, roomId, roomTitle, folderType);
         var json = JsonSerializer.Serialize(desc, _serializerOptions);
 
         return new FileEntryData(json, null);
     }
 
-    private static EventDescription<T> GetEventDescription<T>(MessageAction action, string oldTitle, Guid userid, FileShare userRole, T roomId, string roomTitle, bool isAgent, Guid? createBy = null)
+    private static EventDescription<T> GetEventDescription<T>(MessageAction action, string oldTitle, Guid userid, FileShare userRole, T roomId, string roomTitle, FolderType? roomType, Guid? createBy = null)
     {
         var desc = new EventDescription<T>
         {
             RoomId = roomId,
             RoomTitle = roomTitle,
             CreateBy = createBy,
-            IsAgent = isAgent
+            IsAgent = roomType == FolderType.AiRoom,
+            IsAiChat = roomType?.IsAiChatRoom() == true ? true : null
         };
 
         switch (action)
         {
-            case MessageAction.RoomRenamed or MessageAction.AgentRenamed when !string.IsNullOrEmpty(oldTitle):
+            case MessageAction.RoomRenamed or MessageAction.AgentRenamed or MessageAction.SkillSetRenamed or MessageAction.KnowledgeBaseRenamed when !string.IsNullOrEmpty(oldTitle):
                 desc.RoomOldTitle = oldTitle;
                 break;
             case MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomChangeOwner when userid != Guid.Empty:

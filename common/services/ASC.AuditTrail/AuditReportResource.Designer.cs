@@ -169,7 +169,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI agents.
+        ///   Looks up a localized string similar to AI Chat.
         /// </summary>
         public static string AgentsModule {
             get {
@@ -295,7 +295,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI model of AI project {0} changed to {1}.
+        ///   Looks up a localized string similar to AI model of AI agent {0} changed to {1}.
         /// </summary>
         public static string AiProjectProfileAssigned {
             get {
@@ -1119,6 +1119,33 @@ namespace ASC.AuditTrail {
         public static string FileIndexChanged {
             get {
                 return ResourceManager.GetString("FileIndexChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base created.
+        /// </summary>
+        public static string KnowledgeBaseCreated {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base deleted.
+        /// </summary>
+        public static string KnowledgeBaseDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base renamed: {0}.
+        /// </summary>
+        public static string KnowledgeBaseRenamed {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseRenamed", resourceCulture);
             }
         }
         
@@ -2869,7 +2896,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Rooms linked to AI project {0}: [{1}].
+        ///   Looks up a localized string similar to Skill sets and knowledge bases linked to AI agent {0}: [{1}].
         /// </summary>
         public static string RoomsLinkedToAiProject {
             get {
@@ -2887,7 +2914,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Rooms unlinked from AI project {0}: [{1}].
+        ///   Looks up a localized string similar to Skill sets and knowledge bases unlinked from AI agent {0}: [{1}].
         /// </summary>
         public static string RoomsUnlinkedFromAiProject {
             get {
@@ -3090,6 +3117,33 @@ namespace ASC.AuditTrail {
         public static string SetWebSearchSettings {
             get {
                 return ResourceManager.GetString("SetWebSearchSettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set created.
+        /// </summary>
+        public static string SkillSetCreated {
+            get {
+                return ResourceManager.GetString("SkillSetCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set deleted.
+        /// </summary>
+        public static string SkillSetDeleted {
+            get {
+                return ResourceManager.GetString("SkillSetDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set renamed: {0}.
+        /// </summary>
+        public static string SkillSetRenamed {
+            get {
+                return ResourceManager.GetString("SkillSetRenamed", resourceCulture);
             }
         }
         

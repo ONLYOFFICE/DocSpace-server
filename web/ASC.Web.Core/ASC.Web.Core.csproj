@@ -6,6 +6,9 @@
     <NoWarn>1701;1702;NU1701;1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ASC.Notify.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Remove="ModuleManagement\Module.cs" />
     <Compile Remove="Utility\SearchHandlerManager.cs" />
     <Compile Remove="WebZones\IRenderCustomNavigation.cs" />

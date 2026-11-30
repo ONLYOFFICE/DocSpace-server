@@ -70,6 +70,48 @@ public static class DocSpaceHelper
         }
 
         /// <summary>
+        /// A room the audit trail shows under AI Chat: an AI agent, an AI project (shown as an AI agent), a skill set
+        /// (an Instructions room) or a knowledge base (a Knowledge room).
+        /// </summary>
+        public bool IsAiChatRoom()
+        {
+            return folderType is FolderType.AiRoom || folderType.IsAiHubRoom();
+        }
+
+        public MessageAction RoomCreatedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentCreated,
+                FolderType.InstructionsRoom => MessageAction.SkillSetCreated,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCreated,
+                _ => MessageAction.RoomCreated
+            };
+        }
+
+        public MessageAction RoomRenamedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentRenamed,
+                FolderType.InstructionsRoom => MessageAction.SkillSetRenamed,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseRenamed,
+                _ => MessageAction.RoomRenamed
+            };
+        }
+
+        public MessageAction RoomDeletedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentDeleted,
+                FolderType.InstructionsRoom => MessageAction.SkillSetDeleted,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseDeleted,
+                _ => MessageAction.RoomDeleted
+            };
+        }
+
+        /// <summary>
         /// A folder whose files are vectorized for knowledge search: the agent's knowledge folder
         /// or a knowledge room (the whole room is the knowledge base, subfolders included).
         /// </summary>

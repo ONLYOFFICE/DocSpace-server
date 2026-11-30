@@ -661,6 +661,24 @@ public enum MessageAction
     /// </summary>
     RoomFileKeysRevoked = 5165,
 
+    [Description("Skill set created")]
+    SkillSetCreated = 5166,
+
+    [Description("Skill set renamed")]
+    SkillSetRenamed = 5167,
+
+    [Description("Skill set deleted")]
+    SkillSetDeleted = 5168,
+
+    [Description("Knowledge base created")]
+    KnowledgeBaseCreated = 5169,
+
+    [Description("Knowledge base renamed")]
+    KnowledgeBaseRenamed = 5170,
+
+    [Description("Knowledge base deleted")]
+    KnowledgeBaseDeleted = 5171,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

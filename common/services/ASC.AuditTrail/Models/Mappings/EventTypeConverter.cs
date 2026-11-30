@@ -185,7 +185,7 @@ public class EventTypeConverter(
                 
                 switch (dest.Action)
                 {
-                    case (int)MessageAction.AgentRenamed:
+                    case (int)MessageAction.AgentRenamed or (int)MessageAction.SkillSetRenamed or (int)MessageAction.KnowledgeBaseRenamed:
                         newContext = $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomOldTitle}";
                         break;
                     case (int)MessageAction.RoomRenamed:
@@ -193,7 +193,7 @@ public class EventTypeConverter(
                         break;
                     default:
                         {
-                            if (notificationInfo.IsAgent.HasValue && notificationInfo.IsAgent.Value)
+                            if (notificationInfo.IsAiChat == true)
                             {
                                 newContext = $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomTitle}";
                             }
