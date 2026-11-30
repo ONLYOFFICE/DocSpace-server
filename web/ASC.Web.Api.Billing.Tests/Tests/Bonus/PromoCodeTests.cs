@@ -35,7 +35,9 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Bonus;
 
 /// <summary>
 /// Redeeming a promo code (<c>POST payment/promoCode</c>): the code goes to billing, which credits its bonus at once or
-/// later, and a code billing refuses comes back with billing's reason code for the client to show its own text.
+/// later, and a code billing refuses comes back with billing's reason code for the client to show its own text. Until bug
+/// 85527 was fixed, a code was redeemed for a portal whose customer had no payment method set; such a request is now
+/// refused before the code reaches billing.
 /// </summary>
 public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -45,6 +47,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingCreditsTheBonus_ReturnsItAndSendsTheCodeWithTheInitiator()
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Status":"completed","Amount":10.0000,"Currency":"USD","ExpiresAt":"2027-02-07T12:00:00Z"}""");
 
@@ -71,6 +74,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_ExpiryWithoutAnOffsetOrWithAnother_KeepsItsMomentWithAnOffset(string expiresAt)
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             $$"""{"Status":"completed","Amount":10,"Currency":"USD","ExpiresAt":"{{expiresAt}}"}""");
 
@@ -85,6 +89,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_CurrencyInLowerCase_IsPassedOnInUpperCase()
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Status":"completed","Amount":10,"Currency":"usd","ExpiresAt":null}""");
 
@@ -99,6 +104,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_CodeWithSurroundingSpaces_SendsItTrimmed()
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Status":"completed","Amount":10,"Currency":"USD","ExpiresAt":null}""");
 
@@ -114,6 +120,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingCreditsTheBonusLater_ReturnsPendingWithoutExpiry()
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Status":"pending","Amount":5,"Currency":"USD","ExpiresAt":null}""");
 
@@ -132,6 +139,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingRefusesTheCode_ThrowsBadRequestWithTheReasonCode(string answer, string reason)
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute, answer);
 
         // Act
@@ -147,7 +155,11 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     [Fact]
     public async Task ApplyPromoCode_BillingDoesNotKnowThePortal_ThrowsPaymentRequired()
     {
-        // Act: nothing is set for the portal, so billing answers "cannot find" as it does for an unknown portal.
+        // Arrange: the customer has a card, but no answer is set for the code, so billing answers "cannot find" as it
+        // does for an unknown portal.
+        Payments.Customer(Owner.Email);
+
+        // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
             async () => await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken));
 
@@ -161,6 +173,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingFailsOnItsSide_ThrowsPaymentRequiredNotARefusal()
     {
         // Arrange: promo_failed comes in the shape of a refusal, but the code may have been redeemed all the same.
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Message":"error: promo_failed","Code":"promo_failed"}""");
 
@@ -194,6 +207,7 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
     {
         // Arrange
         var code = new string('A', 100);
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             """{"Status":"completed","Amount":10,"Currency":"USD","ExpiresAt":null}""");
 
@@ -215,6 +229,47 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
         // Assert: refused by the length check, not by billing.
         exception.ErrorCode.Should().Be(400);
         exception.ErrorContent!.ToString().Should().Contain("The field PromoCode must be a string with a maximum length of 100.");
+        PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
+    }
+
+    // The web client offers the promo code field only once a payment method is set; the API refuses the same way. The
+    // code itself would be accepted, so only the check of the payment method can stop it.
+    [Theory]
+    [Trait("Bug", "85527")]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task ApplyPromoCode_PaymentMethodNotSet_ThrowsPaymentRequiredWithoutAskingBilling(int paymentMethodStatus)
+    {
+        // Arrange
+        Payments.Customer(Owner.Email, paymentMethodStatus);
+        Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
+            """{"Status":"completed","Amount":1,"Currency":"USD","ExpiresAt":null}""");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(402);
+        exception.ErrorContent!.ToString().Should().Contain("payment_method_required");
+        PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
+    }
+
+    [Fact]
+    [Trait("Bug", "85527")]
+    public async Task ApplyPromoCode_PortalIsNotABillingCustomer_ThrowsNotFoundWithoutAskingBilling()
+    {
+        // Arrange: no customer is set, so billing answers "cannot find" for the customer of the portal.
+        Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
+            """{"Status":"completed","Amount":1,"Currency":"USD","ExpiresAt":null}""");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
         PaymentCalls.Should().NotContain(c => c.Route == ApplyPromoCodeRoute);
     }
 }

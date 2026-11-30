@@ -52,6 +52,7 @@ public class SubscriptionRulesTests
     [Theory]
     [InlineData(SubscribeType.AppServer, SubscribeType.AppServer)]
     [InlineData(SubscribeType.Opensource, SubscribeType.Opensource)]
+    [InlineData(SubscribeType.SecurityAlerts, SubscribeType.SecurityAlerts)]
     [InlineData(null, SubscribeType.Common)]
     public void SubscribeType_IsTheListOfTheRequestOrCommon(SubscribeType? fromId, SubscribeType expected)
     {
@@ -126,5 +127,8 @@ public class SubscriptionRulesTests
 
         JsonSerializer.Serialize(new SubscribeResponseDto("user@example.com", SubscribeType.AppServer, SubscribeResult.Updated), JsonSerializerOptions.Web)
             .Should().Be("""{"email":"user@example.com","type":"AppServer","result":"updated"}""");
+
+        JsonSerializer.Serialize(new SubscribeResponseDto("user@example.com", SubscribeType.SecurityAlerts, SubscribeResult.Added), JsonSerializerOptions.Web)
+            .Should().Be("""{"email":"user@example.com","type":"SecurityAlerts","result":"added"}""");
     }
 }
