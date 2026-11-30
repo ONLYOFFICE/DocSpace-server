@@ -151,6 +151,9 @@ skill re-checks usage through LSP on every run anyway.
   band), otherwise that compiler skips the analyzer with CS9057 — a new warning, and the analyzer silently stops
   checking. A local build on a newer SDK stays green and hides it. Recheck: the file version of
   `<dotnet root>/sdk/<version>/Roslyn/bincore/Microsoft.CodeAnalysis.dll` of the oldest SDK used by CI/packaging.
+  Without a central pin, the test projects that reference WireMock.Net get Roslyn 4.8.0 through WireMock.Net.ProtoBuf ->
+  ProtoBufJsonConverter; that is deliberate (the comment in `Directory.Packages.props`). Recheck after a WireMock.Net
+  update: `Microsoft.CodeAnalysis.Common` in `web/ASC.Web.Api.Tests/obj/project.assets.json`, and the restore audit.
 
 ## Microsoft.Build
 

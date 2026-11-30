@@ -99,7 +99,8 @@ public class SwaggerSuccessApiResponseFilterTests
 
     /// <summary>
     /// A schema with no type is "any JSON value" only when it carries none of the keywords that constrain it. Each case
-    /// sets one keyword on an otherwise empty schema; none of them may be documented as <c>JsonValueWrapper</c>.
+    /// sets one keyword on an otherwise empty schema; the response is then wrapped around that schema itself, so the
+    /// keyword is kept, and is documented neither as <c>JsonValueWrapper</c> nor as <c>ObjectWrapper</c>.
     /// </summary>
     public static TheoryData<string> KeywordsOfAConstrainedSchema =>
     [
@@ -109,7 +110,7 @@ public class SwaggerSuccessApiResponseFilterTests
 
     [Theory]
     [MemberData(nameof(KeywordsOfAConstrainedSchema))]
-    public void Filter_ASchemaWithAConstrainingKeyword_IsNotAnyJsonValue(string keyword)
+    public void Filter_ASchemaWithAConstrainingKeyword_KeepsTheSchemaInItsWrapper(string keyword)
     {
         var schema = new OpenApiSchema();
         switch (keyword)
@@ -162,7 +163,10 @@ public class SwaggerSuccessApiResponseFilterTests
                 break;
         }
 
-        WrapperOf(schema).Should().NotBe("JsonValueWrapper");
+        var wrapped = Wrap(schema, out _);
+
+        // Not a named wrapper (JsonValueWrapper, ObjectWrapper): an inline one whose response is the schema with its keyword.
+        wrapped.Should().BeOfType<OpenApiSchema>().Which.Properties!["response"].Should().BeSameAs(schema);
     }
 
     [Theory]
@@ -172,12 +176,30 @@ public class SwaggerSuccessApiResponseFilterTests
     {
         var schema = nullType ? new OpenApiSchema { Type = JsonSchemaType.Null } : new OpenApiSchema();
 
-        WrapperOf(schema).Should().Be("JsonValueWrapper");
+        Wrap(schema, out _).Should().BeOfType<OpenApiSchemaReference>().Which.Reference.Id.Should().Be("JsonValueWrapper");
     }
 
-    // Runs the filter on a document of one GET operation whose 200 response has the given schema, and returns the name
-    // of the schema the response refers to afterwards.
-    private static string? WrapperOf(OpenApiSchema schema)
+    /// <summary>
+    /// A schema with a type is never "any JSON value", however few keywords it has: a primitive keeps its own wrapper.
+    /// </summary>
+    [Theory]
+    [InlineData(JsonSchemaType.String, null, "StringWrapper")]
+    [InlineData(JsonSchemaType.Boolean, null, "BooleanWrapper")]
+    [InlineData(JsonSchemaType.Integer, "int32", "Int32Wrapper")]
+    [InlineData(JsonSchemaType.String | JsonSchemaType.Null, null, "StringNullableWrapper")]
+    public void Filter_ATypedPrimitiveSchema_GetsItsPrimitiveWrapper(JsonSchemaType type, string? format, string wrapper)
+    {
+        var schema = new OpenApiSchema { Type = type, Format = format };
+
+        var wrapped = Wrap(schema, out var schemas);
+
+        wrapped.Should().BeOfType<OpenApiSchemaReference>().Which.Reference.Id.Should().Be(wrapper);
+        ((OpenApiSchema)schemas[wrapper]).Properties!["response"].Type.Should().Be(type);
+    }
+
+    // Runs the filter on a document of one GET operation whose 200 response has the given schema, and returns the schema
+    // the response has afterwards, with the component schemas the filter wrote.
+    private static IOpenApiSchema Wrap(OpenApiSchema schema, out IDictionary<string, IOpenApiSchema> schemas)
     {
         var operation = new OpenApiOperation
         {
@@ -190,9 +212,10 @@ public class SwaggerSuccessApiResponseFilterTests
                 }
             }
         };
+        schemas = new Dictionary<string, IOpenApiSchema>();
         var document = new Microsoft.OpenApi.OpenApiDocument
         {
-            Components = new OpenApiComponents { Schemas = new Dictionary<string, IOpenApiSchema>() },
+            Components = new OpenApiComponents { Schemas = schemas },
             Paths = new OpenApiPaths
             {
                 ["/probe"] = new OpenApiPathItem { Operations = new Dictionary<HttpMethod, OpenApiOperation> { [HttpMethod.Get] = operation } }
@@ -201,7 +224,7 @@ public class SwaggerSuccessApiResponseFilterTests
 
         new SwaggerSuccessApiResponseFilter().Apply(document, null!);
 
-        return (operation.Responses["200"].Content!["application/json"].Schema as OpenApiSchemaReference)?.Reference.Id;
+        return operation.Responses["200"].Content!["application/json"].Schema!;
     }
 
     private static Microsoft.OpenApi.OpenApiDocument Generate(bool withFilter)

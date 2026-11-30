@@ -173,8 +173,11 @@ public class SwaggerSuccessApiResponseFilter : IDocumentFilter
 
             responseSchema = CreateSuccessApiResponseSchema(arrayResponseProperty, arrayDescriptions);
         }
-        else if (schema == null || (schema.Type == null && (schema is not OpenApiSchemaReference) && schema.Items == null))
+        else if (schema == null)
         {
+            // A type-less schema that IsAnyValue turned down carries a constraint (a pattern, an enum, a format,
+            // properties...). It goes to the last branch, which wraps the schema itself and keeps the constraint;
+            // ObjectWrapper would document it as `type: object` and drop it (SwaggerSuccessApiResponseFilterTests).
             responseSchemaKey = "ObjectWrapper";
             if (!schemas.ContainsKey(responseSchemaKey))
             {

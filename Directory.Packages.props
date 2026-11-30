@@ -37,6 +37,14 @@
     <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
     <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
     <PackageVersion Include="AspNetCore.HealthChecks.Kafka" Version="9.0.0" />
+    <!-- AspNetCore.HealthChecks.MySql and NpgSql 9.0.0 are built against MySqlConnector 2.3.1 and Npgsql 8.0.3. They run in
+         the /health check of every service host (AddCustomHealthCheck from BaseStartup, BaseWorkerStartup and ApiSystem:
+         mysqldb or postgredb, and formsdb), where they get MySqlConnector 3.0.0 and Npgsql 11.0.0, the versions the EF Core
+         providers bring; the AppHost (Aspire.Hosting.MySql and PostgreSQL) gets MySqlConnector 3.0.0 and Npgsql 8.0.3.
+         What was observed: the integration fixtures wait until ApiSystem, Web.Api and the resources each suite names are
+         healthy (AspireHostFixture), so on the MySQL stack the mysqldb check of those services answered Healthy with 3.0.0.
+         Not observed: postgredb (the PostgreSQL suites were not run) and formsdb, whose failure status is Degraded, not
+         Unhealthy; whether it answered Healthy was not looked at. -->
     <PackageVersion Include="AspNetCore.HealthChecks.MySql" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.Rabbitmq" Version="9.0.0" />
@@ -101,7 +109,12 @@
     <PackageVersion Include="Microsoft.Build" Version="18.12.2" />
     <!-- No central pin for Microsoft.CodeAnalysis.*: ASC.Analyzers sets its own version with VersionOverride, and the
          Roslyn that Microsoft.EntityFrameworkCore.Design brings resolves to one consistent version, the one its
-         Workspaces packages pin exactly (see the comment in common/ASC.Analyzers/ASC.Analyzers.csproj). -->
+         Workspaces packages pin exactly (see the comment in common/ASC.Analyzers/ASC.Analyzers.csproj).
+         Without the pin, the test projects that reference WireMock.Net (ASC.Core.Common.Tests, ASC.Notify.Tests,
+         ASC.AI.Tests, ASC.Web.Api.Tests, ASC.Web.Api.Billing.Tests) get Roslyn 4.8.0, the minimum of ProtoBufJsonConverter
+         0.11 (WireMock.Net 2.21 -> WireMock.Net.ProtoBuf); with the pin they had 5.0.0. Kept on purpose: the restore audit
+         (all packages, level low) reports nothing for 4.8.0, and re-pinning only the tests would need a reference of
+         their own to Microsoft.CodeAnalysis.CSharp. -->
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Abstractions" Version="11.0.0" />
@@ -150,7 +163,7 @@
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="MSTest.TestFramework" Version="3.6.3" />
     <PackageVersion Include="MySql.Data" Version="9.2.0" />
-    <!-- Transitive pin: AspNetCore.HealthChecks.MySql 9.0.0 (used by Aspire.Hosting.MySql in the AppHost) pulls MySqlConnector 2.3.1, which has a known moderate-severity vulnerability (GHSA-473q-m89c-ghf8, fixed in 2.6.1). Keep it at the version Microting.EntityFrameworkCore.MySql brings to the services (3.0.0 for Microting 11.0.0): a lower pin fails the restore with NU1109. AspNetCore.HealthChecks.MySql 9.0.0 is built against MySqlConnector 2.x; the AppHost resolves 3.0.0 (its project.assets.json), and the MySQL stack of the integration suites starts and passes with it; the health check was not tested on its own. -->
+    <!-- Transitive pin: AspNetCore.HealthChecks.MySql 9.0.0 (in every service host, and through Aspire.Hosting.MySql in the AppHost) pulls MySqlConnector 2.3.1, which has a known moderate-severity vulnerability (GHSA-473q-m89c-ghf8, fixed in 2.6.1). Keep it at the version Microting.EntityFrameworkCore.MySql brings to the services (3.0.0 for Microting 11.0.0): a lower pin fails the restore with NU1109. What runs the health check on 3.0.0, and what was observed: the comment at AspNetCore.HealthChecks.MySql. -->
     <PackageVersion Include="MySqlConnector" Version="3.0.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="NLog" Version="5.5.0" />
