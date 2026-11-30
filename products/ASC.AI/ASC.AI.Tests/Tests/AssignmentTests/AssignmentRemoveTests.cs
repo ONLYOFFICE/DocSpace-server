@@ -97,17 +97,23 @@ public class AssignmentRemoveTests(AspireAppFixture fixture) : AssignmentTestBas
     }
 
     // Raw: the typed request carries the profile id as a required constructor parameter, so a bare value and an
-    // empty object cannot be built.
+    // empty object cannot be built. The chat service takes the id as the widget's ApiProvider sends a single
+    // argument (a bare JSON string), as a named field or in the query (`cascadeProfileDelete` of
+    // assignmentsController.ts); an empty object names none.
     [Fact]
-    public async Task CascadeProfileDelete_ProfileIdMustBeSentAsAnObjectField()
+    public async Task CascadeProfileDelete_BareProfileIdBindsLikeTheObjectField_AnEmptyBodyIsRefused()
     {
         var profile = await CreateProfileWithAsync(TextCapabilities);
+        var seeded = await BulkAssignAsync(new Dictionary<string, string> { [nameof(AiActionType.Summarization)] = profile.Id });
+        seeded.Success.Should().BeTrue(JsonSerializer.Serialize(seeded.Errors));
+        (await GetAllAssignmentsAsync()).Values.Should().Contain(profile.Id, "the premise: a binding to cascade");
 
         var (bareStatus, bareBody) = await DeleteRawAsync("cascade-profile-delete", profile.Id);
-        bareStatus.Should().Be(400, bareBody);
-        bareBody.Should().Contain("profileId required");
+        bareStatus.Should().Be(200, bareBody);
+        (await GetAllAssignmentsAsync()).Values.Should().NotContain(profile.Id, "no binding still points at the cascaded profile");
 
         var (emptyStatus, emptyBody) = await DeleteRawAsync("cascade-profile-delete", new { });
         emptyStatus.Should().Be(400, emptyBody);
+        emptyBody.Should().Contain("profileId required");
     }
 }

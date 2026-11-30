@@ -115,7 +115,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | **Writing assignments** | | |
 | Capability check; unknown profile refused (scenario); missing field 400 | `T/AssignmentTests/AssignmentCapabilityTests.cs:64`; `AssignmentAssignTests.cs:151,169` | TEST-CONFIRMED [run: PASS] |
 | Bulk all or nothing (scenario), empty map (scenario) | `T/AssignmentTests/AssignmentBulkTests.cs:42,62,87,99,122,149` | TEST-CONFIRMED [run: PASS] |
-| Unassign, cascade | `T/AssignmentTests/AssignmentRemoveTests.cs:42,61,75,102` | TEST-CONFIRMED [run: PASS] |
+| Unassign, cascade; cascade takes a bare id or a `profileId` field, an empty body 400 | `T/AssignmentTests/AssignmentRemoveTests.cs::Unassign_RemovesOneBinding_LeavesTheRest_AndTheActionResolvesThroughDefault`, `Unassign_Twice_IsAccepted_AnUnknownActionIs400`, `CascadeProfileDelete_DropsEveryBindingOfOneProfileOnly`, `CascadeProfileDelete_BareProfileIdBindsLikeTheObjectField_AnEmptyBodyIsRefused` | TEST-CONFIRMED (run 2026-11-28: PASS) |
 | Audited (scenario) | `AI/Server/Service/AssignmentsStorageService.cs` (`AiProfileAssigned`, `AiProfileUnassigned`) | CODE-ONLY |
 | **The AI rooms section** | | |
 | Created by owner / admin / Room admin, User 403; section root (scenario "Section listing") | `Hub/AiHubRootTests.cs:48,63,124`; `Hub/AiProjectRoomTests.cs:46,63,77,87,101,132,164` | TEST-CONFIRMED [run: PASS] |
@@ -191,6 +191,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Index and `read_skill`; body only on request (scenario "Model reads one skill") | `T/SkillTests/SkillChatTests.cs:46,73,93` | TEST-CONFIRMED [run: PASS] |
 | Member yes, outsider, Guest, revoked no (scenario "Outsider") | `T/SkillTests/SkillPermissionTests.cs:80,98,138,153,183,209` | TEST-CONFIRMED [run: PASS] |
 | Composer lists the rooms (scenario) | `Chat/controllers/contextController.ts`; yaml `aiContextGetContextFolders`, `aiContextGetRoomSkills` | CODE-ONLY |
+| "Context folders refused"; a member's answer carries none of the owner's rooms | `T/ContextTests/ContextFoldersTests.cs::Get_Anonymous_Returns401`, `Get_AiSwitchedOff_Returns403`, `Get_Member_GetsAJsonArrayWithoutTheOwnersRooms` | TEST-CONFIRMED (run 2026-11-28: PASS) |
 | **An AI agent as a room: the deltas** | | |
 | Roles, Guest Viewer only (scenario "Guest as Content creator") | `T/AttachmentTests/AttachmentDeviceAccessTests.cs:77,115`; `T/ChatTests/ChatPermissionGuestTests.cs:186` | TEST-CONFIRMED [run: PASS] |
 | Root holds no files; Viewer, Content creator (scenario "Upload to the agent root") | `T/AttachmentTests/AttachmentDestinationTests.cs:107,152`; `AttachmentDeviceAccessTests.cs:46,97` | TEST-CONFIRMED [run: PASS] |
@@ -306,7 +307,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | **One registry per portal** | | |
 | Registered from a room (scenario); folder | `T/McpTests/McpServerEntityScopeTests.cs:49,66,77,97`; `T/ThirdPartyTests/ThirdPartyToolsTests.cs:68,80` (skips on the stand) | TEST-CONFIRMED [run: PASS] |
 | Unknown room (scenario), deleted, unopenable | `T/McpTests/McpServerEntityScopeTests.cs:160,190`; `McpToolsAccessTests.cs:209` | TEST-CONFIRMED [run: PASS] |
-| Reads ignore the entity (scenario) | `T/McpTests/McpServerEntityScopeTests.cs:146` | TEST-CONFIRMED [run: PASS] |
+| Reads ignore the entity (scenario) | `T/McpTests/McpServerEntityScopeTests.cs::Read_EntityThatNamesNothing_ReadsThePortalRegistry`, `Read_RoomTheCallerCannotOpen_ReadsThePortalRegistryAndNothingOfTheRoom` | TEST-CONFIRMED (run 2026-11-28: PASS) |
 | Name without config | `T/McpTests/McpServerRegistryTests.cs:236,247` | TEST-CONFIRMED [run: PASS] |
 | **Server names** | | |
 | Limit (scenario); hard refusals; blank | `T/McpTests/McpServerNameTests.cs:59,83,94,242`; `McpServerReplaceAllTests.cs:200` | TEST-CONFIRMED [run: PASS] |
@@ -403,7 +404,8 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Knowledge room without vectorization (scenario) | `Security:1443`; room creation in `products/ASC.Files/Core/Core/FileStorageService.cs` | CODE-ONLY |
 | **Searching knowledge in a chat** | | |
 | One query, room filter, 20-room cap (scenario) | `products/ASC.AI/Core/Knowledge/KnowledgeSearchEngine.cs:46-75` (`roomIds.Contains`); `Chat/storage/aiProjectChatContext.ts` | CODE-ONLY |
-| Tool offered only while enabled; `aiContextGetKnowledgeFolders` | `Chat/controllers/contextController.ts`; yaml 1806 | CODE-ONLY |
+| Tool offered only while enabled; `aiContextGetKnowledgeFolders` | `Chat/controllers/contextController.ts`; yaml 1806 | CODE-ONLY (a listed Knowledge room needs vectorization, which the test stand cannot enable) |
+| `aiContextGetKnowledgeFolders`: empty list without a Knowledge room, 401 anonymous, 403 while AI is off | `T/ContextTests/KnowledgeFoldersTests.cs::Get_OwnerWithOnlyRoomsOfOtherTypes_GetsAnEmptyList`, `Get_Member_GetsAnEmptyListWhenNoKnowledgeRoomIsTheirs`, `Get_Anonymous_Returns401`, `Get_AiSwitchedOff_Returns403AndItIsBackWhenSwitchedOn` | TEST-CONFIRMED (run 2026-11-28: PASS) |
 | **Vectorization settings** | | |
 | Self-hosted roles (scenario "Room admin"), anonymous, reset, body (scenario) | `T/SettingsTests/SettingsVectorizationPermissionsTests.cs:58,80,100,116,135,146` | TEST-CONFIRMED [run: PASS] |
 | Hosted 403 (scenario) | `TS/settings/settings.permission.spec.ts:439,512` | TS-ONLY |
@@ -690,3 +692,5 @@ A32 and A34 come from new tests of that run.
 | A35 | `aiPromptsDelete` | Deleting another user's prompt answers `success` true although nothing is deleted (bug 82809): the route never reports whether a prompt of the caller was removed. The yaml describes it as intended. | `Chat/controllers/promptsController.ts:319-328`; `T/PromptTests/PromptIsolationTests.cs:108` (Trait Bug 82809) | NEW 2026-11-14, red by code reading — red test, run 2026-11-18 (`2a64d461e6`, repeated on `c245ce0160`) (bug 82809, `PromptIsolationTests.cs:108`) |
 | A36 | Draft cleanup races a link | The pass read the files of unlinked drafts, then deleted them by id with no lock. A link that moved the file into the thread in between lost it: the message kept the attachment without the file. A link that read the file before the deletion and moved it after answered 500. Now the pass marks the unlinked drafts deleted first (`MarkOrphanAttachmentsDeletedAsync`, `MessageId == null && DeletedOn == null`), and both the file read and the row delete take marked drafts only; a link refuses a marked draft. | `products/ASC.Files/Core/Core/AI/AiProjectThreadsService.cs:125,128`; `products/ASC.Files/Core/Core/EF/Queries/AiIntegrationQueries.cs` (`ChatDraftFilesAsync`, `a.DeletedOn != null`); `common/ASC.AI.Integration/Database/AttachmentQueries.cs` (`MarkOrphanAttachmentsDeletedAsync`, `DeleteAttachmentsAsync`, `UpdateAttachmentBindingsByIdsAsync`) | FIXED `a1f6ce3988`, code read, not run; the interleaving has no test |
 | A37 | Size after the deletion | Both passes return the size of the deleted files to the project after the deletion is committed; a failure of that step or a stop in between leaves the used space too high for good, as in every deletion path of Files (`FileDeleteOperation`). | `products/ASC.Files/Core/Core/AI/AiProjectThreadsService.cs:130-135,195-197`; `products/ASC.Files/Core/Services/WCFService/FileOperations/FileDeleteOperation.cs:905-984` | NEW 2026-11-20, red by code reading; left open on purpose |
+| A38 | `changeFileOwner` on an AI project | Handing a project to a Room admin, or a DocSpace admin taking a Room admin's project, answers 403 (bug 85475): `ChangeOwnerAsync` gives the former owner `RoomManager`, which an AI project does not offer | `T/AgentsTests/AgentOwnerChangeTests.cs::ChangeOwner_OwnerHandsTheProjectToARoomAdmin_TheNewOwnerManagesItAndTheModelStays`, `ChangeOwner_DocSpaceAdminTakesARoomAdminsProject_TheyBecomeItsOwner`; `FileStorageService.ChangeOwnerAsync` (`newShare`) | FIXED (`797ece75df`): the former owner of a project is given Content creator |
+| A39 | `updateRoomsQuota` on an AI project | A room quota is set on a project; `FolderQuotaChangeAsync` special-cases only the AI agent folder type. No bug number yet | `T/AgentsTests/AgentRoomQuotaTests.cs::UpdateRoomsQuota_OnAProject_DoesNotSetAQuota` (`Category=Bug`) | NEW 2026-11-28, red test (run 2026-11-28) |

@@ -72,6 +72,8 @@ public class TariffService(
 
     private const int DefaultTrialPeriod = 30;
     private const int MaxTopUpAttempts = 5;
+    // The longest grace period the last answer about a delayed payment method is kept for: ten years
+    internal const int MaxDelayedPaymentMethodGraceDays = 3650;
 
     private static readonly TimeSpan _participantServiceLimitsCacheDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan _participantServiceLimitsFailureCacheDuration = TimeSpan.FromMinutes(1);
@@ -120,7 +122,7 @@ public class TariffService(
                 }
 
                 tariff = await GetBillingInfoAsync(tenantId) ?? await CreateDefaultAsync();
-                tariff = await CalculateTariffAsync(tenantId, tariff);
+                tariff = await CalculateTariffAsync(tenantId, tariff, askBilling: billingClient.Configured && withRequestToPaymentSystem, refresh);
                 await InsertToCache(tenantId, tariff);
 
                 if (billingClient.Configured && withRequestToPaymentSystem)
@@ -229,7 +231,7 @@ public class TariffService(
 
                         if (await SaveBillingInfoAsync(tenantId, asynctariff))
                         {
-                            asynctariff = await CalculateTariffAsync(tenantId, asynctariff);
+                            asynctariff = await CalculateTariffAsync(tenantId, asynctariff, askBilling: true);
                             tariff = asynctariff;
                         }
 
@@ -245,7 +247,7 @@ public class TariffService(
 
                             if (await SaveBillingInfoAsync(tenantId, tariff))
                             {
-                                tariff = await CalculateTariffAsync(tenantId, tariff);
+                                tariff = await CalculateTariffAsync(tenantId, tariff, askBilling: true);
                                 await InsertToCache(tenantId, tariff);
                             }
                         }
@@ -267,7 +269,7 @@ public class TariffService(
 
                         if (await SaveBillingInfoAsync(tenantId, asynctariff))
                         {
-                            asynctariff = await CalculateTariffAsync(tenantId, asynctariff);
+                            asynctariff = await CalculateTariffAsync(tenantId, asynctariff, askBilling: true);
                             tariff = asynctariff;
                         }
 
@@ -1192,7 +1194,11 @@ public class TariffService(
     }
 
 
-    private async Task<Tariff> CalculateTariffAsync(int tenantId, Tariff tariff)
+    // askBilling: the read already asks billing (a missed or refreshed tariff read with a request to the payment
+    // system, each of its calculations), so in the grace period it may ask for the customer too; any other read decides
+    // from the cached customer or the last answer of billing. refresh is passed to the first calculation only: a later
+    // one follows a saved change of the tariff, which drops the cached customer, so it reads the customer from billing.
+    private async Task<Tariff> CalculateTariffAsync(int tenantId, Tariff tariff, bool askBilling = false, bool refresh = false)
     {
         tariff.State = TariffState.Paid;
 
@@ -1268,6 +1274,15 @@ public class TariffService(
         {
             tariff.State = lifetime ? TariffState.Paid : TariffState.NotPaid;
         }
+
+        // A hosted portal whose customer pays by SEPA has its renewal charged before the money arrives, so its grace
+        // period does not restrict it (Tariff.IsRestricted). Only a portal in the grace period asks for its customer.
+        // The tariff may be the instance the cache shares with other requests: the flag is written once, after the
+        // customer is known, so no reader sees it reset while the customer is read. The state above is still
+        // assigned step by step on that instance, as before this flag existed.
+        var delayedPaymentMethod = tariff.State == TariffState.Delay && !coreBaseSettings.Standalone
+            && await IsDelayedPaymentMethodAsync(tenantId, askBilling, refresh);
+        tariff.DelayedPaymentMethod = delayedPaymentMethod;
 
         return tariff;
     }
@@ -1413,7 +1428,7 @@ public class TariffService(
             // The state only picks the queue of the socket service. It is calculated on a copy, which leaves the
             // caller's tariff as it is. A deleted tariff has no state until the next read creates one, so the state of
             // the default tariff is used
-            state = tariff == null ? TariffState.Paid : (await CalculateTariffAsync(tenant, CopyForState(tariff))).State;
+            state = tariff == null ? TariffState.Paid : (await CalculateTariffAsync(tenant, CopyForState(tariff))).LaneState;
 
             portals = tenant != Tenant.DefaultTenant
                 ? [tenant]
@@ -1559,21 +1574,149 @@ public class TariffService(
 
             if (billingClient.Configured)
             {
+                // Billing answers "cannot find" for a portal that is not its customer: an answer, unlike a failure
+                var answered = false;
+
                 try
                 {
                     var portalId = await coreSettings.GetKeyAsync(tenantId);
                     customerInfo = await billingClient.GetCustomerInfoAsync(portalId);
+                    answered = true;
                     await hybridCache.SetAsync(cacheKey, customerInfo, TimeSpan.FromMinutes(10));
                 }
                 catch (Exception error)
                 {
+                    answered |= error is BillingNotFoundException;
                     LogError(error, tenantId.ToString());
                     await hybridCache.SetAsync(cacheKey, new CustomerInfo(), TimeSpan.FromMinutes(10));
+                }
+
+                // Only an answer of billing is remembered: after a failure the last answer keeps deciding the grace period
+                if (answered)
+                {
+                    await RememberDelayedPaymentMethodAsync(tenantId, customerInfo is { IsDelayedPaymentMethod: true });
                 }
             }
         }
 
         return customerInfo;
+    }
+
+    private static readonly FusionCacheEntryOptions _delayedPaymentMethodReadOptions = new()
+    {
+        ReThrowDistributedCacheExceptions = true
+    };
+
+    internal static string GetDelayedPaymentMethodCacheKey(int tenantId)
+    {
+        return $"{tenantId}:billing:delayedpaymentmethod";
+    }
+
+    /// <summary>
+    /// Whether the customer of the portal pays by a delayed payment method (SEPA). The customer known now decides: the
+    /// one billing gives with <paramref name="askBilling"/>, otherwise the one in the cache of
+    /// <see cref="GetCustomerInfoAsync"/> (10 minutes). Without a customer (billing failed, the entry expired, or the
+    /// portal is not a customer) the last answer of billing decides, and with none the portal is taken as paying by
+    /// card. Only a read that already asks billing passes <paramref name="askBilling"/>, so a read of a cached tariff
+    /// never waits for billing or the lock of the customer. For the tariff computation, which must not fail because of
+    /// the customer: a failure here is logged and gives the last answer, or false.
+    /// </summary>
+    internal async Task<bool> IsDelayedPaymentMethodAsync(int tenantId, bool askBilling = false, bool refresh = false)
+    {
+        if (!billingClient.Configured)
+        {
+            return false;
+        }
+
+        try
+        {
+            var customerInfo = askBilling
+                ? await GetCustomerInfoAsync(tenantId, refresh)
+                : await GetFromCache<CustomerInfo>(GetBillingCustomerCacheKey(tenantId));
+
+            if (customerInfo is { } customer && !customer.IsDefault())
+            {
+                return customer.IsDelayedPaymentMethod;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.WarningDelayedPaymentMethodRead(tenantId, ex);
+        }
+
+        return await GetFromCache<bool?>(GetDelayedPaymentMethodCacheKey(tenantId)) == true;
+    }
+
+    /// <summary>
+    /// Keeps an answer of billing about a delayed payment method for the grace days plus one after the answer, and
+    /// tells the clients of the portal to read the tariff again when it changed. It runs on every answer to
+    /// <see cref="GetCustomerInfoAsync"/>, whatever the state of the tariff, so the event may also reach a portal that
+    /// is not in the grace period; it is only a nudge to read again. An answer older than that no longer decides: a
+    /// portal whose billing stopped answering before its grace period started is restricted once the answer expires.
+    /// The tariff is not read here, as the call may run inside the tariff computation under the lock of the tariff
+    /// read, so the event goes to the queue of portals that are not paid. When the earlier answer cannot be read, the
+    /// clients are told once the new answer is kept: an extra nudge costs one tariff read, a missed one leaves them
+    /// with a stale tariff. The read asks the distributed level to report its failure, which FusionCache otherwise
+    /// takes for a missing value, that is for a card.
+    /// </summary>
+    private async Task RememberDelayedPaymentMethodAsync(int tenantId, bool delayed)
+    {
+        var key = GetDelayedPaymentMethodCacheKey(tenantId);
+        bool? known = null;
+        var knownRead = false;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            known = await hybridCache.GetOrDefaultAsync<bool?>(key, options: _delayedPaymentMethodReadOptions, token: cts.Token);
+            knownRead = true;
+        }
+        catch (Exception ex)
+        {
+            logger.WarningDelayedPaymentMethodKnownRead(tenantId, ex);
+        }
+
+        try
+        {
+            await hybridCache.SetAsync(key, delayed, GetDelayedPaymentMethodCacheDuration(PaymentDelay));
+
+            if (knownRead && !DelayedPaymentMethodChanged(known, delayed))
+            {
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.WarningDelayedPaymentMethodRemember(tenantId, ex);
+            return;
+        }
+
+        try
+        {
+            await serviceProvider.GetRequiredService<QuotaSocketManager>().ChangeTariffAsync(tenantId, TariffState.Delay);
+        }
+        catch (Exception ex)
+        {
+            logger.WarningTariffChangedNotification(tenantId, ex);
+        }
+    }
+
+    /// <summary>
+    /// How long the last answer about a delayed payment method is kept: the grace days plus one. The grace days are
+    /// taken between 0 and <see cref="MaxDelayedPaymentMethodGraceDays"/>, so a misconfigured delay neither expires
+    /// the answer at once nor overflows the duration.
+    /// </summary>
+    internal static TimeSpan GetDelayedPaymentMethodCacheDuration(int paymentDelay)
+    {
+        return TimeSpan.FromDays(Math.Clamp(paymentDelay, 0, MaxDelayedPaymentMethodGraceDays) + 1);
+    }
+
+    /// <summary>
+    /// Whether a new answer of billing changes what the portal is taken to pay by: no earlier answer means card.
+    /// </summary>
+    internal static bool DelayedPaymentMethodChanged(bool? known, bool delayed)
+    {
+        return (known ?? false) != delayed;
     }
 
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata = null, bool waitForChanges = false)

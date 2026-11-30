@@ -43,6 +43,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | List with flags for Owner/admin; User, Guest 403; anonymous 401 | `P/GetAllProfilesTests.cs:46,78,91,104` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Checking whether an email is taken** | | |
 | Roles LinkInvite, GuestShareLink, Authenticated; `exists`, `status`; blank → 400 | `P/ProfileLookupRulesTests.cs:53,65,74,83,98` | TEST-CONFIRMED [run: PASS] for Authenticated, LinkInvite (invitation link query in the `confirm` header), `exists`/`status`, blank 400, anonymous without a key 401; the GuestShareLink role stays CODE-ONLY |
+| `exists` with `Pending` and `Terminated` holders; a malformed or missing address 400 | `P/ProfileLookupRulesTests.cs::CheckUserExistsByEmail_InvitedAddressNotYetAccepted_ReportsPending`, `CheckUserExistsByEmail_DeactivatedProfile_StillHoldsAddressAndReportsTerminated`, `CheckUserExistsByEmail_MalformedOrMissingAddress_ReturnsBadRequest` | TEST-CONFIRMED (run 2026-11-28: PASS) |
 | **Token diagnostics** | | |
 | `name`, `claims` as `type:value` | `P/ProfileLookupRulesTests.cs:129` | TEST-CONFIRMED [run: PASS] |
 | **Editing a profile** | | |
@@ -73,7 +74,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Roles Activation, EmailActivation; list must be the caller alone, else 400; welcome letter once | `User:2117-2159` | CODE-ONLY (unreachable: the confirmation key arrives only in a letter) |
 | **Who may start an email change** | | |
 | Allowed pairs | `E/EmailChangeInstructionsTests.cs:43-55,124-134` | TEST-CONFIRMED [run: PASS] |
-| DocSpace admin on a Guest: 200 (the web client offers "Change email" too) | live check 2026-11-14 on the `test` stand; `products/ASC.People/Server/Api/UserController.cs:1883-1897` (only an admin target needs the Owner) | LIVE-CONFIRMED |
+| DocSpace admin on a Guest: 200 (the web client offers "Change email" too) | live check 2026-11-14 on the `test` stand; `products/ASC.People/Server/Api/UserController.cs:1886-1900` (only an admin target needs the Owner) | LIVE-CONFIRMED |
 | Denied pairs 403 "Access denied" | `E/EmailChangeInstructionsPermissionsTests.cs:42-73` | TEST-CONFIRMED [run: PASS] |
 | Anonymous 401 | `E/EmailChangeInstructionsPermissionsTests.cs:134` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Immediate change versus instructions** | | |
@@ -265,6 +266,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 |---|---|---|---|---|
 | PG-1 | `displayName` of a profile | Comes back HTML-encoded (`O&#39;Hara`) while `firstName`, `lastName` and the stored columns are not, so feeding it back to a search finds nothing | `common/ASC.Core.Common/Users/DisplayUserSettings.cs:63,102` (encodes by default), `common/ASC.Api.Core/Model/EmployeeDto.cs:173`; `P/UpdateMemberTests.cs` comment at the name generation; `Q/SearchTestBase.cs:42-46` decodes | per test comment |
 | PG-2 | `updateGroup` | Takes any non-null `groupName`, so an empty or blank name would be stored, while `addGroup` refuses a blank name with 400. `SaveGroupInfoAsync` itself was not read | `Groups:185` versus `Groups:262` (`?? group.Name`); yaml lists only the length as a 400 | red by code reading |
+| PG-3 | `linkThirdPartyAccount`, `signupThirdPartyAccount` | A `serializedProfile` that is not Base64 answers 500 instead of 400 (bugs 85084, 85085) | `products/ASC.People/Tests/Tests/12_ThirdPartyAccounts/ThirdPartyAccountLinkTests.cs::LinkThirdPartyAccount_SerializedProfileNotBase64_ReturnsBadRequest`, `SignupThirdPartyAccount_SerializedProfileNotBase64_ReturnsBadRequest` | red test, run 2026-11-28 |
 
 ## Revision 2026-11-14 (09d4de0768..6fb6dfb17a)
 

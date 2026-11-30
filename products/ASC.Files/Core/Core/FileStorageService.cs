@@ -5577,7 +5577,7 @@ public class FileStorageService //: IFileStorageService
                     Aces =
                     [
                         new AceWrapper { Access = FileShare.None, Id = userInfo.Id },
-                        new AceWrapper { Access = newShare, Id = createBy }
+                        new AceWrapper { Access = folder.FolderType == FolderType.AiProjectRoom ? FileShare.ContentCreator : newShare, Id = createBy }
                     ]
                 }, false, socket: false, beforeOwnerChange: true);
 

@@ -576,7 +576,7 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 #### Scenario: SMS not in use
 
 - **WHEN** the credentials are valid and the account signs in without SMS codes
-- **THEN** the answer is 405 and no code is sent
+- **THEN** the answer is 405 with the message "SMS settings are not available" and no code is sent
 
 ### Requirement: Password reminder for a signed-in caller
 

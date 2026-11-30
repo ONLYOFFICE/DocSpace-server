@@ -56,7 +56,8 @@ public class EditorToolListTests(AspireAppFixture fixture) : EditorToolTestBase(
 
         reply.Status.Should().Be(200, reply.ToString());
         reply.ContentType.Should().Be("application/json");
-        reply.Json.EnumerateObject().Select(p => p.Name).Should().Equal("tools");
+        reply.Json.EnumerateObject().Select(p => p.Name).Should().Equal("tools", "prompt");
+        reply.Json.GetProperty("prompt").ValueKind.Should().Be(JsonValueKind.String);
         typed.Tools.Should().NotBeEmpty();
     }
 

@@ -785,6 +785,7 @@ list and is specified in `room-role-permissions` (the Owner cannot leave).
 
 - **WHEN** a room is handed over to another account
 - **THEN** the previous owner keeps the room as its Room manager
+- **AND** the previous owner of an AI project, which offers no Room manager, keeps it as a Content creator
 - **AND** an item already owned by the target is returned untouched
 
 ### Requirement: Per-room storage quota
