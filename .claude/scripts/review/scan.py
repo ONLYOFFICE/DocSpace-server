@@ -5,7 +5,7 @@ Everything here is a cheap, deterministic signal read from `git diff` — a HINT
 reviewer, never a verdict. Each hit still has to be read in context before it becomes a finding.
 
 Usage (from the repo root, server/):
-    python .claude/skills/review-branch/scan.py [--base <ref>] [--head <ref>] [--worktree] [--since-review <sha>] [--full] [--gate]
+    python .claude/scripts/review/scan.py [--base <ref>] [--head <ref>] [--worktree] [--since-review <sha>] [--full] [--gate]
 
 --base      ref to compare against; default: the candidate with the fewest commits ahead of it
             (origin/release/* newest first, origin/develop, origin/master)
@@ -67,12 +67,12 @@ GATE: list[str] = []
 # readability/ settings, which it checks against each other) and the plain-word table of description-rules.md §5.3.
 CHECK_TEXTS_INPUTS = tuple(f".claude/skills/openapi-desc-opt/{p}" for p in (
     "check_texts.py", "scan.py", "tools.py", "readability/", "references/description-rules.md"))
-REVIEW_TOOLING = (".claude/rules", ".claude/skills/review-branch", ".claude/scripts/prove-red.sh",
+REVIEW_TOOLING = (".claude/rules", ".claude/profiles/review-deep.md", ".claude/scripts/review", ".claude/scripts/prove-red.sh",
                   "openspec/config.yaml", *CHECK_TEXTS_INPUTS)
 # Rules whose `paths:` say less than where they apply: CLAUDE.md (Git Workflow) has every branch follow
 # fixing-findings.md §6 and §9-§12, whatever files the branch changes.
 ALWAYS_APPLIES = {".claude/rules/fixing-findings.md"}
-# Rules with no `paths:` that govern how the agent works, not what a branch must hold (SKILL.md §3 A): a base change
+# Rules with no `paths:` that govern how the agent works, not what a branch must hold (review-deep §3 A): a base change
 # to them leaves nothing for a branch to bring in.
 NOT_A_REVIEW_CRITERION = {".claude/rules/csharp-lsp.md"}
 # The header forms in use: the full AGPL header, the short "(c) Copyright" one, and the SPDX line.
@@ -477,8 +477,8 @@ def print_resx_section(files: list[tuple[str, str]], base: str, head: str | None
 
 
 # --- changed endpoints, stateful code, size ------------------------------------------------------
-# These sections feed the cross-cutting matrix (SKILL.md §3 A0), reviewer G and the chunking of
-# reviewers (SKILL.md §3 "Coverage"): a reviewer handed a large area samples it, and these lists make
+# These sections feed the cross-cutting matrix (review-deep §3 A0), reviewer G and the chunking of
+# reviewers (review-deep §3 "Coverage"): a reviewer handed a large area samples it, and these lists make
 # the work enumerable.
 
 HTTP_ATTR = re.compile(r'^\s*\[Http(Get|Post|Put|Delete|Patch)(?:\(\s*"([^"]*)")?')
@@ -507,7 +507,7 @@ CHANGED_ACTIONS: list[tuple[str, str]] = []
 def print_endpoints_section(files, added, read_head) -> list[tuple[str, str, int]]:
     """Prints the changed actions and returns (name, file, first line of its doc comment and attributes) of each,
     for the OpenSpec section and the texts the diff reaches."""
-    print("## Changed endpoints (one row each in the cross-cutting matrix, SKILL.md §3 A0)")
+    print("## Changed endpoints (one row each in the cross-cutting matrix, review-deep §3 A0)")
     rows, names = [], []
     CHANGED_ACTIONS.clear()
     for st, p in files:
@@ -548,14 +548,14 @@ def print_endpoints_section(files, added, read_head) -> list[tuple[str, str, int
 # CLAUDE.md "Specs (OpenSpec)": a change to what an endpoint does is checked against the requirements that
 # govern it, and one that contradicts a requirement goes through openspec-propose. The specs name operations
 # by operationId (the action name, camelCase), and each verification.md names the product files it was
-# checked against, so both point from the diff to the requirements to read (SKILL.md §3 S).
+# checked against, so both point from the diff to the requirements to read (review-deep §3 S).
 
 REQUIREMENT = re.compile(r"^###\s+Requirement:\s*(.+)$")
 
 
 def print_openspec_section(files, endpoint_names, head: str, merge_base: str, old_paths=(), untracked=(),
                            full: bool = False, renames: dict[str, str] | None = None) -> None:
-    print("## OpenSpec (requirements that govern the changed code, SKILL.md §3 S)")
+    print("## OpenSpec (requirements that govern the changed code, review-deep §3 S)")
     spec_paths = sorted(p for p in git("ls-tree", "-r", "--name-only", head, "openspec/specs", check=False).splitlines()
                         if p.endswith(".md"))
     read = lambda p: git_bytes("show", f"{head}:{p}")
@@ -1024,7 +1024,7 @@ def print_claims_section(added, commit_bodies: list[tuple[str, str]], full: bool
             part = text.strip() if spec else comment_part(text)
             if part and NUMBER_CLAIM.search(part):
                 rows.append(f"    {path}:{n}  {part[:130]}")
-    print("## Claims with numbers (claims.md §1, SKILL.md §3 B) - each against the constant, timeout or test behind it")
+    print("## Claims with numbers (claims.md §1, review-deep §3 B) - each against the constant, timeout or test behind it")
     if rows:
         print(f"  {len(rows)} line(s) in commit messages, C# comments and spec texts")
     print_capped(rows, CLAIMS_SHOWN, full, "  none")
@@ -1171,9 +1171,9 @@ def one_line(text: str, limit: int = 300) -> str:
 
 def check_texts_script() -> Path | None:
     """The openapi-desc-opt check of the same copy as this scan. A copy of the scan saved without it gets none: the
-    checked-out tree's check_texts.py can be older or newer than the scan and gate differently (SKILL.md §1 "The
+    checked-out tree's check_texts.py can be older or newer than the scan and gate differently (review-deep §1 "The
     rules are the base's" saves both folders)."""
-    candidate = Path(__file__).resolve().parent.parent / "openapi-desc-opt" / "check_texts.py"
+    candidate = Path(__file__).resolve().parents[2] / "skills" / "openapi-desc-opt" / "check_texts.py"
     return candidate if candidate.is_file() else None
 
 
@@ -1332,7 +1332,7 @@ def print_operation_texts_section(actions: list[tuple[str, str]], view: str, mer
     script = check_texts_script()
     if not script:
         reason = (f"the texts of {len(actions)} changed operation(s) were not checked: openapi-desc-opt/check_texts.py "
-                  "is not next to this scan (a copy saved without it, SKILL.md §1)")
+                  "is not next to this scan (a copy saved without it, review-deep §1)")
         print(f"  !! {reason}")
         GATE.append(f"[openapi-endpoint-docs.md] {reason}")
         print()
@@ -1359,7 +1359,7 @@ def print_operation_texts_section(actions: list[tuple[str, str]], view: str, mer
               f"branch's: {f}")
     print("  new on the branch:")
     print_capped([f"    !! {r}" for r in branch], STALE_ROWS_SHOWN, True, "    none")
-    print("  already so at the merge-base (base debt, SKILL.md §4; not in the gate):")
+    print("  already so at the merge-base (base debt, review-deep §4; not in the gate):")
     print_capped([f"    {r}" for r in debt], STALE_ROWS_SHOWN, True, "    none")
     GATE.extend(f"[openapi-endpoint-docs.md] {r}" for r in branch)
     print()
@@ -1658,7 +1658,7 @@ def print_citation_section(files, added, view: str, merge_base: str, full: bool,
                               ("cited blocks that moved under citations the branch did not write", moved, True),
                               ("cited lines the branch edited under citations it did not write (a hint: does the row hold?)",
                                edited, False),
-                              ("already so at the merge-base (base debt, SKILL.md §4; not in the gate)", base_debt, False)):
+                              ("already so at the merge-base (base debt, review-deep §4; not in the gate)", base_debt, False)):
         print(f"  {title}:")
         print_capped([f"    {'!! ' if gate else ''}{r}" for r in rows], STALE_ROWS_SHOWN, full, "    none")
         if gate:
@@ -1673,7 +1673,7 @@ STATEFUL = re.compile(
 
 
 def print_stateful_section(added) -> None:
-    print("## Stateful / background processing (reviewer G, SKILL.md §3 G)")
+    print("## Stateful / background processing (reviewer G, review-deep §3 G)")
     rows = []
     for path, lines in sorted(added.items()):
         if not is_cs(path) or is_test(path):
@@ -1693,7 +1693,7 @@ def print_size_section(added) -> None:
             and not p.endswith((".Designer.cs", "ModelSnapshot.cs"))}
     total = sum(prod.values())
     chunks = max(1, -(-total // CHUNK_LINES))
-    print("## Size (SKILL.md §3 Coverage)")
+    print("## Size (review-deep §3 Coverage)")
     print(f"  added lines in product .cs: {total} in {len(prod)} file(s) -> "
           f"{chunks} chunk(s) of ~{CHUNK_LINES} lines for reviewers B, D, E, G")
     for p, n in sorted(prod.items(), key=lambda x: -x[1])[:10]:
@@ -1738,7 +1738,7 @@ def main() -> None:
     base = a.base or pick_base(a.head)
     merge_base = git("merge-base", base, a.head).strip()
     # With --worktree the scan reads what `git commit -a` would record, not the bytes on disk (clean filters
-    # applied, a submodule as its pointer); its tree id is what a Hand-over block records (SKILL.md §8).
+    # applied, a submodule as its pointer); its tree id is what a Hand-over block records (review-deep §8).
     view = worktree_snapshot() if a.worktree else a.head
     diff_args = [f"{merge_base}..{view}"]
     head_label = "working tree" if a.worktree else a.head
@@ -1757,7 +1757,7 @@ def main() -> None:
         print(f"  {c}")
     if len(commits) > 40:
         print(f"  ... and {len(commits) - 40} more")
-    # git-commits.md: no AI attribution in the branch's own commit messages
+    # No AI attribution in the branch's own commit messages (docspace:writing, references/commits-prs.md)
     attributed, commit_bodies = [], []
     for block in git("log", "--no-merges", "--format=%h%x1f%B%x1e", f"{merge_base}..{a.head}").split("\x1e"):
         if "\x1f" not in block:
@@ -1767,8 +1767,8 @@ def main() -> None:
         if re.search(r"co-authored-by:.*(claude|anthropic|copilot|gpt|openai)|generated with \[?claude|noreply@anthropic\.com", body, re.I):
             attributed.append(sha)
     if attributed:
-        print(f"!! [git-commits.md] AI attribution in commit messages: {', '.join(attributed)}")
-        GATE.append(f"[git-commits.md] AI attribution in commit messages: {', '.join(attributed)}")
+        print(f"!! [commits-prs.md] AI attribution in commit messages: {', '.join(attributed)}")
+        GATE.append(f"[commits-prs.md] AI attribution in commit messages: {', '.join(attributed)}")
     if status and not a.worktree:
         print(f"!! working tree is dirty ({len(status)} files) - uncommitted changes are NOT scanned; pass --worktree to include them")
     untracked: list[str] = []
@@ -1776,13 +1776,13 @@ def main() -> None:
         # `git diff` of the working tree sees tracked files only: a new file nobody added is reviewed by no one.
         untracked = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all").splitlines() if l.startswith("?? ")]
         if untracked:
-            print(f"!! {len(untracked)} untracked file(s) are NOT scanned - offer the branch's own to the user for `git add` (SKILL.md §1):")
+            print(f"!! {len(untracked)} untracked file(s) are NOT scanned - offer the branch's own to the user for `git add` (review-deep §1):")
             for p in untracked[:20]:
                 print(f"  {p}")
             if len(untracked) > 20:
                 print(f"  ... and {len(untracked) - 20} more")
             # A hand-over records the tree git would commit: a file left out of it is reviewed by no one. The review
-            # of this branch that the skill saved at the repo root stays untracked by design (SKILL.md §8).
+            # of this branch that the skill saved at the repo root stays untracked by design (review-deep §8).
             saved = {f"{current_branch.replace('/', '-')}-review.md", f"{current_branch.replace('/', '-')}-self-review.md"}
             left_out = [p for p in untracked if p not in saved]
             if left_out:
@@ -1844,7 +1844,7 @@ def main() -> None:
         elif applies.get(name):
             print(f"  {name}: {applies[name]} file(s)")
 
-    # The reviewer judges by the base's rules and skill (SKILL.md §1). What the base changed in them since the
+    # The reviewer judges by the base's rules and skill (review-deep §1). What the base changed in them since the
     # merge-base, and what of that applies to this branch: a rule whose `paths:` match a file of the branch (or
     # that has none), this skill and its scan, prove-red.sh, and the spec rules when the branch touches openspec/.
     branch_paths = [p for _, p in files]
@@ -1858,14 +1858,14 @@ def main() -> None:
             relevant.append(t)
     if relevant:
         print(f"  !! the base changed rules or review tooling that apply to this branch since the merge-base - bring "
-              f"the base in before a hand-over check; judge by the base's rules (SKILL.md §1): {', '.join(relevant)}")
+              f"the base in before a hand-over check; judge by the base's rules (review-deep §1): {', '.join(relevant)}")
         GATE.append(f"the base changed rules or review tooling that apply to this branch: {', '.join(relevant)}")
     print()
 
     # A merge of the base that brought rules or review tooling into the branch: a check of the branch made before it
-    # ran on the older copy and cannot have seen what the newer one checks (SKILL.md §1 "Earlier checks of the
+    # ran on the older copy and cannot have seen what the newer one checks (review-deep §1 "Earlier checks of the
     # branch", fixing-findings.md §6 "The base first"). Not a gate: the author may have run what changed since.
-    print("## Review tooling brought in by the branch (SKILL.md §1 \"Earlier checks of the branch\")")
+    print("## Review tooling brought in by the branch (review-deep §1 \"Earlier checks of the branch\")")
     tooling_merges = 0
     for line in git("log", "--merges", "--first-parent", "--format=%H %ad", "--date=short",
                     f"{merge_base}..{a.head}").splitlines():
@@ -1889,7 +1889,7 @@ def main() -> None:
               "merge are checked by the next check only")
     else:
         print("  none")
-    # The copy of the rules and the skill a review ran with: a saved review records it (SKILL.md §8), so that a later
+    # The copy of the rules and the skill a review ran with: a saved review records it (review-deep §8), so that a later
     # reader can tell a check made on an older copy.
     stamp = git("log", "-1", "--format=%H %ad", "--date=short", view, "--", *REVIEW_TOOLING).strip()
     if a.worktree and stamp.startswith(view):
@@ -2177,7 +2177,7 @@ def main() -> None:
     print_checklists_section(view, applicable)
 
     # --- gate ----------------------------------------------------------------------------------
-    # Only what stops a hand-over whatever the branch is, so a script stops it, not a reader (SKILL.md §8 "Hand-over
+    # Only what stops a hand-over whatever the branch is, so a script stops it, not a reader (review-deep §8 "Hand-over
     # block"). The lines are the ones --gate's help lists; every other section above stays a hint.
     print("## Gate (hard failures - `--gate` exits with 1 when there is any)")
     print("\n".join(f"  !! {g}" for g in GATE) if GATE else "  none")

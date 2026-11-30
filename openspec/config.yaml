@@ -40,7 +40,7 @@ rules:
       names, file names, enum numbers, resource keys or configuration keys.
     - >-
       Keep each requirement body under 500 characters, with SHALL or MUST, and at least one scenario using
-      WHEN / THEN (/ AND). Measure it: `python .claude/skills/review-branch/scan.py --worktree` lists every
+      WHEN / THEN (/ AND). Measure it: `python .claude/scripts/review/scan.py --worktree` lists every
       requirement the change adds at 500 characters or more, brings to 500 or more, or makes longer while
       over (untracked files included); one that was already that long and did not grow is a reminder.
     - >-

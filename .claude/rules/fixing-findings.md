@@ -5,37 +5,31 @@ paths:
 
 # Fixing review findings: the class, the other paths, a test
 
-A review finding names one place. Fixing that place alone leaves the same defect in its siblings,
-to be found by the next review, and a fix that is checked only against the finding can break the
-paths around it. Before a fix is handed back:
+The procedure is the `docspace` plugin's `review-deep` `references/fixing-findings.md` — read it
+first. Its points §1–§11 carry the same numbers as here. This rule adds what the server's tools and
+its review history add to them, and §12, which only the server has. Points 1–5 below are the
+server's additions only; from point 6 on, this file is the server's full text.
 
-1. **Fix the class.** Name the pattern the finding is an instance of and find every other instance
-   in the branch — `findReferences` on the member, the same call shape in sibling services (Files /
-   People / Web.Api / Web.Studio), the same config/DTO/handler family. Fix them all, or say in the
-   commit message which ones were left and why. For a filter that decides what a caller may see, the
-   class is both tables of `visibility-filters.md` - every source of the result and every output
-   channel, per caller and entry kind - filled again for the whole method, not the cited branch: on
-   bug 79163 each round fixed one branch and the next review found its sibling.
-2. **Walk the other paths of the changed code.** Create vs update (a field left out on update),
-   the lookup the old behaviour served, rows and backup archives written before the change, the
-   other database in the code (the PostgreSQL branch of a model builder or of raw SQL), the success
-   path and the opposite failure. If the fix adds a retry, requeue or fallback, show where it ends.
-3. **Prove it with a test** that fails without the fix — for every behavioural finding — and prove
-   that it fails: run `.claude/scripts/prove-red.sh` (`tests.md`, "A test has to be able to fail") and
-   put its result line in the commit message. A finding that cannot be tested or proven here
-   (environment, timing, cost) says so in the commit message — after the decision behind it has been
-   moved where a unit test reaches it (`failure-paths.md` §11).
-4. **Close the class where it can be enumerated.** When the finding's `guard` names a test that
-   walks every instance (every property of the webhook DTOs is filled by some fixture, every
-   out-of-controller publish is listed in the contract, every backed-up column is declared), add
-   that test instead of — or beside — the one for the cited place. A class closed by a guard does
-   not come back in the next review; a class fixed by hand does, from the next new instance.
-5. **Fix a review in one batch.** Take all findings of one review (one sha) in one round and only
-   then ask for the next review. Fixing between review runs moves the sha under the review, and
-   each run then finds the bugs of the previous round's fixes mixed with what it missed before.
+1. **Fix the class.** The siblings of a server finding: `findReferences` on the member, the same call
+   shape in sibling services (Files / People / Web.Api / Web.Studio), the same config/DTO/handler
+   family. For a filter that decides what a caller may see, the class is both tables of
+   `visibility-filters.md` - every source of the result and every output channel, per caller and
+   entry kind - filled again for the whole method, not the cited branch: on bug 79163 each round fixed
+   one branch and the next review found its sibling.
+2. **Walk the other paths of the changed code.** On the server these include backup archives written
+   before the change and the other database in the code (the PostgreSQL branch of a model builder or
+   of raw SQL).
+3. **Prove it with a test** — run `.claude/scripts/prove-red.sh` (`tests.md`, "A test has to be able to
+   fail") and put its result line in the commit message. A finding that cannot be tested or proven
+   here says so in the commit message — after the decision behind it has been moved where a unit test
+   reaches it (`failure-paths.md` §11).
+4. **Close the class where it can be enumerated.** Server guards that walk every instance: every
+   property of the webhook DTOs is filled by some fixture, every out-of-controller publish is listed
+   in the contract, every backed-up column is declared.
+5. **Fix a review in one batch.** No server additions.
 6. **Check your own work; a review round ends at its fixes.** This item is the one schedule of
    self-reviews, hand-over checks and re-checks, for every branch, whatever files it changes;
-   `CLAUDE.md` (Git Workflow) and `review-branch` (§0, §7, §8) point here. Ten reviews of seven
+   `CLAUDE.md` (Git Workflow) and `review-deep` (§0, §7, §8) point here. Ten reviews of seven
    branches after the rules of 2026-11-17 found 3 blockers in 133 findings; the rounds came from
    remarks, and a fix batch brought about 7 new findings to its next check (four checks: 7, 7, 7, 7;
    one: 14), many of them texts the batch had made untrue. So the author checks every batch cheaply,
@@ -59,14 +53,14 @@ paths around it. Before a fix is handed back:
      4. A behavioural fix proven red (`prove-red.sh`; a pinned value with `--mutate` one step on each
         side), or its commit says "not proven" and why; the reported case and the nearest case that
         must keep working are both exercised.
-   - **Before the first hand-over:** offer the hand-over check (`review-branch` §0 "Hand-over"). The
+   - **Before the first hand-over:** offer the hand-over check (`review-deep` §0 "Hand-over"). The
      light one is the default: the whole first review once, the fixes in one batch, the batch check,
      the gate, the Hand-over block (in the PR description and the body of the last commit,
-     `review-branch` §8). The full one adds a second independent pass and the estimate of
+     `review-deep` §8). The full one adds a second independent pass and the estimate of
      what is still unfound; offer it for a branch of more than ~1 500 added product lines or one with a
      multi-step operation (`failure-paths.md` §10), or when the user asks. One pass finds about 55–60%
      of what is there (two passes on one branch: 22 and 20 findings, 12 in common). Each pass of the
-     check runs in a fresh worker without the author's conversation (`review-branch` §0 "Review without
+     check runs in a fresh worker without the author's conversation (`review-deep` §0 "Review without
      memory"), and the block records how; a pass that could not run in one is named there as pending,
      and the branch is handed over with that line.
    - **A review round ends at its fixes.** Keep the reviewer's Markdown report and the reviewed sha.
@@ -74,14 +68,14 @@ paths around it. Before a fix is handed back:
      its evidence, or the reason for another disposition (points 7 and 11). Run the batch check, write
      the Hand-over block for the new tree, put the returned commit (or the checked tree of local fixes)
      in the report, and hand the branch back. The reviewer's next look is the re-check of that batch
-     (`review-branch` §7, with `--since-review <reviewed sha>`). When a review or re-check reports no
-     blocker and no rule violation (a re-check once its fresh reviewer has run, `review-branch` §7 point
+     (`review-deep` §7, with `--since-review <reviewed sha>`). When a review or re-check reports no
+     blocker and no rule violation (a re-check once its fresh reviewer has run, `review-deep` §7 point
      3), the review ends there: its remarks and questions are fixed with the
      batch check, or written under Known limitations (point 11), and no further review round runs for
      them. A check that could not run or a product decision the author cannot take is handed back as
      an open item that names who can close it, not left out.
    - **After a batch that fixed a blocker** — a review round's, a self-review's or a hand-over check's —
-     offer the §7 re-check with its fresh reviewer (`review-branch` §7). What it finds is fixed in one
+     offer the §7 re-check with its fresh reviewer (`review-deep` §7). What it finds is fixed in one
      more batch with the batch check; one more §7 only when it found a blocker again. When the code a
      review round's batch affects cannot be bounded (a cross-cutting refactoring, a helper every path
      calls), offer the hand-over check again instead: §7 reads the batch diff, and such a batch reaches
@@ -95,7 +89,7 @@ paths around it. Before a fix is handed back:
      check again; the batch of a hand-over check or a self-review gets no new offer of the hand-over
      check, so one check never starts the next (the §7 re-check after a blocker, above, still applies).
    - **The base first:** when the scan reports that the base changed rules or review tooling that apply
-     to the branch (`review-branch` §1), bring the base in before the check — with uncommitted work,
+     to the branch (`review-deep` §1), bring the base in before the check — with uncommitted work,
      commit or stash it first, or ask whoever commits the branch to merge — and check the branch
      against what changed, not again in full: lens A with each changed rule; each lens, matrix or step
      whose section the base's skill changed or added, over the whole branch; §3 S for changed spec
@@ -134,7 +128,7 @@ paths around it. Before a fix is handed back:
    and about nine re-checks) were texts the previous round had written, most of them numbers and
    statements about a cache or a circuit breaker.
 10. **A miss of the hand-over check is a gap in the tooling.** When a review lists findings under
-    "Missed by the hand-over check" (`review-branch` §4), fixing the code closes the branch, not the
+    "Missed by the hand-over check" (`review-deep` §4), fixing the code closes the branch, not the
     gap. The review offers the user the tooling change it names (a rule section, a matrix row, a scan
     check) as a change of its own to `.claude/`; when you fix the branch, check that the offer was
     taken up or declined, and make it once more if it was lost. A miss the review marks "within the
@@ -143,7 +137,7 @@ paths around it. Before a fix is handed back:
 11. **What is not fixed is a decision, written down.** A remark or a question you decide not to fix
     goes into the PR description's "Known limitations", with the decision, the reason and who
     decided; the entry states the effect as it is (`claims.md`). The reviewer does not raise it again
-    without an argument it does not answer (`review-branch` §4). A blocker or a rule violation never
+    without an argument it does not answer (`review-deep` §4). A blocker or a rule violation never
     goes there: it is fixed. Nor does a disclosure of behaviour that defeats the fix's purpose ("may
     keep it longer" about the state the fix bounds): that is fixed too (`failure-paths.md` §9).
 12. **Citations follow the code, never an offset.** A row the round touches is rewritten to the name

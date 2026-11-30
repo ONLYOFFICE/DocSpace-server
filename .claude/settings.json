@@ -39,6 +39,12 @@
         "source": "github",
         "repo": "dotnet/skills"
       }
+    },
+    "docspace": {
+      "source": {
+        "source": "git",
+        "url": "git@git.onlyoffice.com:ONLYOFFICE/DocSpace.git"
+      }
     }
   },
   "enabledPlugins": {
@@ -46,6 +52,7 @@
     "microsoft-docs@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
     "dotnet-diag@dotnet-agent-skills": true,
-    "dotnet-msbuild@dotnet-agent-skills": true
+    "dotnet-msbuild@dotnet-agent-skills": true,
+    "docspace@docspace": true
   }
 }

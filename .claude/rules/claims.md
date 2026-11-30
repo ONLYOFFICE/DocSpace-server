@@ -5,7 +5,7 @@ and a commit message all state what the code does. Reviews keep finding these te
 than any single class of code defect: in two branches reviewed in November 2026, 8 of 20 and 6 of 19
 findings were texts that did not match the code, most of them promising more than it did. The texts
 were written from the design, and later fix rounds changed the code under them. This rule has no
-`paths:`: commit messages and PR descriptions belong to every branch, whatever files it changes. Reviewers check the same points (`review-branch` §3 B
+`paths:`: commit messages and PR descriptions belong to every branch, whatever files it changes. Reviewers check the same points (`review-deep` §3 B
 "claims the branch writes", §3 S) and cite them as `[claims.md §N]`.
 
 ## Checklist
@@ -76,7 +76,7 @@ were written from the design, and later fix rounds changed the code under them. 
 
 ## 5. What the scan gives
 
-`review-branch/scan.py` helps with the mechanical part; each hit is a sentence to check against its
+`.claude/scripts/review/scan.py` helps with the mechanical part; each hit is a sentence to check against its
 source, not a finding by itself, and a claim worded otherwise is still the writer's to find:
 
 - "Claims with numbers": numbers with units, worded durations ("an hour", "two minutes"), limits
@@ -118,4 +118,4 @@ source, not a finding by itself, and a claim worded otherwise is still the write
   although the breaker opens only on a failed request after them; "an error status is not counted",
   although Polly records an outcome its predicate does not handle as a success.
 - Guard: the scan's "Claims with numbers" of the round's commits, each line with its test and
-  mutation or CODE-ONLY (`fixing-findings.md` §9); reviewers build matrix M12 (`review-branch` §3 M).
+  mutation or CODE-ONLY (`fixing-findings.md` §9); reviewers build matrix M12 (`review-deep` §3 M).

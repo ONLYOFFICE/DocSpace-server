@@ -64,6 +64,6 @@ lines one `verification.md` row cites (the README, task 2.3) and that row is upd
 
 ## Workflow follow-up
 
-- Offer the `review-branch` hand-over check when the branch is finished.
+- Offer the `docspace:review-deep` hand-over check when the branch is finished.
 - When the change is archived, add the rows of the new requirements to `openspec/specs/ai-agents/verification.md` with the test citations of groups 4–6 (`openspec-maintain`).
 - Hand design.md decision 9 ("What the sandbox is expected to give") to the owner of the sandbox and bring their answer back into the design before group 3 is finished.

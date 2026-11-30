@@ -1,64 +1,30 @@
----
-name: review-branch
-description: "Review a DocSpace branch against the repo's own rules (`.claude/rules/*.md`, CLAUDE.md) and its OpenSpec specs for correctness, performance and security: scope the diff against the right base, run the mechanical scan, fan out rule/correctness/contract/performance/security/translation/OpenSpec reviewers, verify every finding in the code, check build and style, and report in a fixed format. Also the re-check after fixes: which findings are closed, which are still open, what is new; the author's self-review while working; and the hand-over check of a finished branch (one pass by default, two independent passes for a large branch, the author's batch check, scan.py --gate, the Hand-over block the reviewer checks first). USE FOR: review the branch, check my branch before review, self-review, check it before I hand it over, hand-over check, look at the changes in a branch, does the branch follow the rules, does the branch break the specs, the fixes were merged - check them, re-check once more, check the fixes against the review file, find all the findings, why does every run find something new - in any language the user writes in. DO NOT USE FOR: fixing the findings (that is a separate request, except after a self-review or a hand-over check), a single-file question, a security-only audit (claude-security), a performance-only pass (dotnet-diag:analyzing-dotnet-performance), running a suite without a review (run-tests)."
----
+# Review-deep profile — server
 
-# Review a branch against the repo rules
+The server half of `/docspace:review-deep` (the `docspace` plugin). This file was the server's
+`review-branch` skill; its sections keep their numbers (§0 "Review without memory", §1–§8), so every
+rule that cites `review-deep §N` lands on the server's full text here. For §1–§8 this text replaces
+the skill's generic one; §0 (modes) and §9 (saturation) are the skill's.
 
-The review answers two questions: **does the branch follow the rules written in this repo**, and
-**does it do what it claims without breaking something else**. Everything else — style taste,
-alternative designs, "I would have written it differently" — stays out unless a rule backs it.
+Where the skill's profile contract looks for a section:
 
-The review is read-only. Never edit product code, never commit, never switch branches, never
-touch submodule checkouts or the user's running DocSpace. Fixing is a separate request; the
-exceptions are the author's self-review and hand-over check of their own branch (§0, §8 "Self-review").
+| Contract section | Here |
+|---|---|
+| Scan | §1 and §2 — `scan.py`, its flags, the hint table, the base's copy of the tooling |
+| Rule bundles | §3 A (A1, A-TS, A2, A3) |
+| Extra lenses | §3 C, F, S |
+| Lens additions | §3 B, D, E, G — the server's full checklists |
+| Cross-cutting matrix | §3 A0 |
+| Class matrices | §3 M (M1–M13) |
+| Build and tests | §5, §6 |
+| Proving red | `.claude/scripts/prove-red.sh` (§7 point 2, `tests.md`) |
+| Gate | `scan.py --gate` (§2 "Gate") |
+| Dependencies | "Dependencies" below |
+| Do not report | §8 "Do not report" |
+| Hand-over extras | §8 "Hand-over block" — the server's template |
 
-Report in the user's language. Section headings below are given in English; translate them along
-with the rest of the report.
+How fixes are made and when each check runs: `.claude/rules/fixing-findings.md` (the plugin's
+`references/fixing-findings.md` plus the server's tools).
 
-## 0. Which mode
-
-- **First review** — nothing reviewed on this branch yet in this conversation, and the user gave no
-  review file.
-- **Re-check** — "the fixes are merged, check", "re-check", a path to a previous review `.md`, or an
-  earlier review in this conversation. Go to §7 after §1.
-- **Saturation** — "find all the findings", "why does every run find something new", "review until
-  nothing is left". Go to §9: two independent full passes on one frozen sha and an estimate of what
-  is still unfound.
-- **Self-review** — the author's one-pass check of their own branch while it is being written:
-  "self-review", "check my branch". It runs when the user asks for it: a run of this skill with its
-  reviewer agents is the user's call. Run it as a first review, against the base the reviewer will
-  use, with `--worktree` while the work is uncommitted. Only the end differs: §8 "Self-review". A
-  finished branch gets the hand-over check below instead; when each of the two, the author's batch
-  check and a §7 re-check run or are offered is `.claude/rules/fixing-findings.md` §6, the one
-  schedule of all of them.
-- **Hand-over** — the author's check of a finished branch before it goes to the reviewer: "check it
-  before I hand it over", or a yes to the hand-over check `fixing-findings.md` §6 has the author
-  offer. Two depths, both ending with the self-review's end (§8 "Self-review": all findings fixed in
-  one batch, the batch check on it), `scan.py --gate`, and the Hand-over block (§8):
-  - **light**, the default: the whole first review once (§1–§6: every lens, the matrices A0 and M,
-    the build). It costs about one review.
-  - **full**, for a branch of more than ~1 500 added product lines or one with a multi-step operation
-    (`failure-paths.md` §10), or when the user asks: A, A0, the matrices M, C, F, S and the build once,
-    and the lenses B, D, E and G as §9's two independent passes on one frozen state, with the estimate
-    of what is still unfound. It costs §9's two to three times a review: say so when offering it.
-  One pass finds about 55–60% of what is there (`fixing-findings.md` §6), so the reviewer's own pass
-  keeps finding what the author's skipped; on a large branch two passes and the estimate are what
-  make a clean hand-over likely. Uncommitted work is
-  frozen as the tree the scan prints (`tree:`, the tree `git commit -a` would record, built in a
-  temporary copy of the index); the block records that tree, and a commit of exactly that tree is the
-  checked state. Until it is committed, the tree object exists only in the clone that ran the check.
-
-One review covers **one sha**. While fix rounds keep landing, a fresh first review of the whole
-branch finds new things every time for two reasons that look the same in the report: bugs in the
-code the fix commits just added, and old code the earlier runs did not reach. §4 tells them apart
-(origin); the fix is the process, not more reviewers: a full pass on a frozen sha, all its findings
-fixed in one batch, the author's batch check on it (`fixing-findings.md` §6), then §7 on the diff of
-that batch only. A review or re-check with no blocker and no rule violation ends the review (§8; a
-re-check once its fresh reviewer has run, §7 point 3).
-
-Arguments the user may pass in words: a branch other than the checked-out one, a base, "including
-uncommitted changes" (→ `--worktree`), "run the tests" (→ §6 runs, not just proposes).
 
 ### Review without memory
 
@@ -110,8 +76,8 @@ fails, and do not rerun the reviewer because of it.
 
 ```bash
 git fetch origin --quiet
-python .claude/skills/review-branch/scan.py            # add --base origin/develop, --worktree as needed
-python .claude/skills/review-branch/scan.py --head <branch>   # a branch that is not checked out (a remote ref, a PR head)
+python .claude/scripts/review/scan.py            # add --base origin/develop, --worktree as needed
+python .claude/scripts/review/scan.py --head <branch>   # a branch that is not checked out (a remote ref, a PR head)
 ```
 
 `--worktree` scans the checked-out working tree only; with a `--head` that names another ref (another
@@ -171,7 +137,7 @@ merges of the base into the branch do not show up as branch changes. Read its he
   apply to this branch` (and lists the files) when, since the merge-base, the base changed a rule whose
   `paths:` match a file of the branch or that has none (and `fixing-findings.md` always: `CLAUDE.md`
   applies its schedule to every branch; not `csharp-lsp.md`, which governs navigation, not what a
-  branch holds), this skill or its scan, `prove-red.sh`, or
+  branch holds), this profile or its scan, `prove-red.sh`, or
   `openspec/config.yaml` for a branch that touches `openspec/` — and the branch does not already hold
   the base's version of that file (a cherry-pick, the same edit). An author brings the base in first: a
   check on an older copy cannot see what the newer one checks (seen in review: a branch carried a copy
@@ -181,9 +147,9 @@ merges of the base into the branch do not show up as branch changes. Read its he
   §6), not again in full. Reviewing someone else's branch from its own checkout, the skill and the
   scan that load are the branch's copies: read the base's rules and this file as
   `git show "<base>:./<path>"`, and run the base's scan saved to the scratchpad with the text check
-  its `--gate` runs (`git archive "<base>" .claude/skills/review-branch .claude/skills/openapi-desc-opt |
+  its `--gate` runs (`git archive "<base>" .claude/scripts/review .claude/skills/openapi-desc-opt |
   tar -x -C <scratchpad>` - through a pipe, since Git Bash's tar reads a `C:` archive name as a remote host - then
-  `python <scratchpad>/.claude/skills/review-branch/scan.py` from the repo root). A scan saved without
+  `python <scratchpad>/.claude/scripts/review/scan.py` from the repo root). A scan saved without
   `openapi-desc-opt` next to it does not borrow the branch's copy: its gate fails on the texts of the
   changed operations. Write the `:./` form for `git show`: in Git Bash a
   `<base>:<path>` argument with a `/` on both sides of the colon is rewritten into a Windows path list,
@@ -528,7 +494,7 @@ over time, across instances and across failures. For each loop, job and state tr
 **S. OpenSpec** — whenever `openspec/specs/` exists and the scan's "OpenSpec" section lists a requirement
 or a capability, or the branch changes a file under `openspec/` (a proposal-only branch, a spec re-sync). `CLAUDE.md` ("Specs (OpenSpec)") makes the specs the statement of what the API does today:
 a branch that changes a status code, a field, an access rule or a side effect is checked against the
-requirements that govern it, and one that contradicts a requirement goes through `openspec-propose` with
+requirements that govern it, and one that contradicts a requirement goes through `docspace:openspec-propose` with
 its "Breaks current behaviour" section instead of straight into code. The other lenses judge the code
 against the rules; this one judges it against the promised behaviour, and neither covers the other.
 
@@ -944,34 +910,3 @@ commit whose tree is the final tree (while that tree is not committed, `--base H
 check of the merge's own resolutions (`git show --remerge-diff <merge>`) and a check of the branch
 against what the base changed in the rules and this skill (`fixing-findings.md` §6). After a review
 round, the block's passes line names the round and its count.
-
-## 9. Saturation mode
-
-Asked to find **all** findings, say first that reading cannot guarantee that; what it can give is
-completeness inside the enumerated classes (§3 M) and a measured estimate of the rest. Then:
-
-1. **Freeze the sha.** Every pass reviews that sha; nothing landing during the run is included. If
-   the branch moves, finish on the frozen sha and leave the new commits to §7.
-2. **Build every class matrix (§3 M) once.** Their rows are exhaustive, so they are not repeated
-   per pass.
-3. **Two independent full passes** of §3 B, D, E, G: two sets of chunk agents with different chunk
-   cuts (by subsystem in one, by call path in the other), each isolated under §0 "Review without
-   memory". Collect both results before verifying each through §4.
-4. **Match** the verified findings of the two passes by class and place. With `n1` and `n2` findings
-   and `m` in common, the estimated total is `n1 × n2 / m` (capture–recapture); the estimate minus
-   the union is roughly what is still unfound. With zero or very small overlap report the estimate
-   as unavailable. Use both coverage reports to target any unexamined paths; two empty findings
-   lists alone give no estimate of missed defects.
-5. **Stop** once required paths and matrices have been checked and material disagreements resolved.
-   Record any remaining coverage gaps. Use the estimate as supporting information. Report the
-   union once (§8), with the two counts, `m` and the estimate in the header.
-
-Saturation costs two to three times a normal review; say so before starting. As the first pass of a
-hand-over check (§0 "Hand-over") it also runs, once, what step 3 leaves out: the rules (A), the
-cross-cutting matrix (A0), C, F and S, besides the class matrices of step 2; that is the full
-hand-over check, and the light one runs one pass and no estimate. The author does not stop at the
-report: the union is fixed in one batch, the batch check runs on it (`fixing-findings.md` §6), and the
-Hand-over block records the two counts, `m`, the estimate, the lenses and the matrices with their row
-counts. "Freeze the sha" for
-uncommitted work means the tree the scan prints (`--worktree`): keep the work unchanged while the
-passes run.

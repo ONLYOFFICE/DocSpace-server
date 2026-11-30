@@ -42,7 +42,7 @@ MARK = re.compile(r" \[run: [A-Z-]+\]")
 # A further name after a comma starts with a capital or an underscore, as test methods do, is not the file of the
 # next citation (`B.cs::X`) and ends the list or the item: another name after a comma, a backtick, `;`, `)`, `(`,
 # `:`, `|`, a full stop, "and" or "or", or the end of the row follows. So the prose after a citation is not read as a
-# name ("::A, However, the" takes `A` only) - the same as NAME_CITATION in review-branch/scan.py.
+# name ("::A, However, the" takes `A` only) - the same as NAME_CITATION in .claude/scripts/review/scan.py.
 CITE = re.compile(r"([A-Za-z_0-9]+\.cs)(?:::([A-Za-z_]\w*(?:\s*,\s*[A-Z_]\w*(?![\w.]*::|\.\w)(?=\s*(?:,\s*[A-Z_]|[`;)|(:]|\.(?!\w)|$)|\s+(?:and|or)\b))*)"
                   r"|:([0-9][0-9,\s\-]*))?")
 METHOD = re.compile(r"^\s*(?:public|internal)\s+(?:async\s+)?(?:Task|ValueTask|void)\s+(\w+)\s*\(")

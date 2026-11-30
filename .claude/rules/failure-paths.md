@@ -11,7 +11,7 @@ step fails halfway, two requests race, or time passes. Answer the questions belo
 after the review: the answer usually changes the order of a few lines, sometimes adds a
 `try/finally` or a test. This is not a call for defensive code. An exception of the primary action
 still reaches the caller: never catch it just to keep going. Each section names the test that proves
-it. Reviewers ask the same questions (`review-branch` lenses B and G, matrices M2, M4, M5, M9, M10)
+it. Reviewers ask the same questions (`review-deep` lenses B and G, matrices M2, M4, M5, M9, M10)
 and cite them as `[failure-paths.md §N]`.
 
 ## Checklist
@@ -114,7 +114,7 @@ and cite them as `[failure-paths.md §N]`.
 - Every retry, requeue and re-schedule ends, by a count, an age window or a terminal state.
 - A lease is longer than the work it covers. Stop a batch at a deadline shorter than the lease.
 - Two instances run the same loop at the same moment, so claim rows atomically. Details:
-  `review-branch` lens G.
+  `review-deep` lens G.
 - Work kept for a later run ends too. An entry that no branch of the loop takes (its quota, kind or
   owner is gone, an older version wrote it), whether in a stored list or a list in memory, is removed
   with a warning or bounded by its age. A skipped entry rewritten with every save of the list renews
@@ -137,11 +137,11 @@ and cite them as `[failure-paths.md §N]`.
 - The end is enforced by the code on every path that answers: the factory, the stale answer of a
   soft timeout, a fail-safe copy, an entry another process wrote. A text that discloses "may keep it
   longer" does not replace the bound, and a review does not drop such a question as disclosed
-  (`review-branch` §4 "Disclosed is not decided"). Seen in review: a known "available" was to
+  (`review-deep` §4 "Disclosed is not decided"). Seen in review: a known "available" was to
   end a day after the last answer; rounds disclosed the paths that kept it longer (the fail-safe
   re-armed, the stale answer of a slow check) until the code bounded each.
 - Guard: a unit test of the decision with the end yesterday (§11), one per path that answers;
-  for a cache, matrix M13 of `review-branch` lists them.
+  for a cache, matrix M13 of `review-deep` lists them.
 
 ## 10. A multi-step operation: one table, every step
 

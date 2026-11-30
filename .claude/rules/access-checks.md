@@ -19,7 +19,7 @@ access check is written for the case in front of the author and passes the case 
 existing record changed through a shortcut made for creating one, the entry kind the check was not
 written for, ids handed to a worker that acts for someone else, a release that takes out other
 users' entries. The order of check and write is `failure-paths.md` §1. Reviewers check the same
-points as lens E of `review-branch` and cite them as `[access-checks.md §N]`.
+points as lens E of `review-deep` and cite them as `[access-checks.md §N]`.
 
 ## Checklist
 

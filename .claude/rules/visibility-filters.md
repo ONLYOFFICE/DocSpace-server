@@ -20,7 +20,7 @@ found the sibling - a Restrict record taken for membership in a third place, rec
 checking that the caller may see them, a `shared` flag and an `includeShared` filter that told a reader what
 the access list hid from it. Every one was in a table nobody had filled in.
 
-Reviewers check the same points as matrix M8 of `review-branch` and cite them as `[visibility-filters.md §N]`.
+Reviewers check the same points as matrix M8 of `review-deep` and cite them as `[visibility-filters.md §N]`.
 
 ## Checklist
 

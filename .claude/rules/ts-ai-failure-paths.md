@@ -62,7 +62,7 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
   of `openspec/specs/ai-agents/spec.md` and the suites in `products/ASC.AI/ASC.AI.Tests` (MCP
   servers, assignments) read `{ success: false }` from a 200 through the generated
   client, which throws on a 4xx. Moving such a route to a 4xx is an OpenSpec change
-  (`openspec-propose`) with the .NET tests in the same branch, not a fix made in this service alone.
+  (`docspace:openspec-propose`) with the .NET tests in the same branch, not a fix made in this service alone.
   `profiles/create` and `profiles/update` are not among them: the spec asks 400 for an unusable
   profile and `ProfileProviderTypeTests` accepts either answer, so they answer a refusal with 400
   (`sendProfileMutation`).

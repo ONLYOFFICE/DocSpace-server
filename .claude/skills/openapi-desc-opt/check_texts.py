@@ -10,7 +10,7 @@ What it checks, per operation:
   skipped and named on the last line, `MISSING TOOLS:`.
 
 Which operations: the description sites of the batch in batch-manifest.json, the ones named with
---op, or the C# actions named with --action FILE:METHOD (review-branch scan.py --gate passes the
+--op, or the C# actions named with --action FILE:METHOD (.claude/scripts/review/scan.py --gate passes the
 changed ones). An action the emitted document does not hold yet is checked from its source alone:
 its `<remarks>` and its [SwaggerResponse] attributes, with no old text and no parameter texts.
 Where the new text comes from:
@@ -643,7 +643,7 @@ def main():
     parser.add_argument("--textstat-python")
     parser.add_argument("--work", help="folder for the tool inputs (default: a new temp folder)")
     parser.add_argument("--no-tools", action="store_true",
-                        help="own checks only: no textstat, Vale or vacuum (review-branch scan.py --gate)")
+                        help="own checks only: no textstat, Vale or vacuum (.claude/scripts/review/scan.py --gate)")
     parser.add_argument("--check-tools", action="store_true",
                         help="run the tools that are found on two samples with a known verdict and stop")
     args = parser.parse_args()

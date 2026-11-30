@@ -9,7 +9,7 @@ A configuration value is written by an administrator on a host you never see: a 
 the wrong unit, a zero meant as "off". The development stand runs on the defaults, so a bad value
 first shows up at a customer's. Reviews found three outcomes: the host does not start, a protection
 switches off without a word in the log, or a limit limits nothing. Reviewers check the same points
-as matrix M3 of `review-branch` and cite them as `[configuration.md §N]`.
+as matrix M3 of `review-deep` and cite them as `[configuration.md §N]`.
 
 ## Checklist
 

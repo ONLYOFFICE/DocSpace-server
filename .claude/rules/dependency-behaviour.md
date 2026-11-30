@@ -28,7 +28,7 @@ can rest on such behaviour as well as code. Reviewers cite it as `[dependency-be
   the stale value?") is answered in the fix round by the characterization test, whichever way it
   comes out. Not by reasoning, not by reading the library's source alone, and not by a sentence that
   discloses the doubt in a remark or the PR description. A review does not close such a question
-  without the test (`review-branch` §4 "Disclosed is not decided").
+  without the test (`review-deep` §4 "Disclosed is not decided").
 - Seen in review, in one branch, each assumed for several rounds and settled only by a test: `context.Fail`
   re-armed the fail-safe, so a known "available" never ended; on the 200 ms soft timeout the cache
   answered the stale value past the factory's own check of its age; with an expired local entry and a
@@ -37,5 +37,5 @@ can rest on such behaviour as well as code. Reviewers cite it as `[dependency-be
 
 ## 3. Guard
 
-- `review-branch` matrix M13 (cache answer paths): each cell names the characterization test it
+- `review-deep` matrix M13 (cache answer paths): each cell names the characterization test it
   rests on; a cell without one is a finding.

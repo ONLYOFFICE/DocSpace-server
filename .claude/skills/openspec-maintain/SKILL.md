@@ -1,6 +1,6 @@
 ---
 name: openspec-maintain
-description: "Keeping the OpenSpec capability specs (openspec/specs/*/spec.md + verification.md, openspec/deviations.md) true to the current server: re-sync them after a merge brings product changes, cover CODE-ONLY verification rows with integration tests, run the whole test solution and write the run marks onto the rows, find API operations no spec names or no test calls, and keep the rules of openspec/config.yaml that guard new features against the current specs. USE FOR: re-sync the specs after a merge, update the specs for the release, which spec rows are only confirmed by code, add tests for code-only rows, apply the test run to the specs, refresh the run marks, which operations have no spec, which API operations have no test, API test coverage, register a defect found by a spec test. DO NOT USE FOR: OpenSpec change proposals and their workflow (openspec-propose, openspec-apply-change, openspec-archive-change), fixing the defects the specs list (fix-bug), running a suite without touching the specs (run-tests)."
+description: "Keeping the OpenSpec capability specs (openspec/specs/*/spec.md + verification.md, openspec/deviations.md) true to the current server: re-sync them after a merge brings product changes, cover CODE-ONLY verification rows with integration tests, run the whole test solution and write the run marks onto the rows, find API operations no spec names or no test calls, and keep the rules of openspec/config.yaml that guard new features against the current specs. USE FOR: re-sync the specs after a merge, update the specs for the release, which spec rows are only confirmed by code, add tests for code-only rows, apply the test run to the specs, refresh the run marks, which operations have no spec, which API operations have no test, API test coverage, register a defect found by a spec test. DO NOT USE FOR: OpenSpec change proposals and their workflow (docspace:openspec-propose, docspace:openspec-apply-change, docspace:openspec-archive-change), fixing the defects the specs list (fix-bug), running a suite without touching the specs (run-tests)."
 ---
 
 # Maintaining the OpenSpec specs
@@ -114,8 +114,8 @@ level; the "every row is TEST-CONFIRMED" level is the CODE-ONLY count of mode B.
 
 ## New features against the specs
 
-The OpenSpec change workflow (`openspec-propose`, `openspec-apply-change`, `openspec-verify-change`,
-`openspec-archive-change`) reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
+The OpenSpec change workflow (`docspace:openspec-propose`, `docspace:openspec-apply-change`, `docspace:openspec-verify-change`,
+`docspace:openspec-archive-change`) reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
 requirements by operationId or route, and its `rules` make every proposal list the touched capabilities and a
 "Breaks current behaviour" section, make every delta quote the requirements it modifies or removes, state
 boundaries for new numeric, length and list inputs, and make the tasks update the tests that cite a modified
