@@ -43,7 +43,7 @@
     "docspace": {
       "source": {
         "source": "git",
-        "url": "git@git.onlyoffice.com:ONLYOFFICE/DocSpace.git"
+        "url": "https://git.onlyoffice.com/ONLYOFFICE/DocSpace.git"
       }
     }
   },
