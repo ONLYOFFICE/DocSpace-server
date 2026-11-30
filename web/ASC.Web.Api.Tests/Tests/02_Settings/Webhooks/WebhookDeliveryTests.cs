@@ -115,6 +115,38 @@ public class WebhookDeliveryTests(
         deliveries.Select(d => RetryCountOf(d.Body)).Should().Equal(0, 1, 2);
     }
 
+    /// <summary>
+    /// The first attempt carries no retry fields; a retry carries its number and what the previous attempt
+    /// failed with. The schedule itself (a minute, then five) belongs to the production profile; this stack
+    /// retries at <see cref="WebhookDeliveryTestBase.ProfileRetryInterval"/>, so only the content of the retry is checked.
+    /// Read from the raw body: the webhook SDK model carries only <c>retryCount</c>.
+    /// </summary>
+    [Fact]
+    public async Task Delivery_RetryAfterAFailure_CarriesTheAttemptNumberAndTheLastFailure()
+    {
+        // Arrange
+        var receiver = WebhookReceiver.CreateSequence(405, 200);
+        await CreateSubscriptionAsync(receiver);
+
+        // Act
+        await FireEventAsync();
+
+        // Assert
+        var deliveries = await receiver.WaitForDeliveriesAsync(2);
+        deliveries.Should().HaveCount(2);
+
+        using var first = JsonDocument.Parse(deliveries[0].Body);
+        var firstHook = first.RootElement.GetProperty("webhook");
+        firstHook.TryGetProperty("retryCount", out _).Should().BeFalse("the first attempt is not a retry");
+        firstHook.TryGetProperty("lastFailureOn", out _).Should().BeFalse("nothing has failed before the first attempt");
+
+        using var retry = JsonDocument.Parse(deliveries[1].Body);
+        var retryHook = retry.RootElement.GetProperty("webhook");
+        retryHook.GetProperty("retryCount").GetInt32().Should().Be(1);
+        retryHook.GetProperty("lastFailureOn").GetString().Should().NotBeNullOrEmpty();
+        retryHook.GetProperty("lastFailureContent").GetString().Should().Contain("405");
+    }
+
     [Fact]
     public async Task Delivery_TargetAlwaysFails_IsGivenUpAfterTheLastRetry()
     {

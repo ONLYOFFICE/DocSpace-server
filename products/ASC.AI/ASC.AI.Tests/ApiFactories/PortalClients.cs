@@ -66,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.AI.EditorToolsApi AiEditorToolsApi { get; }
     public DocSpace.API.SDK.Api.AI.VectorizationApi AiVectorizationApi { get; }
     public DocSpace.API.SDK.Api.AI.WebSearchApi AiWebSearchApi { get; }
+    public DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi AiOpenAiPassthroughApi { get; }
 
     // Files service
     public FilesApi FilesApi { get; }
@@ -120,6 +121,7 @@ public sealed class PortalClients : PortalClientsBase
         AiEditorToolsApi = new DocSpace.API.SDK.Api.AI.EditorToolsApi(AiChatHttpClient, aiChatConfig);
         AiVectorizationApi = new DocSpace.API.SDK.Api.AI.VectorizationApi(AiChatHttpClient, aiChatConfig);
         AiWebSearchApi = new DocSpace.API.SDK.Api.AI.WebSearchApi(AiChatHttpClient, aiChatConfig);
+        AiOpenAiPassthroughApi = new DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi(AiChatHttpClient, aiChatConfig);
 
         var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);

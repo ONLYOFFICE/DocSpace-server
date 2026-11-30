@@ -51,6 +51,7 @@ import {
   setRoundAttachmentIds,
   setRoundProfileId,
   setRoundThreadId,
+  setRoundSignal,
 } from "../requestContext.js";
 import { primeChatContext, describeChatContextUsage } from "../storage/chatContext.js";
 import { applyAiProjectChatContext } from "../storage/aiProjectChatContext.js";
@@ -72,7 +73,8 @@ import type { StreamDialect } from "../telemetry/chatStream.js";
 import { assertThreadCreatable } from "./threadsController.js";
 import { readStoredProfile } from "./storedProfile.js";
 import { assertAiAccess } from "./aiAccess.js";
-import { asActionType, isObject, parseInteger } from "../narrow.js";
+import { asActionType, isObject } from "../narrow.js";
+import { KNOWLEDGE_ROOMS_LIMIT, parseKnowledgeRoomIds } from "../tools/knowledgeRooms.js";
 import {
   HttpToolsAdapter,
   safeGetToolsPrompt,
@@ -83,7 +85,16 @@ import { systemToolsSource } from "../tools/systemTools.js";
 import { toolErrorForLog } from "../tools/toolErrorLog.js";
 import { formAnalysisSubAgent } from "../tools/formAnalysisSubAgent.js";
 import { documentAgentTools } from "../tools/documentAgent.js";
-import { DOCUMENT_AGENT_TYPE, getCompaction, getPersistIntervalMs } from "../../config/index.js";
+import {
+  CHAT_SANDBOX_TYPE,
+  DOCUMENT_AGENT_TYPE,
+  getCompaction,
+  getPersistIntervalMs,
+  PLUGIN_AGENT_TYPE,
+  PLUGIN_INSTALL_TYPE,
+} from "../../config/index.js";
+import { pluginAgentTools } from "../pluginAgent/pluginAgentTools.js";
+import { sandboxTools } from "../sandbox/sandboxTools.js";
 import { primeSourceMeta } from "../storage/docspaceFilesApi.js";
 
 // Client-side code passes `actionArgs.signal: AbortSignal` so it can
@@ -121,15 +132,16 @@ function withRequestSignal<T>(res: Response, body: T): T {
   // engine never reads them, the tool context does (every action handler
   // passes through here, so the ids are in place before `getTools`).
   setKnowledgeRoomIds(knowledgeRoomIdsOf(actionArgs));
+  const signal = responseAbortSignal(res);
+  // A tool that works for minutes (the plugin agent) stops with the reply through this.
+  setRoundSignal(signal);
   return {
     ...body,
-    actionArgs: { ...actionArgs, signal: responseAbortSignal(res) },
+    actionArgs: { ...actionArgs, signal },
   };
 }
 
-// The most knowledge bases one round takes, as many as it takes context folders
-// (`CONTEXT_FOLDERS_LIMIT`): every id goes to the AI service with each tool list of the round.
-export const KNOWLEDGE_ROOMS_LIMIT = 20;
+export { KNOWLEDGE_ROOMS_LIMIT };
 
 // `actionArgs.knowledgeRooms[].id` as the room ids the .NET side expects —
 // each a DocSpace room id, once, in the order sent, cut at
@@ -138,29 +150,17 @@ export const KNOWLEDGE_ROOMS_LIMIT = 20;
 function knowledgeRoomIdsOf(actionArgs: Record<string, unknown>): number[] {
   const rooms = actionArgs["knowledgeRooms"];
   const list: unknown[] = Array.isArray(rooms) ? rooms : [actionArgs["knowledgeRoom"]];
-  const ids = new Set<number>();
-  for (const [index, room] of list.entries()) {
-    if (!isObject(room)) {
-      continue;
-    }
-    // The whole value has to be an integer: "9abc" names no room, it is not room 9.
-    const parsed = parseInteger(room["id"]);
-    if (parsed !== undefined && parsed > 0) {
-      ids.add(parsed);
-    }
-    if (ids.size === KNOWLEDGE_ROOMS_LIMIT) {
-      // The knowledge search of the round leaves the rest out; the log is the one place
-      // that says so (the limit is published on `actionArgs.knowledgeRooms`).
-      const unread = list.length - index - 1;
-      if (unread > 0) {
-        logger.warn(
-          `knowledgeRoomIdsOf: ${unread} entries of actionArgs.knowledgeRooms after the first ${KNOWLEDGE_ROOMS_LIMIT} room ids are ignored`,
-        );
-      }
-      break;
-    }
+  const { ids, dropped } = parseKnowledgeRoomIds(
+    list.map((room) => (isObject(room) ? room["id"] : undefined)),
+  );
+  // The knowledge search of the round leaves the rest out; the log is the one place
+  // that says so (the limit is published on `actionArgs.knowledgeRooms`).
+  if (dropped > 0) {
+    logger.warn(
+      `knowledgeRoomIdsOf: ${dropped} entries of actionArgs.knowledgeRooms after the first ${KNOWLEDGE_ROOMS_LIMIT} room ids are ignored`,
+    );
   }
-  return [...ids];
+  return ids;
 }
 
 // Fold the DocSpace tools system-prompt fragment into the action's prompt
@@ -559,6 +559,12 @@ const engine = new AIEngine({
     toolsAdapter,
     formAnalysisSubAgent,
     documentAgentTools,
+    // `plugin_agent` and `install_plugin`, for the owner and the DocSpace admins of a portal
+    // whose installation names a sandbox. Both groups are approval-required.
+    pluginAgentTools,
+    // The caller's sandbox as tools of the chat's own model, on an installation that names
+    // one (`ai.sandbox`).
+    sandboxTools,
   ),
   // Approval-required server types: the MCP servers (host-configured and
   // custom — the latter resolved per request, see primeCustomServers) plus
@@ -569,6 +575,9 @@ const engine = new AIEngine({
     ...getCustomServerNames(),
     DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE,
     DOCUMENT_AGENT_TYPE,
+    PLUGIN_AGENT_TYPE,
+    PLUGIN_INSTALL_TYPE,
+    CHAT_SANDBOX_TYPE,
   ],
   // Fold a thread that nears its model's context window into a summary
   // message before the round. The summary is stored through the ordinary

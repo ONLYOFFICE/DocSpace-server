@@ -19,7 +19,7 @@ both are enforced in `products/ASC.Files/Core/Utils/FileSharing.cs:190-198` and 
 "The role is not available for this user type" (`products/ASC.Files/Core/Resources/FilesCommonResource.resx:331`),
 which no test asserts (only the 403). Shared theory data of the suite: `03_Rooms/RoomAccessData.cs:43-66`
 (all accesses; the User / Guest set without Room manager; update / link access expectations) and
-`.claude/rules/tests.md:274-297`. Unless a row says otherwise the test runs on a Custom room and the member
+`.claude/rules/tests.md` "Access-level matrices must match the product". Unless a row says otherwise the test runs on a Custom room and the member
 is a User-type account invited with the stated role.
 
 Revision 2026-11-18 (c8bb15c779, no product change): line citations that no longer pointed at the code their row describes were moved to it (most shifted with the longer controller remarks); no row status or claim changed, except where a quoted remark or a removed attribute is noted in the row. The `yaml` line numbers were moved to the submodule commit release/v4.1.0 pins (`ce37da4`); where the header names an older submodule commit, that stays the version the yaml texts were read from.
@@ -77,7 +77,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions
 | Change roles / remove: Owner (Read → Editing; access None removes) | `03_Rooms/Sharing/RoomShareReadTests.cs:144-206`; `RoomShareSetTests.cs:67-85, 107-144`; `02_Folders/History/FolderHistoryMembershipTests.cs:82-98` | TEST-CONFIRMED [run: PASS] |
 | Content creator … Viewer cannot invite, change roles, remove (403, list unchanged) | `FileSharing.cs:88-105` (`CanSetAccessAsync` demands the manage right); `deviations.md` matrix row "Every role invites users … / Only Owner and Room manager invite; no moderation exists" | LIVE-CONFIRMED |
 | Room links: Room manager 200, Content creator 403 (Public); Viewer 403 (Custom); Owner 200 | `RoomLinkPermissionsTests.cs:227-248, 273-322`; `02_Folders/LinksPrimary/FolderLinkPrimaryPermissionsTests.cs:49-136` | TEST-CONFIRMED [run: PASS] |
-| Leave the room: member removes only themselves | `03_Rooms/Sharing/RoomShareLeaveTests.cs:48` (Viewer and Content creator set None on themselves, gone), `:64` (naming another member alone: 403, both stay), `:85` (self plus another member: the other entry is dropped by the controller's visibility filter, only the caller leaves); `FileSharing.cs:86` (`selfLeave` bypasses the manage check); `VirtualRoomsController.cs:789-795` (filter) | TEST-CONFIRMED [run: PASS] |
+| Leave the room: member removes only themselves | `03_Rooms/Sharing/RoomShareLeaveTests.cs:48` (Viewer and Content creator set None on themselves, gone), `:64` (naming another member alone: 403, both stay), `:85` (self plus another member: the other entry is dropped by the controller's visibility filter, only the caller leaves); `FileSharing.cs:86` (`selfLeave` bypasses the manage check); `VirtualRoomsController.cs:793-799` (filter) | TEST-CONFIRMED [run: PASS] |
 | Owner cannot leave: 200, owner still in the room | `RoomShareSetTests.cs:171-190` | TEST-CONFIRMED [run: PASS] |
 | View member list: Owner, Room manager, Viewer; non-members 403 | `RoomShareReadPermissionsTests.cs:46-152` (bugs 81787, 81788) | TEST-CONFIRMED [run: PASS] |
 | View room history: Owner, Room manager, Viewer; non-members 403 | `02_Folders/History/FolderHistoryPermissionsTests.cs:48-144` | TEST-CONFIRMED [run: PASS] |

@@ -51,6 +51,7 @@ public class CspSettingsHelper(
 {
     private static readonly TimeSpan _personalHeaderDuration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _personalGenerationDuration = TimeSpan.FromDays(2);
+    private const string BlobScheme = "blob:";
 
     public async Task<string> SaveAsync(IEnumerable<string> domains, bool updateInDb = true, bool forNewTenant = false)
     {
@@ -463,7 +464,8 @@ public class CspSettingsHelper(
             csp.AllowImages.From(domain);
         }
 
-        foreach (var domain in allOptions.SelectMany(r => r.Frame).Distinct())
+        var frames = allOptions.SelectMany(r => r.Frame).Distinct().ToList();
+        foreach (var domain in frames)
         {
             csp.AllowFrames.From(domain);
         }
@@ -471,6 +473,15 @@ public class CspSettingsHelper(
         foreach (var domain in options.SelectMany(r => r.Frame).Distinct())
         {
             csp.AllowFraming.From(domain);
+        }
+
+        // The editor saves a download ("Download as") by opening a blob: URL inside its own frame, and
+        // Firefox checks that URL against frame-src of the page around the editor (bug 82674, seen in
+        // Firefox, not tested here). The header is one per host, so every page's frame-src gets blob:,
+        // whatever csp:default holds; frame-ancestors is left as configured.
+        if (!frames.Contains(BlobScheme))
+        {
+            csp.AllowFrames.From(BlobScheme);
         }
 
         foreach (var domain in allOptions.SelectMany(r => r.Fonts).Distinct())

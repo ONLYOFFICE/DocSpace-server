@@ -399,6 +399,11 @@ unknown field is 400. `aiAssignmentsBulkAssign` SHALL apply a flat task-to-profi
 `aiAssignmentsUnassign` removes one binding (repeat accepted); `aiAssignmentsCascadeProfileDelete` drops
 every binding of one profile.
 
+#### Scenario: Cascade by a bare id
+
+- **WHEN** `aiAssignmentsCascadeProfileDelete` names the profile by a bare id as the body, by a `profileId` field, or not at all
+- **THEN** the first two drop the profile's bindings alike, and a body without the id is 400
+
 #### Scenario: Bulk assignment is all or nothing
 
 - **WHEN** `aiAssignmentsBulkAssign` carries an unknown task key, a null value or a malformed profile id
@@ -633,6 +638,11 @@ and a member whose invitation was revoked; anonymous 401.
 
 - **WHEN** a member calls `aiContextGetContextFolders` and `aiContextGetRoomSkills` for a room they read
 - **THEN** the readable Instructions rooms and that room's current skills are answered
+
+#### Scenario: Context folders refused
+
+- **WHEN** an anonymous caller asks for `aiContextGetContextFolders`, or anybody while AI is off on the portal
+- **THEN** the answer is 401, or 403 while AI is off
 
 ### Requirement: An AI agent as a room: the deltas
 
@@ -1694,6 +1704,11 @@ them; inside an agent its Knowledge folder is searched when it holds files. The 
 while vectorization is enabled and some room is searchable. `aiContextGetKnowledgeFolders` lists the
 Knowledge rooms the caller can connect.
 
+#### Scenario: Knowledge rooms to connect
+
+- **WHEN** `aiContextGetKnowledgeFolders` is called by a caller with no Knowledge room, anonymously, or while AI is off
+- **THEN** the answer is an empty list, 401 or 403 respectively
+
 #### Scenario: Other room's knowledge
 
 - **WHEN** a user with no access to Knowledge room A chats with room B connected
@@ -2163,14 +2178,14 @@ that a message of another thread already holds.
 ### Requirement: Privacy of the contents of a project
 
 A file or folder inside an AI project (an artifact, an attachment, a file not sent yet) SHALL be readable by
-its creator only: `getFileInfo`, `getPresignedFileUri`, `copyBatchItems`, `bulkDownload` and `getFolderInfo`
-SHALL answer 403 to another member, to the project's owner and to a DocSpace admin. The creator SHALL read,
-download and copy it and nothing else: `updateFile`, `deleteFile`, `moveBatchItems`, an external link and
-`insertFile` SHALL answer 403.
+its creator only: `getFileInfo`, `getPresignedFileUri`, `getFileVersionInfo`, `copyBatchItems`, `bulkDownload`
+and `getFolderInfo` SHALL answer 403 to another member, to the project's owner and to a DocSpace admin. The
+creator SHALL read, download and copy it, and read the version list of a file, and nothing else: `updateFile`,
+`deleteFile`, `moveBatchItems`, an external link and `insertFile` SHALL answer 403.
 
 #### Scenario: Artifact of another member
 
-- **WHEN** another member of the project, the project's owner and a DocSpace admin each read a member's artifact, ask for its download link, copy it into their My documents and request it as an archive
+- **WHEN** another member of the project, the project's owner and a DocSpace admin each read a member's artifact, ask for its download link, read its version list, copy it into their My documents and request it as an archive
 - **THEN** every call answers 403
 
 #### Scenario: Folder of another member's thread
@@ -2195,8 +2210,13 @@ download and copy it and nothing else: `updateFile`, `deleteFile`, `moveBatchIte
 
 #### Scenario: Creator opens the editor
 
-- **WHEN** the creator calls `openEditFile` for an own artifact
-- **THEN** the document opens with the edit permission false
+- **WHEN** the creator calls `openEditFile` for an own artifact, without a version and with `version=1`
+- **THEN** the document opens with the edit permission false each time
+
+#### Scenario: Version list of an artifact
+
+- **WHEN** the creator, another member, the project's owner and a DocSpace admin each call `getFileVersionInfo` for the creator's artifact
+- **THEN** the creator gets its one version and every other call answers 403
 
 ### Requirement: Used space of a project
 

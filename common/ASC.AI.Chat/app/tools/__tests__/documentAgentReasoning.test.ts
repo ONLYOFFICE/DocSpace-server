@@ -76,11 +76,33 @@ describe("reasoningFor", () => {
     const oss = { ...base, modelId: "gpt-oss" };
     expect(reasoningFor(oss, "max")).toBe("high");
     expect(reasoningFor(oss, "default")).toBe("medium");
-    // Off is not on offer: the model runs at its default instead.
-    expect(reasoningFor(oss, "off")).toBe("medium");
+    // Off is not on offer: the model runs at its lowest depth instead.
+    expect(reasoningFor(oss, "off")).toBe("low");
     const gemini = { ...base, modelId: "gemini-3-pro" };
     expect(reasoningFor(gemini, "medium")).toBe("high");
     expect(reasoningFor(gemini, "default")).toBe("high");
+    expect(reasoningFor(gemini, "off")).toBe("low");
+  });
+
+  it("runs off at the lowest depth, not the catalogue's default, on a model that cannot stop", () => {
+    const profile = {
+      ...base,
+      reasoningSupport: {
+        thinks: true,
+        canDisable: false,
+        depths: ["medium", "high"] as const,
+        defaultDepth: "high" as const,
+      },
+    };
+    expect(reasoningFor(profile, "off")).toBe("medium");
+  });
+
+  it("keeps off on a model that cannot stop but has no depth to send", () => {
+    const profile = {
+      ...base,
+      reasoningSupport: { thinks: true, canDisable: false, depths: [] as const },
+    };
+    expect(reasoningFor(profile, "off")).toBe("off");
   });
 
   it("falls back to the legacy boolean: every depth, off allowed", () => {

@@ -83,6 +83,21 @@ public class ModuleEventKeyTests(
     }
 
     [Fact]
+    public async Task SendModuleEvent_NoKeyWithSignedInOwner_ThrowsUnauthorized()
+    {
+        // Arrange: the key is the module's identity, not a permission a portal member can hold
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await ModuleEventsApi.SendModuleEventAsync(
+                null, new SendModuleEventRequest(room: "inbox", @event: "new-message"), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(401);
+    }
+
+    [Fact]
     public async Task SendModuleEvent_BodyOver64Kb_ThrowsPayloadTooLarge()
     {
         // Arrange
