@@ -472,7 +472,7 @@
     <value>Microsoft</value>
   </data>
   <data name="ConsumersmicrosoftClientId" xml:space="preserve">
-    <value>Application Client ID ID del cliente de aplicación</value>
+    <value>ID del cliente de aplicación</value>
   </data>
   <data name="ConsumersmicrosoftClientSecret" xml:space="preserve">
     <value>Secreto del Cliente</value>
