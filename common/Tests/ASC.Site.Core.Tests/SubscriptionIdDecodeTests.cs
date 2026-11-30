@@ -70,6 +70,19 @@ public class SubscriptionIdDecodeTests
     }
 
     [Fact]
+    public async Task SecurityAlertsRequest_ConfirmsTheSecurityAlertsList()
+    {
+        // The id the site gets from /key/generateunsubscribeid for the security alerts form.
+        var id = await _provider.EncryptAndEncode("""{"email":"sec@example.com","firstname":"Sec","type":3}""");
+
+        var result = await _provider.DecodeSubscriptionIdAsync(id);
+        var type = SubscriptionRules.GetSubscribeType(result!);
+
+        type.Should().Be(SubscribeType.SecurityAlerts);
+        ((sbyte)type!.Value).Should().Be(3);
+    }
+
+    [Fact]
     public async Task FooterIdOfDocSpaceLetters_IsRefused()
     {
         // TextileStyler.GetSiteUnsubscribeLinkAsync encodes Base64Url without the padding digit of UrlToken. No letter
@@ -176,6 +189,8 @@ public class SubscriptionIdDecodeTests
     [InlineData("""{"email":"a@example.com","firstname":"A","type":2}""", SubscribeType.Opensource)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"AppServer"}""", SubscribeType.AppServer)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"opensource"}""", SubscribeType.Opensource)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":3}""", SubscribeType.SecurityAlerts)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":"SecurityAlerts"}""", SubscribeType.SecurityAlerts)]
     public void JsonType_IsReadByNumberOrName(string text, SubscribeType expected)
     {
         ValidationKeyProvider.ParseSubscriptionId(text)!.Type.Should().Be(expected);
