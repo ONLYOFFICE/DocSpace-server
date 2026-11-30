@@ -1008,14 +1008,19 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires a DocSpace admin.
-    /// Other callers get 403. The call also returns 403 if the installation has no billing service. The call changes
-    /// data. A repeated call returns 400 if the billing service does not accept the same code twice. If the billing
-    /// service refuses the code, the call returns 400 and credits nothing. The error message is then the billing reason
-    /// code, such as `promo_not_found` or `promo_expired`. The call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The answer
-    /// says whether the bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use `GET
+    /// Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires the payer of the
+    /// portal, whatever the payer's role. The payer is the portal user whose email is the email of the billing customer.
+    /// Other callers get 403, including the owner and DocSpace admins who do not pay. The call also returns 403 if the
+    /// installation has no billing service. The call returns 404 if billing does not know the portal as a customer or
+    /// does not answer. The billing customer needs a payment method set that has not expired.
+    /// Without one, the call returns 402 with the message `payment_method_required`. To attach one, use `GET
+    /// api/2.0/portal/payment/checkoutsetupurl`. The call changes data. A repeated call returns 400 if the billing
+    /// service does not accept the same code twice. If the billing service refuses the code, the call returns 400 and
+    /// credits nothing. The error message is then the billing reason code, such as `promo_not_found` or `promo_expired`.
+    /// The call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The answer says whether
+    /// the bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use `GET
     /// api/2.0/portal/payment/customer/goodwill`. A pending bonus appears there later. If the billing service cannot be
-    /// reached, fails, or does not know the portal, the call returns 402. After 402 or another server error, the bonus
+    /// reached or fails while it redeems the code, the call returns 402. After 402 or another server error, the bonus
     /// may be credited all the same. So read the bonus balance before you try the same code again. By default, the limit
     /// is 10 calls a minute per user. More calls return 429.
     /// </remarks>
@@ -1026,17 +1031,24 @@ public class PaymentController(
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "Whether the bonus is credited already or later, with its amount, currency and expiry", typeof(PromoCodeDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `promoCode`, `promoCode` is empty or longer than 100 characters, or the billing service refused the code; the message is its reason code, such as `promo_not_found`")]
-    [SwaggerResponse(402, "The billing service could not be reached, failed, or does not know this portal yet")]
-    [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
+    [SwaggerResponse(402, "The billing customer has no payment method set or it has expired (`payment_method_required`), or the billing service could not be reached, failed, or does not know this portal while it redeems the code")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer, or the billing service did not answer when the customer was read")]
     [HttpPost("promoCode")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<PromoCodeDto> ApplyPromoCode(ApplyPromoCodeRequestDto inDto)
     {
-        paymentHelper.DemandConfigured();
-
-        await paymentHelper.DemandAdminAsync();
-
         var tenant = tenantManager.GetCurrentTenant();
+
+        // The promo code is entered in the payer's top-up dialog, so it asks for what a top-up does: the payer, with a
+        // payment method set. The customer is read again, so a card linked a moment ago counts.
+        var customerInfo = await paymentHelper.DemandCustomerPayerAsync(tenant.Id, refresh: true);
+
+        if (customerInfo.PaymentMethodStatus != PaymentMethodStatus.Set)
+        {
+            // A reason code like those of billing, for the client to show its own text.
+            throw new BillingException("payment_method_required");
+        }
 
         var initiator = await userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
 
