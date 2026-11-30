@@ -217,6 +217,10 @@
         "annotations": {
           "$ref": "#/components/schemas/AiToolAnnotations",
           "description": "The MCP tool annotations as the server declared them in `tools/list`; never sent to the model. Under the `auto` tool permission mode a tool that cannot destroy anything runs without approval - one annotated `readOnlyHint: true`, or one with an explicit `destructiveHint: false`; a destructive tool, and one with no annotations (the protocol's default is destructive), keeps asking."
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
         }
       },
       "required": [
@@ -1138,6 +1142,10 @@
             false
           ]
         },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
+        },
         "isCloudProvider": {
           "type": "boolean",
           "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace).",
@@ -1224,7 +1232,7 @@
         },
         "defaultDepth": {
           "$ref": "#/components/schemas/AiReasoningDepth",
-          "description": "The depth the model runs at when nothing asks for one — what a stored `\"off\"` means on a model that cannot be switched off. Known only where a catalogue reports it (OpenRouter's `default_effort`); otherwise `DEFAULT_REASONING_LEVEL` clamped to `depths` is assumed."
+          "description": "The depth the model runs at when nothing asks for one — where a newly chosen model starts. Known only where a catalogue reports it (OpenRouter's `default_effort`); otherwise `DEFAULT_REASONING_LEVEL` clamped to `depths` is assumed."
         }
       },
       "required": [
@@ -1722,6 +1730,10 @@
           "examples": [
             false
           ]
+        },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
         },
         "isCloudProvider": {
           "type": "boolean",
@@ -3685,6 +3697,10 @@
           "useResponsesApi": {
             "type": "boolean",
             "description": "Result of the live Responses-API probe (parallel to `canUseTool`). `true` means the model speaks `/v1/responses` and the OpenAI provider must route through `client.responses.create` — required for gpt-5+ reasoning models that reject `reasoning_effort` together with `tools` on `/v1/chat/completions`. Probed at create time and whenever `modelId` / `providerType` / `baseUrl` change. `undefined` means the probe never ran (legacy record) — readers treat that as `false`."
+          },
+          "strictTools": {
+            "type": "boolean",
+            "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
           },
           "isCloudProvider": {
             "type": "boolean",
