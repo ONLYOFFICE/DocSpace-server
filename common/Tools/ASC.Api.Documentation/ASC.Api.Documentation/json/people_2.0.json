@@ -11625,7 +11625,7 @@
           "People / User type"
         ],
         "summary": "Start updating user type",
-        "description": "Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the\r\naccount to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes\r\nits chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type\r\nreturns 400.\r\nRequires a room admin or a DocSpace admin. Other callers get 403. The `Guest` type also returns 403 if the\r\nportal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call\r\nreturns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The\r\nrecipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,\r\nother than the account. Otherwise the call returns 400. The call queues work. While the job runs, a repeated\r\ncall returns its state and starts nothing. After the job ends, a repeat starts a new job, which emails the\r\ncaller again. Poll `GET api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job,\r\nuse `PUT api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a\r\nstatus code.\n\nRaises the `user.updated` webhook once the queued type change succeeds, not when it is cancelled or fails. Raises the `room.updated` webhook for every room of the account, once the job moves it to the recipient. Raises the `agent.updated` webhook instead for an AI agent the account owns.",
+        "description": "Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the\r\naccount to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes\r\nits chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type\r\nreturns 400.\r\nRequires a room admin or a DocSpace admin. Other callers get 403. The `Guest` type also returns 403 if the\r\nportal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call\r\nreturns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The\r\nrecipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,\r\nother than the account. Otherwise the call returns 400. The call queues work. While the job runs, a repeated\r\ncall returns its state and starts nothing. After the job ends, a repeat starts a new job, which emails the\r\ncaller again. Poll `GET api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job,\r\nuse `PUT api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a\r\nstatus code.\n\nRaises the `user.updated` webhook once the queued type change succeeds, not when it is cancelled or fails. Raises the `room.updated` webhook for every room of the account, once the job moves it to the recipient. Raises the `agent.updated` webhook instead for an AI agent the account owns. Raises the `skillSet.updated` webhook instead for a skill set the account owns. Raises the `knowledgeBase.updated` webhook instead for a knowledge base the account owns.",
         "operationId": "startUserTypeUpdate",
         "requestBody": {
           "content": {
@@ -11742,6 +11742,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead for an AI agent the account owns"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a skill set the account owns"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a knowledge base the account owns"
           }
         ]
       }

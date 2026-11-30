@@ -49,6 +49,8 @@ public static class WebhookTriggerAvailabilityData
         WebhookTrigger.RoomCreated,
         WebhookTrigger.RoomCopied,
         WebhookTrigger.AgentCreated,
+        WebhookTrigger.SkillSetCreated,
+        WebhookTrigger.KnowledgeBaseCreated,
     ];
 
     public static TheoryData<WebhookTrigger> AllRolesTriggers =>
@@ -82,5 +84,9 @@ public static class WebhookTriggerAvailabilityData
         WebhookTrigger.AgentDeleted,
         WebhookTrigger.FileDownloaded,
         WebhookTrigger.FolderDownloaded,
+        WebhookTrigger.SkillSetUpdated,
+        WebhookTrigger.SkillSetDeleted,
+        WebhookTrigger.KnowledgeBaseUpdated,
+        WebhookTrigger.KnowledgeBaseDeleted,
     ];
 }

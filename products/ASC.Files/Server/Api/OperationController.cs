@@ -116,7 +116,10 @@ public class OperationController(
     /// <path>api/2.0/files/fileops/copy</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.FolderCopied, When = "for every copied folder, and for its subfolders only within one storage")]
-    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room copied into its own section, an AI agent included")]
+    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room copied into its own section")]
+    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead for the copy of an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCreated, When = "instead for the copy of a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "instead for the copy of a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for every copied file, and for files inside copied folders only within one storage")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The copy operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
@@ -157,6 +160,8 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FolderDeleted, When = "instead for a listed folder deleted for good, not moved to the trash")]
     [RaisesWebhook(WebhookTrigger.RoomDeleted, When = "for every listed room")]
     [RaisesWebhook(WebhookTrigger.AgentDeleted, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileTrashed, When = "for every listed file moved to the trash, not for the files inside listed folders")]
     [RaisesWebhook(WebhookTrigger.FileDeleted, When = "instead for a listed file deleted for good, not moved to the trash")]
     [Tags("Files / Operations")]
@@ -400,7 +405,10 @@ public class OperationController(
     /// <path>api/2.0/files/fileops/duplicate</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.FolderCopied, When = "for every duplicated folder, the folders inside it included")]
-    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room, an AI agent included")]
+    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room")]
+    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead for the copy of an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCreated, When = "instead for the copy of a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "instead for the copy of a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for every duplicated file, including the files inside duplicated folders and rooms")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The duplicate operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]

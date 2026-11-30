@@ -249,6 +249,46 @@ public enum WebhookTrigger : long
     #endregion
 
 
+    #region SkillSet
+
+    [Description("skillSet.created")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin)]
+    [Order(80)]
+    SkillSetCreated = 1L << 36,
+
+    [Description("skillSet.updated")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User)]
+    [Order(81)]
+    SkillSetUpdated = 1L << 37,
+
+    [Description("skillSet.deleted")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User)]
+    [Order(82)]
+    SkillSetDeleted = 1L << 38,
+
+    #endregion
+
+
+    #region KnowledgeBase
+
+    [Description("knowledgeBase.created")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin)]
+    [Order(90)]
+    KnowledgeBaseCreated = 1L << 39,
+
+    [Description("knowledgeBase.updated")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User)]
+    [Order(91)]
+    KnowledgeBaseUpdated = 1L << 40,
+
+    [Description("knowledgeBase.deleted")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User)]
+    [Order(92)]
+    KnowledgeBaseDeleted = 1L << 41,
+
+    #endregion
+
+
     #region Download
 
     [Description("file.downloaded")]

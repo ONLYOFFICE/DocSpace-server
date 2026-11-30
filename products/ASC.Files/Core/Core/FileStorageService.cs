@@ -1097,11 +1097,7 @@ public class FileStorageService //: IFileStorageService
             folder,
             folder.Title);
 
-        await webhookManager.PublishAsync(
-            folder.IsAgent
-                ? WebhookTrigger.AgentCreated
-                : WebhookTrigger.RoomCreated,
-            folder);
+        await webhookManager.PublishAsync(folder.FolderType.RoomCreatedWebhook(), folder);
 
         // createIfNotExist: false — a missing room-templates root cannot be the parent of anything
         if (folder.ParentId is int parent && parent == await globalFolderHelper.GetFolderRoomTemplatesAsync(false))
@@ -1477,7 +1473,7 @@ public class FileStorageService //: IFileStorageService
 
         await socketManager.UpdateFolderAsync(folder);
 
-        await webhookManager.PublishAsync(isRoom ? folder.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated : WebhookTrigger.FolderUpdated, folder);
+        await webhookManager.PublishAsync(isRoom ? folder.FolderType.RoomUpdatedWebhook() : WebhookTrigger.FolderUpdated, folder);
 
         return folder;
     }
@@ -1764,12 +1760,7 @@ public class FileStorageService //: IFileStorageService
 
         await socketManager.UpdateFolderAsync(folder);
 
-        await webhookManager.PublishAsync(isRoom
-            ? folder.IsAgent
-                ? WebhookTrigger.AgentUpdated
-                : WebhookTrigger.RoomUpdated
-            : WebhookTrigger.FolderUpdated,
-            folder);
+        await webhookManager.PublishAsync(isRoom ? folder.FolderType.RoomUpdatedWebhook() : WebhookTrigger.FolderUpdated, folder);
 
         return folder;
     }
@@ -1839,11 +1830,7 @@ public class FileStorageService //: IFileStorageService
                     renamedFolder,
                     renamedFolder.Title);
 
-                await webhookManager.PublishAsync(
-                    renamedFolder.IsAgent
-                        ? WebhookTrigger.AgentUpdated
-                        : WebhookTrigger.RoomUpdated,
-                    renamedFolder);
+                await webhookManager.PublishAsync(renamedFolder.FolderType.RoomUpdatedWebhook(), renamedFolder);
             }
             else
             {
@@ -5602,7 +5589,7 @@ public class FileStorageService //: IFileStorageService
                 await filesMessageService.SendAsync(MessageAction.RoomChangeOwner, newFolder, userInfo.Id.ToString(), userInfo.DisplayUserName(false, displayUserSettingsHelper), createByInfo.Id.ToString(), createByInfo.DisplayUserName(false, displayUserSettingsHelper));
 
                 // only a room reaches this point: CanChangeOwnerAsync refuses a folder that is not one
-                await webhookManager.PublishAsync(newFolder.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated, newFolder);
+                await webhookManager.PublishAsync(newFolder.FolderType.RoomUpdatedWebhook(), newFolder);
             }
 
             yield return newFolder;

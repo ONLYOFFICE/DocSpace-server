@@ -340,7 +340,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                                 if (isRoomCopying)
                                 {
                                     await filesMessageService.SendAsync(MessageAction.RoomCopied, newFolder, _headers, newFolder.Title);
-                                    await webhookManager.PublishAsync(WebhookTrigger.RoomCopied, newFolder);
+                                    await webhookManager.PublishAsync(newFolder.FolderType.RoomCopiedWebhook(), newFolder);
                                     var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
                                     _ = quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
                                 }

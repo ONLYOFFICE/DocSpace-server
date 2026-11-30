@@ -69,8 +69,10 @@ public static class WebhookContractGenerator
         ["file"] = typeof(FileWebhookDto<>),
         ["folder"] = typeof(FolderWebhookDto<>),
         ["room"] = typeof(RoomWebhookDto<>),
-        // an agent is an AI room and has the same shape today
-        ["agent"] = typeof(RoomWebhookDto<>)
+        // an agent, a skill set and a knowledge base are AI rooms and have the same shape today
+        ["agent"] = typeof(RoomWebhookDto<>),
+        ["skillSet"] = typeof(RoomWebhookDto<>),
+        ["knowledgeBase"] = typeof(RoomWebhookDto<>)
     };
 
     /// <summary>

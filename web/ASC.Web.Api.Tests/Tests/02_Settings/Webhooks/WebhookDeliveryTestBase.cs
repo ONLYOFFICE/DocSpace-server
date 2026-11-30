@@ -260,7 +260,7 @@ public abstract class WebhookDeliveryTestBase(
             {
                 var webhook = WebhookParser.Parse(record.RequestPayload);
 
-                if ((trigger is null || webhook.Trigger == trigger) && webhook.PayloadAs<T>() is { } payload && match(payload))
+                if ((trigger is null || webhook.Trigger == trigger) && PayloadOf<T>(webhook) is { } payload && match(payload))
                 {
                     return new DeliveredPayload<T>(payload, PayloadOf(record.RequestPayload));
                 }
@@ -273,6 +273,17 @@ public abstract class WebhookDeliveryTestBase(
 
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>
+    /// The payload of a delivery as <typeparamref name="T"/>. The pinned webhook SDK leaves the payload of a trigger
+    /// added after it was built untyped (skillSet.*, knowledgeBase.*), so such a payload is read from its JSON into
+    /// the model of its family.
+    /// </summary>
+    protected static T? PayloadOf<T>(DocSpaceWebhook webhook)
+        where T : class
+    {
+        return webhook.PayloadAs<T>() ?? (webhook.IsKnownTrigger ? null : Newtonsoft.Json.JsonConvert.DeserializeObject<T>(webhook.RawPayloadJson));
     }
 
     /// <summary>
@@ -469,6 +480,26 @@ public abstract class WebhookDeliveryTestBase(
         await _peopleClient.Authenticate(Owner);
         await _userStatusApi.UpdateUserStatusAsync(
             EmployeeStatus.Terminated, new UpdateMembersRequestDto([member.Id], false), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>: the integration-test
+    /// stack has no AI gateway, and without a profile the portal refuses to create an AI project. Runs before anything
+    /// asks whether the portal has a profile, since that answer is cached.
+    /// </summary>
+    protected async Task<Guid> PlantAiProfileAsync()
+    {
+        var id = Guid.NewGuid();
+
+        await ExecuteSqlAsync(
+            """
+            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
+            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
+            """,
+            ("@id", id.ToString()),
+            ("@tenantId", TenantId));
+
+        return id;
     }
 
     /// <summary>

@@ -252,9 +252,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                         if (isNeedSendActions)
                         {
                             webhookTrigger = isRoom
-                                ? folder.IsAgent
-                                    ? WebhookTrigger.AgentDeleted
-                                    : WebhookTrigger.RoomDeleted
+                                ? folder.FolderType.RoomDeletedWebhook()
                                 : WebhookTrigger.FolderDeleted;
                             publishWebhook = await webhookManager.TryPrepareAsync(webhookTrigger, folder);
                         }
@@ -302,9 +300,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                         if (isNeedSendActions)
                         {
                             webhookTrigger = isRoom
-                                ? folder.IsAgent
-                                    ? WebhookTrigger.AgentDeleted
-                                    : WebhookTrigger.RoomDeleted
+                                ? folder.FolderType.RoomDeletedWebhook()
                                 : WebhookTrigger.FolderDeleted;
                             publishWebhook = await webhookManager.TryPrepareAsync(webhookTrigger, folder);
                         }
@@ -446,9 +442,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                                 if (isNeedSendActions)
                                 {
                                     webhookTrigger = isRoom
-                                        ? folder.IsAgent
-                                            ? WebhookTrigger.AgentDeleted
-                                            : WebhookTrigger.RoomDeleted
+                                        ? folder.FolderType.RoomDeletedWebhook()
                                         : WebhookTrigger.FolderDeleted;
                                     publishWebhook = await webhookManager.TryPrepareAsync(webhookTrigger, folder);
                                 }

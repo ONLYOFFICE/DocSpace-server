@@ -102,8 +102,10 @@ public class VirtualRoomsInternalController(
     /// </remarks>
     /// <summary>Create a room</summary>
     /// <path>api/2.0/files/rooms</path>
-    [RaisesWebhook(WebhookTrigger.RoomCreated, When = "when `roomType` is not `AiRoom`")]
-    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section")]
+    [RaisesWebhook(WebhookTrigger.RoomCreated, When = "when `roomType` is not `AiRoom`, `AiProjectRoom`, `InstructionsRoom` or `KnowledgeRoom`")]
+    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom` or `AiProjectRoom`")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCreated, When = "instead when `roomType` is `InstructionsRoom`")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "instead when `roomType` is `KnowledgeRoom`")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The created room with its id, type, settings, logo and tags", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
@@ -476,6 +478,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "on every successful call, even one that changes nothing")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead when the ID is a folder inside the room, not the room itself")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room as it is after the update", typeof(FolderDto<int>))]
@@ -507,6 +511,8 @@ public abstract class VirtualRoomsController<T>(
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every listed room, even when its quota does not change")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the new limit was applied", typeof(IAsyncEnumerable<FolderDto<int>>))]
@@ -561,6 +567,8 @@ public abstract class VirtualRoomsController<T>(
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every listed room, even when its quota does not change")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the default limit was restored", typeof(IAsyncEnumerable<FolderDto<int>>))]
@@ -608,6 +616,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}</path>
     [RaisesWebhook(WebhookTrigger.RoomDeleted, When = "once the queued operation deletes the room")]
     [RaisesWebhook(WebhookTrigger.AgentDeleted, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The queued delete operation to poll", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
@@ -1042,6 +1052,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/logo</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when a logo is given in `tmpFile`")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room with the addresses of its new logo", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `tmpFile`, `x` or `y` is outside 0-1280, `width` or `height` is missing or outside 1-1280, the crop position lies outside the uploaded picture, or a third-party identifier refers to a storage account that is not connected")]
@@ -1071,6 +1083,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/cover</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when the color or the cover changes")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room as it is after the cover change", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read, `color` is not six hexadecimal digits, `cover` is not an identifier from the cover gallery, or a third-party identifier refers to a storage account that is not connected")]
@@ -1144,6 +1158,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/logo</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when the room had a logo")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room with its logo removed", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "A third-party identifier refers to a storage account that is not connected")]

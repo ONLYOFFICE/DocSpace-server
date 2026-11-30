@@ -112,6 +112,53 @@ public static class DocSpaceHelper
         }
 
         /// <summary>
+        /// The webhook of a new room: an AI agent and an AI project raise agent.created, an Instructions room
+        /// skillSet.created, a Knowledge room knowledgeBase.created, every other room room.created. The updated and
+        /// deleted webhooks follow the same split.
+        /// </summary>
+        public WebhookTrigger RoomCreatedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentCreated,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCreated,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCreated,
+                _ => WebhookTrigger.RoomCreated
+            };
+        }
+
+        public WebhookTrigger RoomUpdatedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentUpdated,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetUpdated,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseUpdated,
+                _ => WebhookTrigger.RoomUpdated
+            };
+        }
+
+        public WebhookTrigger RoomDeletedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentDeleted,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetDeleted,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseDeleted,
+                _ => WebhookTrigger.RoomDeleted
+            };
+        }
+
+        /// <summary>
+        /// The webhook of a duplicated room: a room of AI Chat (<see cref="IsAiChatRoom"/>) has no copied event, so its
+        /// duplicate raises the created event of its kind; every other room raises room.copied.
+        /// </summary>
+        public WebhookTrigger RoomCopiedWebhook()
+        {
+            return folderType.IsAiChatRoom() ? folderType.RoomCreatedWebhook() : WebhookTrigger.RoomCopied;
+        }
+
+        /// <summary>
         /// A folder whose files are vectorized for knowledge search: the agent's knowledge folder
         /// or a knowledge room (the whole room is the knowledge base, subfolders included).
         /// </summary>

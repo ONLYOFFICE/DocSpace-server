@@ -2573,6 +2573,8 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "once the queued type change succeeds, not when it is cancelled or fails")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every room of the account, once the job moves it to the recipient")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for an AI agent the account owns")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a skill set the account owns")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a knowledge base the account owns")]
     [Tags("People / User type")]
     [SwaggerResponse(200, "The state of the queued user type change", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The requested type is neither Guest nor User, the account is a system account, disabled or the caller, the recipient is the same account or is not an active admin, or a non-owner tried to convert a DocSpace admin")]

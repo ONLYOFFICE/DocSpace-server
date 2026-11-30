@@ -65,6 +65,7 @@ public sealed class PortalClients : PortalClientsBase
     public FilesApi FilesApi { get; }
     public FoldersApi FoldersApi { get; }
     public OperationsApi OperationsApi { get; }
+    public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
 
     // WebApi service
     public AuthenticationApi AuthenticationApi { get; }
@@ -127,6 +128,7 @@ public sealed class PortalClients : PortalClientsBase
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
         FoldersApi = new FoldersApi(FilesHttpClient, filesConfig);
         OperationsApi = new OperationsApi(FilesHttpClient, filesConfig);
+        RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
 
         IdentityHttpClient = CreateClient(ResourceNames.IdentityRegistration);
 
