@@ -125,6 +125,11 @@ skill lives in `.claude/profiles/<skill>.md`: `.claude/profiles/review-deep.md` 
 (it was the `review-branch` skill, with the same section numbers), and its scan is
 `.claude/scripts/review/scan.py`. Edit the profile, not the plugin, for anything only the server needs.
 
+**A review here is `/docspace:review-deep`.** Any request to review a branch, check it before review
+or check the fixes runs `/docspace:review-deep`; `/docspace:review` hands over to it too
+(`.claude/profiles/review.md`). The quick one-reviewer review runs only when the user asks for a
+quick review in so many words.
+
 ## Git Workflow
 
 - **Main branch**: `master`
