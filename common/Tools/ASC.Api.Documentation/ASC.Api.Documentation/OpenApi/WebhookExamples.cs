@@ -48,7 +48,10 @@ namespace ASC.Api.Documentation;
 /// model in comment lines of the template: how the handler reaches the field it prints,
 /// <c>{{! field FileDelivery: d.Payload.Title }}</c>, and which properties a delivery body carries,
 /// <c>{{! body FileDelivery: payload.id=12, payload.title }}</c> (<c>*</c> for those of every delivery). Anything the
-/// run cannot fill fails it, rather than leaving a page without its tab or with a broken example.
+/// run cannot fill fails it, rather than leaving a page without its tab or with a broken example. So does a comment
+/// that starts with <c>sorted</c>, <c>/sorted</c>, <c>field</c> or <c>body</c>, in lower case and followed by a space
+/// or the closing braces, but does not have the form of that line. Any other comment is prose and is left out of the
+/// example, a directive misspelled before its first space (<c>fields</c>, <c>field:</c>, <c>Field</c>) included.
 /// </para>
 /// <para>
 /// The lines between <c>{{! sorted }}</c> and <c>{{! /sorted }}</c> are put in ordinal order once filled in: a list
@@ -79,6 +82,11 @@ internal sealed class WebhookExamples
     private static readonly Regex _body = new(@"^\{\{!\s*body\s+(\S+?)\s*:\s*(.+?)\s*\}\}$", RegexOptions.Compiled);
 
     private static readonly Regex _sorted = new(@"^\{\{!\s*(/?)sorted\s*\}\}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A comment whose first word names a directive: it has to match the pattern of that directive.
+    /// </summary>
+    private static readonly Regex _directive = new(@"^\{\{!\s*(/?sorted|field|body)(?:\s|\}\})", RegexOptions.Compiled);
 
     private readonly IReadOnlyList<Template> _templates;
 
@@ -195,6 +203,13 @@ internal sealed class WebhookExamples
                     throw new Exception($"The {tab.Label} webhook example states the body of {body.Groups[1].Value} twice: {path}");
                 }
 
+                // a directive word followed by a line of the wrong form would otherwise be dropped as prose, and the run
+                // would go on without it
+                if (!field.Success && !body.Success && _directive.Match(trimmed) is { Success: true } directive)
+                {
+                    throw new Exception($"The {tab.Label} webhook example has a {directive.Groups[1].Value} line of a wrong form, {trimmed}: {path}");
+                }
+
                 continue;
             }
 
@@ -243,6 +258,10 @@ internal sealed class WebhookExamples
     /// The properties a <c>{{! body ... }}</c> line lists: dotted paths, each optionally with a JSON value of its own,
     /// for a property the contract gives no example of.
     /// </summary>
+    /// <remarks>
+    /// The list is split on every comma, so a value holds no comma. A value of <c>null</c> counts as no value: the
+    /// contract's example is taken.
+    /// </remarks>
     private static List<BodyProperty> ParseBody(string list, ExampleTabs.Tab tab, string path)
     {
         var properties = new List<BodyProperty>();
@@ -296,7 +315,7 @@ internal sealed class WebhookExamples
             ?? throw new Exception($"{delivery} has no property {path}, which {template} lists");
 
         return property["example"] ?? Resolve(schemas, property)["example"]
-            ?? throw new Exception($"The contract gives {delivery} {path} no example: give it a value in the body line of {template}");
+            ?? throw new Exception($"The contract gives {delivery} {path} no example: give it a value other than null in the body line of {template}");
     }
 
     private static JsonObject Resolve(JsonObject schemas, JsonNode? schema)
