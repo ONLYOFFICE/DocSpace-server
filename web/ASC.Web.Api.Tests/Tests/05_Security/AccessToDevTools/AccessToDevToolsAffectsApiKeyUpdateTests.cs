@@ -67,7 +67,7 @@ public class AccessToDevToolsAffectsApiKeyUpdateTests(
     [Theory]
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
-    public async Task UpdateApiKey_OwnKeyWhileLimited_ForbiddenAndKeyUnchanged(EmployeeType memberType)
+    public async Task UpdateApiKey_OwnKeyWhileLimited_ForbiddenAndKeyUnchangedButDeletable(EmployeeType memberType)
     {
         // Arrange
         var (member, keyId) = await CreateKeyBeforeTheLimitAsync(memberType);
@@ -78,12 +78,16 @@ public class AccessToDevToolsAffectsApiKeyUpdateTests(
         var exception = await Assert.ThrowsAsync<ApiException>(
             async () => await apiKeysApi.UpdateApiKeyAsync(keyId, new UpdateApiKeyRequest("Autotest Widened Key", ["*"], true), Ct));
         var key = (await apiKeysApi.GetApiKeysAsync(Ct)).Response.Single(k => k.Id == keyId);
+        var deleted = await apiKeysApi.DeleteApiKeyWithHttpInfoAsync(keyId, Ct);
+        var keysAfterDelete = (await apiKeysApi.GetApiKeysAsync(Ct)).Response;
 
         // Assert
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
         key.Name.Should().Be(KeyName);
         key.Permissions.Should().Equal("files:read");
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        keysAfterDelete.Should().NotContain(k => k.Id == keyId);
     }
 
     [Fact]

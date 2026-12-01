@@ -15,8 +15,8 @@ See proposal.md for the why. The design builds on these requirements:
   narrow further.
 - `portal-settings` "Reading the Content Security Policy": `getCspSettings`, which the proxy asks when it has no
   cached header.
-- `webhooks-and-api-keys` "Developer Tools access rule": `limitedAccessForUsers`, which refuses `createApiKey` to
-  members other than the owner and DocSpace admins.
+- `webhooks-and-api-keys` "Developer Tools access rule": `limitedAccessForUsers`, which refuses `createApiKey` and
+  `updateApiKey` to members other than the owner and DocSpace admins.
 
 The web client loads exactly what `getWebPlugins` returns and keys every plugin by `name` and `pluginName`,
 so one page must never see two plugins with the same `name` or `pluginName`.
@@ -29,7 +29,8 @@ so one page must never see two plugins with the same `name` or `pluginName`.
 - A personal plugin cannot change the portal state, the portal Content Security Policy or the socket events of
   the portal. Its changes do write the portal's audit events, as a portal plugin's do.
 - The administrators of a portal see what its members installed and can switch a member's plugin off or delete
-  it; limiting developer tools to administrators stops the uploads of the other members.
+  it; limiting developer tools to administrators stops the uploads, switch-ons and settings changes of the other
+  members.
 - No schema change, no migration.
 
 **Non-Goals:**
@@ -53,14 +54,15 @@ There is no state "blocked by the administrator" for one plugin: a member would 
 plugin under another name. The administrator's levers are the developer tools limit below, a member's plugin
 switched off or deleted, and the member's account itself.
 
-### Developer tools limit personal uploads
+### Developer tools limit personal plugins
 
 While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is on, a personal upload, a re-upload
 included, answers 403 to a caller who is neither the owner nor a DocSpace admin, the way `createApiKey` refuses
 a new key: a personal plugin runs the member's own code in the portal pages. As with API keys, what exists
 stays but cannot be changed: the member's personal plugins are still listed and loaded, and the member can
 switch them off, keeping the settings, and delete them, but cannot switch one on again or change its settings,
-as an API key cannot be changed under the limit either. So the limit never takes away a plugin a member relies on; an administrator who wants one gone uses
+as an API key cannot be changed under the limit either. So the limit takes away no plugin a member relies on,
+though a plugin that saves its own settings cannot save them while the limit lasts; an administrator who wants one gone uses
 `setMemberWebPlugin` or `deleteMemberWebPlugin`. The check is part of the personal upload demand, which the
 controller runs before it reads the form and the manager runs again, so no upload path skips it. Portal uploads
 need the portal-settings right anyway. `plugins.personal` does not reflect the limit; a client reads it from

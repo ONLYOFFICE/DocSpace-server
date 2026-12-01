@@ -122,8 +122,9 @@ None.
   header". `configureCsp` now also starts a new generation of member headers; "Configuring the Content Security
   Policy" and "Content Security Policy follows the domain" still hold as written.
 - `webhooks-and-api-keys`: reached by `setTenantDevToolsAccessSettings`, whose `limitedAccessForUsers` now also
-  refuses personal uploads to members other than the owner and DocSpace admins. Its "Developer Tools access
-  rule" names webhooks and API keys and still holds as written for them; the `plugins` delta states the rule for
+  refuses personal uploads, switch-ons and settings changes to members other than the owner and DocSpace admins.
+  Its "Developer Tools access rule" names webhooks and API keys; its scenario of an own API key under the limit
+  came with the fix of `updateApiKey`, outside this change; the `plugins` delta states the rule for
   personal plugins; no delta.
 - `portal-lifecycle`: reached by `deletePortal` and `PUT portal/portalrename`, which now also start a new
   generation of member headers under the old domain. Its requirements still hold as written; no delta.

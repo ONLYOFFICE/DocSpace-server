@@ -57,6 +57,7 @@ the DocSpace Owner and DocSpace admins always may, a Room admin or a User only w
 - **WHEN** `limitedAccessForUsers` is `true` and a Room admin or a User renames, re-scopes or switches their own API key, created before the restriction
 - **THEN** the call answers 403 with "Access denied" and the key stays as it was
 - **AND** a DocSpace admin still switches that key off with 200
+- **AND** the member still lists their API keys and deletes that key with 200
 
 #### Scenario: Restriction blocks every webhook endpoint
 

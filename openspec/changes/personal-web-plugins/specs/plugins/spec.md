@@ -49,7 +49,7 @@ or changing its settings SHALL answer 403 "Access denied".
 - **WHEN** a User holds a personal plugin at version 1.0.0, installed before developer tools were limited to administrators, and uploads version 2.0.0 of it with `personal=true`
 - **THEN** the system answers 403 "Access denied" and the User's `getWebPlugin` with `personal=true` still reports version 1.0.0
 - **AND** the User's `getWebPlugins` lists the plugin with `personal` true and `enabled` true
-- **AND** the User's `updateWebPlugin` with `personal=true`, `enabled` false and empty `settings` answers 200, and then `deleteWebPlugin` with `personal=true` answers 200
+- **AND** the User's `updateWebPlugin` with `personal=true`, `enabled` false and the plugin's stored `settings` (none) answers 200, and then `deleteWebPlugin` with `personal=true` answers 200
 
 #### Scenario: Plugin switched on again while developer tools are limited
 
@@ -102,9 +102,9 @@ Switching SHALL keep the member's settings, deleting SHALL drop the files and th
 
 ### Requirement: Personal plugins
 
-With `personal=true`, a member other than a guest SHALL upload (unless developer tools are limited), list,
-read, switch and delete their own plugins (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`,
-`updateWebPlugin`, `deleteWebPlugin`) without the portal-settings right. A personal plugin SHALL carry `personal` true, and its
+With `personal=true`, a member other than a guest SHALL upload, list, read, switch and delete their own
+plugins (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`,
+`updateWebPlugin`, `deleteWebPlugin`) without the portal-settings right, within the developer tools limit. A personal plugin SHALL carry `personal` true, and its
 `settings` SHALL reach its owner only. With `system=true` too, an upload SHALL answer 400
 "Changes to system plugins are prohibited" once the personal checks pass.
 
