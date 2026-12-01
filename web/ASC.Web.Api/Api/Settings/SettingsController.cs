@@ -455,11 +455,12 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Sets the default storage quota for AI agents of the portal, the starting limit of each new agent. Requires the
-    /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the
-    /// plan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can
-    /// repeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new agents. A
-    /// zero or negative size saves 0. It returns the saved settings, not the usage of agents. The call returns 403 if
+    /// Sets the default storage quota of the AI rooms section. It limits each AI agent, knowledge base and skill set
+    /// without a limit of its own. Requires the EditPortalSettings permission, which the portal owner and DocSpace
+    /// admins have. Other callers get 403. If the plan of a SaaS portal lacks the statistics feature, the call
+    /// returns 402. The call changes data. You can repeat it with the same body. If `enableQuota` is false, the
+    /// portal does not limit these rooms. A zero or negative size saves 0. It returns the saved settings, not the
+    /// usage of the rooms. The call returns 403 if
     /// `defaultQuota` is not a JSON number.
     /// </remarks>
     /// <summary>

@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>에이전트 수는 다음 한도를 초과할 수 없습니다: {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>에이전트, 지식 베이스 및 스킬 세트의 총 수는 다음 한도를 초과할 수 없습니다: {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI 검색</value>
   </data>

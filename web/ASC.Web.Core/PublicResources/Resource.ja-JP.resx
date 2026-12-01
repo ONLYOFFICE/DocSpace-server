@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>AIエージェントの数は {0} を超えることはできません</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>AIエージェント、ナレッジベース、スキルセットの合計数は {0} を超えることはできません</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI検索</value>
   </data>

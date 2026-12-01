@@ -1179,6 +1179,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>AI 智能体数量不应超过{0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>AI 智能体、知识库和技能集的总数不应超过{0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI 搜索</value>
   </data>

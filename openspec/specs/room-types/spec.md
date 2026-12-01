@@ -310,8 +310,7 @@ answer 404 for id 0, -1 or a missing room.
 
 Instructions rooms (`roomType` 10), Knowledge rooms (11) and AI projects (12) SHALL be created with
 `createRoom` under the AI rooms root and listed with `getRoomsFolder` `searchArea=AiHub` only, filterable by
-`type`. They take a title, colour, cover, tags, logo and, except an AI project, a quota; any other room
-setting is refused (400). They are never archived, have no templates and are deleted outright with
+`type`. They take a title, colour, cover, tags, logo and a quota; any other room setting is refused (400). They are never archived, have no templates and are deleted outright with
 `deleteRoom`. While AI is off on the portal every access to them answers 403.
 
 #### Scenario: Created under the AI rooms root
@@ -322,8 +321,13 @@ setting is refused (400). They are never archived, have no templates and are del
 
 #### Scenario: Settings that do not apply are refused
 
-- **WHEN** an AI project is created or updated with `quota` or `denyDownload`, or an Instructions room with `indexing` or `denyDownload`
+- **WHEN** an AI project is created or updated with `denyDownload`, or an Instructions room with `indexing` or `denyDownload`
 - **THEN** the system rejects the request (400) and no room is created, while a title and `color` are applied
+
+#### Scenario: Quota and count of the AI rooms
+
+- **WHEN** an Instructions room, a Knowledge room or an AI project is created, given a `quota` or listed in `getRoomInfo`
+- **THEN** its quota follows the AI agent quota settings (`quotas`), and it counts toward the `aiagent` limit of the plan, not the `room` one
 
 #### Scenario: Never archived, no templates
 
@@ -801,6 +805,11 @@ feature off both calls answer 403. The calls need edit rights on each room. `get
 - **WHEN** the feature is on with a 1 GB default and a VDR gets `updateRoomsQuota` 2 GB, then `resetRoomQuota`
 - **THEN** the first answer reports the rooms with `quotaLimit` 2 GB and `isCustomQuota:true`, the second with `quotaLimit` 1 GB (the default) and `isCustomQuota:false`; two rooms are handled in one call
 - **AND** `0` is accepted and stored as the limit, and an empty room list returns an empty array
+
+#### Scenario: A room of the AI rooms section
+
+- **WHEN** `updateRoomsQuota` or `resetRoomQuota` lists an Instructions room, a Knowledge room or an AI project
+- **THEN** the AI agent quota feature and default apply instead of the room ones (`quotas`)
 
 #### Scenario: Quota given on creation
 

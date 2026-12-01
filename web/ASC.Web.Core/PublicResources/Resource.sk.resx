@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Počet agentov AI by nemal prekročiť {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Celkový počet agentov AI, znalostných báz a súborov zručností by nemal prekročiť {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Vyhľadávanie AI</value>
   </data>

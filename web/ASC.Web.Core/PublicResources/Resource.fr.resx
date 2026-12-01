@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Le nombre d'agents IA ne doit pas dépasser {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Le nombre total d'agents IA, de bases de connaissances et d'ensembles de compétences ne doit pas dépasser {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Recherche IA</value>
   </data>
