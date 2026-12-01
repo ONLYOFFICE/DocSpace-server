@@ -322,24 +322,25 @@ public abstract class FilesController<T>(
     /// without an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With
     /// `enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.
     /// If `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`
-    /// is set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the call uses the blank template of the format in the
-    /// caller's language. Requires the right to create files in the folder. Other callers get 403. The call changes
-    /// data. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and
-    /// the template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable `templateId`
-    /// file. The call returns 404 for an unknown `formId` or a gallery template without a file of this format. With a
-    /// `formId`, it also returns 404 when no template gallery is configured. A string `templateId` that matches no
-    /// third-party file also returns 404. The call returns 502 if the template gallery is unreachable, takes over 30
-    /// seconds, or answers with an error. It also returns 502 if the gallery sends no template list or a list over 1 MB.
-    /// A gallery or file address the server cannot request also returns 502. A file over 50 MB also returns 502. A PDF
-    /// without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without a ZIP signature
-    /// also returns 502. A failed creation can make up to 3 list requests and 3 file requests. The server counts
-    /// download requests per gallery host over 30 seconds. A request fails if it cannot connect or times out. It also
-    /// fails on a server error, Request Timeout, or Too Many Requests. A template file's error status is not a failure.
-    /// The server stops asking that host for 30 seconds after a failed request. This happens when at least half of 5 or
-    /// more requests failed. Meanwhile, requests to that host fail immediately, and the call returns 502. This holds for
-    /// all portals of the server process. The gallery availability check can still return `true` then. If
-    /// the new file exceeds the storage quota, the call returns 402. The call returns 400 if `title` is missing, empty, or too long. To create the file in your own
-    /// section, use `POST api/2.0/files/@my/file`.
+    /// is set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the
+    /// call uses the blank template of the format in the caller's language. Requires the right to create files in the
+    /// folder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The call
+    /// returns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also
+    /// returns 403 for a missing or unreadable `templateId` file. The call returns 404 for an unknown `formId` or a
+    /// gallery template without a file of this format. With a `formId`, it also returns 404 when no template gallery is
+    /// configured. A string `templateId` that matches no third-party file also returns 404. The call returns 502 if the
+    /// template gallery is unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the
+    /// gallery sends no template list or a list over 1 MB. A gallery or file address the server cannot request also
+    /// returns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns
+    /// 502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list
+    /// requests and 3 file requests. The server counts download requests per gallery host over 30 seconds. A request
+    /// fails if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests.
+    /// A template file's error status is not a failure. The server stops asking that host for 30 seconds after a failed
+    /// request. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail
+    /// immediately, and the call returns 502. This holds for all portals of the server process. The gallery
+    /// availability check can still return `true` then. If the new file exceeds the storage quota, the call returns
+    /// 402. The call returns 400 if `title` is missing, empty, or too long. To create the file in your own section, use
+    /// `POST api/2.0/files/@my/file`.
     /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
     /// The user has to free up space there first.
     /// </remarks>
@@ -1322,26 +1323,27 @@ public class FilesControllerCommon(
     /// format. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title
     /// without an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If
     /// `enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,
-    /// the portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a nonzero `formId` makes the portal copy that
-    /// template from the template gallery. If neither is set, the portal uses its blank template for the format and the
-    /// language of the caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any
-    /// signed-in user can call it, except a guest. A guest who has My documents gets 403. The call changes data. Do not
-    /// repeat it. Each call creates another file. The returned title shows the extension that the portal stored. To
-    /// create a file in a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if
-    /// `title` is missing, empty, or too long. It returns 402 if the file does not fit into a storage quota. It returns
-    /// 403 if the `templateId` file does not exist or the caller cannot read it. It returns 404 for an unknown `formId`
-    /// or a gallery template without a file of the title's format. A `formId` without a configured gallery also returns
-    /// 404. If a string `templateId` is not a file of a connected third-party storage, the call also returns 404. The
-    /// call returns 502 if the template gallery is unreachable, takes over 30 seconds, or answers with an error. It also
-    /// returns 502 if the gallery sends no template list or a list over 1 MB. A gallery or file address the server
-    /// cannot request also returns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first
-    /// 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation
-    /// can make up to 3 list requests and 3 file requests. The server counts download requests per gallery host over 30
-    /// seconds. A request fails if it cannot connect or times out. It also fails on a server error, Request Timeout, or
-    /// Too Many Requests. A template file's error status is not a failure. The server stops asking that host for 30
-    /// seconds after a failed request. This happens when at least half of 5 or more requests failed. Meanwhile,
-    /// requests to that host fail immediately, and the call returns 502. This holds for all portals of the server
-    /// process. The gallery availability check can still return `true` then.
+    /// the portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a
+    /// nonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal
+    /// uses its blank template for the format and the language of the caller. If there is no such template, or
+    /// `enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has
+    /// My documents gets 403. The call changes data. Do not repeat it. Each call creates another file. The returned
+    /// title shows the extension that the portal stored. To create a file in a room or another folder, use `POST
+    /// api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or too long. It returns 402
+    /// if the file does not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the
+    /// caller cannot read it. It returns 404 for an unknown `formId` or a gallery template without a file of the
+    /// title's format. A `formId` without a configured gallery also returns 404. If a string `templateId` is not a file
+    /// of a connected third-party storage, the call also returns 404. The call returns 502 if the template gallery is
+    /// unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no
+    /// template list or a list over 1 MB. A gallery or file address the server cannot request also returns 502. A file
+    /// over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX,
+    /// or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file
+    /// requests. The server counts download requests per gallery host over 30 seconds. A request fails if it cannot
+    /// connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's
+    /// error status is not a failure. The server stops asking that host for 30 seconds after a failed request. This
+    /// happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and
+    /// the call returns 502. This holds for all portals of the server process. The gallery availability check can still
+    /// return `true` then.
     /// </remarks>
     /// <summary>
     /// Create a file in My documents
