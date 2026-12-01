@@ -3973,21 +3973,32 @@ public class FileSecurity(
         }
 
         var linkId = await externalShare.GetLinkIdAsync();
-        if (linkId != Guid.Empty)
-        {
-            result.Add(new(linkId, SubjectOrderType.CurrentLink));
-        }
 
+        var remembered = new List<Guid>();
         if (includeAvailableLinks)
         {
             await foreach (var tag in daoFactory.GetTagDao<T>().GetTagsAsync(userId, default, TagType.RecentByLink))
             {
                 if (Guid.TryParse(tag.Name, out var tagId) && linkId != tagId)
                 {
-                    result.Add(new(tagId, SubjectOrderType.RecentByLink));
+                    remembered.Add(tagId);
                 }
             }
         }
+
+        // the id of a share key or a remembered link ranks the account only when it names a link: a key made for the
+        // record of a member or a group (the embedded editor's) would otherwise give a visitor that member's access
+        var candidates = remembered.Append(linkId).Where(id => id != Guid.Empty).ToList();
+        var links = candidates.Count == 0
+            ? []
+            : await daoFactory.GetSecurityDao<string>().GetSharesAsync(candidates).Where(r => r.IsLink).Select(r => r.Subject).ToHashSetAsync();
+
+        if (links.Contains(linkId))
+        {
+            result.Add(new(linkId, SubjectOrderType.CurrentLink));
+        }
+
+        result.AddRange(remembered.Where(links.Contains).Select(id => new OrderedSubject(id, SubjectOrderType.RecentByLink)));
 
         return result;
     }
