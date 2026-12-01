@@ -115,6 +115,21 @@ public static class NginxConfiguration
             openResty.WithEnvironment(key, value);
         }
 
+        // The error pages the router's error_page directives name (/custom_50x.html and the others) live in
+        // /etc/nginx/html, where the production image copies them (buildtools/install/docker/build/Dockerfile).
+        // Without them a 504 from a service reaches the client as nginx's own 404 page, which reads like a missing
+        // endpoint.
+        openResty.WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx", "html"), "/etc/nginx/html", isReadOnly: true);
+
+        // Not in the docker mode: the services are containers on the router's network there, and no connection
+        // crosses Docker Desktop's forwarding to the host.
+        var keepAliveUpstreams = isDocker ? null : KeepAliveUpstreams(serviceUrls);
+
+        if (keepAliveUpstreams is not null)
+        {
+            openResty.WithEnvironment(KeepAliveUpstreamsVariable, keepAliveUpstreams);
+        }
+
         // Variables consumed by the dev SSL vhost template. Keep them separate
         // from serviceUrls so the existing upstream-map envsubst is not affected.
         const string sslEnvVar = "RESTY_HTTP_PORT";
@@ -166,6 +181,7 @@ public static class NginxConfiguration
             otelInstall +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
             $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
+            (keepAliveUpstreams is null ? "" : _appendKeepAliveUpstreams) +
             // conf.d is the buildtools folder every checkout and run shares. The vhost names only the container's own
             // port, so it differs between runs only when their checkouts' templates do; a router keeps the vhost it read
             // at its start, so then each one runs on the one last written before it started. It is written only when it
@@ -178,6 +194,89 @@ public static class NginxConfiguration
             $"/usr/local/openresty/bin/openresty -g 'daemon off;'");
 
         return openResty;
+    }
+
+    /// <summary>The router's environment variable that carries <see cref="KeepAliveUpstreams"/>.</summary>
+    private const string KeepAliveUpstreamsVariable = "ROUTER_KEEPALIVE_UPSTREAMS";
+
+    /// <summary>Stands for the host's IPv4 address in <see cref="KeepAliveUpstreams"/>; the router fills it in at start.</summary>
+    private const string HostAddressToken = "@HOST_IPV4@";
+
+    /// <summary>
+    /// The router variable of each .NET service, by the environment variable that carries the service's address
+    /// (the maps of buildtools/config/nginx/includes/onlyoffice-upstream-map.conf.template). The Node services are
+    /// left out: they close an idle connection after 5 s, and a pooled connection closed under a request fails it.
+    /// </summary>
+    private static readonly (string Service, string Variable)[] _keepAliveServices =
+    [
+        ("SERVICE_PEOPLE_SERVER", "people_service_url"),
+        ("SERVICE_FILES", "files_service_url"),
+        ("SERVICE_API", "webapi_service_url"),
+        ("SERVICE_API_SYSTEM", "api_system_url"),
+        ("SERVICE_BACKUP", "backup_service_url"),
+        ("SERVICE_STUDIO", "webstudio_service_url"),
+        ("SERVICE_AI", "ai_service_url"),
+        ("SERVICE_API_CACHE", "api_cache_url"),
+        ("SERVICE_HELTHCHECKS", "health_checks_url"),
+        ("SERVICE_MIGRATION", "migration_service_url")
+    ];
+
+    // Appends the upstreams to the rendered map, with the host's IPv4 address put in: an upstream server is resolved
+    // once, when the configuration is loaded, and host.docker.internal also resolves to an IPv6 address the container
+    // cannot reach. Without an IPv4 address the map stays as rendered and every request opens its own connection, as
+    // before this was added.
+    private static readonly string _appendKeepAliveUpstreams =
+        "{ h=$(getent ahostsv4 " + Constants.HostDockerInternal + " | awk 'NR==1{print $1}'); " +
+        "if [ -n \"$h\" ]; then printf '%s\\n' \"$" + KeepAliveUpstreamsVariable + "\" | sed \"s/" + HostAddressToken + "/$h/g\" >> /etc/nginx/includes/onlyoffice-upstream-map.conf; " +
+        "else echo 'router: no IPv4 address for " + Constants.HostDockerInternal + ", services are reached without keep-alive'; fi; } && ";
+
+    /// <summary>
+    /// Keep-alive connections from the router to the .NET services on the host. The router proxies through variables
+    /// and sends "Connection: close", so every request opens a new TCP connection through Docker Desktop's forwarding
+    /// to the host, which under a load test stalls a share of them for tens of seconds until the proxy timeout
+    /// (60 s) ends them with a 504. An <c>upstream</c> block with <c>keepalive</c> per service, a later map of the
+    /// service's variable onto that block (the last map of a variable is the one nginx uses, and this text is
+    /// appended after the rendered maps), and a <c>$proxy_connection</c> that sends no <c>close</c> keep the
+    /// connections open; a WebSocket upgrade still sends <c>upgrade</c>.
+    /// </summary>
+    /// <returns>The nginx text to append, with <see cref="HostAddressToken"/> for the host address; null when no
+    /// .NET service is reached on the host.</returns>
+    private static string? KeepAliveUpstreams(IReadOnlyDictionary<string, string> serviceUrls)
+    {
+        var text = new StringBuilder();
+
+        foreach (var (service, variable) in _keepAliveServices)
+        {
+            if (!serviceUrls.TryGetValue(service, out var url)
+                || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || !string.Equals(uri.Host, Constants.HostDockerInternal, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var upstream = "keepalive_" + variable;
+            var port = uri.Port.ToString(CultureInfo.InvariantCulture);
+
+            text.Append("upstream ").Append(upstream).AppendLine(" {")
+                .Append("    server ").Append(HostAddressToken).Append(':').Append(port).AppendLine(";")
+                .AppendLine("    keepalive 32;")
+                .AppendLine("}")
+                .Append("map $scheme $").Append(variable).AppendLine(" {")
+                .Append("    default \"http://").Append(upstream).AppendLine("\";")
+                .AppendLine("}");
+        }
+
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        return text
+            .AppendLine("map $http_upgrade $proxy_connection {")
+            .AppendLine("    default upgrade;")
+            .AppendLine("    '' \"\";")
+            .AppendLine("}")
+            .ToString();
     }
 
     private static string BackendUrl<TProject>(int port, bool isDocker, bool isPreview) where TProject : IProjectMetadata, new()
