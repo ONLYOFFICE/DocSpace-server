@@ -371,8 +371,9 @@ store a part under `chunkNumber` (from 1), in any order, answering the session; 
 
 ### Requirement: Isolation of upload sessions
 
-Opening a session SHALL check the right to create in the folder; aborting one SHALL check the folder of the
-route and that the session belongs to the caller. An anonymous caller SHALL get 401 on every session route.
+Opening a session SHALL check the right to create in the folder. Writing a part into a session, finalizing it
+and aborting it SHALL check that the session belongs to the caller; aborting SHALL also check the folder of the
+route. An anonymous caller SHALL get 401 on every session route.
 Two accounts uploading at the same time SHALL each get their own file in their own folder, and a refused call
 SHALL leave the other account's session untouched.
 

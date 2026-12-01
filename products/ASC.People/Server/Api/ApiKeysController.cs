@@ -231,7 +231,7 @@ public class ApiKeysController(
     /// Requires the creator of the key or a DocSpace admin. Other callers get 403.
     /// The call changes data. You can repeat it with the same body.
     /// It changes only the fields in the body.
-    /// Pass only `*` in `permissions` to remove all scope restrictions.
+    /// A `permissions` list that contains `*` removes all scope restrictions.
     /// With `isActive` set to false, the key stops authenticating requests but stays in the list.
     /// The call returns `true` after a change.
     /// For an expired key, it changes nothing and returns `false`.
@@ -256,14 +256,15 @@ public class ApiKeysController(
         var isAdmin = currentType is EmployeeType.DocSpaceAdmin;
         var apiKey = await apiKeyManager.GetApiKeyAsync(requestDto.KeyId) ?? throw new ItemNotFoundException("API key not found");
 
-        if (apiKey.ExpiresAt.HasValue && apiKey.ExpiresAt.Value < DateTime.UtcNow)
-        {
-            return false;
-        }
-
+        // The ownership check comes first, so a non-owner learns nothing about a key, not even that it has expired.
         if (!isAdmin && apiKey.CreateBy != authContext.CurrentAccount.ID)
         {
             throw new SecurityException("Access denied");
+        }
+
+        if (apiKey.ExpiresAt.HasValue && apiKey.ExpiresAt.Value < DateTime.UtcNow)
+        {
+            return false;
         }
 
         if (!IsValidPermission(requestDto.Changed.Permissions))

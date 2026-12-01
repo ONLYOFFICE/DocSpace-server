@@ -111,6 +111,13 @@ public class WebPluginManager(
         return storage;
     }
 
+    private static readonly TimeSpan _decryptFailureLogInterval = TimeSpan.FromHours(1);
+
+    private static string GetDecryptFailureLoggedCacheKey(int tenantId, string pluginName)
+    {
+        return $"{StorageModuleName}:{tenantId}:decrypt-failure-logged:{pluginName}";
+    }
+
     private static string GetCacheKey(int tenantId)
     {
         return $"{StorageModuleName}:{tenantId}";
@@ -303,12 +310,19 @@ public class WebPluginManager(
                     }
                     catch (CryptographicException e)
                     {
-                        log.ErrorWithException(webPlugin.Name, e);
+                        // every page load of every member reads the plugins, so the failure is logged only while no
+                        // mark of it is in this process's memory cache (kept for _decryptFailureLogInterval), not on
+                        // every read
+                        if (!(await _cache.TryGetAsync<bool>(GetDecryptFailureLoggedCacheKey(tenantId, webPlugin.Name))).HasValue)
+                        {
+                            log.ErrorWithException(webPlugin.Name, e);
+                            await _cache.SetAsync(GetDecryptFailureLoggedCacheKey(tenantId, webPlugin.Name), true, _decryptFailureLogInterval);
+                        }
 
+                        // a read changes nothing: the plugin is shown as disabled in this answer only, and an admin who
+                        // enables it again stores new settings
                         webPlugin.Enabled = false;
                         webPlugin.Settings = null;
-
-                        await UpdateWebPluginAsync(webPlugin, false, null);
                     }
                 }
             }

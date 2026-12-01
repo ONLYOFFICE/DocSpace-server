@@ -598,7 +598,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching and cancelling a data removal
 
-`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403.
+`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin while the job has not deleted that profile.
 
 #### Scenario: Reading the job
 
@@ -613,6 +613,11 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 #### Scenario: Non-administrator
 
 - **WHEN** a Room admin, User or Guest calls either operation
+- **THEN** the answer is 403 "Access denied"
+
+#### Scenario: Peer administrator's removal
+
+- **WHEN** a DocSpace admin calls either operation for a disabled DocSpace admin
 - **THEN** the answer is 403 "Access denied"
 
 ### Requirement: Asking to delete one's own profile
@@ -1069,7 +1074,7 @@ The group lists SHALL answer 404 for an entry that does not exist, a deleted fol
 
 ### Requirement: Letters after portal registration
 
-`sendCongratulations` (`POST portal/sendcongratulations`) SHALL answer without authentication and, given the `userid` and a confirmation `key` no older than one hour, SHALL send that account the welcome letters on every such call. Any other key SHALL answer 403 and send nothing.
+`sendCongratulations` (`POST portal/sendcongratulations`) SHALL answer without authentication and, given the `userid` and a confirmation `key` no older than one hour, SHALL send that account the welcome letters on every such call. A `userid` other than the portal owner and any other key SHALL answer 403 and send nothing.
 
 #### Scenario: Valid key
 
@@ -1080,6 +1085,11 @@ The group lists SHALL answer 404 for an entry that does not exist, a deleted fol
 
 - **WHEN** the key is older than one hour
 - **THEN** the answer is 403 and nothing is sent
+
+#### Scenario: Account other than the owner
+
+- **WHEN** `userid` names an account that is not the portal owner, whatever the key
+- **THEN** the answer is 403, nothing is sent and the second factor of the portal stays as it was
 
 ### Requirement: Real-time account and group events
 

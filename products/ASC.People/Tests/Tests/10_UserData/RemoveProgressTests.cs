@@ -84,6 +84,27 @@ public class RemoveProgressTests(AspireAppFixture fixture) : UserDataTestBase(fi
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
 
+    /// <summary>
+    /// The deletion of a DocSpace admin's data is the owner's alone, and so is its progress. The refusal is decided by
+    /// the account's type before the job is looked up, so no job is started here: a started job could delete the
+    /// profile before the question, and the account would then no longer be a DocSpace admin.
+    /// </summary>
+    [Fact]
+    public async Task GetRemoveProgress_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied()
+    {
+        var (target, _) = await CreateActorWithRoomAndFileAsync(EmployeeType.DocSpaceAdmin, "Autotest Remove Room", "Autotest Remove File");
+        await TerminateUser(target);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
     [Fact]
     public async Task GetRemoveProgress_Anonymous_ThrowsUnauthorized()
     {

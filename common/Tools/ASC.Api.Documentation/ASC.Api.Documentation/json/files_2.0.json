@@ -2825,7 +2825,7 @@
           "Files / Files"
         ],
         "summary": "Create a file",
-        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. Otherwise, `formId`\r\ncopies a form from the form gallery. Without both, the call uses the blank template of the format in the\r\ncaller's language. Requires the right to create files in the folder. Other callers get 403. The call changes\r\ndata. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and\r\nthe template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable template. The\r\ncall returns 404 for an unknown `formId` or a gallery form without a file of this format. It also returns 404 if\r\n`templateId` is a string that matches no third-party file. If the new file exceeds the storage quota, the call\r\nreturns 402. The call returns 400 if `title` is missing, empty, or too long. To create the file in your own\r\nsection, use `POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`\r\nis set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the\r\ncall uses the blank template of the format in the caller's language. Requires the right to create files in the\r\nfolder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The call\r\nreturns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also\r\nreturns 403 for a missing or unreadable `templateId` file. The call returns 404 for an unknown `formId` or a\r\ngallery template without a file of this format. With a `formId`, it also returns 404 when no template gallery is\r\nconfigured. A string `templateId` that matches no third-party file also returns 404. The call returns 502 if the\r\ntemplate gallery is unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the\r\ngallery sends no template list or a list over 1 MB. A gallery or file address the server cannot request also\r\nreturns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns\r\n502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list\r\nrequests and 3 file requests. The server counts download requests per gallery host over 30 seconds. A request\r\nfails if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests.\r\nA template file's error status is not a failure. The server stops asking that host for 30 seconds after a failed\r\nrequest. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail\r\nimmediately, and the call returns 502. This holds for all portals of the server process. The gallery\r\navailability check can still return `true` then. If the new file exceeds the storage quota, the call returns\r\n402. The call returns 400 if `title` is missing, empty, or too long. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first.\n\nRaises the `file.created` webhook.",
         "operationId": "createFile",
         "parameters": [
           {
@@ -2883,10 +2883,13 @@
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
           },
           "403": {
-            "description": "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the template does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room"
+            "description": "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room"
           },
           "404": {
-            "description": "The folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
+            "description": "The folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
+          },
+          "502": {
+            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -2922,9 +2925,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
@@ -6844,7 +6844,7 @@
           "Files / Files"
         ],
         "summary": "Create a file in My documents",
-        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. Otherwise, a nonzero `formId` makes the portal copy that form\r\nfrom the form gallery. If neither is set, the portal uses its blank template for the format and the language of\r\nthe caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any signed-in user\r\ncan call it, except a guest. A guest who has My documents gets 403. The call changes data. Do not repeat it.\r\nEach call creates another file. The returned title shows the extension that the portal stored. To create a file\r\nin a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is\r\nmissing, empty, or too long. It returns 402 if the file does not fit into a storage quota. It returns 403 if the\r\ntemplate does not exist or the caller cannot read it. It returns 404 for an unknown `formId` or a gallery form\r\nwithout a file of the format of the title. If a string `templateId` is not a file of a connected third-party\r\nstorage, the call also returns 404.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a\r\nnonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal\r\nuses its blank template for the format and the language of the caller. If there is no such template, or\r\n`enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has\r\nMy documents gets 403. The call changes data. Do not repeat it. Each call creates another file. The returned\r\ntitle shows the extension that the portal stored. To create a file in a room or another folder, use `POST\r\napi/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or too long. It returns 402\r\nif the file does not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the\r\ncaller cannot read it. It returns 404 for an unknown `formId` or a gallery template without a file of the\r\ntitle's format. A `formId` without a configured gallery also returns 404. If a string `templateId` is not a file\r\nof a connected third-party storage, the call also returns 404. The call returns 502 if the template gallery is\r\nunreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no\r\ntemplate list or a list over 1 MB. A gallery or file address the server cannot request also returns 502. A file\r\nover 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX,\r\nor PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file\r\nrequests. The server counts download requests per gallery host over 30 seconds. A request fails if it cannot\r\nconnect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's\r\nerror status is not a failure. The server stops asking that host for 30 seconds after a failed request. This\r\nhappens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and\r\nthe call returns 502. This holds for all portals of the server process. The gallery availability check can still\r\nreturn `true` then.\n\nRaises the `file.created` webhook.",
         "operationId": "createFileInMyDocuments",
         "requestBody": {
           "content": {
@@ -6885,10 +6885,13 @@
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
           },
           "403": {
-            "description": "The caller is a guest whose My documents still exists, or the template does not exist or cannot be read"
+            "description": "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read"
           },
           "404": {
-            "description": "`templateId` is a string that is not the id of a file in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
+            "description": "`templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
+          },
+          "502": {
+            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -6924,9 +6927,6 @@
                 }
               }
             }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
           },
           "503": {
             "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
@@ -8324,6 +8324,96 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/templategallery/available": {
+      "get": {
+        "tags": [
+          "Files / Files"
+        ],
+        "summary": "Check the template gallery",
+        "description": "Returns whether the template gallery answers the server with its template list. Call it when the gallery opens.\r\nIf it returns `false`, show the gallery as unavailable and do not offer its templates. The check does not ask\r\nfor the template files, which can be on another host. Any signed-in user can call it. Other callers get 401. The\r\ncall is read-only. The server keeps a `true` for 10 minutes for all portals of the installation. A failed check\r\nkeeps a known `true` for a day after the gallery last answered, however many checks fail. Without a shared\r\ncache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check\r\nreturns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting\r\nfor a refresh, the call can return an expired answer of the last day. A process may then return its own `false`\r\nwhile another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.\r\nWithout a configured gallery, the call returns `false`. The answer is not a promise that a template can be\r\ncreated. The server counts the requests of the downloads to each gallery host over 30 seconds. A request fails\r\nif it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. The\r\nserver stops asking that host for 30 seconds after a failed request. This happens when at least half of 5 or\r\nmore requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formId` fails, while this call can\r\nstill return `true`.",
+        "operationId": "getTemplateGalleryAvailable",
+        "responses": {
+          "200": {
+            "description": "`true` when the gallery answered with its template list, `false` when no gallery is configured or the server has failed to get the list and knows no `true` from the last day; while a slow check runs, also a process's own earlier `false`",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BooleanWrapper"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The caller is not signed in"
           },
           "429": {
             "description": "Too Many Requests.",
@@ -17482,7 +17572,7 @@
           "Files / Operations"
         ],
         "summary": "Bulk download",
-        "description": "Starts a background job that packs files and folders into one archive. The call converts the files of\r\n`fileConvertIds` before it packs them. Requires the right to download the listed items. If the caller can\r\ndownload none of them, the call returns 403. A room that forbids downloads denies this right to the Read role.\r\nThe settings of an external link can deny it too. The call checks the portal's own items and the items on\r\nthird-party storage as two separate groups. Each group with listed items needs one item the caller can\r\ndownload. The archive skips the items the caller cannot download and the ids that do not exist. A caller who\r\nis not signed in needs an external link to the items. Without one, the call returns 401. The call queues work.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. Do not\r\nrepeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty\r\nselection. At other times, an empty selection queues nothing and returns the existing operations. The call\r\nreturns the download operations of the caller, including the new one. If no listed item of a group exists, the\r\ncall returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or\r\n`value`.\n\nRaises the `folder.downloaded` webhook for each listed folder or room when the job packs it, not for the folders inside. Raises the `file.downloaded` webhook for each listed file when the job packs it, not for the files inside listed folders.",
+        "description": "Starts a background job that packs files and folders into one archive. The call converts the files of\r\n`fileConvertIds` before it packs them. Requires the right to download the listed items. If the caller can\r\ndownload none of them, the call returns 403. A room that forbids downloads denies this right to the Read role.\r\nThe settings of an external link can deny it too. The call checks the portal's own items and the items on\r\nthird-party storage as two separate groups. Each group with listed items needs one item the caller can\r\ndownload. The archive skips the items the caller cannot download and the ids that do not exist. A caller who\r\nis not signed in needs an external link to the items. Without one, the call returns 401. The call queues work.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. Do not\r\nrepeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty\r\nselection. At other times, an empty selection queues nothing and returns the existing operations. The call\r\nreturns the download operations of the caller, including the new one. If no listed item of a group exists, the\r\ncall returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or\r\n`value`. An empty `value` packs the file without conversion. Any other `value` must be Latin letters and\r\ndigits, with an optional leading dot. Otherwise the call returns 400.\n\nRaises the `folder.downloaded` webhook for each listed folder or room when the job packs it, not for the folders inside. Raises the `file.downloaded` webhook for each listed file when the job packs it, not for the files inside listed folders.",
         "operationId": "bulkDownload",
         "requestBody": {
           "content": {
@@ -17517,7 +17607,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, or an item of `fileConvertIds` has no `key` or `value`"
+            "description": "The request body cannot be read, or an item of `fileConvertIds` has no `key` or `value`, or a non-empty `value` that is not Latin letters and digits with an optional leading dot"
           },
           "401": {
             "description": "The caller is not signed in and holds no external link"
@@ -20203,7 +20293,7 @@
           "Files / Operations"
         ],
         "summary": "Upload the next chunk",
-        "description": "Uploads the next part of a file to a chunked upload session. Send the part as the multipart `File` field. The\r\ncall adds parts in the order they arrive. Do not send two parts to one session at the same time. Any signed-in\r\nuser with the session ID can call it. The call finds the session by its ID and ignores the folder in the path.\r\nThe call changes data. Do not repeat a part. The session stores a repeated part as the next part. Then the file\r\nhas that part twice, or the session never stores the file. While bytes are missing, the response has `uploaded`\r\nfalse. When the parts reach the size of the session, the call stores the file. It then returns 201, `uploaded`\r\ntrue, and the file in `file`. A session below `chunkUploadSize` from `GET api/2.0/files/settings` stores the\r\nfile on the first call. It needs no `PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. After the call\r\nthat stores the file, a repeated call returns 404. The call returns 400 if the request has no `File` part. It\r\nreturns 402 if the part is over `chunkUploadSize`, or the file is over a quota or size limit. If the session\r\ndoes not exist, is finalized, or has expired, the call returns 404. If the file is not a PDF and the room is a\r\nform-filling room, the call returns 403.\r\nIf the target folder is in a full connected storage other than SharePoint, the call can return 400.\r\nThe user has to free up space there first.\n\nRaises the `file.uploaded` webhook on the request that completes the upload, without `file.created`.",
+        "description": "Uploads the next part of a file to a chunked upload session. Send the part as the multipart `File` field. The\r\ncall adds parts in the order they arrive. Do not send two parts to one session at the same time. Only the user\r\nwho opened the session can call it. Other callers get 403. The call finds the session by its ID and ignores the\r\nfolder in the path.\r\nThe call changes data. Do not repeat a part. The session stores a repeated part as the next part. Then the file\r\nhas that part twice, or the session never stores the file. While bytes are missing, the response has `uploaded`\r\nfalse. When the parts reach the size of the session, the call stores the file. It then returns 201, `uploaded`\r\ntrue, and the file in `file`. A session below `chunkUploadSize` from `GET api/2.0/files/settings` stores the\r\nfile on the first call. It needs no `PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. After the call\r\nthat stores the file, a repeated call returns 404. The call returns 400 if the request has no `File` part. It\r\nreturns 402 if the part is over `chunkUploadSize`, or the file is over a quota or size limit. If the session\r\ndoes not exist, is finalized, or has expired, the call returns 404. If the file is not a PDF and the room is a\r\nform-filling room, the call returns 403.\r\nIf the target folder is in a full connected storage other than SharePoint, the call can return 400.\r\nThe user has to free up space there first.\n\nRaises the `file.uploaded` webhook on the request that completes the upload, without `file.created`.",
         "operationId": "uploadSession",
         "parameters": [
           {
@@ -20294,7 +20384,7 @@
             "description": "The part is larger than `chunkUploadSize`, or storing the file would exceed a storage quota or size limit"
           },
           "403": {
-            "description": "A file that is not a PDF is stored in a form-filling room"
+            "description": "The session was opened by another user, or a file that is not a PDF is stored in a form-filling room"
           },
           "404": {
             "description": "No open session with the specified ID in this folder: it never existed, was finalized or aborted, has expired, or belongs to another folder"
@@ -20427,7 +20517,7 @@
           "Files / Operations"
         ],
         "summary": "Upload a numbered chunk",
-        "description": "Uploads one part of a file to a chunked upload session under the number in `chunkNumber`. The session keeps\r\nparts by number. So you can resend a failed part with the same number. Without `chunkNumber`, the call numbers\r\nparts in the order they arrive. Split the file into parts of at most `chunkUploadSize` from\r\n`GET api/2.0/files/settings`. Any signed-in user with the session ID can call it. The call ignores the folder\r\nin the path. It changes data. With `chunkNumber`, a repeated part replaces the part with that number. Without\r\nit, the session stores a repeated part as the next part. Then the file has that part twice, or the session\r\nnever stores the file. The call returns the session, not the file. After the last part, store the file with\r\n`PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. A session below `chunkUploadSize` stores the file\r\non this call but still needs that call. In such a session, each repeated call stores the file again and adds a\r\nversion. A session from `POST api/2.0/files/file/{fileId}/edit_session` keeps the version instead. To store the\r\nfile with the last part, use `POST api/2.0/files/{folderId}/session/{sessionId}`. The call returns 400 if the\r\nrequest has no `File` part, or `chunkNumber` is below 1. It returns 402 if the part is over `chunkUploadSize`,\r\nor the file is over a quota or size limit. If the session does not exist, is finalized, or has expired, the\r\ncall returns 404. If the file is not a PDF and the room is a form-filling room, the call returns 403.\r\nIf the target folder is in a full connected storage other than SharePoint, the call can return 400.\r\nThe user has to free up space there first.",
+        "description": "Uploads one part of a file to a chunked upload session under the number in `chunkNumber`. The session keeps\r\nparts by number. So you can resend a failed part with the same number. Without `chunkNumber`, the call numbers\r\nparts in the order they arrive. Split the file into parts of at most `chunkUploadSize` from\r\n`GET api/2.0/files/settings`. Only the user who opened the session can call it. Other callers get 403. The\r\ncall ignores the folder in the path. It changes data. With `chunkNumber`, a repeated part replaces the part with that number. Without\r\nit, the session stores a repeated part as the next part. Then the file has that part twice, or the session\r\nnever stores the file. The call returns the session, not the file. After the last part, store the file with\r\n`PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. A session below `chunkUploadSize` stores the file\r\non this call but still needs that call. In such a session, each repeated call stores the file again and adds a\r\nversion. A session from `POST api/2.0/files/file/{fileId}/edit_session` keeps the version instead. To store the\r\nfile with the last part, use `POST api/2.0/files/{folderId}/session/{sessionId}`. The call returns 400 if the\r\nrequest has no `File` part, or `chunkNumber` is below 1. It returns 402 if the part is over `chunkUploadSize`,\r\nor the file is over a quota or size limit. If the session does not exist, is finalized, or has expired, the\r\ncall returns 404. If the file is not a PDF and the room is a form-filling room, the call returns 403.\r\nIf the target folder is in a full connected storage other than SharePoint, the call can return 400.\r\nThe user has to free up space there first.",
         "operationId": "uploadAsyncSession",
         "parameters": [
           {
@@ -20520,7 +20610,7 @@
             "description": "The part is larger than `chunkUploadSize`, or a session below that size would exceed a storage quota or size limit when storing the file"
           },
           "403": {
-            "description": "A session below `chunkUploadSize` stores a file that is not a PDF in a form-filling room"
+            "description": "The session was opened by another user, or a session below `chunkUploadSize` stores a file that is not a PDF in a form-filling room"
           },
           "404": {
             "description": "No open session with the specified ID in this folder: it never existed, was finalized or aborted, has expired, or belongs to another folder"
@@ -20637,7 +20727,7 @@
           "Files / Operations"
         ],
         "summary": "Finalize an upload session",
-        "description": "Stores the file of a chunked upload session from its parts and closes the session. A session from\r\n`POST api/2.0/files/file/{fileId}/edit_session` replaces the content of that file and keeps its version. A\r\nsession for a folder creates a file, or adds a new version to the file with the same name. A PDF form loses\r\nits form-filling state. Any signed-in user with the session ID can call it. The call returns 201 with the\r\nfile. It changes data and deletes the session with its parts. A repeated call returns 404. If the parts do not\r\nadd up to the size of the session, the call returns 400. Then send the missing parts and repeat the call. It\r\nreturns 402 if the file is over a quota or size limit. A missing, finalized, or expired session returns 404. If the file is not a PDF and the room is a form-filling room, the call returns 403.\r\nIf the target folder is in a full Box, Dropbox or WebDAV storage, the call returns 400. The user has to free up\r\nspace there first.\n\nRaises the `file.uploaded` webhook without `file.created`.",
+        "description": "Stores the file of a chunked upload session from its parts and closes the session. A session from\r\n`POST api/2.0/files/file/{fileId}/edit_session` replaces the content of that file and keeps its version. A\r\nsession for a folder creates a file, or adds a new version to the file with the same name. A PDF form loses\r\nits form-filling state. Only the user who opened the session can call it. Other callers get 403. The call\r\nreturns 201 with the file. It changes data and deletes the session with its parts. A repeated call returns 404. If the parts do not\r\nadd up to the size of the session, the call returns 400. Then send the missing parts and repeat the call. It\r\nreturns 402 if the file is over a quota or size limit. A missing, finalized, or expired session returns 404. If the file is not a PDF and the room is a form-filling room, the call returns 403.\r\nIf the target folder is in a full Box, Dropbox or WebDAV storage, the call returns 400. The user has to free up\r\nspace there first.\n\nRaises the `file.uploaded` webhook without `file.created`.",
         "operationId": "finalizeSession",
         "parameters": [
           {
@@ -20684,7 +20774,7 @@
             "description": "Storing the file would exceed a storage quota or size limit"
           },
           "403": {
-            "description": "A file that is not a PDF is stored in a form-filling room"
+            "description": "The session was opened by another user, or a file that is not a PDF is stored in a form-filling room"
           },
           "404": {
             "description": "No open session with the specified ID in this folder: it never existed, was finalized or aborted, has expired, or belongs to another folder"
@@ -20796,7 +20886,7 @@
           "Files / Quota"
         ],
         "summary": "Change the room quota limit",
-        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI agents, it checks the agent\r\nquota feature instead. It also returns 403 for a room in Trash or in the archive. To restore the portal\r\ndefault, use `PUT api/2.0/files/rooms/resetquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms\r\nand Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash\r\nor in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the\r\ncustom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "updateRoomsQuota",
         "requestBody": {
           "content": {
@@ -20831,7 +20921,7 @@
             }
           },
           "403": {
-            "description": "The storage quota for rooms (for an AI agent, for agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive"
+            "description": "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -20930,7 +21020,7 @@
           "Files / Quota"
         ],
         "summary": "Reset the room quota limit",
-        "description": "Restores the default room quota of the portal on each listed room. It returns the updated rooms in the order\r\nof `roomIds`. This does not remove the limit. The room then follows the portal default, which a DocSpace admin\r\ncan change at any time. Requires the room manager role in each room. Other callers get 403. The call changes\r\ndata, and you can repeat it with the same body. The call skips unknown rooms and rooms in third-party storage.\r\nThe call is not atomic. If a room fails, the rooms before it keep the default, and the rest keep their limit.\r\nIt returns 403 if the room quota feature is off, or a room is in Trash or the archive. For AI agents, it\r\nchecks the agent quota feature instead. To give the rooms their own value, use\r\n`PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a `quota` of `-1` to\r\n`PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Restores the default room quota of the portal on each listed room. AI projects, Knowledge rooms and\r\nInstructions rooms get the default AI agent quota instead. It returns the updated rooms in the order of\r\n`roomIds`. This does not remove the limit. The room then follows the portal default, which a\r\nDocSpace admin can change at any time. Requires the room manager role in each room. Other callers get 403.\r\nThe call changes data, and you can repeat it with the same body. The call skips unknown rooms and rooms in\r\nthird-party storage. The call is not atomic. If a room fails, the rooms before it keep the default, and the\r\nrest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.\r\nFor AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give\r\nthe rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a\r\n`quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "resetRoomQuota",
         "requestBody": {
           "content": {
@@ -20965,7 +21055,7 @@
             }
           },
           "403": {
-            "description": "The storage quota for rooms (for an AI agent, for agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive"
+            "description": "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -28042,7 +28132,7 @@
           "Rooms"
         ],
         "summary": "Create a room",
-        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or\r\nan AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace\r\nadmin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest\r\ngets 402. It comes instead of the 403 for the user type, not of the other 403s. This does not apply to a room of\r\nthe AI rooms section. The call changes data. Do not repeat it. Each call creates another room. A repeat with the\r\nsame `logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The\r\ncall adds the tag names that the portal does not have yet. A public room and a form filling room get a primary\r\nexternal link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400\r\nif `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set\r\ntogether with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also returns 400 with\r\nsettings that do not apply to its type. The call returns 402 if the portal reached the room limit of its plan.\r\nIt also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A room of\r\nthe AI rooms section passes both checks. A logo that does not fit into the storage quota also returns 402. The\r\ncall returns 403 if `quota` is set while room quotas are turned off, or is over the portal limit. It also\r\nreturns 403 for a public room while the portal forbids external sharing. A private room also returns 403 if the\r\ncaller has no encryption keys. A Knowledge room returns 403 while vectorization is turned off. An AI project\r\nreturns 403 while the portal has no AI service and no AI provider. It also returns 403 while AI features are\r\nturned off. If `logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section.",
+        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or\r\nan AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace\r\nadmin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest\r\ngets 402. It comes instead of the 403 for the user type, not of the other 403s. For AI rooms, the AI agent limit\r\napplies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same\r\n`logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call\r\nadds the tag names that the portal does not have yet. A public room and a form filling room get a primary\r\nexternal link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400\r\nif `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set\r\ntogether with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also returns 400 with\r\nsettings that do not apply to its type. The call returns 402 if the portal reached the room limit of its plan.\r\nIt also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms\r\ncount toward the AI agent limit instead. A logo that does not fit into the storage quota also returns 402. The\r\ncall returns 403 if `quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms,\r\nthe AI agent quota decides. It also returns 403 for a public room while the portal forbids external sharing. A\r\nprivate room also returns 403 if the caller has no encryption keys. A Knowledge room returns 403 while\r\nvectorization is turned off. An AI project returns 403 while the portal has no AI service and no AI provider. It\r\nalso returns 403 while AI features are turned off. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section.",
         "operationId": "createRoom",
         "requestBody": {
           "content": {
@@ -28080,10 +28170,10 @@
             "description": "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty"
           },
           "402": {
-            "description": "The portal has reached the room limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota"
+            "description": "The portal has reached the room limit of its pricing plan (for a room of the AI rooms section, the AI agent limit), its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota"
           },
           "403": {
-            "description": "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded"
+            "description": "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms (for a room of the AI rooms section, for AI agents) is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded"
           },
           "404": {
             "description": "`logo.tmpFile` names no uploaded picture, or one already used"
@@ -34034,7 +34124,7 @@
           "Rooms / AI"
         ],
         "summary": "Link sources to an AI project",
-        "description": "Links Instructions and Knowledge rooms to an AI project as its sources.\r\nEvery project member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nEach listed room must be an Instructions or Knowledge room that the caller also manages.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the project would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
+        "description": "Links Instructions and Knowledge rooms to an AI project as its sources.\r\nEvery project member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nEach listed room must be an Instructions or Knowledge room the caller can read.\r\nRead access that comes only from a membership of another project does not count.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the project would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
         "operationId": "linkProjectSources",
         "parameters": [
           {
@@ -34068,7 +34158,7 @@
             "description": "The rooms are linked"
           },
           "400": {
-            "description": "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller manages, or the project would hold more than 20 rooms of one kind"
+            "description": "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller can read other than through another project, or the project would hold more than 20 rooms of one kind"
           },
           "403": {
             "description": "The caller may not edit the project, or the AI features are turned off on the portal"
@@ -39651,7 +39741,7 @@
                 "type": "string"
               }
             ],
-            "description": "An existing file the new one copies its content from, as a number for a file in the portal and as a string for\r\none in a connected third-party storage; the caller has to be able to read it. Left out, a blank template for\r\nthe format and the language of the caller is used."
+            "description": "An existing file the new one copies its content from, as a number for a file in the portal and as a string for\r\none in a connected third-party storage; the caller has to be able to read it."
           },
           "enableExternalExt": {
             "examples": [
@@ -39662,10 +39752,10 @@
           },
           "formId": {
             "examples": [
-              0
+              21
             ],
             "type": "integer",
-            "description": "A ready form from the form gallery of the portal to copy instead of a template, named by the identifier the\r\ngallery reports for it. It takes precedence over `templateId`; 0 means no form.",
+            "description": "A template of the template gallery of the installation to copy, named by the identifier the gallery reports for\r\nit; 0 means none.",
             "format": "int32"
           }
         },
@@ -41466,7 +41556,7 @@
               "null",
               "string"
             ],
-            "description": "The format the file is converted to before it is packed, as a file extension without a leading dot."
+            "description": "The format the file is converted to before it is packed, as a file extension of Latin letters and digits,\r\nsuch as `pdf`; a leading dot is allowed."
           },
           "password": {
             "examples": [
@@ -47201,7 +47291,7 @@
             "$ref": "#/components/schemas/FilesStatisticsFolder"
           },
           "aiAgentsUsedSpace": {
-            "description": "The space taken by the content of the \"AI agents\" section, which exists only in a portal where the AI agents\r\nfeature is active; creating an AI room is not enough to bring the section into being.",
+            "description": "The space taken by the content of the AI rooms section: the AI agents, knowledge bases and skill sets. It is\r\nabsent while the portal has not created the root folder of that section yet.",
             "$ref": "#/components/schemas/FilesStatisticsFolder"
           },
           "formsUsedSpace": {
@@ -51627,7 +51717,7 @@
               "null",
               "string"
             ],
-            "description": "The operation error message."
+            "description": "Why the operation failed: the text of a refusal, such as a missing folder or a lack of rights, or a generic text\r\nfor any other failure, a cancelled pass included. Null while it runs and after it succeeds."
           },
           "templateIds": {
             "examples": [

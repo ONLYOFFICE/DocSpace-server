@@ -496,7 +496,7 @@
           "Api keys"
         ],
         "summary": "Update an API key",
-        "description": "Renames an API key, replaces its scopes, or turns it on or off. The secret stays the same.\r\nRequires the creator of the key or a DocSpace admin. Other callers get 403.\r\nThe call changes data. You can repeat it with the same body.\r\nIt changes only the fields in the body.\r\nPass only `*` in `permissions` to remove all scope restrictions.\r\nWith `isActive` set to false, the key stops authenticating requests but stays in the list.\r\nThe call returns `true` after a change.\r\nFor an expired key, it changes nothing and returns `false`.\r\nTo remove a key for good, use `DELETE api/2.0/keys/{keyId}`.\r\nIf no key has this ID, the call returns 404.\r\nThe call returns 400 if the name is empty, has only spaces, or is too long.\r\nIt also returns 400 if `permissions` is empty or has an unknown scope.",
+        "description": "Renames an API key, replaces its scopes, or turns it on or off. The secret stays the same.\r\nRequires the creator of the key or a DocSpace admin. Other callers get 403.\r\nThe call changes data. You can repeat it with the same body.\r\nIt changes only the fields in the body.\r\nA `permissions` list that contains `*` removes all scope restrictions.\r\nWith `isActive` set to false, the key stops authenticating requests but stays in the list.\r\nThe call returns `true` after a change.\r\nFor an expired key, it changes nothing and returns `false`.\r\nTo remove a key for good, use `DELETE api/2.0/keys/{keyId}`.\r\nIf no key has this ID, the call returns 404.\r\nThe call returns 400 if the name is empty, has only spaces, or is too long.\r\nIt also returns 400 if `permissions` is empty or has an unknown scope.",
         "operationId": "updateApiKey",
         "parameters": [
           {
@@ -10382,7 +10382,7 @@
           "People / User data"
         ],
         "summary": "Get the deletion progress",
-        "description": "Returns the progress of the job that deletes the data of a user.\r\nTo start the job, use `POST api/2.0/people/remove/start`. Requires a DocSpace admin. Other callers get 403.\r\nThe call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.\r\nIf no job exists for the user, the response has no progress object. If the job fails, `error` holds the reason.\r\nTo cancel a running job, use `PUT api/2.0/people/remove/terminate`.",
+        "description": "Returns the progress of the job that deletes the data of a user.\r\nTo start the job, use `POST api/2.0/people/remove/start`. Requires a DocSpace admin. Other callers get 403.\r\nOnly the portal owner can read the job of a DocSpace admin, until the job deletes the profile. Other DocSpace\r\nadmins get 403 for it.\r\nThe call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.\r\nIf no job exists for the user, the response has no progress object. If the job fails, `error` holds the reason.\r\nTo cancel a running job, use `PUT api/2.0/people/remove/terminate`.",
         "operationId": "getRemoveProgress",
         "parameters": [
           {
@@ -10422,7 +10422,7 @@
             }
           },
           "403": {
-            "description": "No permissions to perform this action"
+            "description": "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner"
           },
           "401": {
             "description": "Unauthorized",
@@ -10726,7 +10726,7 @@
           "People / User data"
         ],
         "summary": "Terminate the data deletion",
-        "description": "Cancels the job that deletes the data of a user.\r\nRequires a DocSpace admin. Other callers get 403.\r\nThe call changes data. It removes the job from the queue and returns no body.\r\nIt does not restore the data that the job already deleted. You cannot resume the job.\r\nTo start again, use `POST api/2.0/people/remove/start`.\r\nIf no job exists for the user, nothing changes. So you can repeat the call.\r\nTo check whether the job still runs, use `GET api/2.0/people/remove/progress/{userId}`.\r\nThe call returns 400 if the body has no `userId`.",
+        "description": "Cancels the job that deletes the data of a user.\r\nRequires a DocSpace admin. Other callers get 403.\r\nOnly the portal owner can cancel the job of a DocSpace admin, until the job deletes the profile. Other DocSpace\r\nadmins get 403 for it.\r\nThe call changes data. It removes the job from the queue and returns no body.\r\nIt does not restore the data that the job already deleted. You cannot resume the job.\r\nTo start again, use `POST api/2.0/people/remove/start`.\r\nIf no job exists for the user, nothing changes. So you can repeat the call.\r\nTo check whether the job still runs, use `GET api/2.0/people/remove/progress/{userId}`.\r\nThe call returns 400 if the body has no `userId`.",
         "operationId": "terminateRemove",
         "requestBody": {
           "content": {
@@ -10757,7 +10757,7 @@
             "description": "The request body cannot be read or has no `userId`"
           },
           "403": {
-            "description": "No permissions to perform this action"
+            "description": "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner"
           },
           "401": {
             "description": "Unauthorized",
@@ -11625,7 +11625,7 @@
           "People / User type"
         ],
         "summary": "Start updating user type",
-        "description": "Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the\r\naccount to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes\r\nits chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type\r\nreturns 400.\r\nRequires a room admin or a DocSpace admin. Other callers get 403. The `Guest` type also returns 403 if the\r\nportal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call\r\nreturns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The\r\nrecipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,\r\nother than the account. Otherwise the call returns 400. The call queues work. While the job runs, a repeated\r\ncall returns its state and starts nothing. After the job ends, a repeat starts a new job, which emails the\r\ncaller again. Poll `GET api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job,\r\nuse `PUT api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a\r\nstatus code.\n\nRaises the `user.updated` webhook once the queued type change succeeds, not when it is cancelled or fails. Raises the `room.updated` webhook for every room of the account, once the job moves it to the recipient. Raises the `agent.updated` webhook instead for an AI agent the account owns.",
+        "description": "Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the\r\naccount to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes\r\nits chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type\r\nreturns 400.\r\nRequires a room admin or a DocSpace admin. Other callers get 403. A room admin also gets 403 for a guest they\r\nare not related to, such as one another member invited. The `Guest` type also returns 403 if the\r\nportal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call\r\nreturns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The\r\nrecipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,\r\nother than the account. Otherwise the call returns 400. The call queues work. While the job runs, a repeated\r\ncall returns its state and starts nothing. After the job ends, a repeat starts a new job, which emails the\r\ncaller again. Poll `GET api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job,\r\nuse `PUT api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a\r\nstatus code.\n\nRaises the `user.updated` webhook once the queued type change succeeds, not when it is cancelled or fails. Raises the `room.updated` webhook for every room of the account, once the job moves it to the recipient. Raises the `agent.updated` webhook instead for an AI agent the account owns.",
         "operationId": "startUserTypeUpdate",
         "requestBody": {
           "content": {
@@ -11663,7 +11663,7 @@
             "description": "The requested type is neither Guest nor User, the account is a system account, disabled or the caller, the recipient is the same account or is not an active admin, or a non-owner tried to convert a DocSpace admin"
           },
           "403": {
-            "description": "No permissions to perform this action"
+            "description": "The caller may not change account types or cannot see the account, or the type is Guest and the portal does not allow inviting guests"
           },
           "401": {
             "description": "Unauthorized",
