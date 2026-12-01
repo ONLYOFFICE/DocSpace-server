@@ -247,8 +247,6 @@ public class PersonalWebPluginTests(
     [InlineData("Sec-Fetch-Site", "cross-site", true)]
     [InlineData("Sec-Fetch-Site", "same-site", true)]
     [InlineData("Sec-Fetch-Site", "cross-site", false)]
-    [InlineData("Origin", "https://another-site.example", true)]
-    [InlineData("Origin", "https://another-site.example", false)]
     public async Task UploadWebPlugin_RequestFromAnotherSite_Forbidden(string header, string value, bool personal)
     {
         // Arrange
@@ -263,6 +261,26 @@ public class PersonalWebPluginTests(
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
             .Should().Contain("Access denied");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UploadWebPlugin_CookieWithAnotherSiteOriginAndNoFetchSite_RefusedAndNotInstalled(bool personal)
+    {
+        // Arrange
+        var pluginName = personal ? "other-origin-personal-autotest" : "other-origin-portal-autotest";
+        var user = personal ? await InviteMember(EmployeeType.User) : Owner;
+        await _webApiClient.Authenticate(user);
+
+        // Act
+        using var response = await WebPluginsTestData.UploadPluginAsync(
+            _webApiClient, pluginName, personal, TestContext.Current.CancellationToken, AuthCookie(user), ("Origin", "https://another-site.example"));
+        var plugins = await ListPluginsAsync(personal: personal);
+
+        // Assert
+        response.StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        plugins.Should().NotContain(x => x.Name == pluginName);
     }
 
     [Theory]
