@@ -35,8 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// What a caller of <c>SettingsManager.LoadAsync</c> gets from the settings cache: the instance the cache keeps, not a
-/// copy. A change made to that instance is what every later load in the process reads, until the entry is removed,
-/// so a change the store refuses must never be made to it (<c>FilesSettingsHelper.SetDeepLinkHandlingModeAsync</c>).
+/// copy. A change made to that instance is what later loads in the process read, so a change the store refuses must
+/// never be made to it (<c>FilesSettingsHelper.SetDeepLinkHandlingModeAsync</c>).
 /// </summary>
 /// <remarks>
 /// A real FusionCache built as <c>AddHybridCache</c> builds the default cache (no <c>EnableAutoClone</c>), over a
