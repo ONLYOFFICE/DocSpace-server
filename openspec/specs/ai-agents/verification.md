@@ -388,6 +388,8 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Linked attachment (scenario) | `T/AttachmentTests/AttachmentDeleteTests.cs:209` | TEST-CONFIRMED |
 | Draft does not reach the model (scenario) | failure text of `AttachmentSendTests.SendWithStream_DraftPassedAsAttachmentsIdOnly_ReachesTheModel` and `SendWithStream_FullyInlinedAttachmentRecord_ReachesTheModelToo` in run 365d87fe60 (bug 82773, A30); `T/ReasoningTests/ReasoningAttachTests.cs:48` passes and does not decide it; run 2026-11-10: both red again | TEST-CONFIRMED [run: FAIL-BUG] - `T/AttachmentTests/AttachmentSendTests.cs:68,91` (A30) |
 | Unpaid portal (scenario) | `TS/attachments/attachments.ai-disabled.spec.ts` | TS-ONLY |
+| **Files of drafts dropped in a chat of an AI project** | | |
+| Draft dropped in a chat of an AI project (scenario): the file deleted while it lies right in a project room, kept in a thread folder or elsewhere, nothing deleted when the records cannot be read | `Chat/storage/attachmentsStorage.ts:884-919`; `Chat/storage/projectAttachments.ts:257-283`; `Chat/storage/__tests__/projectAttachments.test.ts:222,233,242,249`; `Chat/storage/__tests__/attachmentsStorage.upstream.test.ts:535,570,588` | TEST-CONFIRMED [run: NO-LINK] [run: PASS, vitest 2026-12-02] at unit level - against the Files API of a stand it is not run |
 | **Linking attachments to a message** | | |
 | Dies with the message (scenario), thread | `T/AttachmentTests/AttachmentLinkToMessageTests.cs:68,89,199,218` | TEST-CONFIRMED [run: PASS] |
 | 400 / 404 / 403 refusals; foreign draft | `T/AttachmentTests/AttachmentLinkToMessageTests.cs:111,122,133,145,156,166,177,190`; `AttachmentCrossUserTests.cs:139,265` | TEST-CONFIRMED [run: PASS] |
