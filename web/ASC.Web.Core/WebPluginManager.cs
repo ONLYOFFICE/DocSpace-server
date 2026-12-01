@@ -117,37 +117,18 @@ public class WebPluginManager(
         {
             throw new SecurityException("Personal plugins disabled");
         }
+
+        if (upload &&
+            !await userManager.IsDocSpaceAdminAsync(authContext.CurrentAccount.ID) &&
+            (await settingsManager.LoadAsync<TenantDevToolsAccessSettings>()).LimitedAccessForUsers)
+        {
+            throw new SecurityException("Developer tools are limited to administrators");
+        }
     }
 
     private async Task<bool> IsPersonalWebPluginsAllowedAsync()
     {
-        return await IsPersonalWebPluginsEnabledAsync() && !await userManager.IsGuestAsync(authContext.CurrentAccount.ID);
-    }
-
-    public async Task<bool> IsPersonalWebPluginsEnabledAsync()
-    {
-        return webPluginConfigSettings.Personal && (await settingsManager.LoadAsync<PersonalWebPluginsSettings>()).Enabled;
-    }
-
-    public async Task SetPersonalWebPluginsEnabledAsync(bool enabled)
-    {
-        DemandWebPlugins();
-
-        if (!webPluginConfigSettings.Personal)
-        {
-            throw new SecurityException("Personal plugins disabled");
-        }
-
-        await settingsManager.SaveAsync(new PersonalWebPluginsSettings { Enabled = enabled });
-
-        try
-        {
-            await quotaSocketManager.ChangePersonalWebPluginsAsync(enabled);
-        }
-        catch (Exception e)
-        {
-            log.WarningPersonalWebPluginsChangeNotSent(e);
-        }
+        return webPluginConfigSettings.Personal && !await userManager.IsGuestAsync(authContext.CurrentAccount.ID);
     }
 
     private async Task<IDataStore> GetPluginStorageAsync(int tenantId, bool personal = false)
@@ -214,6 +195,15 @@ public class WebPluginManager(
 
         ClearManifestState(webPlugin, system);
         ClearUnsafeLinks(webPlugin);
+    }
+
+    public static string GetUrlHash(WebPlugin webPlugin)
+    {
+        var hash = webPlugin.CreateOn != default
+            ? webPlugin.CreateOn.Ticks.ToString(CultureInfo.InvariantCulture)
+            : webPlugin.Version;
+
+        return string.IsNullOrEmpty(hash) ? string.Empty : $"?hash={hash}";
     }
 
     private static bool IsPluginConfigPath(string path)
@@ -342,9 +332,7 @@ public class WebPluginManager(
 
             var urlTemplate = await GetPluginUrlTemplateAsync(storage, basePath);
 
-            var hash = string.IsNullOrEmpty(webPlugin.Version) ? string.Empty : $"?hash={webPlugin.Version}";
-
-            webPlugin.Url = string.Format(urlTemplate, webPlugin.Name) + hash;
+            webPlugin.Url = string.Format(urlTemplate, webPlugin.Name) + GetUrlHash(webPlugin);
 
             if (await storage.IsFileAsync(Path.Combine(basePath, webPlugin.Name, PluginCssFileName)))
             {
@@ -813,9 +801,7 @@ public class WebPluginManager(
 
                 PrepareStoredPlugin(webPlugin, system, owner);
 
-                var hash = string.IsNullOrEmpty(webPlugin.Version) ? string.Empty : $"?hash={webPlugin.Version}";
-
-                webPlugin.Url = string.Format(urlTemplate, webPlugin.Name) + hash;
+                webPlugin.Url = string.Format(urlTemplate, webPlugin.Name) + GetUrlHash(webPlugin);
 
                 if (await storage.IsFileAsync(Path.Combine(basePath, webPlugin.Name, PluginCssFileName)))
                 {

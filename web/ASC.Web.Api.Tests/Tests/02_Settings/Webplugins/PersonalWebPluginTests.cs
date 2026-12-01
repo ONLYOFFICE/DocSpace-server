@@ -429,7 +429,9 @@ public class PersonalWebPluginTests(
         // which defaults to true
         status.Should().Be(200, body);
         using var json = JsonDocument.Parse(body);
-        json.RootElement.GetProperty("response").GetProperty("plugins").GetProperty("personal").GetBoolean().Should().BeTrue();
+        var plugins = json.RootElement.GetProperty("response").GetProperty("plugins");
+        plugins.GetProperty("personal").GetBoolean().Should().BeTrue();
+        plugins.TryGetProperty("personalAvailable", out _).Should().BeFalse();
     }
 
     private static (string Name, string Value) AuthCookie(User user)

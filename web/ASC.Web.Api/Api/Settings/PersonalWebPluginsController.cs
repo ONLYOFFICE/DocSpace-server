@@ -39,7 +39,6 @@ public class PersonalWebPluginsController(
     WebItemManager webItemManager,
     PermissionContext permissionContext,
     WebPluginManager webPluginManager,
-    WebPluginConfigSettings webPluginConfigSettings,
     MessageService messageService,
     CspSettingsHelper cspSettingsHelper,
     TenantManager tenantManager,
@@ -53,7 +52,7 @@ public class PersonalWebPluginsController(
     /// Returns the personal web plugins that the members of the portal installed for themselves. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// also returns 403 while the installation turns off web plugins. The call is read-only. The list includes
-    /// plugins hidden by the personal plugins switch or by a portal plugin. It also includes the plugins of deleted
+    /// plugins hidden by a portal plugin or while the installation turns off personal plugins. It also includes the plugins of deleted
     /// members. The plugins come without the `settings` field. The `enabled` field is the state stored for the member.
     /// A plugin hidden by a portal plugin keeps that state but does not run. The list has no paging. A member holds at
     /// most 10 personal plugins by default. To switch a plugin off for its member, use
@@ -172,14 +171,11 @@ public class PersonalWebPluginsController(
 
     private async Task ResetPersonalCspAsync(WebPlugin webPlugin)
     {
-        if (!string.IsNullOrWhiteSpace(webPlugin.CspDomains))
+        if (string.IsNullOrWhiteSpace(webPlugin.CspDomains))
         {
-            await ResetPersonalCspAsync();
+            return;
         }
-    }
 
-    private async Task ResetPersonalCspAsync()
-    {
         try
         {
             await cspSettingsHelper.ResetPersonalAsync();
@@ -188,40 +184,5 @@ public class PersonalWebPluginsController(
         {
             logger.WarningPersonalCspNotUpdated(e);
         }
-    }
-
-    /// <remarks>
-    /// Switches personal web plugins on or off for the portal. While they are on, every member other than a guest may
-    /// install web plugins through `POST api/2.0/settings/webplugins` with `personal`. The installation has to allow
-    /// uploading plugins for that. A new portal has them off.
-    /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get
-    /// 403. The call also returns 403 while the installation turns off web plugins or personal plugins. The call
-    /// changes data, and you can repeat it with the same body. Switching them off hides the personal plugins from
-    /// their members. They are neither listed nor loaded, and their domains leave the Content Security Policy. The
-    /// calls with `personal=true` then return 403. Their files and states stay, so switching them on again brings
-    /// them back. The call returns 400 if the body cannot be read. It returns the plugin switches after the change, as
-    /// `GET api/2.0/settings` reports them.
-    /// </remarks>
-    /// <summary>Switch personal web plugins</summary>
-    /// <path>api/2.0/settings/personalwebplugins</path>
-    [Tags("Settings / Webplugins")]
-    [SwaggerResponse(200, "The plugin switches of the portal after the change", typeof(PluginsDto))]
-    [SwaggerResponse(400, "The request body cannot be read")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or the installation turns off web plugins or personal plugins")]
-    [HttpPost("")]
-    public async Task<PluginsDto> SetPersonalWebPlugins(SetPersonalWebPluginsRequestDto inDto)
-    {
-        await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
-
-        await webPluginManager.SetPersonalWebPluginsEnabledAsync(inDto.Enabled);
-
-        messageService.Send(inDto.Enabled ? MessageAction.PersonalWebPluginsEnabled : MessageAction.PersonalWebPluginsDisabled);
-
-        await ResetPersonalCspAsync();
-
-        var outDto = webPluginConfigSettings.Map();
-        outDto.Personal = await webPluginManager.IsPersonalWebPluginsEnabledAsync();
-
-        return outDto;
     }
 }

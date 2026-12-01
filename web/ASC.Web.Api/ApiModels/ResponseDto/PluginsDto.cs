@@ -34,15 +34,14 @@
 namespace ASC.Web.Api.ApiModel.ResponseDto;
 
 /// <summary>
-/// What the installation and the portal allow to be done with web plugins.
+/// What the installation allows to be done with web plugins.
 /// </summary>
 /// <example>
 /// {
 ///   "enabled": true,
 ///   "upload": true,
 ///   "delete": true,
-///   "personal": true,
-///   "personalAvailable": true
+///   "personal": true
 /// }
 /// </example>
 public class PluginsDto
@@ -72,28 +71,19 @@ public class PluginsDto
 
     /// <summary>
     /// Whether a portal member other than a guest may install plugins for themselves alone through
-    /// `POST api/2.0/settings/webplugins?personal=true`. It is `true` only while `personalAvailable` is `true` and an
-    /// administrator switched personal plugins on for the portal through `POST api/2.0/settings/personalwebplugins`,
-    /// which a new portal has not. It is of no use while `enabled` is `false`, and uploading one still needs
-    /// `upload`. While it is `false`, the personal plugins installed before are neither listed for nor loaded by
-    /// their members, and the calls with `personal=true` are refused.
+    /// `POST api/2.0/settings/webplugins?personal=true`. It is `true` unless the installation switched personal
+    /// plugins off in its configuration or keeps no storage for them. It is of no use while `enabled` is `false`, and
+    /// uploading one still needs `upload`. While the portal limits developer tools to DocSpace admins, other members
+    /// cannot upload one, and the plugins they installed before keep working. While it is `false`, the personal
+    /// plugins installed before are neither listed for nor loaded by their members, and the calls with
+    /// `personal=true` are refused.
     /// </summary>
     /// <example>true</example>
     public bool Personal { get; set; }
-
-    /// <summary>
-    /// Whether the installation lets the administrators of a portal switch personal plugins on. It is `true` unless
-    /// the installation switched personal plugins off in its configuration or keeps no storage for them. While it is
-    /// `false`, `personal` is `false` and `POST api/2.0/settings/personalwebplugins` is refused.
-    /// </summary>
-    /// <example>true</example>
-    public bool PersonalAvailable { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class PluginsDtoMapper
 {
-    [MapProperty(nameof(WebPluginConfigSettings.Personal), nameof(PluginsDto.PersonalAvailable))]
-    [MapperIgnoreTarget(nameof(PluginsDto.Personal))]
     public static partial PluginsDto Map(this WebPluginConfigSettings source);
 }

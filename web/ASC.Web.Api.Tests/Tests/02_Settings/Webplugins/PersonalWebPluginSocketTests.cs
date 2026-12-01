@@ -35,8 +35,7 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
 /// <summary>
 /// Who hears about personal web plugins. A change of one plugin goes as <c>s:change-personal-web-plugin</c> with
-/// <c>{webPluginName, enabled}</c> to the private room of its member alone, and the portal switch goes as
-/// <c>s:change-personal-web-plugins</c> with <c>{enabled}</c> to the quota room every client of the portal joins.
+/// <c>{webPluginName, enabled}</c> to the private room of its member alone.
 /// </summary>
 [Trait("Category", "Settings")]
 [Trait("Category", "Socket")]
@@ -45,7 +44,6 @@ public class PersonalWebPluginSocketTests(
     : WebPluginTestBase(fixture)
 {
     private const string PluginEvent = "s:change-personal-web-plugin";
-    private const string SwitchEvent = "s:change-personal-web-plugins";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -74,24 +72,6 @@ public class PersonalWebPluginSocketTests(
         told.Payload.GetProperty("enabled").GetBoolean().Should().BeTrue();
         otherTold.Should().BeFalse();
         otherToldAsPortal.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SetPersonalWebPlugins_Off_AMemberOfThePortalIsTold()
-    {
-        // Arrange
-        var member = await InviteMember(EmployeeType.User);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
-        await using var socket = await Clients.ConnectSocketAsync(member, Ct);
-        await socket.SubscribeAsync(false, Ct, "quota");
-
-        // Act
-        await SetPersonalWebPluginsAsync(false);
-        var told = await socket.WaitForAsync(
-            SwitchEvent, payload => payload.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False, cancellationToken: Ct);
-
-        // Assert
-        told.Payload.EnumerateObject().Select(property => property.Name).Should().BeEquivalentTo("enabled");
     }
 
     private static bool IsFor(JsonElement payload, string pluginName)

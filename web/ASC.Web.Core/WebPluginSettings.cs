@@ -210,20 +210,6 @@ public class WebPluginSettings : ISettings<WebPluginSettings>
     public DateTime LastModified { get; set; }
 }
 
-public class PersonalWebPluginsSettings : ISettings<PersonalWebPluginsSettings>
-{
-    public bool Enabled { get; set; }
-
-    public static Guid ID => new("{2120AD18-1091-4061-8E4B-27BF0A988BCE}");
-
-    public PersonalWebPluginsSettings GetDefault()
-    {
-        return new PersonalWebPluginsSettings();
-    }
-
-    public DateTime LastModified { get; set; }
-}
-
 public class WebPluginState(bool enabled, string settings)
 {
     public bool Enabled { get; set; } = enabled;

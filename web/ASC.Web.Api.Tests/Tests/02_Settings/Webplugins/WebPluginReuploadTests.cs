@@ -50,6 +50,7 @@ public class WebPluginReuploadTests(
         // Arrange
         await UploadAsOwnerAsync("re-version");
         await UpdatePluginAsync("re-version", false, "kept-settings");
+        var before = (await GetPluginAsync("re-version")).Url;
 
         // Act
         await UploadAsOwnerAsync("re-version", "2.0.0");
@@ -57,14 +58,14 @@ public class WebPluginReuploadTests(
         // Assert
         var plugin = await GetPluginAsync("re-version");
         plugin.Version.Should().Be("2.0.0");
-        plugin.Url.Should().EndWith("/re-version/plugin.js?hash=2.0.0");
+        plugin.Url.Should().MatchRegex(@"/re-version/plugin\.js\?hash=\d+$").And.NotBe(before);
         plugin.Enabled.Should().BeTrue();
         plugin.Settings.Should().Be("kept-settings");
         (await ListPluginsAsync()).Should().ContainSingle(p => p.Name == "re-version");
     }
 
     [Fact]
-    public async Task Reupload_SameVersion_KeepsTheScriptUrl()
+    public async Task Reupload_SameVersion_ChangesTheScriptUrl()
     {
         // Arrange
         await UploadAsOwnerAsync("re-same");
@@ -74,7 +75,7 @@ public class WebPluginReuploadTests(
         await UploadAsOwnerAsync("re-same");
 
         // Assert
-        (await GetPluginAsync("re-same")).Url.Should().Be(before);
+        (await GetPluginAsync("re-same")).Url.Should().MatchRegex(@"/re-same/plugin\.js\?hash=\d+$").And.NotBe(before);
     }
 
     // Fills the portal up to the limit; installation-wide plugins count too.

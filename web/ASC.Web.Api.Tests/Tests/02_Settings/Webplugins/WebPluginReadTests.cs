@@ -164,7 +164,7 @@ public class WebPluginReadTests(
         plugin.System.Should().BeFalse();
         plugin.Settings.Should().BeNull();
         plugin.CssUrl.Should().BeNull();
-        plugin.Url.Should().Contain("webplugins").And.EndWith("/read-fields/plugin.js?hash=1.2.3");
+        plugin.Url.Should().Contain("webplugins").And.MatchRegex(@"/read-fields/plugin\.js\?hash=\d+$");
     }
 
     [Fact]

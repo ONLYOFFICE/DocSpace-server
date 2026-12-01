@@ -120,8 +120,6 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.InvitationSettingsUpdated,MessageAction.IPRestrictionsSettingsUpdated,MessageAction.LoginSettingsUpdated,
                     MessageAction.AIAccessEnabled,
                     MessageAction.AIAccessDisabled,
-                    MessageAction.PersonalWebPluginsEnabled,
-                    MessageAction.PersonalWebPluginsDisabled,
                     MessageAction.PersonalWebPluginUpdated,
                     MessageAction.UserUpdatedAiSettings,
                     MessageAction.DocsCloudConfigUpdated,

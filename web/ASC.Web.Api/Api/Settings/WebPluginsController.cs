@@ -39,6 +39,7 @@ public class WebPluginsController(
     WebItemManager webItemManager,
     PermissionContext permissionContext,
     WebPluginManager webPluginManager,
+    WebPluginConfigSettings webPluginConfigSettings,
     TenantManager tenantManager,
     MessageService messageService,
     CspSettingsHelper cspSettingsHelper,
@@ -52,7 +53,9 @@ public class WebPluginsController(
     /// `plugin.js` as `multipart/form-data`. Requires the EditPortalSettings permission, which the portal owner and
     /// DocSpace admins have. Other callers get 403. With `personal` set to true, any signed-in user can call it, except
     /// a guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their
-    /// upload. With `personal`, it also returns 403 while personal plugins are off. With `system` set to true, a
+    /// upload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal
+    /// limits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal
+    /// plugins installed before keep working. With `system` set to true, a
     /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
@@ -69,7 +72,7 @@ public class WebPluginsController(
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The installed web plugin, enabled, with the `url` its script is served from", typeof(WebPluginDto))]
     [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another plugin uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest or personal plugins are switched off; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
+    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
     [HttpPost("")]
     public async Task<WebPluginDto> AddWebPluginFromFile(WebPluginFromFileRequestDto inDto)
     {
@@ -125,7 +128,7 @@ public class WebPluginsController(
     /// installation-wide plugin. It also leaves out a personal plugin whose `name` or `pluginName` a plugin above uses.
     /// With `personal` set to true, the call returns only the caller's personal plugins, the hidden ones included. Any
     /// signed-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets 403 while
-    /// personal plugins are off. If the installation turns off web plugins, the call returns 403. The call is read-only, except that it
+    /// the installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is read-only, except that it
     /// switches off a plugin whose stored settings cannot be decrypted. Without `personal`, it refreshes the caller's
     /// personal Content Security Policy. It also sets or clears the `asc_personal_csp` cookie that
     /// `GET api/2.0/security/csp` reads. Each entry includes the `enabled` state and the `settings` stored for the
@@ -139,13 +142,13 @@ public class WebPluginsController(
     /// <collection>list</collection>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The web plugins available to the caller, the installation-wide ones first and the personal ones last", typeof(IEnumerable<WebPluginDto>))]
-    [SwaggerResponse(403, "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off")]
+    [SwaggerResponse(403, "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off for the installation")]
     [HttpGet("")]
     public async Task<IEnumerable<WebPluginDto>> GetWebPlugins(GetWebPluginsRequestDto inDto)
     {
         var tenant = tenantManager.GetCurrentTenant();
 
-        var sessionKey = !inDto.Personal && await webPluginManager.IsPersonalWebPluginsEnabledAsync() ? await GetSessionKeyAsync() : null;
+        var sessionKey = !inDto.Personal && webPluginConfigSettings.Personal ? await GetSessionKeyAsync() : null;
 
         var webPlugins = inDto.Personal
             ? await webPluginManager.GetPersonalWebPluginsAsync(tenant.Id)
@@ -175,7 +178,7 @@ public class WebPluginsController(
     /// including the installation-wide ones. With `personal` set to true, it searches only the caller's personal
     /// plugins. Take the name from the `name` field of `GET api/2.0/settings/webplugins`. The call ignores the case of
     /// the name. Any signed-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets
-    /// 403 while personal plugins are off. If the installation turns off web plugins, the call returns 403. The call is
+    /// 403 while the installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is
     /// read-only, except that it switches off a plugin whose stored settings cannot be decrypted. The response
     /// includes the `enabled` state and the `settings` stored for the plugin. If no
     /// plugin has this name, the call returns 404. To change the state of the plugin, use
@@ -185,7 +188,7 @@ public class WebPluginsController(
     /// <path>api/2.0/settings/webplugins/{name}</path>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The requested web plugin with the state stored for it", typeof(WebPluginDto))]
-    [SwaggerResponse(403, "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off")]
+    [SwaggerResponse(403, "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off for the installation")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for")]
     [HttpGet("{name}")]
     public async Task<WebPluginDto> GetWebPlugin(WebPluginNameRequestDto inDto)
@@ -207,9 +210,9 @@ public class WebPluginsController(
     /// any case, from the `name` field of `GET api/2.0/settings/webplugins`. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. With `personal` set to true,
     /// any signed-in user can call it, except a guest. A guest gets 403. The call also returns 403 while the
-    /// installation turns off web plugins. With `personal`, it also returns 403 while personal plugins are off. The
-    /// call changes data. The body replaces the stored state and settings, so you can repeat the call with the same
-    /// body. Switching a portal plugin on adds its manifest domains to the portal Content Security Policy. Switching it
+    /// installation turns off web plugins. With `personal`, it also returns 403 while the installation turns off
+    /// personal plugins. The call changes data. The body replaces the stored state and settings, so you can repeat the
+    /// call with the same body. Switching a portal plugin on adds its manifest domains to the portal Content Security Policy. Switching it
     /// off removes them. Switching a plugin on can add domains that make a policy header too large. Then the call
     /// returns 403 but saves the new state. A personal plugin keeps its state for the caller alone. The call returns
     /// 400 if the body has no `settings` or `settings` is too long. If no plugin has this name, the call returns 404. To install a plugin, use
@@ -220,7 +223,7 @@ public class WebPluginsController(
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The state and the settings of the web plugin are saved")]
     [SwaggerResponse(400, "The request body cannot be read or has no `settings`, or `settings` is longer than 4096 characters")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest or personal plugins are switched off; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit")]
+    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest or personal plugins are switched off for the installation; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for")]
     [HttpPut("{name}")]
     public async Task UpdateWebPlugin(WebPluginRequestsDto inDto)
@@ -287,8 +290,8 @@ public class WebPluginsController(
     /// stays installed. Take the name, in any case, from the `name` field of `GET api/2.0/settings/webplugins`.
     /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get
     /// 403. With `personal` set to true, any signed-in user can call it, except a guest. A guest gets 403. The call
-    /// also returns 403 while the installation turns off web plugins. With `personal`, it also returns 403 while
-    /// personal plugins are off. A portal plugin also needs plugin deletion on. A plugin with `system` set to true is installation-wide. Only a standalone installation can
+    /// also returns 403 while the installation turns off web plugins. With `personal`, it also returns 403 while the
+    /// installation turns off personal plugins. A portal plugin also needs plugin deletion on. A plugin with `system` set to true is installation-wide. Only a standalone installation can
     /// delete it, from every portal. Elsewhere the call returns 403. The call cannot be undone. It deletes the stored
     /// state and settings of the plugin. For a portal plugin, it also removes its domains from the portal Content
     /// Security Policy. Uploading the package again with `POST api/2.0/settings/webplugins` restores the plugin without
@@ -299,7 +302,7 @@ public class WebPluginsController(
     /// <path>api/2.0/settings/webplugins/{name}</path>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The web plugin and the files of its package are removed")]
-    [SwaggerResponse(403, "Web plugins are switched off; for a portal plugin plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation; for a personal plugin the caller is a guest or personal plugins are switched off")]
+    [SwaggerResponse(403, "Web plugins are switched off; for a portal plugin plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation; for a personal plugin the caller is a guest or personal plugins are switched off for the installation")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for, or the files of its package are missing from storage")]
     [HttpDelete("{name}")]
     public async Task DeleteWebPlugin(WebPluginNameRequestDto inDto)

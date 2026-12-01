@@ -147,9 +147,10 @@ public class WebPluginDto
     public required bool Personal { get; set; }
 
     /// <summary>
-    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query taken from
-    /// `version`, so the address changes whenever the plugin is updated and an old one may be cached. The files of a
-    /// personal plugin are served to its owner only.
+    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query that changes
+    /// with every upload of the plugin, so a browser never runs a copy cached from an earlier upload; a plugin placed
+    /// in storage without an upload takes it from `version`. The files of a personal plugin are served to its owner
+    /// only.
     /// </summary>
     /// <example>https://example.com/plugin.js</example>
     public required string Url { get; set; }

@@ -169,23 +169,6 @@ public class GetWebPluginsRequestDto
 }
 
 /// <summary>
-/// Whether the members of the portal may install web plugins for themselves.
-/// </summary>
-/// <example>
-/// {
-///   "enabled": true
-/// }
-/// </example>
-public class SetPersonalWebPluginsRequestDto
-{
-    /// <summary>
-    /// Whether members other than guests may install web plugins of their own.
-    /// </summary>
-    /// <example>true</example>
-    public bool Enabled { get; set; }
-}
-
-/// <summary>
 /// Which personal web plugin of a member an administrator addresses.
 /// </summary>
 public abstract class MemberWebPluginRequestDto

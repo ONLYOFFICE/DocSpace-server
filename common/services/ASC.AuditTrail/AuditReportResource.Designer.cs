@@ -2329,24 +2329,6 @@ namespace ASC.AuditTrail {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Personal plugins have been disabled.
-        /// </summary>
-        public static string PersonalWebPluginsDisabled {
-            get {
-                return ResourceManager.GetString("PersonalWebPluginsDisabled", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Personal plugins have been enabled.
-        /// </summary>
-        public static string PersonalWebPluginsEnabled {
-            get {
-                return ResourceManager.GetString("PersonalWebPluginsEnabled", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Platform.
         /// </summary>
         public static string PlatformCol {
