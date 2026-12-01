@@ -1757,14 +1757,24 @@ def main() -> None:
         print(f"  {c}")
     if len(commits) > 40:
         print(f"  ... and {len(commits) - 40} more")
-    # No AI attribution in the branch's own commit messages (docspace:writing, references/commits-prs.md)
+    # No AI attribution in the branch's own commit messages (docspace:writing, references/commits-prs.md);
+    # the same patterns as the plugin's attribution-guard hook
+    ai = r"(?:(?:GitHub|OpenAI|Google)\s+)?(?:Claude|Anthropic|(?:Chat)?GPT(?:-[\w.]+)?|Copilot|Gemini|Cursor|Codex|Devin|Aider|Windsurf)"
+    model = r"(?:Code|Agent|AI|Opus|Sonnet|Haiku|Fable|Pro|Flash|[\d.]+)"
+    attribution = [
+        re.compile(rf"(?:Co-Authored|Assisted|Generated)-By\s*[:=]\s*{ai}(?:\s+{model})*(?=\s*(?:[<\"'\n\\]|$))", re.I),
+        re.compile(r"noreply@anthropic\.com", re.I),
+        re.compile(rf"\bGenerated (?:with|by|using) \[?{ai}\b"),
+        re.compile(r"https?://claude\.com/claude-code", re.I),
+        re.compile("\U0001F916"),
+    ]
     attributed, commit_bodies = [], []
     for block in git("log", "--no-merges", "--format=%h%x1f%B%x1e", f"{merge_base}..{a.head}").split("\x1e"):
         if "\x1f" not in block:
             continue
         sha, body = block.strip().split("\x1f", 1)
         commit_bodies.append((sha, body))
-        if re.search(r"co-authored-by:.*(claude|anthropic|copilot|gpt|openai)|generated with \[?claude|noreply@anthropic\.com", body, re.I):
+        if any(pattern.search(body) for pattern in attribution):
             attributed.append(sha)
     if attributed:
         print(f"!! [commits-prs.md] AI attribution in commit messages: {', '.join(attributed)}")

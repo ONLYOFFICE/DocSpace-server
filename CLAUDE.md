@@ -120,7 +120,9 @@ Skills that work the same in every DocSpace repository come from the `docspace` 
 DocSpace super-repo (`../plugins/docspace`) and enabled in `.claude/settings.json`: `/docspace:review`
 (quick review), `/docspace:review-deep` (the multi-agent review, re-check, self-review and hand-over
 check), `/docspace:writing`, `/docspace:onboard`, `/docspace:sync-docs`, `/docspace:bug`, `/docspace:bugs`,
-`/docspace:bugs-audit` and the OpenSpec workflow `/docspace:openspec-*`. The server half of a shared
+`/docspace:bugs-audit` and the OpenSpec workflow `/docspace:openspec-*`. Enabling does not download the
+plugin: run `claude plugin install docspace@docspace --scope project` once per clone
+(`../plugins/docspace/README.md`, "Installing"). The server half of a shared
 skill lives in `.claude/profiles/<skill>.md`: `.claude/profiles/review-deep.md` is the server's review
 (it was the `review-branch` skill, with the same section numbers), and its scan is
 `.claude/scripts/review/scan.py`. Edit the profile, not the plugin, for anything only the server needs.
