@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID aplikacije</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID klijenta mobilne aplikacije (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Prijavite se u svoj radni prostor pomoću Apple ID naloga</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Omogućite ovoj aplikaciji da poveže vaš Dropbox nalog sa modulom Dokumenti. Moći ćete upravljati, uređivati i deliti datoteke sa Dropbox korisnicima {LogoText}-a. {0}Prijavite se na svoj nalog na Dropbox Developers veb sajtu i kreirajte novu aplikaciju za {LogoText} integraciju. Unesite podatke koje ste dobili ispod:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ključ aplikacije</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox ključ</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Tajna aplikacije</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1450,6 +1453,9 @@
     <value>Koristite AI pretraživač da obogatite AI ćaskanja informacijama sa interneta u realnom vremenu</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

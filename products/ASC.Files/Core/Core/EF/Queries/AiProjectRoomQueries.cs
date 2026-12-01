@@ -61,15 +61,15 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFolderQuery> AiRoomProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin, int offset, int count)
+    public IAsyncEnumerable<DbFolderQuery> AiRoomProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)
     {
-        return AiProjectRoomQueries.AiRoomProjectsAsync(this, tenantId, roomId, roomsFolderId, userId, isAdmin, offset, count);
+        return AiProjectRoomQueries.AiRoomProjectsAsync(this, tenantId, roomId, roomsFolderId, userId, offset, count);
     }
 
     [PreCompileQuery]
-    public Task<int> AiRoomProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin)
+    public Task<int> AiRoomProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId)
     {
-        return AiProjectRoomQueries.AiRoomProjectsTotalAsync(this, tenantId, roomId, roomsFolderId, userId, isAdmin);
+        return AiProjectRoomQueries.AiRoomProjectsTotalAsync(this, tenantId, roomId, roomsFolderId, userId);
     }
 
     [PreCompileQuery]
@@ -129,9 +129,9 @@ static file class AiProjectRoomQueries
                     .GroupBy(r => r.RoomId)
                     .Select(g => new AiRoomProjectsCount { RoomId = g.Key, Count = g.Count() }));
 
-    public static readonly Func<FilesDbContext, int, int, int, Guid, bool, int, int, IAsyncEnumerable<DbFolderQuery>> AiRoomProjectsAsync =
+    public static readonly Func<FilesDbContext, int, int, int, Guid, int, int, IAsyncEnumerable<DbFolderQuery>> AiRoomProjectsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin, int offset, int count) =>
+            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count) =>
                 ctx.AiProjectRooms
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
                     .Join(ctx.Folders, r => new { r.TenantId, Id = r.ProjectId }, f => new { f.TenantId, f.Id }, (_, f) => f)
@@ -145,7 +145,7 @@ static file class AiProjectRoomQueries
                         rs => new { rs.TenantId, rs.RoomId },
                         (x, settings) => new { x.Folder, x.Root, settings })
                     .SelectMany(x => x.settings.DefaultIfEmpty(), (x, rs) => new { x.Folder, x.Root, Settings = rs })
-                    .Where(x => isAdmin || x.Folder.CreateBy == userId || ctx.Security.Any(s =>
+                    .Where(x => x.Folder.CreateBy == userId || ctx.Security.Any(s =>
                         s.TenantId == x.Folder.TenantId &&
                         s.InternalEntryId == x.Folder.Id &&
                         s.EntryType == FileEntryType.Folder &&
@@ -162,14 +162,14 @@ static file class AiProjectRoomQueries
                         Settings = x.Settings
                     }));
 
-    public static readonly Func<FilesDbContext, int, int, int, Guid, bool, Task<int>> AiRoomProjectsTotalAsync =
+    public static readonly Func<FilesDbContext, int, int, int, Guid, Task<int>> AiRoomProjectsTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin) =>
+            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId) =>
                 ctx.AiProjectRooms
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
                     .Join(ctx.Folders, r => new { r.TenantId, Id = r.ProjectId }, f => new { f.TenantId, f.Id }, (_, f) => f)
                     .Where(f => f.FolderType == FolderType.AiProjectRoom && f.ParentId == roomsFolderId)
-                    .Count(f => isAdmin || f.CreateBy == userId || ctx.Security.Any(s =>
+                    .Count(f => f.CreateBy == userId || ctx.Security.Any(s =>
                         s.TenantId == f.TenantId &&
                         s.InternalEntryId == f.Id &&
                         s.EntryType == FileEntryType.Folder &&

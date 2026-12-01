@@ -194,7 +194,7 @@ public class AiProjectSourcesLinkTests(AspireAppFixture fixture) : AiHubTestBase
     }
 
     [Fact]
-    public async Task LinkSources_RoomWhereProjectManagerIsOnlyViewer_Returns400()
+    public async Task LinkSources_RoomWhereProjectManagerIsOnlyViewer_LinksTheRoom()
     {
         // Arrange
         var room = await CreateInstructionsRoomAsync();
@@ -208,6 +208,29 @@ public class AiProjectSourcesLinkTests(AspireAppFixture fixture) : AiHubTestBase
         using var response = await LinkSourcesAsync(projectId, room);
 
         // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await GetInstructionsSourceIdsAsync(projectId)).Should().Equal(room);
+    }
+
+    [Fact]
+    public async Task LinkSources_RoomReadOnlyThroughAnotherProject_Returns400()
+    {
+        // Arrange
+        var room = await CreateInstructionsRoomAsync();
+        var otherProjectId = await CreateProjectAsync();
+        await LinkAsync(otherProjectId, room);
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        await ShareRoomAsync(otherProjectId, roomAdmin.Id, FileShare.ContentCreator);
+
+        await _filesClient.Authenticate(roomAdmin);
+        var projectId = await CreateProjectAsync();
+        using var read = await GetRoomResponseAsync(room);
+
+        // Act
+        using var response = await LinkSourcesAsync(projectId, room);
+
+        // Assert
+        read.StatusCode.Should().Be(HttpStatusCode.OK);
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain(room.ToString());
         (await GetInstructionsSourceIdsAsync(projectId)).Should().BeEmpty();

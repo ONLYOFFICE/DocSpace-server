@@ -842,7 +842,16 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ConsumersappleIdClientId", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Mobile app Client ID (Bundle ID).
+        /// </summary>
+        public static string ConsumersappleIdClientIdMobile {
+            get {
+                return ResourceManager.GetString("ConsumersappleIdClientIdMobile", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Sign in to your workspace with an Apple ID account.
         /// </summary>
@@ -1177,20 +1186,20 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DropBox ID.
+        ///   Looks up a localized string similar to App key.
         /// </summary>
-        public static string ConsumersDropBoxKey {
+        public static string ConsumersdropboxClientId {
             get {
-                return ResourceManager.GetString("ConsumersDropBoxKey", resourceCulture);
+                return ResourceManager.GetString("ConsumersdropboxClientId", resourceCulture);
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to DropBox Key.
+        ///   Looks up a localized string similar to App secret.
         /// </summary>
-        public static string ConsumersDropBoxSecret {
+        public static string ConsumersdropboxClientSecret {
             get {
-                return ResourceManager.GetString("ConsumersDropBoxSecret", resourceCulture);
+                return ResourceManager.GetString("ConsumersdropboxClientSecret", resourceCulture);
             }
         }
         
@@ -3990,6 +3999,15 @@ namespace ASC.Web.Core.PublicResources {
         public static string Tariffs_adminwallet {
             get {
                 return ResourceManager.GetString("Tariffs_adminwallet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Business.
+        /// </summary>
+        public static string Tariffs_adminwalletyear {
+            get {
+                return ResourceManager.GetString("Tariffs_adminwalletyear", resourceCulture);
             }
         }
         

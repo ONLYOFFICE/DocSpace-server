@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID de Client Aplicației</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID client al aplicației mobile (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Conectați-vă la spațiul de lucru cu un cont Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Permiteți aplicației conectarea contului dvs Dropbox la modulul Documente. Veți putea gestiona, edita și partaja fișiere din contul Dropbox cu utilizatorii {LogoText}. {0}Vă conectați la contul dvs. pe site-ul de dezvoltatori Dropbox și creați o aplicație nouă pentru integrarea cu {LogoText}. Mai jos, inserați datele pe care l-ați primit:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>ID Dropbox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Cheia aplicației</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Cheie Dropbox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Secretul aplicației</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1450,6 +1453,9 @@
     <value>Utilizați un motor de căutare IA pentru a îmbogăți conversațiile IA cu informații în timp real de pe internet</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

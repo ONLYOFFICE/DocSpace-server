@@ -35,8 +35,8 @@ namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
 /// <c>POST files/owner</c> naming an AI project: only an active DocSpace admin or Room admin becomes its owner, and
-/// only the owner or an admin hands it over. The previous owner stays in the project as Content creator, the only
-/// role a project offers.
+/// only the owner hands it over; a DocSpace admin who is not in the project is refused it like any outsider. The
+/// previous owner stays in the project as Content creator, the only role a project offers.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
@@ -84,8 +84,7 @@ public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fix
     }
 
     [Fact]
-    [Trait("Bug", "85475")]
-    public async Task ChangeOwner_DocSpaceAdminTakesARoomAdminsProject_TheyBecomeItsOwner()
+    public async Task ChangeOwner_DocSpaceAdminOutsideARoomAdminsProject_Returns403AndTheOwnerStays()
     {
         // Arrange
         await CreateProjectAsync();
@@ -99,8 +98,9 @@ public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fix
         var changed = await StatusOfAsync(async () => await ChangeOwnerAsync(projectId, docSpaceAdmin.Id));
 
         // Assert
-        changed.Should().Be(200);
-        (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response.CreatedBy.Id.Should().Be(docSpaceAdmin.Id);
+        changed.Should().Be(403);
+        await ActAsync(roomAdmin);
+        (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response.CreatedBy.Id.Should().Be(roomAdmin.Id);
     }
 
     [Theory]

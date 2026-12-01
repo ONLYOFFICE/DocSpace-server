@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Applicatie Klant ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Client-ID van mobiele app (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Meld u aan bij uw werkruimte met een Apple ID-account</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Schakel deze app in om uw Dropbox account met de module Documenten te verbinden. U kunt bestanden van Dropbox beheren, bewerken en delen met gebruikers van {LogoText}. {0}Meld u aan bij uw account op de Dropbox Developers-website en maak een nieuwe app voor {LogoText} integratie. Vul hieronder de gegevens in die u hebt ontvangen:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>App-sleutel</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Sleutel</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>App-geheim</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1450,6 +1453,9 @@
     <value>Gebruik een AI-zoekmachine om AI-chats te verrijken met realtime-informatie van internet</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

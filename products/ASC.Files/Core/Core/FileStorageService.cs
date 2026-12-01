@@ -3825,13 +3825,19 @@ public class FileStorageService //: IFileStorageService
     {
         var entries = await GetEntriesAsync(await globalFolderHelper.GetFolderVirtualRooms());
         entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderAiAgentsAsync()));
-        entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderAiHubAsync()));
+        var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
+        entries.AddRange(await GetEntriesAsync(aiHubId));
 
-        var ids = entries.OfType<Folder<int>>().Select(f => f.Id);
+        var ids = entries.OfType<Folder<int>>().Where(f => f.FolderType != FolderType.AiProjectRoom).Select(f => f.Id);
         var thirdIds = entries.OfType<Folder<string>>().Select(f => f.Id);
+        var projectIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
+            .Where(f => f.FolderType == FolderType.AiProjectRoom && f.CreateBy == user)
+            .Select(f => f.Id)
+            .ToListAsync();
 
         await ChangeOwnerAsync(ids, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
         await ChangeOwnerAsync(thirdIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
+        await ChangeOwnerAsync(projectIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
 
         return;
 
@@ -5535,7 +5541,7 @@ public class FileStorageService //: IFileStorageService
 
     // demandFileKeys refuses a private room whose encrypted files the new owner could not open. The call that reassigns the
     // rooms of a user being deleted leaves it off: nobody is left there to issue the missing keys, and it must not stop the deletion.
-    public async IAsyncEnumerable<FileEntry> ChangeOwnerAsync<T>(IEnumerable<T> foldersId, IEnumerable<T> filesId, Guid userId, FileShare newShare = FileShare.RoomManager, bool demandFileKeys = false)
+    public async IAsyncEnumerable<FileEntry> ChangeOwnerAsync<T>(IEnumerable<T> foldersId, IEnumerable<T> filesId, Guid userId, FileShare newShare = FileShare.RoomManager, bool demandFileKeys = false, bool checkAccess = true)
     {
         var userInfo = await userManager.GetUsersAsync(userId);
         if (Equals(userInfo, Constants.LostUser) ||
@@ -5556,7 +5562,7 @@ public class FileStorageService //: IFileStorageService
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
             }
 
-            if (!await fileSecurity.CanChangeOwnerAsync(folder))
+            if (checkAccess && !await fileSecurity.CanChangeOwnerAsync(folder))
             {
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
             }
