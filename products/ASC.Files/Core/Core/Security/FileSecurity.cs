@@ -1744,6 +1744,24 @@ public class FileSecurity(
             return false;
         }
 
+        // Stands before the administrator bypass of the room sections: no one, the portal owner included,
+        // changes or duplicates a draft or a submitted copy in a per-form result folder.
+        if (file != null &&
+            action is
+                FilesSecurityActions.Rename or
+                FilesSecurityActions.Lock or
+                FilesSecurityActions.Move or
+                FilesSecurityActions.Duplicate or
+                FilesSecurityActions.EditHistory or
+                FilesSecurityActions.SubmitToFormGallery or
+                FilesSecurityActions.Embed or
+                FilesSecurityActions.EditInternal or
+                FilesSecurityActions.EditExpiration &&
+            parentFolders?.LastOrDefault()?.FolderType is FolderType.FormFillingFolderInProgress or FolderType.FormFillingFolderDone)
+        {
+            return false;
+        }
+
         switch (e.RootFolderType)
         {
             case FolderType.DEFAULT:
@@ -2007,25 +2025,6 @@ public class FileSecurity(
                 else if (file is not { IsPdf: true } && action is FilesSecurityActions.OpenForm)
                 {
                     return false;
-                }
-
-                if (action is
-                       FilesSecurityActions.Rename or
-                       FilesSecurityActions.Lock or
-                       FilesSecurityActions.Move or
-                       FilesSecurityActions.Duplicate or
-                       FilesSecurityActions.EditHistory or
-                       FilesSecurityActions.SubmitToFormGallery or
-                       FilesSecurityActions.Embed or
-                       FilesSecurityActions.EditInternal or
-                       FilesSecurityActions.EditExpiration &&
-                   file != null)
-                {
-                    var fileFolder = parentFolders?.LastOrDefault();
-                    if (fileFolder?.FolderType is FolderType.FormFillingFolderInProgress or FolderType.FormFillingFolderDone)
-                    {
-                        return false;
-                    }
                 }
 
                 if (action == FilesSecurityActions.CopyLink && file != null)

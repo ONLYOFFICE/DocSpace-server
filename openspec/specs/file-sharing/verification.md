@@ -82,7 +82,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Sharing a PDF form from My documents** | | |
 | Link rights on a form in My documents: Editing, FillForms, Comment, Read, None | `04_Security/ShareInheritanceTests.cs:829-842` | TEST-CONFIRMED [run: PASS] |
 | Link rights on a form in a Form filling room: FillForms, None | `04_Security/ShareInheritanceTests.cs:812-826` | TEST-CONFIRMED [run: PASS] |
-| User/group share on a form in My documents accepts FillForms | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:100-111`; FillForms on a docx refused: `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:81-97`; `FileSecurity.cs:3731` | TEST-CONFIRMED [run: PASS] |
+| User/group share on a form in My documents accepts FillForms | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:100-111`; FillForms on a docx refused: `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:81-97`; `FileSecurity.cs::GetAccesses` | TEST-CONFIRMED [run: PASS] |
 | Default primary link on a file in My documents: Read, no expiration, no password, download allowed, not internal | `04_Security/FileShareTests.cs:73-92`; `FolderShareTests.cs:79-104` | TEST-CONFIRMED [run: PASS] |
 | **The Recent section** | | |
 | Files only, newest first, personal | `01_Files/Recent/RecentTests.cs:228-255` (two marks 1.5 s apart listed newest first, no folders, the share recipient's Recent empty) | TEST-CONFIRMED [run: PASS] |

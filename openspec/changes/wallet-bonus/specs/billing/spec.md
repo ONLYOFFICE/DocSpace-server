@@ -14,7 +14,7 @@ SHALL answer 400 with its reason code and credit nothing.
 
 - **WHEN** the payer redeems `K7QX-M42P-9TRB` and the billing service credits 10 USD that expire at 2027-02-07T12:00:00Z
 - **THEN** the system answers 200 with `status` `Completed`, `amount` 10, `currency` `USD` and that `expiresAt`
-- **AND** the billing service received the code with the caller's e-mail as initiator
+- **AND** the billing service received the code with the caller's user id as initiator
 
 #### Scenario: Code with surrounding spaces
 
