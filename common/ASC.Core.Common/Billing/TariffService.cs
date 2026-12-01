@@ -2046,21 +2046,21 @@ public class TariffService(
         return await accountingClient.OpenCustomerSessionAsync(portalId, serviceName, externalRef, quantity, duration);
     }
 
-    public async Task<bool> CloseCustomerSessionAsync(int tenantId, int sessionId)
+    public async Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId)
     {
         await accountingClient.CloseCustomerSessionAsync(sessionId);
         await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
         return true;
     }
 
-    public async Task<Session> ExtendCustomerSessionAsync(int tenantId, int sessionId, int duration)
+    public async Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration)
     {
         var session = await accountingClient.ExtendCustomerSessionAsync(sessionId, duration);
         await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
         return session;
     }
 
-    public async Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, int sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null)
+    public async Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, long sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
         await accountingClient.CompleteCustomerSessionAsync(portalId, serviceName, sessionId, quantity, customerParticipantName, metadata);

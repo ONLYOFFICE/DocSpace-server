@@ -848,6 +848,11 @@ filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
 - **WHEN** `participantName` names nobody
 - **THEN** the system answers 200 with an empty `collection`
 
+#### Scenario: Movement of a kind this build does not know
+
+- **WHEN** the accounting service returns a movement whose `type` this build does not know (a name added after the release, a number it does not define, a null)
+- **THEN** the system answers 200 with `type` `Unknown` for that movement and the other movements of the page as they are
+
 #### Scenario: AI paid with the portal's own keys
 
 - **WHEN** `serviceName` is `ai-tools-byok` or `ai-search-byok`
