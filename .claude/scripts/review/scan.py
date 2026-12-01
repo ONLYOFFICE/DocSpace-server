@@ -546,7 +546,7 @@ def print_endpoints_section(files, added, read_head) -> list[tuple[str, str, int
 
 # --- OpenSpec -------------------------------------------------------------------------------------
 # CLAUDE.md "Specs (OpenSpec)": a change to what an endpoint does is checked against the requirements that
-# govern it, and one that contradicts a requirement goes through openspec-propose. The specs name operations
+# govern it, and one that contradicts a requirement goes through docspace:openspec-propose. The specs name operations
 # by operationId (the action name, camelCase), and each verification.md names the product files it was
 # checked against, so both point from the diff to the requirements to read (review-deep §3 S).
 
@@ -702,7 +702,7 @@ def print_openspec_section(files, endpoint_names, head: str, merge_base: str, ol
     # openspec/config.yaml and claims.md §4, measured on what the branch writes: a requirement whose body is new or
     # differs from the same-named requirement at the merge-base (in the same file, its old path, or - for a delta
     # under openspec/changes/<change>/specs/<capability>/ - the capability's spec), outside a REMOVED section; and the
-    # task lists it changes. With --worktree also the untracked files, since openspec-propose writes a change before
+    # task lists it changes. With --worktree also the untracked files, since docspace:openspec-propose writes a change before
     # anyone adds it: they are not in the snapshot, so they are read from disk.
     untracked_set = set(untracked)
     read_any = lambda q: (Path(q).read_bytes() if Path(q).exists() else None) if q in untracked_set \

@@ -6,7 +6,9 @@ paths:
 # Fixing review findings: the class, the other paths, a test
 
 The procedure is the `docspace` plugin's `review-deep` `references/fixing-findings.md` — read it
-first. Its points §1–§11 carry the same numbers as here. This rule adds what the server's tools and
+first: in the super-repo `../plugins/docspace/skills/review-deep/references/fixing-findings.md`, or
+the installed copy under `~/.claude/plugins/cache/docspace/docspace/<version>/` (the checkout may be
+a newer version than the one installed). Its points §1–§11 carry the same numbers as here. This rule adds what the server's tools and
 its review history add to them, and §12, which only the server has. Points 1–5 below are the
 server's additions only; from point 6 on, this file is the server's full text.
 
