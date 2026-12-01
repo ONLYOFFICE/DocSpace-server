@@ -404,21 +404,21 @@ or an unreadable accounting service, SHALL get an empty result.
 
 ### Requirement: Redeeming a promo code
 
-`applyPromoCode` SHALL let a DocSpace admin (403 otherwise and without billing, 401 anonymous) redeem
-`promoCode`, 1 to 100 characters after surrounding spaces are trimmed (400), passing it to the billing
-service with the caller as initiator. It SHALL answer `status` `Completed` or `Pending`, `amount`, `currency`
-in upper case and `expiresAt` (null when the bonus never expires). A code the billing service refuses SHALL
-answer 400 with its reason code and credit nothing.
+`applyPromoCode` SHALL let only the payer of the portal, whatever the payer's role, redeem a trimmed
+`promoCode` of 1 to 100 characters (400) while the billing customer's payment method is set, passing it to the
+billing service with the caller as initiator. It SHALL answer `status` `Completed` or `Pending`, `amount`,
+`currency` in upper case and `expiresAt` (null when the bonus never expires). A code the billing service refuses
+SHALL answer 400 with its reason code and credit nothing.
 
 #### Scenario: Bonus credited at once
 
-- **WHEN** a DocSpace admin redeems `K7QX-M42P-9TRB` and the billing service credits 10 USD that expire at 2027-02-07T12:00:00Z
+- **WHEN** the payer redeems `K7QX-M42P-9TRB` and the billing service credits 10 USD that expire at 2027-02-07T12:00:00Z
 - **THEN** the system answers 200 with `status` `Completed`, `amount` 10, `currency` `USD` and that `expiresAt`
 - **AND** the billing service received the code with the caller's e-mail as initiator
 
 #### Scenario: Code with surrounding spaces
 
-- **WHEN** a DocSpace admin redeems the code with two spaces before and after it
+- **WHEN** the payer redeems the code with two spaces before and after it
 - **THEN** the billing service receives the code without them
 
 #### Scenario: Currency in lower case
@@ -438,7 +438,7 @@ answer 400 with its reason code and credit nothing.
 
 #### Scenario: Billing service fails or does not know the portal
 
-- **WHEN** the billing service answers `promo_failed` in the shape of a refusal, or does not know the portal
+- **WHEN** the billing service answers `promo_failed` in the shape of a refusal, or answers "cannot find" to the code of a portal it knows as a customer
 - **THEN** the system answers 402, not 400
 
 #### Scenario: Empty code
@@ -456,10 +456,26 @@ answer 400 with its reason code and credit nothing.
 - **WHEN** `promoCode` has 101 characters
 - **THEN** the system answers 400 without asking the billing service
 
-#### Scenario: Caller who is not an administrator
+#### Scenario: Anonymous caller or no billing service
 
-- **WHEN** a room admin, a user or a guest calls `applyPromoCode`
-- **THEN** the system answers 403 and the owner and a DocSpace admin who is not the owner are let through
+- **WHEN** an anonymous caller calls `applyPromoCode`, or the installation has no billing service
+- **THEN** the system answers 401 to the anonymous caller and 403 without billing
+
+#### Scenario: Caller who is not the payer
+
+- **WHEN** a DocSpace admin, a room admin, a user or a guest who does not pay, or the owner of a portal somebody else pays for, calls `applyPromoCode`
+- **THEN** the system answers 403 and does not pass the code to the billing service
+- **AND** the payer is let through, the owner who pays, a DocSpace admin, a room admin or a user who pays alike
+
+#### Scenario: No payment method set
+
+- **WHEN** the payer redeems a code while the payment method of the billing customer is none or expired
+- **THEN** the system answers 402 with `payment_method_required` and does not pass the code to the billing service
+
+#### Scenario: No billing customer
+
+- **WHEN** the billing service does not know the portal as a customer
+- **THEN** the system answers 404 "Customer could not be found" and does not pass the code to the billing service
 
 ### Requirement: Redeeming a promo code is audited and announced
 
@@ -470,7 +486,7 @@ to push SHALL NOT fail the redemption.
 
 #### Scenario: Audit record of a redeemed code
 
-- **WHEN** a DocSpace admin redeems a code and the billing service answers 25 `usd`, `Completed` or `Pending`
+- **WHEN** the payer redeems a code and the billing service answers 25 `usd`, `Completed` or `Pending`
 - **THEN** the audit trail of `history-and-audit` shows one "Promo code applied: 25 USD" and not the code
 
 #### Scenario: Refused code
@@ -831,6 +847,11 @@ filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
 
 - **WHEN** `participantName` names nobody
 - **THEN** the system answers 200 with an empty `collection`
+
+#### Scenario: Movement of a kind this build does not know
+
+- **WHEN** the accounting service returns a movement whose `type` this build does not know (a name added after the release, a number it does not define, a null)
+- **THEN** the system answers 200 with `type` `Unknown` for that movement and the other movements of the page as they are
 
 #### Scenario: AI paid with the portal's own keys
 

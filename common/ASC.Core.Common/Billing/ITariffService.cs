@@ -91,9 +91,9 @@ public interface ITariffService
     /// </summary>
     Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
     Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration);
-    Task<bool> CloseCustomerSessionAsync(int tenantId, int sessionId);
-    Task<Session> ExtendCustomerSessionAsync(int tenantId, int sessionId, int duration);
-    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, int sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
+    Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId);
+    Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration);
+    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, long sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
 
     Task<Report> GetCustomerOperationsAsync(int tenantId, OperationFilter filter);
     Task<List<CustomerMonthlyUsage>> GetCustomerMonthlyUsageAsync(int tenantId, MonthlyUsageFilter filter);

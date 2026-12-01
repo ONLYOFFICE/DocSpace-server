@@ -49,7 +49,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
     private string _storageBasePath;
     private int _limit;
     private string _serverBaseUri;
-    private int _billingSessionId;
+    private long _billingSessionId;
     private DateTime _billingSessionExpire;
     private IDictionary<string, StringValues> _httpHeaders;
     private readonly SemaphoreSlim _billingSessionSemaphore = new(1, 1);
@@ -72,7 +72,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         _notifyHelper = notifyHelper;
     }
 
-    public void Init(BackupSchedule schedule, bool isScheduled, string tempFolder, int limit, int billingSessionId, DateTime billingSessionExpire)
+    public void Init(BackupSchedule schedule, bool isScheduled, string tempFolder, int limit, long billingSessionId, DateTime billingSessionExpire)
     {
         Init();
         BackupProgressItemType = BackupProgressItemType.Backup;
@@ -89,7 +89,7 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         _billingSessionExpire = billingSessionExpire;
     }
 
-    public void Init(StartBackupRequest request, bool isScheduled, string tempFolder, int limit, int billingSessionId, DateTime billingSessionExpire)
+    public void Init(StartBackupRequest request, bool isScheduled, string tempFolder, int limit, long billingSessionId, DateTime billingSessionExpire)
     {
         Init();
         BackupProgressItemType = BackupProgressItemType.Backup;

@@ -4012,6 +4012,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The total number of AI agents, knowledge bases and skill sets should not exceed {0}.
+        /// </summary>
+        public static string TariffsFeature_aihub_exception {
+            get {
+                return ResourceManager.GetString("TariffsFeature_aihub_exception", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to AI search.
         /// </summary>
         public static string TariffsFeature_aisearch_wallet {

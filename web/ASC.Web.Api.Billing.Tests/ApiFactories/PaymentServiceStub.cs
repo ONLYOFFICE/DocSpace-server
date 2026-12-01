@@ -57,7 +57,9 @@ namespace ASC.Web.Api.Billing.Tests.ApiFactories;
 /// </remarks>
 public sealed class PaymentServiceStub : IDisposable
 {
-    private static readonly Regex _portalInPath = new(@"/(?:customer|by-customer)/(?<portal>[^/]+)", RegexOptions.Compiled);
+    // The routes of IAccountingApi that name the portal in their path: customer/by-name/{portalId}/... and
+    // serviceLimit/by-customer-name/{portalId}/...; PaymentServiceStubTests walks every route to keep this in step.
+    private static readonly Regex _portalInPath = new(@"/(?:customer/by-name|by-customer-name)/(?<portal>[^/]+)", RegexOptions.Compiled);
 
     /// <summary>Where the checkout addresses of the stub lead; the query names the products and the portal.</summary>
     public const string CheckoutUrl = "https://checkout.example.com/pay";
@@ -257,6 +259,12 @@ public sealed class PaymentServiceStub : IDisposable
                 PaymentServiceAnswer.Json(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}"""),
 
             (PaymentService.Accounting, "GET", "/currency/all") => PaymentServiceAnswer.Json("[]"),
+
+            // The customer reads answer a missing customer with 404 (the spending limits do so in ServiceLimitStore); what
+            // names the customer in a body, and any other request no answer above takes, gets the 400 below.
+            (PaymentService.Accounting, "GET", _) when call.Route.StartsWith("/customer/by-name/{portalId}/", StringComparison.Ordinal) =>
+                PaymentServiceAnswer.Json(HttpStatusCode.NotFound,
+                    $$"""{"title":"Resource not found","status":404,"detail":"Customer '{{call.PortalId}}' not found","code":"not_found"}"""),
             (PaymentService.Accounting, _, _) => PaymentServiceAnswer.Json(HttpStatusCode.BadRequest,
                 $$"""{"title":"Bad request","status":400,"detail":"Customer '{{call.PortalId}}' not found"}"""),
 
@@ -278,6 +286,14 @@ public sealed class PaymentServiceStub : IDisposable
             : [];
     }
 
+    /// <summary>The portal an accounting route names in its path, or null when the route names none there.</summary>
+    internal static string? PortalIdInAccountingPath(string route)
+    {
+        var match = _portalInPath.Match(route);
+
+        return match.Success ? Uri.UnescapeDataString(match.Groups["portal"].Value) : null;
+    }
+
     internal static string? PortalIdFrom(PaymentService service, string route, IRequestMessage message)
     {
         switch (service)
@@ -296,10 +312,9 @@ public sealed class PaymentServiceStub : IDisposable
                         : null;
                 }
             case PaymentService.Accounting:
-                var match = _portalInPath.Match(route);
-                if (match.Success)
+                if (PortalIdInAccountingPath(route) is { } portalInPath)
                 {
-                    return Uri.UnescapeDataString(match.Groups["portal"].Value);
+                    return portalInPath;
                 }
 
                 // A new limit names its customer in the body: {"customerName":"stub-42", ...}.
@@ -333,7 +348,7 @@ public enum PaymentService
 /// <summary>
 /// One request a service made to <see cref="PaymentServiceStub"/>. <see cref="Route"/> is the path below the
 /// service's base URL with the portal's key put back as <c>{portalId}</c>, so it reads like the client's own route:
-/// <c>/billing/GetActiveResources</c>, <c>/customer/{portalId}/balance</c>; <see cref="Query"/> is the query string
+/// <c>/billing/GetActiveResources</c>, <c>/customer/by-name/{portalId}/balance</c>; <see cref="Query"/> is the query string
 /// as it came, with its leading <c>?</c>.
 /// </summary>
 public sealed record PaymentServiceCall(PaymentService Service, string Method, string Route, string? PortalId, string? Body, string Query)
@@ -475,19 +490,31 @@ public sealed class PortalPayments(string portalId)
     /// <summary>
     /// The portal is a billing customer whose e-mail is <paramref name="email"/> - the portal user with that e-mail is
     /// its payer - with a payment method set, or in the state <paramref name="paymentMethodStatus"/> (0 none, 1 set,
-    /// 2 expired).
+    /// 2 expired). With <paramref name="delayedPaymentMethod"/> the customer pays by SEPA direct debit, whose money reaches
+    /// billing days after the charge; billing then answers <c>IsDelayedPaymentMethod</c> true, and false for a card.
     /// </summary>
-    public PortalPayments Customer(string email, int paymentMethodStatus = 1)
+    public PortalPayments Customer(string email, int paymentMethodStatus = 1, bool delayedPaymentMethod = false)
     {
         var customer = new JsonObject
         {
             ["PortalId"] = PortalId,
             ["PaymentMethodStatus"] = paymentMethodStatus,
-            ["PaymentMethodType"] = "card",
+            ["PaymentMethodType"] = delayedPaymentMethod ? "sepa_debit" : "card",
+            ["IsDelayedPaymentMethod"] = delayedPaymentMethod,
             ["Email"] = email
         };
 
         return On(PaymentService.Billing, "POST", "/billing/GetCustomerInfo", customer.ToJsonString());
+    }
+
+    /// <summary>
+    /// Billing fails the customer request of the portal with a 500, as it does while it is down: the stack learns nothing
+    /// about the customer, neither that it is one nor that it is not.
+    /// </summary>
+    public PortalPayments CustomerUnavailable()
+    {
+        return On(PaymentService.Billing, "POST", "/billing/GetCustomerInfo", """{"Message":"Internal Server Error"}""",
+            HttpStatusCode.InternalServerError);
     }
 
     /// <summary>
@@ -502,7 +529,7 @@ public sealed class PortalPayments(string portalId)
             _wallet = (amount, currency);
         }
 
-        On(PaymentService.Accounting, "GET", "/customer/{portalId}/balance", _ => PaymentServiceAnswer.Json(BalanceJson()));
+        On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/balance", _ => PaymentServiceAnswer.Json(BalanceJson()));
 
         return On(PaymentService.Billing, "POST", "/billing/Deposit", call =>
         {

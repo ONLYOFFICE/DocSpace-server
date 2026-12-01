@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Yapay zekâ ajanı sayısı {0} değerini aşmamalı</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Yapay zekâ ajanı, bilgi tabanı ve beceri seti toplam sayısı {0} değerini aşmamalı</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI araması</value>
   </data>
