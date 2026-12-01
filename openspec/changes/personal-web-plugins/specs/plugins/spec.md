@@ -26,12 +26,13 @@ SHALL list no personal plugin. A guest's valid call with `personal=true` SHALL a
 - **THEN** `getPortalSettings` carries `plugins.personal` false and each of these calls answers 403 "Access denied"
 - **AND** the User's `getWebPlugins` without `personal` lists none of their personal plugins
 
-### Requirement: Personal uploads while developer tools are limited
+### Requirement: Personal plugins while developer tools are limited
 
 While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is true, `addWebPluginFromFile` with
 `personal=true` SHALL answer 403 "Access denied" to a caller who is neither the owner nor a DocSpace admin, a
-re-upload of their own plugin included, and store nothing. The personal plugins they installed before SHALL stay
-listed and loaded for them, and they SHALL still switch and delete them with `personal=true`.
+re-upload of their own plugin included, and store nothing. Their personal plugins installed before SHALL stay
+listed and loaded; they SHALL still switch them off, keeping the settings, and delete them, and switching one on
+or changing its settings SHALL answer 403 "Access denied".
 
 #### Scenario: User or Room admin uploads while developer tools are limited
 
@@ -49,6 +50,11 @@ listed and loaded for them, and they SHALL still switch and delete them with `pe
 - **THEN** the system answers 403 "Access denied" and the User's `getWebPlugin` with `personal=true` still reports version 1.0.0
 - **AND** the User's `getWebPlugins` lists the plugin with `personal` true and `enabled` true
 - **AND** the User's `updateWebPlugin` with `personal=true`, `enabled` false and empty `settings` answers 200, and then `deleteWebPlugin` with `personal=true` answers 200
+
+#### Scenario: Plugin switched on again while developer tools are limited
+
+- **WHEN** a User or a Room admin holds a personal plugin with settings, installed before developer tools were limited to administrators, switches it off with the same `settings`, then switches it on, or sends other `settings`, with `personal=true`
+- **THEN** the switch-off answers 200, the other two calls answer 403 "Access denied", and the plugin stays off with its settings
 
 ### Requirement: Personal plugins of members for an administrator
 

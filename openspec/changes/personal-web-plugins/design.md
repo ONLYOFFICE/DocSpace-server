@@ -58,8 +58,9 @@ switched off or deleted, and the member's account itself.
 While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is on, a personal upload, a re-upload
 included, answers 403 to a caller who is neither the owner nor a DocSpace admin, the way `createApiKey` refuses
 a new key: a personal plugin runs the member's own code in the portal pages. As with API keys, what exists
-stays: the member's personal plugins are still listed and loaded, and the member can still switch and delete
-them, so the limit never takes away a plugin a member relies on; an administrator who wants one gone uses
+stays but cannot be changed: the member's personal plugins are still listed and loaded, and the member can
+switch them off, keeping the settings, and delete them, but cannot switch one on again or change its settings,
+as an API key cannot be changed under the limit either. So the limit never takes away a plugin a member relies on; an administrator who wants one gone uses
 `setMemberWebPlugin` or `deleteMemberWebPlugin`. The check is part of the personal upload demand, which the
 controller runs before it reads the form and the manager runs again, so no upload path skips it. Portal uploads
 need the portal-settings right anyway. `plugins.personal` does not reflect the limit; a client reads it from

@@ -37,8 +37,8 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 /// <summary>
 /// Personal web plugins while the portal limits developer tools to administrators
 /// (<c>POST api/2.0/settings/devtoolsaccess</c> with <c>limitedAccessForUsers</c>): as with API keys, only a DocSpace
-/// admin may upload a personal plugin, and a member keeps listing, switching and deleting the personal plugins
-/// installed before. The personal calls are raw HTTP: the generated client has no <c>personal</c> parameter yet.
+/// admin may upload a personal plugin or switch one on or change its settings, and a member keeps listing, switching
+/// off and deleting the personal plugins installed before. The personal calls are raw HTTP: the generated client has no <c>personal</c> parameter yet.
 /// </summary>
 [Trait("Category", "Settings")]
 public class PersonalWebPluginDevToolsTests(
@@ -141,6 +141,52 @@ public class PersonalWebPluginDevToolsTests(
         {
             await SetDevToolsLimitedAsync(false);
         }
+    }
+
+    [Theory]
+    [InlineData(EmployeeType.User)]
+    [InlineData(EmployeeType.RoomAdmin)]
+    public async Task UpdatePersonalWebPlugin_SwitchOnOrNewSettingsWhileDevToolsLimited_ForbiddenAndStateKept(EmployeeType employeeType)
+    {
+        // Arrange
+        var pluginName = $"personal-devtools-state-{employeeType}".ToLowerInvariant();
+        const string settings = "{\"apiKey\":\"before\"}";
+        var member = await InviteMember(employeeType);
+        await UploadPersonalAsync(member, pluginName);
+        await _webApiClient.Authenticate(member);
+        var saved = await PutPersonalAsync(pluginName, true, settings);
+        saved.Status.Should().Be(200, saved.Body);
+        await SetDevToolsLimitedAsync(true);
+
+        try
+        {
+            // Act
+            await _webApiClient.Authenticate(member);
+            var switchOff = await PutPersonalAsync(pluginName, false, settings);
+            var switchOn = await PutPersonalAsync(pluginName, true, settings);
+            var newSettings = await PutPersonalAsync(pluginName, false, "{\"apiKey\":\"after\"}");
+            var plugin = await GetPluginAsync(pluginName, personal: true);
+
+            // Assert
+            switchOff.Status.Should().Be(200, switchOff.Body);
+            switchOn.Status.Should().Be(403, switchOn.Body);
+            switchOn.Body.Should().Contain("Access denied");
+            newSettings.Status.Should().Be(403, newSettings.Body);
+            plugin.Enabled.Should().BeFalse();
+            plugin.Settings.Should().Be(settings);
+        }
+        finally
+        {
+            await SetDevToolsLimitedAsync(false);
+        }
+    }
+
+    private async Task<(int Status, string Body)> PutPersonalAsync(string pluginName, bool enabled, string settings)
+    {
+        using var response = await _webApiClient.PutAsJsonAsync(
+            $"api/2.0/settings/webplugins/{pluginName}?personal=true", new { enabled, settings }, Ct);
+
+        return await WebPluginsTestData.ReadAsync(response, Ct);
     }
 
     /// <summary>Limits developer tools to administrators, or lifts the limit, as the owner and leaves the client on the owner.</summary>

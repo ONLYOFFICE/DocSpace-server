@@ -55,7 +55,7 @@ public class WebPluginsController(
     /// a guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their
     /// upload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal
     /// limits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal
-    /// plugins installed before keep working. With `system` set to true, a
+    /// plugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a
     /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
@@ -212,7 +212,9 @@ public class WebPluginsController(
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. With `personal` set to true,
     /// any signed-in user can call it, except a guest. A guest gets 403. The call also returns 403 while the
     /// installation turns off web plugins. With `personal`, it also returns 403 while the installation turns off
-    /// personal plugins. The call changes data. The body replaces the stored state and settings, so you can repeat the
+    /// personal plugins. While the portal limits developer tools to DocSpace admins, other callers can only switch a
+    /// personal plugin off. Switching it on or changing its settings returns 403.
+    /// The call changes data. The body replaces the stored state and settings, so you can repeat the
     /// call with the same body. Switching a portal plugin on adds its manifest domains to the portal Content Security Policy. Switching it
     /// off removes them. Switching a plugin on can add domains that make a policy header too large. Then the call
     /// returns 403 but saves the new state. A personal plugin keeps its state for the caller alone. The call returns
@@ -224,7 +226,7 @@ public class WebPluginsController(
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The state and the settings of the web plugin are saved")]
     [SwaggerResponse(400, "The request body cannot be read or has no `settings`, or `settings` is longer than 4096 characters")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest or personal plugins are switched off for the installation; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit")]
+    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and a caller who is not a DocSpace admin switches the plugin on or changes its settings; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for")]
     [HttpPut("{name}")]
     public async Task UpdateWebPlugin(WebPluginRequestsDto inDto)

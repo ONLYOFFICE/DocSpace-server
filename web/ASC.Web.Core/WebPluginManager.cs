@@ -128,12 +128,16 @@ public class WebPluginManager(
             throw new SecurityException("Personal plugins disabled");
         }
 
-        if (upload &&
-            !await userManager.IsDocSpaceAdminAsync(authContext.CurrentAccount.ID) &&
-            (await settingsManager.LoadAsync<TenantDevToolsAccessSettings>()).LimitedAccessForUsers)
+        if (upload && await IsDevToolsLimitedForCurrentUserAsync())
         {
             throw new SecurityException("Developer tools are limited to administrators");
         }
+    }
+
+    private async Task<bool> IsDevToolsLimitedForCurrentUserAsync()
+    {
+        return !await userManager.IsDocSpaceAdminAsync(authContext.CurrentAccount.ID) &&
+            (await settingsManager.LoadAsync<TenantDevToolsAccessSettings>()).LimitedAccessForUsers;
     }
 
     private async Task<bool> IsPersonalWebPluginsAllowedAsync()
@@ -1020,6 +1024,12 @@ public class WebPluginManager(
         var webPlugin = personal
             ? await GetPersonalWebPluginByNameAsync(tenantId, name)
             : await GetWebPluginByNameAsync(tenantId, name);
+
+        if (personal && (enabled || (settings ?? "") != (await GetWebPluginSettingsAsync(webPlugin.Name, true) ?? "")) &&
+            await IsDevToolsLimitedForCurrentUserAsync())
+        {
+            throw new SecurityException("Developer tools are limited to administrators");
+        }
 
         return await UpdateWebPluginAsync(webPlugin, enabled, settings);
     }

@@ -22,7 +22,8 @@ alone, while the administrator keeps control of what runs for the portal.
 - While the portal limits developer tools to administrators (`limitedAccessForUsers` of
   `setTenantDevToolsAccessSettings`), a personal upload, a re-upload included, answers 403 "Access denied" to a
   caller who is neither the owner nor a DocSpace admin, as `createApiKey` does. The personal plugins installed
-  before are still listed and loaded for their owner, who can still switch and delete them.
+  before are still listed and loaded for their owner, who can switch them off and delete them, but not switch
+  them on again or change their settings.
 - An administrator lists the personal plugins of all members (`getMembersWebPlugins`,
   `GET api/2.0/settings/personalwebplugins/plugins`), each with its member and without the member's settings,
   and switches one off or deletes it (`setMemberWebPlugin`, `deleteMemberWebPlugin`).
@@ -111,7 +112,7 @@ None.
   - "Audit trail of plugin changes" (personal changes write the same events; the new events);
   - "Plugins in backup and restore" (personal folders follow their owner's new id, private).
 
-  Requirements added: "Switch for personal plugins", "Personal uploads while developer tools are limited",
+  Requirements added: "Switch for personal plugins", "Personal plugins while developer tools are limited",
   "Personal plugins of members for an administrator", "Personal plugins", "A plugin name belongs to the higher
   level", "Personal plugin count limit", "Personal plugin files served to their owner", "Links of a plugin
   manifest", "Content Security Policy domains of a personal plugin", "Size limit of a member's policy header",
@@ -193,7 +194,8 @@ None.
   "CSP header size exceeds maximum allowed size of N bytes." with the plugin installed and on, and the cookie
   left as it was, unless reading the member's domains before or after it failed. The answer of a personal upload can set or delete the `asc_personal_csp` cookie.
   While the portal limits developer tools to administrators, a personal upload by a caller who is neither the
-  owner nor a DocSpace admin answers 403 "Access denied"; portal uploads are unchanged. Affected: the
+  owner nor a DocSpace admin answers 403 "Access denied", and so does such a caller's switch-on or settings change
+  of a personal plugin; portal uploads are unchanged. Affected: the
   web client, which uploads personal plugins from the profile's Plugins tab and can read the limit from
   `limitedAccessDevToolsForUsers` of `getPortalSettings`; plugin packages whose manifest
   carries a `cssUrl`; the SDKs and the OpenAPI document (the new query parameter). A manifest stored before no
@@ -286,8 +288,9 @@ None.
 
 ### Deviations
 
-- **S6** (developer tools limited to administrators): kept, and extended to personal uploads: while the portal
-  limits developer tools, a personal upload by a caller who is neither the owner nor a DocSpace admin answers 403.
+- **S6** (developer tools limited to administrators): kept, and extended to personal plugins: while the portal
+  limits developer tools, a personal upload, switch-on or settings change by a caller who is neither the owner
+  nor a DocSpace admin answers 403.
 
 - **P9** (count limit answers "Plugin not found"): fixed. The limit check now looks the new name up in the
   list it already holds instead of calling the lookup that throws.
