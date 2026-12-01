@@ -318,9 +318,10 @@ public class FilesSettingsDto
 
     /// <summary>
     /// How the caller chose to open documents in a mobile browser: ask each time, stay in the browser, or open the
-    /// mobile app. The portal mode of `GET api/2.0/settings/deeplink` wins when it is not `ProvideChoice`.
+    /// mobile app. Always the caller's own stored choice, whatever the portal mode of `GET api/2.0/settings/deeplink`;
+    /// the app applies it only while that mode is `ProvideChoice`.
     /// </summary>
-    /// <example>ProvideChoice</example>
+    /// <example>0</example>
     public DeepLinkHandlingMode DeepLinkHandlingMode { get; set; }
 
     /// <summary>

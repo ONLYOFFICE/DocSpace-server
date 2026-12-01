@@ -412,24 +412,27 @@ public class SettingsController(
     /// <remarks>
     /// Changes how the calling account opens documents in a mobile browser. Any signed-in user can call it. The call
     /// changes data, and you can repeat it with the same body. An account that never set the value is asked each
-    /// time. The value applies only while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. To
-    /// read the stored value, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If the mode is
-    /// not a defined value, the call returns 400 and saves nothing.
+    /// time. The portal stores the value as sent and does not compare it with the portal mode. The app applies it only
+    /// while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. The call returns the stored mode.
+    /// To read it later, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If `handlingMode` is
+    /// missing or not a defined value, the call returns 400 and saves nothing. If the portal cannot save the mode, the
+    /// call returns 500.
     /// </remarks>
     /// <summary>Set the deep link handling mode</summary>
     /// <path>api/2.0/files/deeplinkhandlingmode</path>
     [Tags("Files / Settings")]
-    [SwaggerResponse(200, "The mode now stored for the caller", typeof(DeepLinkHandlingMode))]
-    [SwaggerResponse(400, "The handling mode is not one of the supported deep link handling values")]
+    [SwaggerResponse(200, "The mode stored for the caller after the call", typeof(DeepLinkHandlingMode))]
+    [SwaggerResponse(400, "The handling mode is missing or is not one of the supported deep link handling values")]
+    [SwaggerResponse(500, "The portal could not save the mode; nothing changed")]
     [HttpPut("deeplinkhandlingmode")]
     public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(UpdateDeepLinkHandlingModeRequestDto inDto)
     {
-        if (!Enum.IsDefined(inDto.HandlingMode))
+        if (inDto.HandlingMode is not { } handlingMode || !Enum.IsDefined(handlingMode))
         {
             throw new ArgumentException(nameof(inDto.HandlingMode));
         }
 
-        return await filesSettingsHelper.SetDeepLinkHandlingMode(inDto.HandlingMode);
+        return await filesSettingsHelper.SetDeepLinkHandlingMode(handlingMode);
     }
 
     /// <remarks>

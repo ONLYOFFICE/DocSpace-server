@@ -54,6 +54,34 @@ records the preference: `getRoomsFolder` returns the same rooms whichever way th
 - **WHEN** an account calls `setOrganizeRoomsGrouping` with `set` false
 - **THEN** the answer is false and the room groups and their rooms are unchanged
 
+### Requirement: Deep link handling mode of the account
+
+`setDeepLinkHandlingMode` (`PUT files/deeplinkhandlingmode`) SHALL store `handlingMode` for the calling account, for
+every authenticated role, and answer with the stored mode. `getFilesSettings` SHALL report it as `deepLinkHandlingMode`,
+`ProvideChoice` for an account that never chose. A missing or undefined `handlingMode` SHALL be refused with 400. The
+portal does not combine the value with the portal mode of `getDeepLinkSettings`; the app applies that mode first.
+
+#### Scenario: Back to asking each time
+
+- **WHEN** an account that stored `App` calls the operation with `ProvideChoice`
+- **THEN** the answer is `ProvideChoice` and `getFilesSettings` reports `ProvideChoice`
+
+#### Scenario: Without the mode
+
+- **WHEN** an account that stored `App` calls the operation with the JSON body `{}`
+- **THEN** the answer is 400 and `getFilesSettings` still reports `App`
+
+### Requirement: Deep link handling mode change is announced to the account
+
+A changed deep link handling mode SHALL be announced with `s:change-deep-link-handling-mode` to the account's own
+connections only. A call that changes nothing SHALL announce nothing.
+
+#### Scenario: Another device of the same account
+
+- **WHEN** an account changes the mode while another of its connections is open
+- **THEN** that connection gets `s:change-deep-link-handling-mode` with the new `handlingMode`, and no other account
+  gets it
+
 ### Requirement: Conversion prompt can only be hidden
 
 `hideConfirmConvert` SHALL mark the conversion prompt as hidden for the calling account and always answer true. The

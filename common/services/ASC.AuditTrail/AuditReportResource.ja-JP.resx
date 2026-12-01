@@ -342,6 +342,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>アップロードフォーマット設定が更新されました</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>モバイルでのファイルを開く設定が更新されました</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>ファイル拡張子の表示設定が更新されました</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>新規ファイル名の設定が更新されました</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>クイックアクションの設定が更新されました</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>ダウンロード</value>
   </data>

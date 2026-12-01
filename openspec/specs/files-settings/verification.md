@@ -43,6 +43,13 @@ None of those specs was edited.
 | **Switches for quick actions and room grouping** | | |
 | Stored per account, boolean answer | `T/07_Settings/Editor/ShowQuickActionsTests.cs`, `OrganizeRoomsGroupingTests.cs` (both derive the `SettingsToggleTestBase.cs:70-181` matrix: value, both ways, idempotent, `{}`, settings field, per user, every role, 401) | TEST-CONFIRMED [run: PASS] |
 | `getRoomsFolder` not affected by the grouping | `T/07_Settings/Editor/OrganizeRoomsGroupingTests.cs:56` (grouped and loose room, same ids with grouping on and off) | TEST-CONFIRMED [run: PASS] |
+| **Deep link handling mode of the account** | | |
+| Stored per account and answered, reported by `getFilesSettings`, `ProvideChoice` when never chosen, back to `ProvideChoice` | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_ReturnsTheStoredMode, SetMode_IsReflectedInGetFilesSettings, NeverSet_IsProvideChoice, SetMode_BackToProvideChoice_ResetsAStoredChoice` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| Missing or undefined mode 400, nothing changed | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_WithoutHandlingMode_Returns400AndKeepsTheStoredMode, SetMode_UndefinedValue_Returns400AndKeepsTheStoredMode` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| Isolated per user, every role, 401 | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_IsIsolatedPerUser, SetMode_EveryRole_CanChangeOwnSetting, SetMode_Anonymous_Unauthorized` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| Not combined with the portal mode | `products/ASC.Files/Core/Configuration/FilesSettings.cs::GetDeepLinkHandlingMode` (reads the account's settings only) | CODE-ONLY |
+| **Deep link handling mode change is announced to the account** | | |
+| `s:change-deep-link-handling-mode` to the account's own connections only, none when nothing changed | `T/05_Features/Socket/SocketDeepLinkHandlingModeEventsTests.cs::SetMode_ReachesTheUsersOtherConnectionsWithTheNewMode, SetMode_DoesNotReachAnotherUser, SetMode_SameModeAgain_SendsNothing` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | **Conversion prompt can only be hidden** | | |
 | Always true, two independent flags, `{}` true | `T/07_Settings/Editor/HideConfirmConvertTests.cs:67-116` | TEST-CONFIRMED [run: PASS] |
 | Isolated per user, every role, 401 | same file 120-168 by name | TEST-CONFIRMED [run: NO-LINK] |

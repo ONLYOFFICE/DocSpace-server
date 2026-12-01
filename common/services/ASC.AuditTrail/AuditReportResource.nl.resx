@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Uploadformaten Instellingen Geüpdatet</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Instellingen voor het openen van bestanden op mobiel bijgewerkt</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Instellingen voor het weergeven van de bestandsextensie bijgewerkt</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Instellingen voor de naam van nieuwe bestanden bijgewerkt</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Instellingen voor snelle acties bijgewerkt</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Downloaden</value>
   </data>

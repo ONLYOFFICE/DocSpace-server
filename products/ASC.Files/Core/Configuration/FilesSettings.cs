@@ -245,8 +245,7 @@ public class FilesSettings : ISettings<FilesSettings>
             ExternalShareApplyToDocumentsSetting = true,
             ExternalShareApplyToRoomsSetting = true,
             BlockExistingLinksOnRestrictSetting = true,
-            ShowQuickActions = true,
-            DeepLinkHandlingModeSetting = DeepLinkHandlingMode.ProvideChoice
+            ShowQuickActions = true
         };
     }
 
@@ -403,18 +402,33 @@ public class FilesSettingsHelper(
         return value;
     }
 
+    // An account that never chose is asked each time; the default stays null, so such an account's settings row still
+    // equals the default and is not kept for this field alone.
     public async Task<DeepLinkHandlingMode> GetDeepLinkHandlingMode() =>
         (await LoadForCurrentUser()).DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice;
 
+    /// <summary>
+    /// Stores the caller's mode. The audit record and the socket event follow only a mode that changed and was saved;
+    /// a save the store refuses fails the call, so the caller is never told a mode is stored when it is not.
+    /// </summary>
     public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(DeepLinkHandlingMode value)
     {
         var current = await LoadForCurrentUser();
-        if ((current.DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice) != value)
+        if ((current.DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice) == value)
         {
-            current.DeepLinkHandlingModeSetting = value;
-            await SaveForCurrentUser(current);
-            messageService.SendHeadersMessage(MessageAction.DocumentsDeepLinkSettingsUpdated);
+            return value;
         }
+
+        // "Ask each time" is the default, stored as its absence
+        current.DeepLinkHandlingModeSetting = value == DeepLinkHandlingMode.ProvideChoice ? null : value;
+
+        if (!await settingsManager.SaveForCurrentUserAsync(current))
+        {
+            throw new Exception("The deep link handling mode could not be saved.");
+        }
+
+        messageService.SendHeadersMessage(MessageAction.DocumentsDeepLinkSettingsUpdated);
+        await quotaSocketManager.ChangeDeepLinkHandlingModeAsync(authContext.CurrentAccount.ID, value);
 
         return value;
     }
