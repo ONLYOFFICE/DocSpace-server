@@ -44,6 +44,7 @@
       "source": {
         "source": "git",
         "url": "https://git.onlyoffice.com/ONLYOFFICE/DocSpace.git",
+        "ref": "release/v4.1.0",
         "sparsePaths": [".claude-plugin", "plugins"]
       }
     }
