@@ -34,25 +34,25 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 
 /// <summary>
-/// What a member outside an AI room gets: a DocSpace admin who is not a member of a project reads its model, its
-/// sources and its skills, as a DocSpace admin reads every room of the section, and a member who cannot read an
-/// Instructions room is refused its skills folder. The Instructions rooms are listed in the Rooms listing on request
-/// (<c>withAiFolder</c>).
+/// What a member outside an AI room gets: a DocSpace admin who neither created a project nor is its member does not
+/// see it in the AI rooms section and is refused the project, its model, its sources and its skills, while the
+/// Instructions rooms of the section stay listed to them; a member who cannot read an Instructions room is refused
+/// its skills folder. The Instructions rooms are listed in the Rooms listing on request (<c>withAiFolder</c>).
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "AiHub")]
 public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
     /// <summary>
-    /// A DocSpace admin who is not a member of a project reads its model, its sources and its skills: the read check
-    /// on a project lets a DocSpace admin through, as on every room of the section. A User or a Room admin outside
-    /// the project is still refused these reads with 403.
+    /// A DocSpace admin who is not a member of a project is refused the project itself, its model, its sources and
+    /// its skills with 403: the administrator bypass of the read check skips AI projects, as it skips private rooms.
     /// </summary>
     [Theory]
+    [InlineData("info")]
     [InlineData("model")]
     [InlineData("sources")]
     [InlineData("skills")]
-    public async Task ProjectReads_DocSpaceAdminOutsideTheProject_Return200(string read)
+    public async Task ProjectReads_DocSpaceAdminOutsideTheProject_Return403(string read)
     {
         // Arrange
         var projectId = await CreateProjectAsync();
@@ -62,13 +62,50 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
         // Act
         using var response = read switch
         {
+            "info" => await GetRoomResponseAsync(projectId),
             "model" => await Files.GetAsync($"api/2.0/files/rooms/{projectId}/model", TestContext.Current.CancellationToken),
             "sources" => await GetSourcesResponseAsync(projectId),
             _ => await GetRoomSkillsResponseAsync(projectId)
         };
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK, $"{read}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{read}: {await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+    }
+
+    [Fact]
+    public async Task GetAiHubFolders_DocSpaceAdminOutsideTheProject_ListsTheInstructionsRoomOnly()
+    {
+        // Arrange
+        var instructionsId = await CreateInstructionsRoomAsync();
+        var projectId = await CreateProjectAsync();
+        var ownerListing = (await GetAiHubFoldersAsync()).Select(f => f.Id).ToList();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(admin);
+
+        // Act
+        var adminListing = (await GetAiHubFoldersAsync()).Select(f => f.Id).ToList();
+
+        // Assert
+        ownerListing.Should().Contain([instructionsId, projectId]);
+        adminListing.Should().Contain(instructionsId).And.NotContain(projectId);
+    }
+
+    [Fact]
+    public async Task GetAiHubFolders_DocSpaceAdminInvitedToTheProject_ListsAndReadsIt()
+    {
+        // Arrange
+        var projectId = await CreateProjectAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await ShareRoomAsync(projectId, admin.Id, FileShare.ContentCreator);
+        await _filesClient.Authenticate(admin);
+
+        // Act
+        var adminListing = (await GetAiHubFoldersAsync()).Select(f => f.Id).ToList();
+        var project = await GetRoomInfoAsync(projectId);
+
+        // Assert
+        adminListing.Should().Contain(projectId);
+        project.Id.Should().Be(projectId);
     }
 
     [Fact]

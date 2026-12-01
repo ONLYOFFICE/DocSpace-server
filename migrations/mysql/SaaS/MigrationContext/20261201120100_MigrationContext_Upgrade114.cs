@@ -13,7 +13,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
     /// may still own a private room, which stays theirs while its file keys and their key pair go. Running it again
     /// deletes nothing.
     /// </summary>
-    public partial class MigrationContext_Upgrade113 : Migration
+    public partial class MigrationContext_Upgrade114 : Migration
     {
         private const string GuestsGroup = "aced04fa-dd96-4b35-af3e-346bf1eb972d";
 

@@ -380,7 +380,7 @@ public class FolderDtoHelper(
                      (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.Create, out var canCreate) && canCreate) ||
                      folder.Access == FileShare.Editing))
             {
-                TenantEntityQuotaSettings quotaSettings = folder.FolderType is FolderType.AiRoom
+                TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
                 ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
 

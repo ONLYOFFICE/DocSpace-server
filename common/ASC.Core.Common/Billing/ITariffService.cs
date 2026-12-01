@@ -53,7 +53,7 @@ public interface ITariffService
     /// Redeems a promo code for the portal and forgets a remembered failure to read the balance, so the next read asks
     /// the accounting service. Failures
     /// are not caught: a code the billing service refuses comes back as a <see cref="BillingPromoCodeException"/>.
-    /// <paramref name="initiator"/> is the e-mail of the user who redeems the code.
+    /// <paramref name="initiator"/> is the id of the user who redeems the code.
     /// </summary>
     Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator);
     Task<bool> SwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
@@ -91,9 +91,9 @@ public interface ITariffService
     /// </summary>
     Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
     Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration);
-    Task<bool> CloseCustomerSessionAsync(int tenantId, int sessionId);
-    Task<Session> ExtendCustomerSessionAsync(int tenantId, int sessionId, int duration);
-    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, int sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
+    Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId);
+    Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration);
+    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, long sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
 
     Task<Report> GetCustomerOperationsAsync(int tenantId, OperationFilter filter);
     Task<List<CustomerMonthlyUsage>> GetCustomerMonthlyUsageAsync(int tenantId, MonthlyUsageFilter filter);
@@ -119,4 +119,5 @@ public interface ITariffService
     Task<ServiceLimit> DeleteServiceLimitAsync(int tenantId, string groupName, int id);
 
     Task<bool> IsFreeTariffAsync(Tariff tariff);
+    Task<List<Quota>> GetCurrentPaymentQuotasAsync(int tenantId);
 }

@@ -61,7 +61,8 @@ public class OperationController(
     /// selection. At other times, an empty selection queues nothing and returns the existing operations. The call
     /// returns the download operations of the caller, including the new one. If no listed item of a group exists, the
     /// call returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or
-    /// `value`.
+    /// `value`. An empty `value` packs the file without conversion. Any other `value` must be Latin letters and
+    /// digits, with an optional leading dot. Otherwise the call returns 400.
     /// </remarks>
     /// <summary>Bulk download</summary>
     /// <path>api/2.0/files/fileops/bulkdownload</path>
@@ -71,7 +72,7 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FileDownloaded, When = "for each listed file when the job packs it, not for the files inside listed folders")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The download operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
-    [SwaggerResponse(400, "The request body cannot be read, or an item of `fileConvertIds` has no `key` or `value`")]
+    [SwaggerResponse(400, "The request body cannot be read, or an item of `fileConvertIds` has no `key` or `value`, or a non-empty `value` that is not Latin letters and digits with an optional leading dot")]
     [SwaggerResponse(401, "The caller is not signed in and holds no external link")]
     [SwaggerResponse(403, "The caller can download none of the listed items that exist, counted separately for the portal's own items and for those on third-party accounts, or another download of theirs is still queued or running")]
     [SwaggerResponse(404, "None of the listed items exists, counted separately for the portal's own items and for those on third-party accounts")]

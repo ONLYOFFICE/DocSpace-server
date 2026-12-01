@@ -547,6 +547,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
+        /// </summary>
+        public static string ErrorMessage_TemplateGalleryUnavailable {
+            get {
+                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to File larger than {0} will not be copied.
         /// </summary>
         public static string ErrorMessage_FileSizeCopy {

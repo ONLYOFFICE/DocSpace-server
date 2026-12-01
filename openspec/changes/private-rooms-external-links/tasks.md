@@ -24,6 +24,8 @@ fields, they call the operations through `RawApiClient`.
     them as `MigrationContext_Upgrade112` (same Up and Down); not applied to a database yet.
   - 2026-11-25: Upgrade112 is applied by the `migrate` resource (`ASC.Migration.Runner`) of the integration-test stack
     before every run; the Files suite of 2026-11-24 and 2026-11-25 wrote and read both tables on it.
+  - 2026-12-01: `release/v4.1.0` brought its own Upgrade112 (a tariff seed), so the migration moved after it as
+    `20261201120000_MigrationContext_Upgrade113` (same Up and Down, the designer taken from the model snapshot).
 - [x] 1.2 Declare both tables skipped in the backup (`.claude/rules/backup-tables.md`) and extend
   `common/Tests/ASC.Data.Backup.Core.Tests/BackupCoverageTests.cs` (`:68`, `:108`, cited by "Keys and file keys are not
   backed up") so it fails if either table is backed up; verify the test passes.

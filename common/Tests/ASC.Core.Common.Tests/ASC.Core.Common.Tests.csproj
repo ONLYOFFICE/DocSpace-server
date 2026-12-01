@@ -32,8 +32,9 @@
     <!-- ASC.FederatedLogin carries JsCallbackHelper: the validation of the values spliced into the OAuth callback page. -->
     <ProjectReference Include="..\..\ASC.FederatedLogin\ASC.FederatedLogin.csproj" />
     <!-- ASC.Files.Core carries the file, folder and room webhook payloads: WebhookPayloadSerializationTests serializes
-         them as the publisher does, and the contract they describe is checked by WebhookContractTests, both without
-         starting the Aspire host the ASC.Files.Tests assembly needs. -->
+         them as the publisher does, and the contract they describe is checked by WebhookContractTests. It also carries
+         the template gallery client that OFormRequestManagerTests runs against a stub gallery. None of them start the
+         Aspire host the ASC.Files.Tests assembly needs. -->
     <ProjectReference Include="..\..\..\products\ASC.Files\Core\ASC.Files.Core.csproj" />
     <!-- ASC.Webhooks.Contract generates docspace-webhooks.yaml: WebhookContractTests fails when the committed contract
          no longer matches the payload DTOs. -->
@@ -43,10 +44,12 @@
          (BackupsContext in ASC.Data.Backup.Core, LegacyAiDbContext in the AI service), so PersistedEnumValuesTests
          sees every stored enum. -->
     <ProjectReference Include="..\..\Tools\ASC.Migrations.Core\ASC.Migrations.Core.csproj" />
-    <!-- ASC.People and ASC.AI.Worker carry the service extensions that register the document service clients:
+    <!-- ASC.People and ASC.AI.Worker carry the service extensions that register the document service clients, and
+         ASC.Files (Files.Server) the one that registers the template gallery client:
          HostHttpClientRegistrationTests calls them on a bare service collection. -->
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
+    <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Clé d'application du client</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID client de l'application mobile (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Connectez-vous à votre espace de travail avec un compte Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Activez cette application pour connecter votre compte Dropbox au module Documents. Vous serez en mesure de gérer, éditer et partager les fichiers stockés sur Dropbox avec les utilisateurs d'{LogoText}. {0}Connectez-vous à votre compte Dropbox, passez à la page pour les développeurs et créez une nouvelle appliction d'intégration pour {LogoText}. Collez ci-dessous les données que vous venez de recevoir :</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>ID de Dropbox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Clé de l'application</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Clé de Dropbox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Secret de l'application</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1185,6 +1188,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Le nombre d'agents IA ne doit pas dépasser {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Le nombre total d'agents IA, de bases de connaissances et d'ensembles de compétences ne doit pas dépasser {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Recherche IA</value>
   </data>
@@ -1441,6 +1447,9 @@
     <value>Utilisez un moteur de recherche IA pour enrichir les discussions IA avec des informations en temps réel provenant d'Internet</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

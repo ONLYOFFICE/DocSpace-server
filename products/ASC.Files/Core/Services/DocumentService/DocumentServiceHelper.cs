@@ -140,7 +140,7 @@ public class DocumentServiceHelper(IDaoFactory daoFactory,
         }
         if (rootFolder.IsRoom && !rootFolder.ProviderEntry)
         {
-            TenantEntityQuotaSettings quotaSettings = rootFolder.FolderType is FolderType.AiRoom
+            TenantEntityQuotaSettings quotaSettings = rootFolder.FolderType.IsAiHubRoom()
                     ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                     : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)

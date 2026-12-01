@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID klienta aplikácie</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID klienta mobilnej aplikácie (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Prihláste sa do svojho pracovného priestoru pomocou účtu Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Aktivujte túto aplikáciu, aby ste pripojili účet Dropbox k modulu Dokumenty. Budete môcť spravovať, upravovať a zdieľať súbory z Dropbox s používateľmi {LogoText}. {0}Prihláste sa do svojho účtu na webovej stránke Dropbox Developers a vytvorte novú aplikáciu pre integráciu {LogoText}. Vložte údaje, ktoré ste dostali nižšie:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Kľúč aplikácie</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Kľúč</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Tajný kľúč aplikácie</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1185,6 +1188,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Počet agentov AI by nemal prekročiť {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Celkový počet agentov AI, znalostných báz a súborov zručností by nemal prekročiť {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Vyhľadávanie AI</value>
   </data>
@@ -1441,6 +1447,9 @@
     <value>Použite vyhľadávač s AI na obohatenie chatov s AI o informácie z internetu v reálnom čase</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

@@ -604,7 +604,8 @@ public class ConfigurationConverter<T>(
 
         if (source.EditorType == EditorType.Embedded)
         {
-            var shareParam = file.ShareRecord != null
+            // only a link is passed on as a share key: a member's or a group's record is not a link to hand out
+            var shareParam = file.ShareRecord is { IsLink: true }
                 ? $"&{FilesLinkUtility.ShareKey}={await externalShare.CreateShareKeyAsync(file.ShareRecord.Subject)}"
                 : "";
 

@@ -76,7 +76,8 @@ public class AiHubController(
     /// Every project member then gets read access to these rooms.
     /// A member with a higher role in a room keeps that role.
     /// Requires the right to manage the project. Other callers get 403, including members with read access only.
-    /// Each listed room must be an Instructions or Knowledge room that the caller also manages.
+    /// Each listed room must be an Instructions or Knowledge room the caller can read.
+    /// Read access that comes only from a membership of another project does not count.
     /// If any room fails this check, the call returns 400 and links nothing.
     /// The call changes data and skips rooms that are already linked.
     /// So you can repeat it with the same body.
@@ -90,7 +91,7 @@ public class AiHubController(
     /// <path>api/2.0/files/rooms/{id}/sources</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(204, "The rooms are linked")]
-    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller manages, or the project would hold more than 20 rooms of one kind")]
+    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller can read other than through another project, or the project would hold more than 20 rooms of one kind")]
     [SwaggerResponse(403, "The caller may not edit the project, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No AI project has this id")]
     [HttpPost("{id}/sources")]

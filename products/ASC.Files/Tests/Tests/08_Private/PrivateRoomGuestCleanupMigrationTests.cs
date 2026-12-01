@@ -35,7 +35,7 @@
 namespace ASC.Files.Tests.Tests._08_Privacy;
 
 /// <summary>
-/// The data migration <c>MigrationContext_Upgrade113</c> takes guests made before guests were kept out of private rooms
+/// The data migration <c>MigrationContext_Upgrade114</c> takes guests made before guests were kept out of private rooms
 /// out of them: their access records on a private room and on its items, their file keys and their key pair. A guest
 /// can no longer get any of them through the API, so the test plants them in the database, as such a guest left them,
 /// and runs the migration's own statements. They act on the whole installation, which is what the migration does;
@@ -104,7 +104,7 @@ public class PrivateRoomGuestCleanupMigrationTests(AspireAppFixture fixture) : P
         (await Count(FileKeyRows, guest.Id, room.Id, fileId)).Should().Be(1);
         (await Count(KeyPairRows, guest.Id, room.Id, fileId)).Should().Be(1);
 
-        foreach (var statement in new ASC.Migrations.MySql.SaaS.Migrations.MigrationContext_Upgrade113().UpOperations.OfType<SqlOperation>())
+        foreach (var statement in new ASC.Migrations.MySql.SaaS.Migrations.MigrationContext_Upgrade114().UpOperations.OfType<SqlOperation>())
         {
             await Execute(statement.Sql, []);
         }

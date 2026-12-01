@@ -285,6 +285,9 @@
   <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
     <value>A group cannot be invited to a private room: file keys are issued to each user</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>The template gallery is temporarily unavailable. Try again later.</value>
+  </data>
   <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
     <value>Only Markdown files (.md) can be added to an instructions room</value>
   </data>

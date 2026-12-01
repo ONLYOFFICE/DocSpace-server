@@ -182,6 +182,8 @@
     `migrations/mysql/Standalone`: its snapshot does not hold the private room tables (design of private-rooms-external-
     links, Migration Plan). `T/PrivateRoomGuestCleanupMigrationTests.cs` plants a guest's records and runs the migration's
     statements (the Files suite references the migrations project); prove-red.sh --patch: RED as expected, 1 of 1.
+  - 2026-12-01: renamed `20261201120100_MigrationContext_Upgrade114` (same statements) after `release/v4.1.0` took
+    Upgrade112 and the migration of private-rooms-external-links moved to Upgrade113.
 - [x] 11.2 Write `PrivacyRoomKeyDeleted` once per deleted key when `LeavePrivateRoomsAsync` deletes the key pair of a new
   guest, after the deletion and in a catch of its own (design decision 20); extend
   `T/PrivateRoomGuestDemotionTests.cs` to read the records, and add a test that `POST`, `PUT` and `DELETE`

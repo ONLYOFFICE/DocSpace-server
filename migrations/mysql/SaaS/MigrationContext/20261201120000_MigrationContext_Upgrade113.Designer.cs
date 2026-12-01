@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ASC.Migrations.MySql.SaaS.Migrations
 {
     [DbContext(typeof(MigrationContext))]
-    [Migration("20261123185435_MigrationContext_Upgrade112")]
-    partial class MigrationContext_Upgrade112
+    [Migration("20261201120000_MigrationContext_Upgrade113")]
+    partial class MigrationContext_Upgrade113
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1712,6 +1712,18 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                             Name = "aisearch",
                             Price = 0m,
                             ServiceName = "ai-search",
+                            Visible = true,
+                            Wallet = true
+                        },
+                        new
+                        {
+                            TenantId = -19,
+                            Additional = false,
+                            Features = "audit,ldap,sso,customization,thirdparty,restore,oauth,contentsearch,total_size:268435456000,file_size:1024,manager:1,statistic,year,free_backup:2:fixed,automationapi",
+                            Name = "adminwalletyear",
+                            Price = 220m,
+                            ProductId = "1021",
+                            ServiceName = "adminyear",
                             Visible = true,
                             Wallet = true
                         });
