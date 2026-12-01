@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI-services zijn uitgeschakeld</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Persoonlijke plug-in {0} van gebruiker {1} bijgewerkt</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Persoonlijke plug-in {0} van gebruiker {1} verwijderd</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI-services zijn ingeschakeld</value>
   </data>

@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Nieprawidłowe archiwum wtyczki</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Wartość cspDomains zawiera nieprawidłowy adres lub jest za długa</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Wtyczka już istnieje</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Zmiany we wtyczkach systemowych są zabronione</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Wtyczka o tej samej nazwie lub pluginName jest już zainstalowana dla całego portalu</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Przekroczono limit wtyczek</value>

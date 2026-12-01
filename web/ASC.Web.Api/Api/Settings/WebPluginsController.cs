@@ -61,9 +61,10 @@ public class WebPluginsController(
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
     /// Policy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header
     /// too large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal
-    /// plugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. A `pluginName` that another plugin uses also returns 400. A
-    /// personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100 portal
-    /// plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come
+    /// plugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. A `pluginName` that another portal or installation-wide
+    /// plugin uses also returns 400. For a personal plugin, so does one that another personal plugin of the caller
+    /// uses. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100
+    /// portal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come
     /// from a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the
     /// session cookie.
     /// </remarks>
@@ -71,7 +72,7 @@ public class WebPluginsController(
     /// <path>api/2.0/settings/webplugins</path>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The installed web plugin, enabled, with the `url` its script is served from", typeof(WebPluginDto))]
-    [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another plugin uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
+    [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another portal or installation-wide plugin, or another personal plugin of the caller for a personal upload, uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
     [HttpPost("")]
     public async Task<WebPluginDto> AddWebPluginFromFile(WebPluginFromFileRequestDto inDto)
@@ -133,8 +134,8 @@ public class WebPluginsController(
     /// personal Content Security Policy. It also sets or clears the `asc_personal_csp` cookie that
     /// `GET api/2.0/security/csp` reads. Each entry includes the `enabled` state and the `settings` stored for the
     /// plugin. The `personal` field marks the caller's own. With `enabled` set, the call returns only the plugins in
-    /// that state. An empty list means that there are no plugins of this kind. The list has no paging. A portal holds
-    /// at most 100 plugins and a member 10 personal ones by default. To get one plugin, use
+    /// that state. An empty list means that there are no plugins of this kind. The list has no paging. It holds at most 100
+    /// portal and installation-wide plugins by default. To get one plugin, use
     /// `GET api/2.0/settings/webplugins/{name}`.
     /// </remarks>
     /// <summary>Get web plugins</summary>
@@ -402,7 +403,14 @@ public class WebPluginsController(
 
             var sessionKey = await cspSettingsHelper.GetSessionKeyAsync();
 
-            await WritePersonalCspAsync(sessionKey, domains, CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domains));
+            var domainsUnderKey = await GetPersonalCspDomainsAsync(tenantId);
+
+            if (domainsUnderKey == null)
+            {
+                return;
+            }
+
+            await WritePersonalCspAsync(sessionKey, domainsUnderKey, CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domains));
         }
         catch (Exception e) when (e is not CspHeaderTooLargeException)
         {
@@ -418,7 +426,10 @@ public class WebPluginsController(
         }
         catch (Exception e)
         {
-            logger.WarningPersonalCspNotUpdated(e);
+            if (await cspSettingsHelper.TakeLogTurnAsync("personal-csp-not-updated"))
+            {
+                logger.WarningPersonalCspNotUpdated(e);
+            }
         }
     }
 
@@ -430,7 +441,10 @@ public class WebPluginsController(
         }
         catch (Exception e)
         {
-            logger.WarningSessionCspKeyNotRead(e);
+            if (await cspSettingsHelper.TakeLogTurnAsync("session-csp-key-not-read"))
+            {
+                logger.WarningSessionCspKeyNotRead(e);
+            }
 
             return null;
         }
@@ -453,7 +467,10 @@ public class WebPluginsController(
         }
         catch (CspHeaderTooLargeException e) when (!refuseTooLarge)
         {
-            logger.WarningPersonalCspTooLarge(e.Message);
+            if (await cspSettingsHelper.TakeLogTurnAsync("personal-csp-too-large"))
+            {
+                logger.WarningPersonalCspTooLarge(e);
+            }
 
             DeletePersonalCspCookie();
 

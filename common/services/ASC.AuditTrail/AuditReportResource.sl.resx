@@ -1176,6 +1176,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Storitve AI so bile onemogočene</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Osebni vtičnik {0} uporabnika {1} posodobljen</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Osebni vtičnik {0} uporabnika {1} izbrisan</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Storitve AI so bile omogočene</value>
   </data>

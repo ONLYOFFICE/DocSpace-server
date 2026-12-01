@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>잘못된 플러그인 아카이브입니다</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains 값에 잘못된 주소가 있거나 값이 너무 깁니다</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>플러그인이 이미 존재합니다</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>시스템 플러그인 변경은 금지되어 있습니다</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>같은 이름 또는 pluginName의 플러그인이 이미 전체 포털에 설치되어 있습니다</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>플러그인 수가 한도를 초과했습니다</value>

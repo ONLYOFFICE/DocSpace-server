@@ -52,10 +52,12 @@ public class PersonalWebPluginsController(
     /// Returns the personal web plugins that the members of the portal installed for themselves. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// also returns 403 while the installation turns off web plugins. The call is read-only. The list includes
-    /// plugins hidden by a portal plugin or while the installation turns off personal plugins. It also includes the plugins of deleted
-    /// members. The plugins come without the `settings` field. The `enabled` field is the state stored for the member.
-    /// A plugin hidden by a portal plugin keeps that state but does not run. The list has no paging. A member holds at
-    /// most 10 personal plugins by default. To switch a plugin off for its member, use
+    /// plugins hidden by a portal plugin, and the plugins kept while the installation turns off personal plugins. It
+    /// also includes the
+    /// plugins of deleted members. It is empty when the installation keeps no storage for personal plugins. The plugins
+    /// come without the `settings` field. The `enabled` field is the state stored for the member. A plugin hidden by a
+    /// portal plugin keeps that state but does not run. The list has no paging. An upload of a new personal plugin is
+    /// refused once its member holds 10 by default. To switch a plugin off for its member, use
     /// `PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
     /// </remarks>
     /// <summary>List members' web plugins</summary>
@@ -86,8 +88,9 @@ public class PersonalWebPluginsController(
     /// name from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call also returns 403
     /// while the installation turns off web plugins. It works on the plugins of every member, the owner included. The
-    /// call changes data, and you can repeat it with the same body. It keeps the settings the member saved, and the
-    /// member can switch the plugin again. The call returns 400 if `userId` is not a valid GUID or the body cannot be
+    /// call changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.
+    /// The call ignores the case of the name. It keeps the settings the member
+    /// saved, and the member can switch the plugin again. The call returns 400 if `userId` is not a valid GUID or the body cannot be
     /// read. It returns 404 if the member has no plugin with this name. To remove the plugin, use
     /// `DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
     /// </remarks>
@@ -103,11 +106,16 @@ public class PersonalWebPluginsController(
     {
         await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
 
-        var webPlugin = await webPluginManager.SetMemberWebPluginEnabledAsync(tenantManager.GetCurrentTenantId(), inDto.UserId, inDto.Name, inDto.State.Enabled);
+        var (webPlugin, changed) = await webPluginManager.SetMemberWebPluginEnabledAsync(tenantManager.GetCurrentTenantId(), inDto.UserId, inDto.Name, inDto.State.Enabled);
 
-        await ResetPersonalCspAsync(webPlugin);
+        if (changed)
+        {
+            await SendMemberWebPluginAuditAsync(MessageAction.PersonalWebPluginUpdated, inDto.UserId, webPlugin);
 
-        await SendMemberWebPluginAuditAsync(MessageAction.PersonalWebPluginUpdated, inDto.UserId, webPlugin);
+            await webPluginManager.SendPersonalWebPluginChangeAsync(inDto.UserId, webPlugin.Name, webPlugin.Enabled);
+
+            await ResetPersonalCspAsync(webPlugin);
+        }
 
         return await ToMemberDtoAsync(webPlugin, []);
     }
@@ -131,8 +139,8 @@ public class PersonalWebPluginsController(
     /// `createBy` and the name from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// also returns 403 while the installation turns off web plugins. It works on the plugins of every member, the
-    /// owner included. It also works while the installation forbids deleting the portal's own plugins. The call cannot be
-    /// undone. It also deletes the state and the settings the member stored for the plugin. The call returns 400 if
+    /// owner included. It also works while the installation forbids deleting the portal's own plugins. The call ignores
+    /// the case of the name. The call cannot be undone. It also deletes the state and the settings the member stored for the plugin. The call returns 400 if
     /// `userId` is not a valid GUID. It returns 404 if the member has no plugin with this name. A repeated call
     /// returns 404 too.
     /// </remarks>
@@ -150,9 +158,11 @@ public class PersonalWebPluginsController(
 
         var webPlugin = await webPluginManager.DeleteMemberWebPluginAsync(tenantManager.GetCurrentTenantId(), inDto.UserId, inDto.Name);
 
-        await ResetPersonalCspAsync(webPlugin);
-
         await SendMemberWebPluginAuditAsync(MessageAction.PersonalWebPluginDeleted, inDto.UserId, webPlugin);
+
+        await webPluginManager.SendPersonalWebPluginChangeAsync(inDto.UserId, webPlugin.Name, false);
+
+        await ResetPersonalCspAsync(webPlugin);
     }
 
     private async Task SendMemberWebPluginAuditAsync(MessageAction action, Guid userId, WebPlugin webPlugin)

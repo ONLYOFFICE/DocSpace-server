@@ -79,7 +79,8 @@ public class WebPluginManager(
     UserManager userManager,
     TempPath tempPath,
     ILogger<WebPluginManager> log,
-    IFusionCacheProvider cacheProvider)
+    IFusionCacheProvider cacheProvider,
+    IDistributedLockProvider distributedLockProvider)
 {
     private const string StorageSystemModuleName = "systemwebplugins";
     private const string StorageModuleName = "webplugins";
@@ -93,6 +94,15 @@ public class WebPluginManager(
     private const string AssetsFolderName = "assets";
 
     private static readonly JsonSerializerOptions _configJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly AsyncLocal<string> _heldOwnerLock = new();
+
+    private static readonly JsonSerializerOptions _uploadedConfigJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
+    };
 
     private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
 
@@ -199,11 +209,13 @@ public class WebPluginManager(
 
     public static string GetUrlHash(WebPlugin webPlugin)
     {
-        var hash = webPlugin.CreateOn != default
+        var uploadTime = webPlugin.CreateOn != default
             ? webPlugin.CreateOn.Ticks.ToString(CultureInfo.InvariantCulture)
-            : webPlugin.Version;
+            : null;
 
-        return string.IsNullOrEmpty(hash) ? string.Empty : $"?hash={hash}";
+        var hash = string.Join('-', new[] { uploadTime, webPlugin.Version }.Where(part => !string.IsNullOrEmpty(part)));
+
+        return string.IsNullOrEmpty(hash) ? string.Empty : $"?hash={Uri.EscapeDataString(hash)}";
     }
 
     private static bool IsPluginConfigPath(string path)
@@ -223,9 +235,22 @@ public class WebPluginManager(
         return personal ? settingsManager.LoadForCurrentUserAsync<WebPluginSettings>() : settingsManager.LoadAsync<WebPluginSettings>();
     }
 
-    private Task<bool> SaveWebPluginSettingsAsync(WebPluginSettings webPluginSettings, bool personal)
+    private async Task SaveWebPluginSettingsAsync(WebPluginSettings webPluginSettings, bool personal)
     {
-        return personal ? settingsManager.SaveForCurrentUserAsync(webPluginSettings) : settingsManager.SaveAsync(webPluginSettings);
+        EnsureStateSaved(personal ? await settingsManager.SaveForCurrentUserAsync(webPluginSettings) : await settingsManager.SaveAsync(webPluginSettings));
+    }
+
+    private async Task SaveMemberWebPluginSettingsAsync(WebPluginSettings webPluginSettings, Guid owner)
+    {
+        EnsureStateSaved(await settingsManager.SaveAsync(webPluginSettings, owner));
+    }
+
+    private static void EnsureStateSaved(bool saved)
+    {
+        if (!saved)
+        {
+            throw new Exception("The state of the web plugin was not saved");
+        }
     }
 
     // The name is also the plugin folder in the storage, so it must never carry a path
@@ -288,6 +313,40 @@ public class WebPluginManager(
 
         var owner = personal ? authContext.CurrentAccount.ID : (Guid?)null;
 
+        return await RunForOwnerAsync(tenantId, owner, () => AddWebPluginAsync(tenantId, file, system, personal, owner));
+    }
+
+    private async Task<T> RunForOwnerAsync<T>(int tenantId, Guid? owner, Func<Task<T>> action)
+    {
+        if (!owner.HasValue)
+        {
+            return await action();
+        }
+
+        var lockKey = LockKeyHelper.GetPersonalWebPluginsKey(tenantId, owner.Value);
+
+        if (_heldOwnerLock.Value == lockKey)
+        {
+            return await action();
+        }
+
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(lockKey))
+        {
+            _heldOwnerLock.Value = lockKey;
+
+            try
+            {
+                return await action();
+            }
+            finally
+            {
+                _heldOwnerLock.Value = null;
+            }
+        }
+    }
+
+    private async Task<WebPlugin> AddWebPluginAsync(int tenantId, IFormFile file, bool system, bool personal, Guid? owner)
+    {
         var existingWebPlugins = owner.HasValue
             ? await GetWebPluginsFromCacheAsync(tenantId, owner)
             : await GetWebPluginsForTenantAsync(tenantId);
@@ -353,14 +412,21 @@ public class WebPluginManager(
         }
         finally
         {
-            if (storeTouched)
+            try
             {
-                await ResetWebPluginsCacheAsync(system ? Tenant.DefaultTenant : tenantId, owner);
-            }
+                if (storeTouched)
+                {
+                    await ResetWebPluginsCacheAsync(system ? Tenant.DefaultTenant : tenantId, owner);
+                }
 
-            if (!string.IsNullOrEmpty(tempDirToDelete) && Directory.Exists(tempDirToDelete))
+                if (!string.IsNullOrEmpty(tempDirToDelete) && Directory.Exists(tempDirToDelete))
+                {
+                    Directory.Delete(tempDirToDelete, true);
+                }
+            }
+            catch (Exception e)
             {
-                Directory.Delete(tempDirToDelete, true);
+                log.WarningWebPluginUploadCleanupFailed(e);
             }
         }
     }
@@ -447,7 +513,7 @@ public class WebPluginManager(
 
         var webPlugins = await GetWebPluginsForTenantAsync(tenantId);
 
-        await ApplyWebPluginStatesAsync(webPlugins, false);
+        await ApplyWebPluginStatesAsync(tenantId, webPlugins, false);
 
         return webPlugins;
     }
@@ -462,7 +528,7 @@ public class WebPluginManager(
 
         webPlugins.ForEach(x => x.Personal = true);
 
-        await ApplyWebPluginStatesAsync(webPlugins, true);
+        await ApplyWebPluginStatesAsync(tenantId, webPlugins, true);
 
         return webPlugins;
     }
@@ -572,11 +638,15 @@ public class WebPluginManager(
 
         var configFiles = await storage.ListFilesRelativeAsync(string.Empty, string.Empty, ConfigFileName, true).ToArrayAsync();
 
+        var owners = GetPersonalPluginOwners(configFiles);
+
+        var settingsOfOwners = await settingsManager.LoadForUsersAsync<WebPluginSettings>(owners);
+
         var webPlugins = new List<WebPlugin>();
 
-        foreach (var owner in GetPersonalPluginOwners(configFiles))
+        foreach (var owner in owners)
         {
-            webPlugins.AddRange(await GetMemberWebPluginsAsync(tenantId, owner));
+            webPlugins.AddRange(await GetMemberWebPluginsAsync(tenantId, owner, settingsOfOwners[owner]));
         }
 
         return webPlugins;
@@ -593,7 +663,7 @@ public class WebPluginManager(
             .ToList();
     }
 
-    private async Task<List<WebPlugin>> GetMemberWebPluginsAsync(int tenantId, Guid owner)
+    private async Task<List<WebPlugin>> GetMemberWebPluginsAsync(int tenantId, Guid owner, WebPluginSettings ownerSettings = null)
     {
         if (!webPluginConfigSettings.PersonalStorage)
         {
@@ -609,7 +679,7 @@ public class WebPluginManager(
             return webPlugins;
         }
 
-        var enabledPlugins = (await settingsManager.LoadAsync<WebPluginSettings>(owner))?.EnabledPlugins ?? [];
+        var enabledPlugins = (ownerSettings ?? await settingsManager.LoadAsync<WebPluginSettings>(owner))?.EnabledPlugins ?? [];
 
         foreach (var webPlugin in webPlugins)
         {
@@ -627,10 +697,15 @@ public class WebPluginManager(
             .Find(x => x.Name.Equals(name, StringComparison.InvariantCultureIgnoreCase)) ?? throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
     }
 
-    public async Task<WebPlugin> SetMemberWebPluginEnabledAsync(int tenantId, Guid owner, string name, bool enabled)
+    public Task<(WebPlugin WebPlugin, bool Changed)> SetMemberWebPluginEnabledAsync(int tenantId, Guid owner, string name, bool enabled)
     {
         DemandWebPlugins();
 
+        return RunForOwnerAsync(tenantId, owner, () => SetMemberWebPluginStateAsync(tenantId, owner, name, enabled));
+    }
+
+    private async Task<(WebPlugin WebPlugin, bool Changed)> SetMemberWebPluginStateAsync(int tenantId, Guid owner, string name, bool enabled)
+    {
         var webPlugin = await GetMemberWebPluginByNameAsync(tenantId, owner, name);
 
         var webPluginSettings = await settingsManager.LoadAsync<WebPluginSettings>(owner);
@@ -638,6 +713,13 @@ public class WebPluginManager(
         var enabledPlugins = webPluginSettings.EnabledPlugins ?? [];
 
         enabledPlugins.TryGetValue(webPlugin.Name, out var state);
+
+        webPlugin.Enabled = enabled;
+
+        if ((state?.Enabled ?? false) == enabled)
+        {
+            return (webPlugin, false);
+        }
 
         if (enabled || !string.IsNullOrEmpty(state?.Settings))
         {
@@ -650,26 +732,32 @@ public class WebPluginManager(
 
         webPluginSettings.EnabledPlugins = enabledPlugins.Count != 0 ? enabledPlugins : null;
 
-        await settingsManager.SaveAsync(webPluginSettings, owner);
+        await SaveMemberWebPluginSettingsAsync(webPluginSettings, owner);
 
-        webPlugin.Enabled = enabled;
-
-        await SendPersonalWebPluginChangeAsync(owner, webPlugin.Name, enabled);
-
-        return webPlugin;
+        return (webPlugin, true);
     }
 
-    public async Task<WebPlugin> DeleteMemberWebPluginAsync(int tenantId, Guid owner, string name)
+    public Task<WebPlugin> DeleteMemberWebPluginAsync(int tenantId, Guid owner, string name)
     {
         DemandWebPlugins();
 
+        return RunForOwnerAsync(tenantId, owner, () => DeleteMemberWebPluginFilesAsync(tenantId, owner, name));
+    }
+
+    private async Task<WebPlugin> DeleteMemberWebPluginFilesAsync(int tenantId, Guid owner, string name)
+    {
         var webPlugin = await GetMemberWebPluginByNameAsync(tenantId, owner, name);
 
         var storage = await GetPluginStorageAsync(tenantId, true);
 
-        await storage.DeleteDirectoryAsync(Path.Combine(GetBasePath(owner), webPlugin.Name));
+        var pluginPath = Path.Combine(GetBasePath(owner), webPlugin.Name);
 
-        await ResetWebPluginsCacheAsync(tenantId, owner);
+        if (!await storage.IsDirectoryAsync(pluginPath))
+        {
+            await ResetWebPluginsCacheAsync(tenantId, owner);
+
+            throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
+        }
 
         var webPluginSettings = await settingsManager.LoadAsync<WebPluginSettings>(owner);
 
@@ -677,21 +765,37 @@ public class WebPluginManager(
         {
             webPluginSettings.EnabledPlugins = webPluginSettings.EnabledPlugins.Count != 0 ? webPluginSettings.EnabledPlugins : null;
 
-            await settingsManager.SaveAsync(webPluginSettings, owner);
+            await SaveMemberWebPluginSettingsAsync(webPluginSettings, owner);
+        }
+
+        try
+        {
+            await storage.DeleteDirectoryAsync(pluginPath);
+        }
+        finally
+        {
+            await ResetWebPluginsCacheAsync(tenantId, owner);
         }
 
         webPlugin.Enabled = false;
 
-        await SendPersonalWebPluginChangeAsync(owner, webPlugin.Name, false);
-
         return webPlugin;
     }
 
-    private async Task SendPersonalWebPluginChangeAsync(Guid owner, string name, bool enabled)
+    public async Task SendPersonalWebPluginChangeAsync(Guid owner, string name, bool enabled)
     {
         try
         {
             await quotaSocketManager.ChangePersonalWebPluginAsync(owner, name, enabled);
+        }
+        catch (Exception e)
+        {
+            log.WarningWebPluginChangeNotSent(name, e);
+        }
+
+        try
+        {
+            await quotaSocketManager.ChangeMembersWebPluginAsync(owner, name, enabled);
         }
         catch (Exception e)
         {
@@ -706,7 +810,7 @@ public class WebPluginManager(
         return webPlugins.Find(x => x.Name.Equals(name, StringComparison.InvariantCultureIgnoreCase)) ?? throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
     }
 
-    private async Task ApplyWebPluginStatesAsync(List<WebPlugin> webPlugins, bool personal)
+    private async Task ApplyWebPluginStatesAsync(int tenantId, List<WebPlugin> webPlugins, bool personal)
     {
         if (webPlugins.Count == 0)
         {
@@ -738,7 +842,7 @@ public class WebPluginManager(
                     webPlugin.Enabled = false;
                     webPlugin.Settings = null;
 
-                    await UpdateWebPluginAsync(webPlugin, false, null);
+                    await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
                 }
             }
         }
@@ -859,7 +963,7 @@ public class WebPluginManager(
 
         if (refreshed)
         {
-            await quotaSocketManager.ChangeWebPlugin(webPlugin.Name, webPlugin.Enabled);
+            await SendWebPluginChangeAsync(webPlugin, webPlugin.Enabled);
         }
 
         return webPlugin;
@@ -906,7 +1010,12 @@ public class WebPluginManager(
         return webPlugin;
     }
 
-    public async Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false)
+    public Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false)
+    {
+        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginByNameAsync(tenantId, name, enabled, settings, personal));
+    }
+
+    private async Task<WebPlugin> UpdateWebPluginByNameAsync(int tenantId, string name, bool enabled, string settings, bool personal)
     {
         var webPlugin = personal
             ? await GetPersonalWebPluginByNameAsync(tenantId, name)
@@ -936,7 +1045,7 @@ public class WebPluginManager(
         return null;
     }
 
-    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings)
+    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings, bool notify = true)
     {
         var webPluginSettings = await LoadWebPluginSettingsAsync(webPlugin.Personal);
 
@@ -964,26 +1073,39 @@ public class WebPluginManager(
         webPlugin.Enabled = enabled;
         webPlugin.Settings = settings;
 
-        try
+        if (notify)
         {
-            if (webPlugin.Personal)
-            {
-                await quotaSocketManager.ChangePersonalWebPluginAsync(authContext.CurrentAccount.ID, webPlugin.Name, enabled);
-            }
-            else
-            {
-                await quotaSocketManager.ChangeWebPlugin(webPlugin.Name, enabled);
-            }
-        }
-        catch (Exception e)
-        {
-            log.WarningWebPluginChangeNotSent(webPlugin.Name, e);
+            await SendWebPluginChangeAsync(webPlugin, enabled);
         }
 
         return webPlugin;
     }
 
-    public async Task<WebPlugin> DeleteWebPluginAsync(int tenantId, string name, bool personal = false)
+    private async Task SendWebPluginChangeAsync(WebPlugin webPlugin, bool enabled)
+    {
+        if (webPlugin.Personal)
+        {
+            await SendPersonalWebPluginChangeAsync(authContext.CurrentAccount.ID, webPlugin.Name, enabled);
+
+            return;
+        }
+
+        try
+        {
+            await quotaSocketManager.ChangeWebPlugin(webPlugin.Name, enabled);
+        }
+        catch (Exception e)
+        {
+            log.WarningWebPluginChangeNotSent(webPlugin.Name, e);
+        }
+    }
+
+    public Task<WebPlugin> DeleteWebPluginAsync(int tenantId, string name, bool personal = false)
+    {
+        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => DeleteWebPluginByNameAsync(tenantId, name, personal));
+    }
+
+    private async Task<WebPlugin> DeleteWebPluginByNameAsync(int tenantId, string name, bool personal)
     {
         WebPlugin webPlugin;
 
@@ -1016,11 +1138,18 @@ public class WebPluginManager(
             throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
         }
 
-        await storage.DeleteDirectoryAsync(pluginPath);
+        await UpdateWebPluginAsync(webPlugin, false, null, notify: false);
 
-        await ResetWebPluginsCacheAsync(storageTenantId, owner);
+        try
+        {
+            await storage.DeleteDirectoryAsync(pluginPath);
+        }
+        finally
+        {
+            await ResetWebPluginsCacheAsync(storageTenantId, owner);
+        }
 
-        await UpdateWebPluginAsync(webPlugin, false, null);
+        await SendWebPluginChangeAsync(webPlugin, false);
 
         return webPlugin;
     }
@@ -1105,14 +1234,7 @@ public class WebPluginManager(
 
             var configFileContent = await File.ReadAllTextAsync(configFilePath);
 
-            var options = new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true,
-                WriteIndented = true,
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
-            };
-
-            var webPlugin = JsonSerializer.Deserialize<WebPlugin>(configFileContent, options);
+            var webPlugin = JsonSerializer.Deserialize<WebPlugin>(configFileContent, _uploadedConfigJsonOptions);
 
             if (webPlugin == null)
             {
@@ -1127,7 +1249,7 @@ public class WebPluginManager(
             ClearManifestState(webPlugin, system);
             ClearUnsafeLinks(webPlugin);
 
-            configFileContent = JsonSerializer.Serialize(webPlugin, options);
+            configFileContent = JsonSerializer.Serialize(webPlugin, _uploadedConfigJsonOptions);
 
             await File.WriteAllTextAsync(configFilePath, configFileContent);
 

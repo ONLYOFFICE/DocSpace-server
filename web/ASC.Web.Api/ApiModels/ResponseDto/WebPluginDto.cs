@@ -36,21 +36,22 @@ using EnumMappingStrategy = Riok.Mapperly.Abstractions.EnumMappingStrategy;
 namespace ASC.Web.Api.ApiModels.ResponseDto;
 
 /// <summary>
-/// One web plugin available to the caller: its manifest, where to load it from, and the state kept for it.
+/// The fields every web plugin answer shares: the manifest, where to load the plugin from, and its state.
 /// </summary>
-public class WebPluginDto
+public class WebPluginBaseDto
 {
     /// <summary>
-    /// The plugin's manifest name, which is what every other operation of this group addresses it by. A name is
-    /// unique within its level: an installation-wide plugin wins the name over a portal one, and a portal plugin over
-    /// a member's personal one.
+    /// The plugin's manifest name, which is what the other operations of this group address it by; the operations
+    /// on a member's plugin take the member's `createBy.id` with it. A name is unique among the installation-wide
+    /// and portal plugins and among the personal plugins of one member: an installation-wide plugin wins the name
+    /// over a portal one, and a portal plugin over a member's personal one.
     /// </summary>
     /// <example>example-plugin</example>
     public required string Name { get; set; }
 
     /// <summary>
-    /// The plugin's own version from its manifest. The portal does not compare it against anything; it is there
-    /// for a person to read.
+    /// The plugin's own version from its manifest. It is part of the `hash` of `url`, and
+    /// `PUT api/2.0/settings/webplugins/{name}/refresh` compares it to find a plugin replaced in storage.
     /// </summary>
     /// <example>1.0.0</example>
     public required string Version { get; set; }
@@ -147,18 +148,19 @@ public class WebPluginDto
     public required bool Personal { get; set; }
 
     /// <summary>
-    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query that changes
-    /// with every upload of the plugin, so a browser never runs a copy cached from an earlier upload; a plugin placed
-    /// in storage without an upload takes it from `version`. The files of a personal plugin are served to its owner
-    /// only.
+    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query built from the
+    /// upload time and `version`, so it changes with every upload and every new version, and a browser never runs a
+    /// copy cached from an earlier one; a plugin whose manifest carries no upload time takes it from `version` alone,
+    /// and one with neither has no `hash`.
+    /// The files of a personal plugin are served to its owner only.
     /// </summary>
-    /// <example>https://example.com/plugin.js</example>
+    /// <example>https://portal.example.com/storage/webplugins/example-plugin/plugin.js?hash=638685601234567890-1.0.0</example>
     public required string Url { get; set; }
 
     /// <summary>
     /// The absolute address of the plugin's stylesheet, empty for a plugin that ships none.
     /// </summary>
-    /// <example>https://example.com/plugin.css</example>
+    /// <example>https://portal.example.com/storage/webplugins/example-plugin/plugin.css?hash=638685601234567890-1.0.0</example>
     public required string CssUrl { get; set; }
 
     /// <summary>
@@ -167,14 +169,6 @@ public class WebPluginDto
     /// </summary>
     /// <example>https://api.example.com,https://cdn.example.com</example>
     public required string CspDomains { get; set; }
-
-    /// <summary>
-    /// The settings string saved for the plugin, by the portal or, for a personal plugin, by its owner. Only the
-    /// plugin knows its shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one, and the settings
-    /// of a personal plugin are returned to its owner only.
-    /// </summary>
-    /// <example>{"theme":"dark"}</example>
-    public required string Settings { get; set; }
 
     /// <summary>
     /// The plugin's name translated, keyed by culture name. A culture that is missing falls back to `name`, and
@@ -199,9 +193,24 @@ public class WebPluginDto
 }
 
 /// <summary>
-/// A member's personal web plugin as an administrator sees it, with the type of the member who installed it.
+/// One web plugin available to the caller: its manifest, where to load it from, and the state kept for it.
 /// </summary>
-public class MemberWebPluginDto : WebPluginDto
+public class WebPluginDto : WebPluginBaseDto
+{
+    /// <summary>
+    /// The settings string saved for the plugin, by the portal or, for a personal plugin, by its owner. Only the
+    /// plugin knows its shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one, and the settings
+    /// of a personal plugin are returned to its owner only.
+    /// </summary>
+    /// <example>{"theme":"dark"}</example>
+    public required string Settings { get; set; }
+}
+
+/// <summary>
+/// A member's personal web plugin as an administrator sees it, with the type of the member who installed it. It
+/// carries no `settings`: those belong to the member.
+/// </summary>
+public class MemberWebPluginDto : WebPluginBaseDto
 {
     /// <summary>
     /// The type of the member in `createBy`, as of the request, and guest for a member who has been deleted. The

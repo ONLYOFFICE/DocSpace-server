@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Неправильний архів плагінів</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Значення cspDomains містить недійсну адресу або задовге</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плагін вже існує</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Зміни системних плагінів заборонені</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плагін з таким самим іменем або pluginName вже встановлено для всього порталу</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Кількість плагінів перевищує обмеження</value>

@@ -1182,6 +1182,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Služby AI boli deaktivované</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Osobný plugin {0} používateľa {1} aktualizovaný</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Osobný plugin {0} používateľa {1} odstránený</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Služby AI boli aktivované</value>
   </data>

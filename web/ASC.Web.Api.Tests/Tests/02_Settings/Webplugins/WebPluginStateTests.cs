@@ -225,6 +225,7 @@ public class WebPluginStateTests(
     // switching it off without settings removed that row. Since the personal plugins change, a portal or personal
     // plugin takes neither the enabled, the settings nor the cssUrl of its manifest, on upload or when the storage is
     // read; P1 stays open for an installation-wide plugin.
+    [Trait("Bug", "P1")]
     [Fact]
     public async Task Update_ManifestDeclaringEnabled_PluginCanStillBeSwitchedOff()
     {

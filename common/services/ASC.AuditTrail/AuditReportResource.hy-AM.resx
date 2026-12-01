@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ԱԲ ծառայությունները անջատված են</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} օգտատիրոջ {0} անձնական պլագինը թարմացվել է</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} օգտատիրոջ {0} անձնական պլագինը ջնջվել է</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ԱԲ ծառայությունները միացված են</value>
   </data>

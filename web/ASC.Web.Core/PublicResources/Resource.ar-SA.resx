@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>أرشيف الاضافة خاطئ</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>تحتوي قيمة cspDomains على عنوان غير صالح أو أنها طويلة جدًا</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>الاضافة موجودة بالفعل</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>يحظر استخدام المكونات الإضافية للنظام</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>توجد بالفعل إضافة بنفس الاسم أو pluginName مثبتة للبوابة بأكملها</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>عدد الإضافات يتجاوز الحد المسموح به</value>

@@ -37,6 +37,7 @@ module.exports = (io) => {
   const filesIO = io; //TODO: Restore .of("/files");
 
   const commonRooms = ["storage-encryption"];
+  const adminRoomParts = ["backup", "members-webplugins"];
 
   filesIO.on("connection", (socket) => {
     const session = socket.handshake.session;
@@ -170,14 +171,15 @@ module.exports = (io) => {
     // module rooms carry what a module chose to show the portal's users; a share-link visitor is not one of them
     const isModuleRoomPart = (part) => typeof part === "string" && /^(\d+-)?plugin-/.test(part);
     const isRefusedRoomPart = (part) => isPrivateRoomPart(part) || (session.anonymous && isModuleRoomPart(part));
+    const isMembersPluginsRoom = (part) => typeof part === "string" && /^(\d+-)?members-webplugins$/.test(part);
 
     function changeSubscription(roomParts, individual, changeFunc) {
       if (!roomParts) return;
 
       if (Array.isArray(roomParts)) {
-        roomParts = roomParts.filter((p) => !isRefusedRoomPart(p));
+        roomParts = roomParts.filter((p) => typeof p === "string" && !isRefusedRoomPart(p));
         if (roomParts.length === 0) return;
-      } else if (isRefusedRoomPart(roomParts)) {
+      } else if (typeof roomParts !== "string" || isRefusedRoomPart(roomParts)) {
         logger.warn(`client ${socket.id} tried to change a refused room subscription: ${roomParts}`);
         return;
       }
@@ -209,7 +211,7 @@ module.exports = (io) => {
       {
         if(!isAdmin() && !isOwner())
         {
-          roomParts = roomParts.filter(rp=> rp != "backup");
+          roomParts = roomParts.filter(rp=> !adminRoomParts.includes(rp));
         }
         const rooms = roomParts.map((p) => getRoom(p));
         logger.info(`client ${socket.id} join rooms [${rooms.join(",")}]`);
@@ -217,7 +219,7 @@ module.exports = (io) => {
       } 
       else 
       {
-        if(roomParts == "backup" && !isAdmin() && !isOwner())
+        if(adminRoomParts.includes(roomParts) && !isAdmin() && !isOwner())
         {
             return;
         }
@@ -249,16 +251,17 @@ module.exports = (io) => {
 
       if (Array.isArray(roomParts)) 
       {
+        roomParts = roomParts.filter(rp=> !isMembersPluginsRoom(rp));
         if(!isAdmin() && !isOwner())
         {
-          roomParts = roomParts.filter(rp=> rp != "backup");
+          roomParts = roomParts.filter(rp=> !adminRoomParts.includes(rp));
         }
         logger.info(`client ${socket.id} join rooms [${roomParts.join(",")}]`);
         socket.join(roomParts);
       } 
       else 
       {
-        if(roomParts == "backup" && !isAdmin() && !isOwner())
+        if(isMembersPluginsRoom(roomParts) || (adminRoomParts.includes(roomParts) && !isAdmin() && !isOwner()))
         {
             return;
         }
@@ -459,6 +462,11 @@ module.exports = (io) => {
   function changePersonalWebPlugin({ room, webPluginName, enabled } = {}) {
     logger.info(`changed personal web plugin in room ${room}, webPluginName ${webPluginName}, enabled ${enabled}`);
     filesIO.to(room).emit("s:change-personal-web-plugin", { webPluginName, enabled });
+  }
+
+  function changeMembersWebPlugin({ room, userId, webPluginName, enabled } = {}) {
+    logger.info(`changed a member's web plugin in room ${room}, userId ${userId}, webPluginName ${webPluginName}, enabled ${enabled}`);
+    filesIO.to(room).emit("s:change-members-web-plugin", { userId, webPluginName, enabled });
   }
 
   function changeAppEnabled({ room, id, enabled } = {}) {
@@ -772,6 +780,7 @@ module.exports = (io) => {
     changeInvitationLimitValue,
     changeWebPlugin,
     changePersonalWebPlugin,
+    changeMembersWebPlugin,
     changeAppEnabled,
     topUpWallet,
     walletLowBalance,

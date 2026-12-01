@@ -91,7 +91,7 @@ public class CspStartupTask(
 
                 tenantManager.SetCurrentTenant(t);
                 var current = await settingsManager.LoadAsync<CspSettings>();
-                await helper.SaveAsync(current.Domains, false);
+                await helper.SaveAsync(current.Domains, false, newPersonalGeneration: true);
             }
             catch (Exception e)
             {

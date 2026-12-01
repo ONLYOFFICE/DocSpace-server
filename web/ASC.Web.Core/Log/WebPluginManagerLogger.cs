@@ -58,4 +58,7 @@ internal static partial class WebPluginManagerLogger
 
     [LoggerMessage(LogLevel.Warning, "{key} lists \"{value}\", which is not a file extension; it is skipped")]
     public static partial void WarningAssetExtensionSkipped(this ILogger logger, string key, string value);
+
+    [LoggerMessage(LogLevel.Warning, "Failed to clean up after a web plugin upload")]
+    public static partial void WarningWebPluginUploadCleanupFailed(this ILogger logger, Exception exception);
 }

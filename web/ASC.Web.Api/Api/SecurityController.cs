@@ -687,8 +687,8 @@ public class SecurityController(
     /// `asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.
     /// A personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would
     /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
-    /// 304. Newly loaded pages may get a member's earlier header for up to a day. A portal header over the size
-    /// limit can give 403. The `domains` field stays the portal's list. The list call
+    /// 304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over
+    /// the size limit returns 403. The `domains` field stays the portal's list. The list call
     /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to
     /// `POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.
     /// To change the allowed domains, use `POST api/2.0/security/csp`.
@@ -721,7 +721,10 @@ public class SecurityController(
             }
             catch (Exception e)
             {
-                logger.WarningSessionCspKeyNotRead(e);
+                if (await cspSettingsHelper.TakeLogTurnAsync("session-csp-key-not-read"))
+                {
+                    logger.WarningSessionCspKeyNotRead(e);
+                }
             }
 
             try
@@ -731,7 +734,11 @@ public class SecurityController(
             catch (Exception e)
             {
                 sessionKey = null;
-                logger.WarningPersonalCspDomainsNotRead(e);
+
+                if (await cspSettingsHelper.TakeLogTurnAsync("personal-csp-domains-not-read"))
+                {
+                    logger.WarningPersonalCspDomainsNotRead(e);
+                }
             }
         }
 
@@ -755,7 +762,7 @@ public class SecurityController(
 
         var header = personalHeader ?? await cspSettingsHelper.CreateHeaderAsync(settings.Domains);
 
-        if (sessionKey != null)
+        if (sessionKey != null && personalCspDomains.Count != 0)
         {
             try
             {
@@ -763,7 +770,10 @@ public class SecurityController(
             }
             catch (Exception e)
             {
-                logger.WarningSessionCspNotSaved(e);
+                if (await cspSettingsHelper.TakeLogTurnAsync("session-csp-not-saved"))
+                {
+                    logger.WarningSessionCspNotSaved(e);
+                }
             }
         }
 

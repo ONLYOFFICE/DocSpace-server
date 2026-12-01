@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI услугите са деактивирани</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Актуализиран личен плъгин {0} на потребител {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Изтрит личен плъгин {0} на потребител {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI услугите са активирани</value>
   </data>

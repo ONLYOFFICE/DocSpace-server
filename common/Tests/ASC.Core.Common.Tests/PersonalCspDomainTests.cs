@@ -51,6 +51,7 @@ public class PersonalCspDomainTests
     [InlineData("https://example.com:8443")]
     [InlineData("https://example.com/path")]
     [InlineData("localhost:3000")]
+    [InlineData("*.co.uk")]
     public void IsValidPersonalCspDomain_Host_Accepted(string domain)
     {
         WebPluginManager.IsValidPersonalCspDomain(domain).Should().BeTrue();

@@ -1167,6 +1167,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI 서비스가 비활성화되었습니다</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 업데이트되었습니다</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 삭제되었습니다</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI 서비스가 활성화되었습니다</value>
   </data>

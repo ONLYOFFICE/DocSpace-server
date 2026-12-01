@@ -182,8 +182,7 @@ public abstract class MemberWebPluginRequestDto
     public required Guid UserId { get; set; }
 
     /// <summary>
-    /// The plugin, by the manifest name that `GET api/2.0/settings/personalwebplugins/plugins` publishes as `name`,
-    /// matched without regard to case.
+    /// The plugin, by the manifest name that `GET api/2.0/settings/personalwebplugins/plugins` publishes as `name`.
     /// </summary>
     /// <example>example-plugin</example>
     [FromRoute(Name = "name")]

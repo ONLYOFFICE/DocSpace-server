@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Yanlış eklenti arşivi</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains değeri geçersiz bir adres içeriyor veya çok uzun</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Eklenti zaten mevcut</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sistem eklentilerinde değişiklik yapılması yasaktır</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Aynı ada veya pluginName değerine sahip bir eklenti tüm portal için zaten yüklü</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Eklenti sayısı sınırı aşıldı</value>

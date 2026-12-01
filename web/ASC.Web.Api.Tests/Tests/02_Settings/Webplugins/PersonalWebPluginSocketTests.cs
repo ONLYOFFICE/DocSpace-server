@@ -35,7 +35,8 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
 /// <summary>
 /// Who hears about personal web plugins. A change of one plugin goes as <c>s:change-personal-web-plugin</c> with
-/// <c>{webPluginName, enabled}</c> to the private room of its member alone.
+/// <c>{webPluginName, enabled}</c> to the private room of its member, and as <c>s:change-members-web-plugin</c> with
+/// <c>{userId, webPluginName, enabled}</c> to the room <c>members-webplugins</c> of the owner and DocSpace admins.
 /// </summary>
 [Trait("Category", "Settings")]
 [Trait("Category", "Socket")]
@@ -44,6 +45,8 @@ public class PersonalWebPluginSocketTests(
     : WebPluginTestBase(fixture)
 {
     private const string PluginEvent = "s:change-personal-web-plugin";
+
+    private const string MembersEvent = "s:change-members-web-plugin";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -62,16 +65,91 @@ public class PersonalWebPluginSocketTests(
         // Act
         await UploadPersonalAsync(pluginOwner, pluginName);
         var told = await ownerSocket.WaitForAsync(PluginEvent, payload => IsFor(payload, pluginName), cancellationToken: Ct);
-        var otherTold = await otherSocket.ArrivesWithinAsync(PluginEvent, payload => IsFor(payload, pluginName), TimeSpan.FromSeconds(3), Ct);
-        var otherToldAsPortal = await otherSocket.ArrivesWithinAsync("s:change-web-plugin", payload => IsFor(payload, pluginName), TimeSpan.FromSeconds(1), Ct);
         await UploadAsOwnerAsync("personal-socket-control");
         await otherSocket.WaitForAsync("s:change-web-plugin", payload => IsFor(payload, "personal-socket-control"), cancellationToken: Ct);
+        var otherTold = await otherSocket.ArrivesWithinAsync(PluginEvent, payload => IsFor(payload, pluginName), TimeSpan.Zero, Ct);
+        var otherToldAsPortal = await otherSocket.ArrivesWithinAsync("s:change-web-plugin", payload => IsFor(payload, pluginName), TimeSpan.Zero, Ct);
 
         // Assert
         told.Payload.EnumerateObject().Select(property => property.Name).Should().BeEquivalentTo("webPluginName", "enabled");
         told.Payload.GetProperty("enabled").GetBoolean().Should().BeTrue();
         otherTold.Should().BeFalse();
         otherToldAsPortal.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UploadPersonalWebPlugin_AdminInMembersRoom_IsToldWithTheMember()
+    {
+        // Arrange
+        const string pluginName = "personal-socket-members";
+        var pluginOwner = await InviteMember(EmployeeType.User);
+        var otherUser = await InviteMember(EmployeeType.User);
+        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await using var adminSocket = await Clients.ConnectSocketAsync(Owner, Ct);
+        await using var otherSocket = await Clients.ConnectSocketAsync(otherUser, Ct);
+        await adminSocket.SubscribeAsync(false, Ct, "members-webplugins", "quota");
+        await otherSocket.SubscribeAsync(false, Ct, "members-webplugins", "quota");
+        await otherSocket.SubscribeInSpacesAsync(Ct, $"{Clients.TenantId}-members-webplugins");
+
+        // Act
+        await UploadPersonalAsync(pluginOwner, pluginName);
+        var told = await adminSocket.WaitForAsync(MembersEvent, payload => IsFor(payload, pluginName), cancellationToken: Ct);
+        await UploadAsOwnerAsync("personal-socket-members-control");
+        await otherSocket.WaitForAsync("s:change-web-plugin", payload => IsFor(payload, "personal-socket-members-control"), cancellationToken: Ct);
+        var otherTold = await otherSocket.ArrivesWithinAsync(MembersEvent, payload => IsFor(payload, pluginName), TimeSpan.Zero, Ct);
+
+        // Assert
+        told.Payload.GetProperty("userId").GetGuid().Should().Be(pluginOwner.Id);
+        told.Payload.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        otherTold.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UploadPersonalWebPlugin_UserJoiningAdminRoomsWithNestedParts_IsNotTold()
+    {
+        // Arrange
+        const string pluginName = "personal-socket-nested";
+        var pluginOwner = await InviteMember(EmployeeType.User);
+        var otherUser = await InviteMember(EmployeeType.User);
+        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await using var otherSocket = await Clients.ConnectSocketAsync(otherUser, Ct);
+        await otherSocket.SubscribeAsync(false, Ct, "quota");
+        await otherSocket.SubscribeWithNestedPartsAsync(Ct, "members-webplugins", "backup");
+
+        // Act
+        await UploadPersonalAsync(pluginOwner, pluginName);
+        await UploadAsOwnerAsync("personal-socket-nested-control");
+        await otherSocket.WaitForAsync("s:change-web-plugin", payload => IsFor(payload, "personal-socket-nested-control"), cancellationToken: Ct);
+        var told = await otherSocket.ArrivesWithinAsync(MembersEvent, payload => IsFor(payload, pluginName), TimeSpan.Zero, Ct);
+
+        // Assert
+        told.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SetMemberWebPlugin_SameStateTwice_TellsTheAdminsOnce()
+    {
+        // Arrange
+        const string pluginName = "personal-socket-same-state";
+        var pluginOwner = await InviteMember(EmployeeType.User);
+        await UploadPersonalAsync(pluginOwner, pluginName);
+        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await using var adminSocket = await Clients.ConnectSocketAsync(Owner, Ct);
+        await adminSocket.SubscribeAsync(false, Ct, "members-webplugins");
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        foreach (var enabled in new[] { false, false, true })
+        {
+            using var response = await _webApiClient.PutAsJsonAsync(
+                $"api/2.0/settings/personalwebplugins/plugins/{pluginOwner.Id}/{pluginName}", new { enabled }, Ct);
+            response.EnsureSuccessStatusCode();
+        }
+
+        await adminSocket.WaitForAsync(MembersEvent, payload => IsFor(payload, pluginName) && payload.GetProperty("enabled").GetBoolean(), cancellationToken: Ct);
+
+        // Assert
+        adminSocket.CountOf(MembersEvent, payload => IsFor(payload, pluginName) && !payload.GetProperty("enabled").GetBoolean()).Should().Be(1);
     }
 
     private static bool IsFor(JsonElement payload, string pluginName)

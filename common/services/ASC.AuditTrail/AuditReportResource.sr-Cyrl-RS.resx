@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ВИ услуге су онемогућене</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је ажуриран</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је обрисан</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ВИ услуге су омогућене</value>
   </data>

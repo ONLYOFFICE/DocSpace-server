@@ -82,7 +82,7 @@ public class WebPluginPackageTests(
 
         // Assert
         plugin.CssUrl.Should().Be(plugin.Url!.Replace("plugin.js", "plugin.css"));
-        plugin.CssUrl.Should().MatchRegex(@"/pkg-css/plugin\.css\?hash=\d+$");
+        plugin.CssUrl.Should().MatchRegex(@"/pkg-css/plugin\.css\?hash=\d+-\d+\.\d+\.\d+$");
     }
 
     [Fact]

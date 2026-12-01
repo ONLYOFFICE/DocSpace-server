@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Οι υπηρεσίες AI έχουν απενεργοποιηθεί</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Το προσωπικό πρόσθετο {0} του χρήστη {1} ενημερώθηκε</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Το προσωπικό πρόσθετο {0} του χρήστη {1} διαγράφηκε</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Οι υπηρεσίες AI έχουν ενεργοποιηθεί</value>
   </data>

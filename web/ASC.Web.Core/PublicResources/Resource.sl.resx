@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Napačen arhiv vtičnika</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Vrednost cspDomains vsebuje neveljaven naslov ali je predolga</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Vtičnik že obstaja</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Spremembe sistemskih vtičnikov niso dovoljene</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Vtičnik z enakim imenom ali pluginName je že nameščen za celoten portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Število vtičnikov presega omejitev</value>

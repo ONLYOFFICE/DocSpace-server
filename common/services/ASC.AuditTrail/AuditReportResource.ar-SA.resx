@@ -1158,6 +1158,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>تم تعطيل خدمات الذكاء الاصطناعي</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>تم تحديث الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>تم حذف الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>تم تفعيل خدمات الذكاء الاصطناعي</value>
   </data>

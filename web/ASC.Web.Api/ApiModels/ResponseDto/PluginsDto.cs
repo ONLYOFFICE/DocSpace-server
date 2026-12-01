@@ -48,7 +48,8 @@ public class PluginsDto
 {
     /// <summary>
     /// Whether web plugins run on this portal at all. While it is `false` the operations under
-    /// `api/2.0/settings/webplugins` are of no use, whatever the other flags say. It is `false`, and so are
+    /// `api/2.0/settings/webplugins` and `api/2.0/settings/personalwebplugins` are of no use, whatever the other
+    /// flags say. It is `false`, and so are
     /// `upload` and `delete`, unless the installation switched them on in its configuration.
     /// </summary>
     /// <example>true</example>
@@ -56,8 +57,9 @@ public class PluginsDto
 
     /// <summary>
     /// Whether a plugin may be added through `POST api/2.0/settings/webplugins`: for the portal by an
-    /// administrator, or for themselves by a member while `personal` is `true`. While it is `false` nothing new can
-    /// be added, and the plugins installed before stay available.
+    /// administrator, or for themselves by a member while `personal` is `true` and, if the portal limits developer
+    /// tools to DocSpace admins, only by them. While it is `false` nothing new can be added, and the plugins
+    /// installed before stay available.
     /// </summary>
     /// <example>true</example>
     public bool Upload { get; set; }
@@ -73,10 +75,9 @@ public class PluginsDto
     /// Whether a portal member other than a guest may install plugins for themselves alone through
     /// `POST api/2.0/settings/webplugins?personal=true`. It is `true` unless the installation switched personal
     /// plugins off in its configuration or keeps no storage for them. It is of no use while `enabled` is `false`, and
-    /// uploading one still needs `upload`. While the portal limits developer tools to DocSpace admins, other members
-    /// cannot upload one, and the plugins they installed before keep working. While it is `false`, the personal
-    /// plugins installed before are neither listed for nor loaded by their members, and the calls with
-    /// `personal=true` are refused.
+    /// uploading one still needs `upload`; while the portal limits developer tools to DocSpace admins, only they can.
+    /// While it is `false`, the personal plugins installed before are neither
+    /// listed for nor loaded by their members, and the calls with `personal=true` are refused.
     /// </summary>
     /// <example>true</example>
     public bool Personal { get; set; }

@@ -1182,6 +1182,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI hizmetleri devre dışı bırakıldı</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi güncellendi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi silindi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI hizmetleri etkinleştirildi</value>
   </data>

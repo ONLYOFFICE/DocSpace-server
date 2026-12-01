@@ -34,14 +34,14 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The <c>hash</c> query of a plugin's script address (<c>WebPluginManager.GetUrlHash</c>): the upload time, so every
-/// upload gets an address no browser has cached, even with the same version; the manifest <c>version</c> for a plugin
-/// placed in storage without an upload.
+/// The <c>hash</c> query of a plugin's script address (<c>WebPluginManager.GetUrlHash</c>): the upload time and the
+/// manifest <c>version</c>, so every upload, and every new version placed in storage, gets an address no browser has
+/// cached; the <c>version</c> alone for a plugin whose manifest carries no upload time.
 /// </summary>
 public class WebPluginUrlHashTests
 {
     [Fact]
-    public void GetUrlHash_UploadedPlugin_TakesTheUploadTime()
+    public void GetUrlHash_UploadedPlugin_TakesTheUploadTimeAndTheVersion()
     {
         // Arrange
         var createOn = new DateTime(2026, 12, 1, 10, 15, 30, DateTimeKind.Utc);
@@ -51,7 +51,7 @@ public class WebPluginUrlHashTests
         var hash = WebPluginManager.GetUrlHash(webPlugin);
 
         // Assert
-        hash.Should().Be($"?hash={createOn.Ticks}");
+        hash.Should().Be($"?hash={createOn.Ticks}-1.0.0");
     }
 
     [Fact]
@@ -63,6 +63,31 @@ public class WebPluginUrlHashTests
 
         // Act + Assert
         WebPluginManager.GetUrlHash(second).Should().NotBe(WebPluginManager.GetUrlHash(first));
+    }
+
+    [Fact]
+    public void GetUrlHash_NewVersionUnderTheSameUploadTime_Differs()
+    {
+        // Arrange
+        var createOn = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var first = new WebPlugin { Name = "hash-refresh", Version = "1.0.0", CreateOn = createOn };
+        var second = new WebPlugin { Name = "hash-refresh", Version = "1.1.0", CreateOn = createOn };
+
+        // Act + Assert
+        WebPluginManager.GetUrlHash(second).Should().NotBe(WebPluginManager.GetUrlHash(first));
+    }
+
+    [Fact]
+    public void GetUrlHash_VersionWithAReservedCharacter_IsEscaped()
+    {
+        // Arrange
+        var webPlugin = new WebPlugin { Name = "hash-escaped", Version = "1.0.0+build&x" };
+
+        // Act
+        var hash = WebPluginManager.GetUrlHash(webPlugin);
+
+        // Assert
+        hash.Should().Be("?hash=1.0.0%2Bbuild%26x");
     }
 
     [Theory]

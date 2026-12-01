@@ -50,6 +50,57 @@ public class CspSessionKeyTests
         key.Should().Be("csp:portal.example.com:personal:8d1f:0a77e33d87028293bd1d419269d414dbf028a387a34729946dd30594adc378ba");
     }
 
+    [Theory]
+    [InlineData("asc_auth_key=t1Hz%2Fab%2Bc%3D")]
+    [InlineData("asc_auth_key=t1Hz/ab+c=")]
+    public void GetSessionKey_CookieAsTheRequestCarriesIt_MatchesTheProxyKey(string cookieHeader)
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Cookie = cookieHeader;
+
+        // Act
+        var key = CspSettingsHelper.GetSessionKey("csp:portal.example.com", "8d1f", context.Request.Cookies["asc_auth_key"]);
+
+        // Assert: the proxy replaces a literal + with %2B before it unescapes the cookie, so both forms are t1Hz/ab+c=
+        key.Should().Be("csp:portal.example.com:personal:8d1f:0a77e33d87028293bd1d419269d414dbf028a387a34729946dd30594adc378ba");
+    }
+
+    [Fact]
+    public void GetHostKeyOfSession_SessionKey_GivesTheHostItWasWrittenUnder()
+    {
+        // Arrange
+        var sessionKey = CspSettingsHelper.GetSessionKey("csp:192.168.0.5", "8d1f", "t1Hz/ab+c=");
+
+        // Act
+        var hostKey = CspSettingsHelper.GetHostKeyOfSession(sessionKey);
+
+        // Assert
+        hostKey.Should().Be("csp:192.168.0.5");
+    }
+
+    [Theory]
+    [InlineData("portal.example.com", true)]
+    [InlineData("PORTAL.example.com", true)]
+    [InlineData("docs.example.org", true)]
+    [InlineData("other.example.com", false)]
+    [InlineData("", false)]
+    public void IsPortalHost_RequestHost_OnlyTheAddressesOfThePortal(string host, bool expected)
+    {
+        // Act
+        var isPortalHost = CspSettingsHelper.IsPortalHost(host, ["portal.example.com", null, "docs.example.org"]);
+
+        // Assert
+        isPortalHost.Should().Be(expected);
+    }
+
+    [Fact]
+    public void PersonalHeaderDuration_IsShorterThanItsGeneration()
+    {
+        // Assert: a header written under generation 0 expires before a generation that replaced it does
+        CspSettingsHelper.PersonalHeaderDuration.Should().BeLessThan(CspSettingsHelper.PersonalGenerationDuration);
+    }
+
     [Fact]
     public void GetSessionKey_WithoutAGeneration_UsesZero()
     {

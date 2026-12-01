@@ -58,7 +58,7 @@ public class WebPluginReuploadTests(
         // Assert
         var plugin = await GetPluginAsync("re-version");
         plugin.Version.Should().Be("2.0.0");
-        plugin.Url.Should().MatchRegex(@"/re-version/plugin\.js\?hash=\d+$").And.NotBe(before);
+        plugin.Url.Should().MatchRegex(@"/re-version/plugin\.js\?hash=\d+-\d+\.\d+\.\d+$").And.NotBe(before);
         plugin.Enabled.Should().BeTrue();
         plugin.Settings.Should().Be("kept-settings");
         (await ListPluginsAsync()).Should().ContainSingle(p => p.Name == "re-version");
@@ -75,7 +75,7 @@ public class WebPluginReuploadTests(
         await UploadAsOwnerAsync("re-same");
 
         // Assert
-        (await GetPluginAsync("re-same")).Url.Should().MatchRegex(@"/re-same/plugin\.js\?hash=\d+$").And.NotBe(before);
+        (await GetPluginAsync("re-same")).Url.Should().MatchRegex(@"/re-same/plugin\.js\?hash=\d+-\d+\.\d+\.\d+$").And.NotBe(before);
     }
 
     // Fills the portal up to the limit; installation-wide plugins count too.
@@ -109,6 +109,7 @@ public class WebPluginReuploadTests(
     // "Plugin not found" instead of returning null, so the caller read "Wrong plugin archive. Plugin not found"
     // and the "number of plugins exceeds the limit" text was never sent. 410d6a20f6 compares the new name with the
     // names of the installed plugins instead.
+    [Trait("Bug", "P9")]
     [Fact]
     public async Task Upload_PortalAtThePluginLimit_SaysTheLimitIsReached()
     {

@@ -900,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Archivio plugin errato</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Il valore cspDomains contiene un indirizzo non valido o è troppo lungo</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Il plugin esiste già</value>
   </data>
@@ -911,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sono vietate modifiche ai plugin di sistema</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Un plugin con lo stesso nome o pluginName è già installato per l'intero portale</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Il numero di plugin supera il limite</value>

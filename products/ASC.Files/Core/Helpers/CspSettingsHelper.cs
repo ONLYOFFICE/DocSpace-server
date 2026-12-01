@@ -47,13 +47,46 @@ public class CspSettingsHelper(
     IDistributedCache distributedCache,
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration,
-    CspConfigSettings cspConfigSettings)
+    CspConfigSettings cspConfigSettings,
+    AuthContext authContext,
+    IDistributedLockProvider distributedLockProvider,
+    ILogger<CspSettingsHelper> logger)
 {
-    private static readonly TimeSpan _personalHeaderDuration = TimeSpan.FromDays(1);
-    private static readonly TimeSpan _personalGenerationDuration = TimeSpan.FromDays(2);
+    public static readonly TimeSpan PersonalHeaderDuration = TimeSpan.FromDays(1);
+    public static readonly TimeSpan PersonalGenerationDuration = PersonalHeaderDuration * 2;
+    private static readonly TimeSpan _logMarkDuration = TimeSpan.FromHours(1);
+    private const int MaxPersonalHostKeys = 64;
     private const string BlobScheme = "blob:";
 
-    public async Task<string> SaveAsync(IEnumerable<string> domains, bool updateInDb = true, bool forNewTenant = false)
+    public async Task<bool> TakeLogTurnAsync(string condition)
+    {
+        try
+        {
+            var key = GetLogMarkCacheKey(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID, condition);
+
+            if ((await hybridCache.TryGetAsync<bool>(key)).HasValue)
+            {
+                return false;
+            }
+
+            await hybridCache.SetAsync(key, true, _logMarkDuration);
+        }
+        catch (Exception e)
+        {
+            logger.WarningLogMarkNotUsed(e);
+
+            return true;
+        }
+
+        return true;
+    }
+
+    private static string GetLogMarkCacheKey(int tenantId, Guid userId, string condition)
+    {
+        return $"csp:log:{tenantId}:{userId}:{condition}";
+    }
+
+    public async Task<string> SaveAsync(IEnumerable<string> domains, bool updateInDb = true, bool forNewTenant = false, bool newPersonalGeneration = false)
     {
         var tenant = tenantManager.GetCurrentTenant();
         var headerKeys = await GetHeaderKeysAsync(tenant);
@@ -93,9 +126,16 @@ public class CspSettingsHelper(
             }
         }
 
-        if (updateInDb)
+        if (updateInDb || newPersonalGeneration)
         {
-            await SetPersonalGenerationAsync(GetGenerationHostKeys(tenant, headerKeys));
+            try
+            {
+                await SetPersonalGenerationAsync(await GetGenerationHostKeysAsync(tenant, headerKeys));
+            }
+            catch (Exception e)
+            {
+                logger.WarningPersonalGenerationNotStarted(e);
+            }
         }
 
         return headerValue;
@@ -125,10 +165,41 @@ public class CspSettingsHelper(
             return null;
         }
 
+        if (!await IsPortalHostAsync(tenantManager.GetCurrentTenant(), request.Host.Host))
+        {
+            return null;
+        }
+
         var hostKey = GetKey(request.Host.Host.ToLowerInvariant());
         var generation = (await hybridCache.TryGetAsync<string>(GetPersonalGenerationKey(hostKey), InProxyLevel)).GetValueOrDefault();
 
         return GetSessionKey(hostKey, generation, authKey);
+    }
+
+    private async Task<bool> IsPortalHostAsync(Tenant tenant, string host)
+    {
+        var domain = tenant.GetTenantDomain(coreSettings);
+
+        if (domain == Tenant.LocalHost && tenant.Alias == Tenant.LocalHost)
+        {
+            return !string.IsNullOrEmpty(host);
+        }
+
+        List<string> portalHosts = [domain, tenant.GetTenantDomain(coreSettings, false), tenant.MappedDomain];
+
+        var baseDomain = coreBaseSettings.Standalone ? await coreSettings.GetSettingAsync("BaseDomain") : null;
+
+        if (!string.IsNullOrEmpty(baseDomain) && (await tenantManager.GetTenantAsync(baseDomain))?.Id == tenant.Id)
+        {
+            portalHosts.Add(baseDomain);
+        }
+
+        return IsPortalHost(host, portalHosts);
+    }
+
+    public static bool IsPortalHost(string host, IEnumerable<string> portalHosts)
+    {
+        return !string.IsNullOrEmpty(host) && portalHosts.Any(portalHost => string.Equals(portalHost, host, StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task SaveSessionHeaderAsync(string sessionKey, string headerValue)
@@ -143,7 +214,14 @@ public class CspSettingsHelper(
             return;
         }
 
-        await hybridCache.SetAsync(sessionKey, headerValue, options => InProxyLevel(options.SetDuration(_personalHeaderDuration)));
+        await hybridCache.SetAsync(sessionKey, headerValue, options => InProxyLevel(options.SetDuration(PersonalHeaderDuration)));
+
+        await RememberPersonalHostKeyAsync(tenantManager.GetCurrentTenantId(), GetHostKeyOfSession(sessionKey));
+    }
+
+    public static string GetHostKeyOfSession(string sessionKey)
+    {
+        return sessionKey[..sessionKey.IndexOf(":personal:", StringComparison.Ordinal)];
     }
 
     public static bool PersonalDomainsChanged(IEnumerable<string> before, IEnumerable<string> after)
@@ -173,6 +251,7 @@ public class CspSettingsHelper(
     {
         options.SetSkipMemoryCache(hybridCache.HasDistributedCache);
         options.SetSkipBackplaneNotifications(hybridCache.HasDistributedCache);
+        options.ReThrowDistributedCacheExceptions = true;
     }
 
     public async Task ResetPersonalAsync()
@@ -180,12 +259,52 @@ public class CspSettingsHelper(
         var tenant = tenantManager.GetCurrentTenant();
         var headerKeys = await GetHeaderKeysAsync(tenant, false);
 
-        await SetPersonalGenerationAsync(GetGenerationHostKeys(tenant, headerKeys));
+        await SetPersonalGenerationAsync(await GetGenerationHostKeysAsync(tenant, headerKeys));
     }
 
-    private HashSet<string> GetGenerationHostKeys(Tenant tenant, IEnumerable<string> headerKeys)
+    private async Task<HashSet<string>> GetGenerationHostKeysAsync(Tenant tenant, IEnumerable<string> headerKeys)
     {
-        return GetGenerationHostKeys(headerKeys, tenant.GetTenantDomain(coreSettings, false), httpContextAccessor.HttpContext?.Request.Host.Host);
+        var requestHost = httpContextAccessor.HttpContext?.Request.Host.Host;
+
+        if (!await IsPortalHostAsync(tenant, requestHost))
+        {
+            requestHost = null;
+        }
+
+        var keys = GetGenerationHostKeys(headerKeys, tenant.GetTenantDomain(coreSettings, false), requestHost);
+
+        keys.UnionWith(await GetPersonalHostKeysAsync(tenant.Id));
+
+        return keys;
+    }
+
+    private async Task<HashSet<string>> GetPersonalHostKeysAsync(int tenantId)
+    {
+        var value = (await hybridCache.TryGetAsync<string>(GetPersonalHostsCacheKey(tenantId), InProxyLevel)).GetValueOrDefault();
+
+        return string.IsNullOrEmpty(value) ? [] : [.. value.Split(';', StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    private async Task RememberPersonalHostKeyAsync(int tenantId, string hostKey)
+    {
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetPersonalCspHostsKey(tenantId)))
+        {
+            var hostKeys = await GetPersonalHostKeysAsync(tenantId);
+
+            if (!hostKeys.Contains(hostKey) && hostKeys.Count >= MaxPersonalHostKeys)
+            {
+                return;
+            }
+
+            hostKeys.Add(hostKey);
+
+            await hybridCache.SetAsync(GetPersonalHostsCacheKey(tenantId), string.Join(';', hostKeys), options => InProxyLevel(options.SetDuration(PersonalGenerationDuration)));
+        }
+    }
+
+    private static string GetPersonalHostsCacheKey(int tenantId)
+    {
+        return $"csp:personal-hosts:{tenantId}";
     }
 
     public static HashSet<string> GetGenerationHostKeys(IEnumerable<string> headerKeys, string aliasDomain, string requestHost)
@@ -208,7 +327,7 @@ public class CspSettingsHelper(
         var generation = Guid.NewGuid().ToString("N");
 
         await Parallel.ForEachAsync(headerKeys, async (headerKey, cs) =>
-            await hybridCache.SetAsync(GetPersonalGenerationKey(headerKey), generation, options => InProxyLevel(options.SetDuration(_personalGenerationDuration)), cs));
+            await hybridCache.SetAsync(GetPersonalGenerationKey(headerKey), generation, options => InProxyLevel(options.SetDuration(PersonalGenerationDuration)), cs));
     }
 
     private async Task<HashSet<string>> GetHeaderKeysAsync(Tenant tenant, bool record = true)
@@ -278,12 +397,6 @@ public class CspSettingsHelper(
             }
         }
 
-        var requestHost = httpContextAccessor.HttpContext?.Request.Host.Host;
-        if (!record && !string.IsNullOrEmpty(requestHost))
-        {
-            headerKeys.Add(GetKey(requestHost.ToLowerInvariant()));
-        }
-
         return headerKeys;
     }
 
@@ -313,7 +426,19 @@ public class CspSettingsHelper(
             await hybridCache.SetAsync(GetKey(newDomain), val);
         }
 
-        await SetPersonalGenerationAsync([oldKey]);
+        await TrySetPersonalGenerationAsync(oldKey);
+    }
+
+    private async Task TrySetPersonalGenerationAsync(string headerKey)
+    {
+        try
+        {
+            await SetPersonalGenerationAsync([headerKey]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningPersonalGenerationNotStarted(e);
+        }
     }
 
     public async Task UpdateBaseDomainAsync()
@@ -508,7 +633,7 @@ public class CspSettingsHelper(
         var headerKey = GetKey(domain);
         await hybridCache.RemoveAsync(headerKey);
 
-        await SetPersonalGenerationAsync([headerKey]);
+        await TrySetPersonalGenerationAsync(headerKey);
     }
 
     public async Task<bool> ExistsInCacheAsync()
