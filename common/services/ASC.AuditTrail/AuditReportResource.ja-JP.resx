@@ -343,7 +343,7 @@
     <value>アップロードフォーマット設定が更新されました</value>
   </data>
   <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
-    <value>モバイルでのファイルを開く設定が更新されました</value>
+    <value>モバイルでファイルを開く設定が更新されました</value>
   </data>
   <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
     <value>ファイル拡張子の表示設定が更新されました</value>

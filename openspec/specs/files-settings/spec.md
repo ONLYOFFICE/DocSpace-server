@@ -21,7 +21,8 @@ the differences and the suspected defects are in `verification.md` next to this 
 `displayRecent`, `displayFileExtension`, `storeOriginal`, `changeDeleteConfirm`, `hideConfirmCancelOperation`,
 `hideConfirmRoomLifetime`, `keepNewFileName` and `setOpenEditorInSameTab` SHALL store the request's `set` for the
 calling account alone and answer with the resulting boolean. Every role down to a guest MAY change its own value;
-an anonymous or terminated caller gets 401.
+an anonymous or terminated caller gets 401. A change of `keepNewFileName`, `displayFileExtension` or `showQuickActions`
+SHALL be listed in the audit trail.
 
 #### Scenario: Value set and read back
 
@@ -56,10 +57,11 @@ records the preference: `getRoomsFolder` returns the same rooms whichever way th
 
 ### Requirement: Deep link handling mode of the account
 
-`setDeepLinkHandlingMode` (`PUT files/deeplinkhandlingmode`) SHALL store `handlingMode` for the calling account, for
-every authenticated role, and answer with the stored mode. `getFilesSettings` SHALL report it as `deepLinkHandlingMode`,
-`ProvideChoice` for an account that never chose. A missing or undefined `handlingMode` SHALL be refused with 400. The
-portal does not combine the value with the portal mode of `getDeepLinkSettings`; the app applies that mode first.
+`setDeepLinkHandlingMode` (`PUT files/deepLinkHandlingMode`) SHALL store `handlingMode` for the calling account, any
+authenticated role, and answer it. `getFilesSettings` SHALL report it as `deepLinkHandlingMode`, `ProvideChoice` if never
+chosen. A missing or undefined `handlingMode` SHALL get 400; a save the store refuses, 500 with no audit record or
+event, the old mode still read and a repeat trying again. The value is not combined with the portal mode of
+`getDeepLinkSettings`.
 
 #### Scenario: Back to asking each time
 
@@ -71,17 +73,26 @@ portal does not combine the value with the portal mode of `getDeepLinkSettings`;
 - **WHEN** an account that stored `App` calls the operation with the JSON body `{}`
 - **THEN** the answer is 400 and `getFilesSettings` still reports `App`
 
+#### Scenario: An undefined mode
+
+- **WHEN** an account that stored `Web` calls the operation with `handlingMode` 3 or -1
+- **THEN** the answer is 400 and `getFilesSettings` still reports `Web`
+
+#### Scenario: The store refuses the save
+
+- **WHEN** an account that stored `Web` calls the operation with `App` and the settings store refuses the save
+- **THEN** the answer is 500, `getFilesSettings` still reports `Web`, and the same call repeated tries the save again
+
 ### Requirement: Deep link handling mode change is announced to the account
 
-A changed deep link handling mode SHALL be announced with `s:change-deep-link-handling-mode` to the account's own
-connections only. A call that changes nothing SHALL announce nothing. The announcement SHALL be best-effort: when it
+A changed deep link handling mode SHALL be announced with `s:change-deep-link-handling-mode`, which carries no mode,
+to the account's own connections only. A call that changes nothing SHALL announce nothing. The announcement SHALL be best-effort: when it
 cannot be sent, the mode stays stored and audited and the call still answers it.
 
 #### Scenario: Another device of the same account
 
 - **WHEN** an account changes the mode while another of its connections is open
-- **THEN** that connection gets `s:change-deep-link-handling-mode` with the new `handlingMode`, and no other account
-  gets it
+- **THEN** that connection gets `s:change-deep-link-handling-mode` without a payload, and no other account gets it
 
 #### Scenario: The announcement cannot be sent
 

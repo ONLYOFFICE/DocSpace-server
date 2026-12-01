@@ -41,11 +41,10 @@ namespace ASC.Files.ApiModels.RequestDto;
 ///   "handlingMode": 0
 /// }
 /// </example>
-public class UpdateDeepLinkHandlingModeRequestDto
+public class SetDeepLinkHandlingModeRequestDto
 {
     /// <summary>
-    /// Whether a document asks each time, stays in the browser, or opens in the mobile app. Required: a body without
-    /// it is refused.
+    /// Whether a document asks each time, stays in the browser, or opens in the mobile app.
     /// </summary>
     /// <example>0</example>
     public DeepLinkHandlingMode? HandlingMode { get; set; }

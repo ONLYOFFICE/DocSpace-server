@@ -127,16 +127,17 @@ public class QuotaSocketManager(
     }
 
     /// <summary>
-    /// The user changed how documents open in a mobile browser (<c>PUT api/2.0/files/deeplinkhandlingmode</c>). The
-    /// setting is the user's own, so the event goes only to that user's other tabs and devices, in the private room
-    /// <c>{tenantId}-private-{userId}</c> that the socket service alone puts a connection into. That is why the payload
-    /// may carry the new mode itself, so a client applies it without re-reading <c>GET api/2.0/files/settings</c>.
+    /// The user changed how documents open in a mobile browser (<c>PUT api/2.0/files/deepLinkHandlingMode</c>). The
+    /// setting is the user's own, so the event goes to all of that user's connections, the calling tab included, in
+    /// the private room <c>{tenantId}-private-{userId}</c> that the socket service alone puts a connection into. The
+    /// event carries no mode: a client re-reads <c>GET api/2.0/files/settings</c>, so two changes whose events arrive
+    /// out of order still leave it on the stored mode.
     /// </summary>
-    public async Task ChangeDeepLinkHandlingModeAsync(Guid userId, DeepLinkHandlingMode handlingMode)
+    public async Task ChangeDeepLinkHandlingModeAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId, handlingMode }, tenantId);
+        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId }, tenantId);
     }
 
     public async Task ChangeAiConfigAsync()

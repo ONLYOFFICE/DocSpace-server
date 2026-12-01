@@ -34,8 +34,9 @@
 namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
-/// PUT /files/deeplinkhandlingmode tells the caller's other tabs and devices about the new mode with
+/// PUT /files/deepLinkHandlingMode tells all of the caller's connections that the mode changed with
 /// <c>s:change-deep-link-handling-mode</c>, in the private room only the socket service puts a user's connections into.
+/// The event carries no mode: the client re-reads GET /files/settings.
 /// </summary>
 /// <remarks>Raw HTTP: the generated SDK (4.1.0) predates the endpoint. Move the call to the SDK once it is regenerated
 /// and republished.</remarks>
@@ -45,7 +46,7 @@ public class SocketDeepLinkHandlingModeEventsTests(AspireAppFixture fixture) : S
     private const string ChangeDeepLinkHandlingMode = "s:change-deep-link-handling-mode";
 
     [Fact]
-    public async Task SetMode_ReachesTheUsersOtherConnectionsWithTheNewMode()
+    public async Task SetMode_ReachesTheUsersOtherConnectionsWithoutTheMode()
     {
         var user = await InviteContact(EmployeeType.User);
         await using var socket = await ConnectSocket(user);
@@ -53,10 +54,8 @@ public class SocketDeepLinkHandlingModeEventsTests(AspireAppFixture fixture) : S
         await _filesClient.Authenticate(user);
         await PutModeAsync(DeepLinkHandlingMode.App);
 
-        await socket.WaitForAsync(
-            ChangeDeepLinkHandlingMode,
-            payload => payload.GetProperty("handlingMode").GetInt32() == (int)DeepLinkHandlingMode.App,
-            cancellationToken: TestContext.Current.CancellationToken);
+        var received = await socket.WaitForAsync(ChangeDeepLinkHandlingMode, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        received.Payload.ValueKind.Should().Be(JsonValueKind.Undefined, "the client re-reads the stored mode instead");
     }
 
     [Fact]
@@ -80,23 +79,25 @@ public class SocketDeepLinkHandlingModeEventsTests(AspireAppFixture fixture) : S
     public async Task SetMode_SameModeAgain_SendsNothing()
     {
         var user = await InviteContact(EmployeeType.User);
+        await using var socket = await ConnectSocket(user);
 
         await _filesClient.Authenticate(user);
         await PutModeAsync(DeepLinkHandlingMode.App);
 
-        await using var socket = await ConnectSocket(user);
+        // the event of the first change has arrived, so none of it is still in flight when the second call is read
+        await socket.WaitForAsync(ChangeDeepLinkHandlingMode, _ => true, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act - nothing changes, so nothing is announced
         await PutModeAsync(DeepLinkHandlingMode.App);
 
-        (await socket.ArrivesWithinAsync(ChangeDeepLinkHandlingMode, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
-            .Should().BeFalse("the stored mode did not change");
+        var second = () => socket.WaitForCountAsync(ChangeDeepLinkHandlingMode, _ => true, 2, _noDeliveryWindow, TestContext.Current.CancellationToken);
+        await second.Should().ThrowAsync<TimeoutException>("the stored mode did not change");
     }
 
     private async Task PutModeAsync(DeepLinkHandlingMode mode)
     {
         using var response = await new RawApiClient(_filesClient).PutAsync(
-            "api/2.0/files/deeplinkhandlingmode", new { handlingMode = (int)mode }, TestContext.Current.CancellationToken);
+            "api/2.0/files/deepLinkHandlingMode", new { handlingMode = (int)mode }, TestContext.Current.CancellationToken);
 
         response.EnsureSuccessStatusCode();
     }

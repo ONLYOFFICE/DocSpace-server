@@ -416,16 +416,16 @@ public class SettingsController(
     /// while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. The call returns the stored mode.
     /// To read it later, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If `handlingMode` is
     /// missing or not a defined value, the call returns 400 and saves nothing. If the portal cannot save the mode, the
-    /// call returns 500.
+    /// call returns 500. The settings then still report the old mode. A repeated call tries the save again.
     /// </remarks>
     /// <summary>Set the deep link handling mode</summary>
-    /// <path>api/2.0/files/deeplinkhandlingmode</path>
+    /// <path>api/2.0/files/deepLinkHandlingMode</path>
     [Tags("Files / Settings")]
     [SwaggerResponse(200, "The mode stored for the caller after the call", typeof(DeepLinkHandlingMode))]
     [SwaggerResponse(400, "The handling mode is missing or is not one of the supported deep link handling values")]
-    [SwaggerResponse(500, "The portal could not save the mode; nothing changed")]
-    [HttpPut("deeplinkhandlingmode")]
-    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(UpdateDeepLinkHandlingModeRequestDto inDto)
+    [SwaggerResponse(500, "The portal could not save the mode; the mode stored before stays, and a repeated call tries the save again")]
+    [HttpPut("deepLinkHandlingMode")]
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(SetDeepLinkHandlingModeRequestDto inDto)
     {
         if (inDto.HandlingMode is not { } handlingMode || !Enum.IsDefined(handlingMode))
         {

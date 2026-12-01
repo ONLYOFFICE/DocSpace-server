@@ -271,7 +271,7 @@ internal class SettingsActionMapper : ILocationActionMapper
                     MessageAction.DocumentsExternalShareSettingsUpdated, MessageAction.DocumentsDefaultTemplatesSettingsUpdated,
                     // the personal settings of the caller's own files settings
                     MessageAction.DocumentsKeepNewFileNameSettingsUpdated, MessageAction.DocumentsDisplayFileExtensionUpdated,
-                    MessageAction.DocumentsShowQuickActionsUpdated, MessageAction.DocumentsDeepLinkSettingsUpdated
+                    MessageAction.DocumentsShowQuickActionsUpdated
                 ]
             }
         };

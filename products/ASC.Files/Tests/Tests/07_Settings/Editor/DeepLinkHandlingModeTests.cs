@@ -33,7 +33,7 @@
 
 namespace ASC.Files.Tests.Tests._07_Settings.Editor;
 
-/// <summary>PUT /files/deeplinkhandlingmode - the caller's own choice of how documents open in a mobile browser:
+/// <summary>PUT /files/deepLinkHandlingMode - the caller's own choice of how documents open in a mobile browser:
 /// ask each time, stay in the browser, or open the mobile app. The answer echoes the stored mode; the stored value
 /// is published as <c>deepLinkHandlingMode</c> of GET /files/settings.</summary>
 /// <remarks>Raw HTTP: the generated SDK (4.1.0) predates the endpoint and <c>FilesSettingsDto.deepLinkHandlingMode</c>,
@@ -43,7 +43,7 @@ public class DeepLinkHandlingModeTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)
 {
-    private const string ModePath = "api/2.0/files/deeplinkhandlingmode";
+    private const string ModePath = "api/2.0/files/deepLinkHandlingMode";
     private const string SettingsPath = "api/2.0/files/settings";
 
     public static TheoryData<DeepLinkHandlingMode> AllModes =>

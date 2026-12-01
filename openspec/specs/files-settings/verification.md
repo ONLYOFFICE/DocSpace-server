@@ -36,6 +36,7 @@ None of those specs was edited.
 |---|---|---|
 | **Personal file settings switches** | | |
 | Hide-cancel, room-lifetime, keep-name, same-tab: returns value, both ways, idempotent, `{}` = false, in settings, per user, every role, 401 anonymous/terminated | `T/07_Settings/Editor/SettingsToggleTestBase.cs:70-181`, derived by `HideConfirmCancelOperationTests`, `HideConfirmRoomLifetimeTests`, `KeepNewFileNameTests`, `SetOpenEditorInSameTabTests` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A change of `keepNewFileName`, `displayFileExtension` or `showQuickActions` listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | `displayRecent`: same behaviours; `{}` answers a boolean | `T/07_Settings/Storage/DisplayRecentTests.cs:49-115` (85-96 read, others by name), `DisplayRecentPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
 | `displayFileExtension` | `T/07_Settings/Storage/DisplayFileExtensionTests.cs:49-115`, `DisplayFileExtensionPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
 | `storeOriginal` | `T/07_Settings/Storage/StoreOriginalTests.cs:48-114` (84-95 read), `StoreOriginalPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
@@ -47,10 +48,14 @@ None of those specs was edited.
 | Stored per account and answered, reported by `getFilesSettings`, `ProvideChoice` when never chosen, back to `ProvideChoice` | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_ReturnsTheStoredMode, SetMode_IsReflectedInGetFilesSettings, NeverSet_IsProvideChoice, SetMode_BackToProvideChoice_ResetsAStoredChoice` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | Missing or undefined mode 400, nothing changed | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_WithoutHandlingMode_Returns400AndKeepsTheStoredMode, SetMode_UndefinedValue_Returns400AndKeepsTheStoredMode` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | Isolated per user, every role, 401 | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_IsIsolatedPerUser, SetMode_EveryRole_CanChangeOwnSetting, SetMode_Anonymous_Unauthorized` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| `ProvideChoice` saved as the absence of a mode | `common/Tests/ASC.Core.Common.Tests/DeepLinkHandlingModeSaveTests.cs::ProvideChoice_IsSavedAsTheAbsenceOfAMode` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| No settings row kept for an account whose settings then equal the default | `common/ASC.Core.Common/Data/DbSettingsManager.cs::SaveAsync` (data equal to the serialized default removes the row) | CODE-ONLY |
+| A refused save: 500, no audit record, no event, the old mode still read, a repeat tries the save again | `common/Tests/ASC.Core.Common.Tests/DeepLinkHandlingModeSaveTests.cs::SaveRefused_FailsWithoutAuditOrEvent_AndTheNextLoadReadsTheOldMode, SaveRefused_TheSameCallRepeated_TriesTheSaveAgain`; the settings cache hands out the instance it keeps: `common/Tests/ASC.Core.Common.Tests/SettingsCacheInstanceTests.cs::Load_Twice_HandsOutTheSameInstance, Load_AfterTheInstanceWasChanged_ReadsTheChangeAlthoughNothingWasStored` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A changed mode is audited and listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail`; `common/Tests/ASC.Core.Common.Tests/DeepLinkHandlingModeSaveTests.cs::ModeChanged_SavesAuditsAndAnnouncesOnce, SameMode_SavesAuditsAndAnnouncesNothing` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | Not combined with the portal mode | `products/ASC.Files/Core/Configuration/FilesSettings.cs::GetDeepLinkHandlingMode` (reads the account's settings only) | CODE-ONLY |
 | **Deep link handling mode change is announced to the account** | | |
-| `s:change-deep-link-handling-mode` to the account's own connections only, none when nothing changed | `T/05_Features/Socket/SocketDeepLinkHandlingModeEventsTests.cs::SetMode_ReachesTheUsersOtherConnectionsWithTheNewMode, SetMode_DoesNotReachAnotherUser, SetMode_SameModeAgain_SendsNothing` | TEST-CONFIRMED [run: NOT-IN-RUN] |
-| A failed announcement does not fail the stored, audited change | `products/ASC.Files/Core/Configuration/FilesSettings.cs::SetDeepLinkHandlingMode` (own `try/catch` after the save and the audit, warning through `FilesSettingsHelperLogger.WarningDeepLinkHandlingModeNotice`); the stand cannot make the socket queue or the tariff read fail | CODE-ONLY |
+| `s:change-deep-link-handling-mode` with no payload to the account's own connections only, none when nothing changed | `T/05_Features/Socket/SocketDeepLinkHandlingModeEventsTests.cs::SetMode_ReachesTheUsersOtherConnectionsWithoutTheMode, SetMode_DoesNotReachAnotherUser, SetMode_SameModeAgain_SendsNothing` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A failed announcement does not fail the stored, audited change; a warning is logged | `common/Tests/ASC.Core.Common.Tests/DeepLinkHandlingModeSaveTests.cs::AnnouncementFails_TheModeIsStoredAuditedAndAnswered_AndAWarningLogged` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | **Conversion prompt can only be hidden** | | |
 | Always true, two independent flags, `{}` true | `T/07_Settings/Editor/HideConfirmConvertTests.cs:67-116` | TEST-CONFIRMED [run: PASS] |
 | Isolated per user, every role, 401 | same file 120-168 by name | TEST-CONFIRMED [run: NO-LINK] |
@@ -84,7 +89,7 @@ None of those specs was edited.
 | Unknown file 404 | same file 119-128; `DT:210-211` | TEST-CONFIRMED [run: NO-LINK] |
 | Copy, previous file deleted, unknown extension is a silent 200 | `T/07_Settings/SharingDefaults/DefaultTemplateReadResetTests.cs:87,103,120` | TEST-CONFIRMED [run: PASS] |
 | **Default template from an upload** | | |
-| Over 100 MB 400 with the message | `T/07_Settings/SharingDefaults/DefaultTemplateTests.cs:140-151`; `S:591-593` | TEST-CONFIRMED [run: PASS] |
+| Over 100 MB 400 with the message | `T/07_Settings/SharingDefaults/DefaultTemplateTests.cs:140-151`; `S::UploadDefaultTemplate` | TEST-CONFIRMED [run: PASS] |
 | Declared extension contradicted 400 | same file 165-213; `DT:129-134` (the comments saying 403 are stale by that code) | TEST-CONFIRMED [run: NO-LINK] |
 | PDF not a form 403; storing and previous file deleted | `T/07_Settings/SharingDefaults/DefaultTemplateReadResetTests.cs:134,151` | TEST-CONFIRMED [run: PASS] |
 | **Default template reset** | `T/07_Settings/SharingDefaults/DefaultTemplateReadResetTests.cs:167` (entry null, stored copy 404, original kept), 184 (repeated), 198 (room admin 403); extension outside the set by `DT:91-94` only | TEST-CONFIRMED [run: PASS] |
