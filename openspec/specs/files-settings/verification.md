@@ -36,7 +36,7 @@ None of those specs was edited.
 |---|---|---|
 | **Personal file settings switches** | | |
 | Hide-cancel, room-lifetime, keep-name, same-tab: returns value, both ways, idempotent, `{}` = false, in settings, per user, every role, 401 anonymous/terminated | `T/07_Settings/Editor/SettingsToggleTestBase.cs:70-181`, derived by `HideConfirmCancelOperationTests`, `HideConfirmRoomLifetimeTests`, `KeepNewFileNameTests`, `SetOpenEditorInSameTabTests` | TEST-CONFIRMED [run: NOT-IN-RUN] |
-| A stored change of `keepNewFileName` or `displayFileExtension` listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A change of `keepNewFileName` or `displayFileExtension` listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | `displayRecent`: same behaviours; `{}` answers a boolean | `T/07_Settings/Storage/DisplayRecentTests.cs:49-115` (85-96 read, others by name), `DisplayRecentPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
 | `displayFileExtension` | `T/07_Settings/Storage/DisplayFileExtensionTests.cs:49-115`, `DisplayFileExtensionPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
 | `storeOriginal` | `T/07_Settings/Storage/StoreOriginalTests.cs:48-114` (84-95 read), `StoreOriginalPermissionsTests.cs:46-88` by name | TEST-CONFIRMED [run: PASS] |
@@ -44,7 +44,7 @@ None of those specs was edited.
 | **Switches for quick actions and room grouping** | | |
 | Stored per account, boolean answer | `T/07_Settings/Editor/ShowQuickActionsTests.cs`, `OrganizeRoomsGroupingTests.cs` (both derive the `SettingsToggleTestBase.cs:70-181` matrix: value, both ways, idempotent, `{}`, settings field, per user, every role, 401) | TEST-CONFIRMED [run: PASS] |
 | `getRoomsFolder` not affected by the grouping | `T/07_Settings/Editor/OrganizeRoomsGroupingTests.cs:56` (grouped and loose room, same ids with grouping on and off) | TEST-CONFIRMED [run: PASS] |
-| A stored change of `showQuickActions` listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A change of `showQuickActions` listed in the audit trail | `T/07_Settings/Editor/PersonalSettingsAuditTests.cs::PersonalSettingsChanged_AreListedInTheAuditTrail` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | **Deep link handling mode of the account** | | |
 | Stored per account and answered, reported by `getFilesSettings`, `ProvideChoice` when never chosen, back to `ProvideChoice` | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_ReturnsTheStoredMode, SetMode_IsReflectedInGetFilesSettings, NeverSet_IsProvideChoice, SetMode_BackToProvideChoice_ResetsAStoredChoice` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | Missing or undefined mode 400, nothing changed | `T/07_Settings/Editor/DeepLinkHandlingModeTests.cs::SetMode_WithoutHandlingMode_Returns400AndKeepsTheStoredMode, SetMode_UndefinedValue_Returns400AndKeepsTheStoredMode` | TEST-CONFIRMED [run: NOT-IN-RUN] |
