@@ -410,6 +410,29 @@ public class SettingsController(
     }
 
     /// <remarks>
+    /// Changes how the calling account opens documents in a mobile browser. Any signed-in user can call it. The call
+    /// changes data, and you can repeat it with the same body. An account that never set the value is asked each
+    /// time. The value applies only while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. To
+    /// read the stored value, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If the mode is
+    /// not a defined value, the call returns 400 and saves nothing.
+    /// </remarks>
+    /// <summary>Set the deep link handling mode</summary>
+    /// <path>api/2.0/files/deeplinkhandlingmode</path>
+    [Tags("Files / Settings")]
+    [SwaggerResponse(200, "The mode now stored for the caller", typeof(DeepLinkHandlingMode))]
+    [SwaggerResponse(400, "The handling mode is not one of the supported deep link handling values")]
+    [HttpPut("deeplinkhandlingmode")]
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(UpdateDeepLinkHandlingModeRequestDto inDto)
+    {
+        if (!Enum.IsDefined(inDto.HandlingMode))
+        {
+            throw new ArgumentException(nameof(inDto.HandlingMode));
+        }
+
+        return await filesSettingsHelper.SetDeepLinkHandlingMode(inDto.HandlingMode);
+    }
+
+    /// <remarks>
     /// Changes nothing and always returns `false`. The call is kept for compatibility and ignores the body. Any
     /// signed-in user can call it. You can repeat it. The call does not make an upload update a file with the same
     /// name. The parameters of the upload call decide what happens on a name clash. To add a version to a file, use

@@ -444,6 +444,9 @@ public enum MessageAction
     [Description("File opened by a document builder script")]
     FileOpenedByDocumentBuilder = 5208,
 
+    [Description("Documents deep link settings updated")]
+    DocumentsDeepLinkSettingsUpdated = 5209,
+
     [Description("File change owner")]
     FileChangeOwner = 5043,
 

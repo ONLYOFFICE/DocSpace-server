@@ -317,6 +317,13 @@ public class FilesSettingsDto
     public bool ShowQuickActions { get; set; }
 
     /// <summary>
+    /// How the caller chose to open documents in a mobile browser: ask each time, stay in the browser, or open the
+    /// mobile app. The portal mode of `GET api/2.0/settings/deeplink` wins when it is not `ProvideChoice`.
+    /// </summary>
+    /// <example>ProvideChoice</example>
+    public DeepLinkHandlingMode DeepLinkHandlingMode { get; set; }
+
+    /// <summary>
     /// Whether the caller is told about the result of a conversion. There is no operation in this document that
     /// writes it.
     /// </summary>
@@ -538,6 +545,7 @@ public class FilesSettingsDtoConverter(
             KeepNewFileName = await filesSettingsHelper.GetKeepNewFileName(),
             DisplayFileExtension = await filesSettingsHelper.GetDisplayFileExtension(),
             ShowQuickActions = await filesSettingsHelper.GetShowQuickActions(),
+            DeepLinkHandlingMode = await filesSettingsHelper.GetDeepLinkHandlingMode(),
             HideConfirmCancelOperation = await filesSettingsHelper.GetHideConfirmCancelOperation(),
             HideConfirmConvertSave = await filesSettingsHelper.GetHideConfirmConvertSave(),
             HideConfirmConvertOpen = await filesSettingsHelper.GetHideConfirmConvertOpen(),

@@ -73,6 +73,12 @@ public class FilesSettings : ISettings<FilesSettings>
     public bool? ShowQuickActions { get; set; }
 
     /// <summary>
+    /// Specifies how the user opens documents in a mobile browser when the portal leaves the choice to the user.
+    /// </summary>
+    [JsonPropertyName("DeepLinkHandlingMode")]
+    public DeepLinkHandlingMode? DeepLinkHandlingModeSetting { get; set; }
+
+    /// <summary>
     /// Specifies whether to notify about file conversion.
     /// </summary>
     [JsonPropertyName("ConvertNotify")]
@@ -239,7 +245,8 @@ public class FilesSettings : ISettings<FilesSettings>
             ExternalShareApplyToDocumentsSetting = true,
             ExternalShareApplyToRoomsSetting = true,
             BlockExistingLinksOnRestrictSetting = true,
-            ShowQuickActions = true
+            ShowQuickActions = true,
+            DeepLinkHandlingModeSetting = DeepLinkHandlingMode.ProvideChoice
         };
     }
 
@@ -391,6 +398,22 @@ public class FilesSettingsHelper(
             current.ShowQuickActions = value;
             await SaveForCurrentUser(current);
             messageService.SendHeadersMessage(MessageAction.DocumentsShowQuickActionsUpdated);
+        }
+
+        return value;
+    }
+
+    public async Task<DeepLinkHandlingMode> GetDeepLinkHandlingMode() =>
+        (await LoadForCurrentUser()).DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice;
+
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(DeepLinkHandlingMode value)
+    {
+        var current = await LoadForCurrentUser();
+        if ((current.DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice) != value)
+        {
+            current.DeepLinkHandlingModeSetting = value;
+            await SaveForCurrentUser(current);
+            messageService.SendHeadersMessage(MessageAction.DocumentsDeepLinkSettingsUpdated);
         }
 
         return value;

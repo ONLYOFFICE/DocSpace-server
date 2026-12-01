@@ -413,6 +413,7 @@ ASC.MessagingSystem.Core.MessageAction.FileSavedButTenantQuotaExceeded=5205
 ASC.MessagingSystem.Core.MessageAction.FileNotSavedDueToTenantQuota=5206
 ASC.MessagingSystem.Core.MessageAction.DocumentsShowQuickActionsUpdated=5207
 ASC.MessagingSystem.Core.MessageAction.FileOpenedByDocumentBuilder=5208
+ASC.MessagingSystem.Core.MessageAction.DocumentsDeepLinkSettingsUpdated=5209
 ASC.MessagingSystem.Core.MessageAction.MetadataTemplateCreated=5300
 ASC.MessagingSystem.Core.MessageAction.MetadataTemplateUpdated=5301
 ASC.MessagingSystem.Core.MessageAction.MetadataTemplateDeleted=5302
