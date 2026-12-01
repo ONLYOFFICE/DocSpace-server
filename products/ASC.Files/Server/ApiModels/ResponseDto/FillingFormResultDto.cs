@@ -100,7 +100,7 @@ public class FillingFormResultDtoHelper(
 
         var linkId = await externalShare.GetLinkIdAsync();
         var securityDao = daoFactory.GetSecurityDao<int>();
-        var record = await securityDao.GetSharesAsync([linkId]).FirstOrDefaultAsync();
+        var record = await securityDao.GetShareKeyLinksAsync([linkId]).FirstOrDefaultAsync();
 
 
         if (file != null)

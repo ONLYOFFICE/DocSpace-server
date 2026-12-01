@@ -62,6 +62,37 @@ public class EmbeddedEditorShareKeyTests(
     }
 
     /// <summary>
+    /// A member whose access comes from a group invited to the room gets no key either: one made for the group's
+    /// record would give an anonymous visitor the group's access.
+    /// </summary>
+    [Fact]
+    public async Task OpenEditFile_EmbeddedEditorOfAGroupMember_CarriesNoShareKey()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Embedded Group Key");
+        var file = await CreateFile("Autotest Embedded Group Key.docx", room.Id);
+        var member = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(Owner);
+        var group = (await _groupApi.AddGroupAsync(
+            new GroupRequestDto(members: [member.Id], groupManager: Owner.Id, groupName: Guid.NewGuid().ToString("N")[..10]),
+            TestContext.Current.CancellationToken)).Response;
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest { Invitations = [new RoomInvitation { Id = group.Id, Access = FileShare.Editing }], Notify = false },
+            cancellationToken: TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(member);
+        var opened = (await _filesApi.OpenEditFileAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Act
+        var embedded = (await _filesApi.OpenEditFileAsync(file.Id, editorType: EditorType.Embedded, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        opened.File.Access.Should().Be(FileShare.Editing, "the member's access comes from the group's record");
+        embedded.EditorConfig.Embedded.ShareLinkParam.Should().Be($"&fileid={file.Id}");
+    }
+
+    /// <summary>
     /// A visitor who opens the embedded editor through a link gets that link's key, which still opens the file.
     /// </summary>
     [Fact]

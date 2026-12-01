@@ -386,7 +386,7 @@ public class SocketManager(
 
     private async Task<string> Serialize<T>(FileEntry<T> entry)
     {
-        var externalMediaAccess = entry.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+        var externalMediaAccess = entry.ShareRecord is { IsShareKeyLink: true };
         string requestToken = null;
 
         if (externalMediaAccess)
