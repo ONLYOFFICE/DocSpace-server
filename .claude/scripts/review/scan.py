@@ -1764,7 +1764,7 @@ def main() -> None:
     attribution = [
         re.compile(rf"(?:Co-Authored|Assisted|Generated)-By\s*[:=]\s*{ai}(?:\s+{model})*(?=\s*(?:[<\"'\n\\]|$))", re.I),
         re.compile(r"noreply@anthropic\.com", re.I),
-        re.compile(rf"(?:^|[\"'`(>])[^\S\n]*(?:\U0001F916[^\S\n]*)?Generated (?:with|by|using) \[?{ai}\b", re.I | re.M),
+        re.compile(rf"(?<![a-z])Generated (?:with|by|using) \[?{ai}(?![a-z])", re.I),
         re.compile(r"https?://claude\.com/claude-code", re.I),
         re.compile("\U0001F916"),
     ]
