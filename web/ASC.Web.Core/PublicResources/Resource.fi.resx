@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Sovelluksen Client ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobiilisovelluksen Client ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Kirjaudu sisään työtilaasi Apple ID-tilillä</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Ota tämä sovellus käyttöön yhdistääksesi DropBox-tilisi Asiakirjat-mobuulissa. Pystyt hallitsemaan, muokkaamaan ja jakamaan tiedostoja DropBoxista {LogoText}-käyttäjien kanssa. {0}Kirjaudu sisään tilillesi Dropboxin Kehittäjät-verkkosivustolla ja luo uusi sovellus {LogoText}-integraatioon. Syötä saamasi tiedot alle:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Sovellusavain</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox avain</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Sovelluksen salaisuus</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1185,6 +1188,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Tekoälyagenttien määrän ei tulisi ylittää {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Tekoälyagenttien, tietokantojen ja taitokokoelmien yhteismäärän ei tulisi ylittää {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI-haku</value>
   </data>
@@ -1441,6 +1447,9 @@
     <value>Käytä tekoälyhakukonetta rikastaaksesi tekoälykeskusteluja reaaliaikaisella tiedolla internetistä</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Yritys</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Yritys</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

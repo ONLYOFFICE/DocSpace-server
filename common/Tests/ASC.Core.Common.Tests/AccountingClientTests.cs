@@ -74,6 +74,61 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task CloseCustomerSession_PostsToSessionClosePathWithTheIdInIt()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NoContent, ""));
+
+        await client.CloseCustomerSessionAsync(42);
+
+        handler.LastMethod.Should().Be(HttpMethod.Post);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/42/close");
+        handler.LastUri.Query.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExtendCustomerSession_PostsTheDurationInTheBodyToSessionExtendPath()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"sessionId":42,"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        var session = await client.ExtendCustomerSessionAsync(42, 600);
+
+        handler.LastMethod.Should().Be(HttpMethod.Post);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/42/extend");
+        handler.LastUri.Query.Should().BeEmpty();
+
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        body.RootElement.GetProperty("duration").GetInt32().Should().Be(600);
+        session.SessionId.Should().Be(42);
+    }
+
+    [Fact]
+    public async Task Session_IdAboveTheIntRange_IsReadAndSentWhole()
+    {
+        // The accounting service numbers its sessions as int64.
+        const long sessionId = 2147483648L;
+        var (client, handler) = CreateAccountingClient(request => request.Uri.AbsolutePath.EndsWith("/close", StringComparison.Ordinal)
+            ? Reply(HttpStatusCode.NoContent, "")
+            : Reply(HttpStatusCode.OK, $$"""{"sessionId":{{sessionId}},"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        var opened = await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+        var extended = await client.ExtendCustomerSessionAsync(opened.SessionId, 600);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/2147483648/extend");
+
+        await client.CompleteCustomerSessionAsync("portal-1", "backup", extended.SessionId, 1, "3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+        using (var body = JsonDocument.Parse(handler.LastRequestBody!))
+        {
+            body.RootElement.GetProperty("sessionId").GetInt64().Should().Be(sessionId);
+        }
+
+        await client.CloseCustomerSessionAsync(opened.SessionId);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/2147483648/close");
+
+        opened.SessionId.Should().Be(sessionId);
+        extended.SessionId.Should().Be(sessionId);
+    }
+
+    [Fact]
     public async Task GetProductPriceInfo_SendsNamesInOneRequest_AndLeavesUnknownServicesOut()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, ServicesPage(totalQuantity: 2,
@@ -152,7 +207,7 @@ public class AccountingClientTests
         var balance = await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/portal-1/balance");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/by-name/portal-1/balance");
 
         balance.AccountNumber.Should().Be(42);
         balance.AccountCurrency.Should().Be("USD");
@@ -169,7 +224,7 @@ public class AccountingClientTests
 
         await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
 
-        handler.LastUri!.PathAndQuery.Should().Be("/customer/portal-1/balance");
+        handler.LastUri!.PathAndQuery.Should().Be("/customer/by-name/portal-1/balance");
     }
 
     [Fact]
@@ -261,13 +316,40 @@ public class AccountingClientTests
     [Fact]
     public async Task GetRequest_IsNotRetried_WhenCustomerNotFound()
     {
-        // A 400 "customer not found" on a GET is a definitive result - it must not be retried.
-        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest, "Customer not found"));
+        // A 404 "customer not found" on a customer read is a definitive result - it must not be retried.
+        var (client, handler) = CreateAccountingClient(_ => CustomerNotFound());
 
         var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowExactlyAsync<AccountingCustomerNotFoundException>();
         handler.CallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetRequest_BadRequestThatNamesNothingMissing_IsRetried()
+    {
+        // Only a 400 that says "not found" is definitive; any other 400 of a GET is asked again.
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"title":"Bad request","status":400,"detail":"The request is not valid"}"""));
+
+        var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<AccountingException>();
+        handler.CallCount.Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData("""{"title":"Resource not found","status":404}""")]
+    [InlineData("""{"title":"Resource not found","status":404,"detail":"Customer 'portal-1' has no wallet","code":"not_found"}""")]
+    public async Task GetRequest_NotFoundOfSomethingElse_ThrowsNotFoundAfterRetries(string body)
+    {
+        // Only a 404 that names a missing customer is one; any other 404 stays a missing resource and is retried.
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NotFound, body));
+
+        var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowExactlyAsync<AccountingNotFoundException>();
+        handler.CallCount.Should().Be(3);
     }
 
     [Fact]

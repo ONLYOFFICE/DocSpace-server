@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -294,7 +294,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     /// </summary>
     /// <param name="portalId">The portal the code is redeemed for.</param>
     /// <param name="promoCode">The promo code as the user entered it.</param>
-    /// <param name="initiator">The e-mail of the user who redeems the code, kept in the billing audit.</param>
+    /// <param name="initiator">The id of the user who redeems the code.</param>
     public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator)
     {
         EnsureConfigured();
@@ -494,7 +494,7 @@ public class PromoCodeRequestDto : BillingPortalRequestDto
     /// <summary>The promo code as the user entered it, without surrounding spaces.</summary>
     public List<string> Code { get; set; }
 
-    /// <summary>The e-mail of the user who redeems the code, kept in the billing audit.</summary>
+    /// <summary>The id of the user who redeems the code.</summary>
     public List<string> Initiator { get; set; }
 }
 
@@ -674,9 +674,12 @@ public static class BillingHttpClientExtension
             return new BillingPromoCodeException(reason);
         }
 
+        // Callers take "cannot find" as an answer (no customer, no payments, no invoice). Billing gives it with 200 OK;
+        // a 4xx is still billing's answer about the request, but under a 5xx, a timeout (408) or a rate limit (429) the
+        // outcome is unknown, so the same body is an ordinary billing failure there.
         if (content.StartsWith(ErrorMarker, StringComparison.OrdinalIgnoreCase))
         {
-            return content.Contains(NotFoundMarker)
+            return IsAnswerStatus(response.StatusCode) && content.Contains(NotFoundMarker)
                 ? new BillingNotFoundException(content)
                 : new BillingException(content);
         }
@@ -687,6 +690,12 @@ public static class BillingHttpClientExtension
         }
 
         return null;
+    }
+
+    // Whether a status carries billing's answer about the request rather than an unknown outcome.
+    internal static bool IsAnswerStatus(HttpStatusCode status)
+    {
+        return (int)status < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
     }
 
     // A refused promo code is answered as {"Message":"error: promo_not_found"}, possibly with the reason in "Code" as well.

@@ -435,7 +435,7 @@ take no folder in the section root (403) and are deleted outright.
 
 #### Scenario: Settings that do not apply
 
-- **WHEN** the owner creates a project with `quota`, sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
+- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
 - **THEN** the system answers 400 and nothing is created or changed
 
 #### Scenario: Section listing
@@ -452,7 +452,7 @@ take no folder in the section root (403) and are deleted outright.
 
 An Instructions room SHALL offer the Room manager, Content creator, Editor and Viewer roles, a Knowledge room
 the same without Editor, an AI project only Content creator. Every member reads the project; a member SHALL NOT
-edit it, its owner does; a non-member other than a DocSpace admin SHALL NOT read its model, sources or skills
+edit it, its owner does; a non-member, a DocSpace admin included, SHALL NOT read its model, sources or skills
 (403).
 
 #### Scenario: Content creator reads, does not write
@@ -460,10 +460,31 @@ edit it, its owner does; a non-member other than a DocSpace admin SHALL NOT read
 - **WHEN** a Content creator of the project reads the project model and then sets it
 - **THEN** the read answers 200 and the write 403
 
+### Requirement: A DocSpace admin outside an AI project
+
+A DocSpace admin, the portal owner included, SHALL have no access to a project they neither created nor are a
+member of: the AI rooms section SHALL NOT list it to them, and `getRoomInfo`, `pinRoom` and `changeFileOwner` on
+it SHALL answer 403. Invited to the project, the admin SHALL see it as any member does.
+
 #### Scenario: DocSpace admin outside the project
 
-- **WHEN** a DocSpace admin who is not a member of a project calls `getProjectModel`, `getProjectSources` and `getRoomSkills` for it
-- **THEN** each call answers 200
+- **WHEN** a DocSpace admin who is not a member of a project calls `getRoomInfo`, `getProjectModel`, `getProjectSources` and `getRoomSkills` for it
+- **THEN** each call answers 403
+
+#### Scenario: DocSpace admin takes a Room admin's project
+
+- **WHEN** a DocSpace admin who is not a member of a Room admin's project calls `changeFileOwner` to become its owner
+- **THEN** the system answers 403 and the Room admin stays its owner
+
+#### Scenario: DocSpace admin lists the AI rooms section
+
+- **WHEN** the owner creates a project and an Instructions room, and a DocSpace admin who is not a member of the project lists the AI rooms section
+- **THEN** the Instructions room is listed to the admin and the project is not, while the owner's listing holds both
+
+#### Scenario: DocSpace admin invited to the project
+
+- **WHEN** the owner invites a DocSpace admin to a project as Content creator and the admin lists the AI rooms section and reads the project
+- **THEN** the project is listed and the read answers 200
 
 ### Requirement: Users only in an AI project
 
@@ -709,8 +730,8 @@ message is appended.
 
 `entityId` of `aiThreadsCreate` SHALL be checked and, an AI project excepted, never used as a partition: omitted, null, empty or 0 is
 the ordinary case; a value naming no folder, a malformed one included, 404; a folder the caller cannot open
-403; any accessible folder is accepted, Read in a room sufficing. An AI project SHALL refuse a Room admin or
-a User who is not its member (403).
+403; any accessible folder is accepted, Read in a room sufficing. An AI project SHALL refuse a caller who is not
+its member (403), a DocSpace admin included.
 
 #### Scenario: Non-member of a room
 
@@ -724,7 +745,7 @@ a User who is not its member (403).
 
 #### Scenario: Outsider of a project
 
-- **WHEN** a Room admin or a User who is not in a project starts a thread with it as `entityId`
+- **WHEN** a DocSpace admin, a Room admin or a User who is not in a project starts a thread with it as `entityId`
 - **THEN** the system answers 403
 
 ### Requirement: Thread privacy
@@ -2220,13 +2241,13 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 
 ### Requirement: Used space of a project
 
-The project's `usedSpace` SHALL be null for a caller who may not edit the project, a DocSpace admin outside it
-included, and sorting the AI rooms root by `UsedSpace` SHALL order projects by title.
+The project's `usedSpace` SHALL be null for a member who may not edit the project, and sorting the AI rooms root
+by `UsedSpace` SHALL order projects by title.
 
 #### Scenario: Used space of a project
 
-- **WHEN** a member uploads a file into a project, and another member, the project's owner and a DocSpace admin each call `getRoomInfo`
-- **THEN** `usedSpace` is positive for the owner and null for the member and the admin
+- **WHEN** a member uploads a file into a project, and another member and the project's owner each call `getRoomInfo`
+- **THEN** `usedSpace` is positive for the owner and null for the member
 
 #### Scenario: Used space in a room webhook
 
@@ -2241,14 +2262,19 @@ included, and sorting the AI rooms root by `UsedSpace` SHALL order projects by t
 ### Requirement: The contents of a project are not listed
 
 `getFolderByFolderId` of an AI project SHALL answer no files, no folders and total 0, `getFolders` an empty
-list, and a search inside the project nothing, to the creator of the files, the project's owner and a DocSpace
-admin alike. `getRoomInfo` of a project SHALL report `filesCount` and `foldersCount` 0. `getProjectSources`
+list, and a search inside the project nothing, to the creator of the files and the project's owner alike; a
+DocSpace admin outside the project SHALL be refused both with 403. `getRoomInfo` of a project SHALL report `filesCount` and `foldersCount` 0. `getProjectSources`
 and `getRoomSkills` of the project SHALL answer as they do for a project without files.
 
 #### Scenario: Listing a project that holds thread files
 
-- **WHEN** the creator of the files, the project's owner and a DocSpace admin each call `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
+- **WHEN** the creator of the files and the project's owner each call `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
 - **THEN** every answer holds no files and no folders, with total 0
+
+#### Scenario: DocSpace admin outside the project lists it
+
+- **WHEN** a DocSpace admin who is not a member calls `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
+- **THEN** both calls answer 403
 
 #### Scenario: Search inside the project
 
@@ -2275,7 +2301,7 @@ inside a project SHALL count in `total` of these listings.
 #### Scenario: Listing the AI rooms root
 
 - **WHEN** another member of the project, the project's owner and a DocSpace admin each call `getFolderByFolderId` and `searchFolder` of the AI rooms root, and `getFolderByFolderId` of the rooms root with `searchArea` AiHub, for a project with an artifact and a file not sent yet
-- **THEN** every answer lists the project and other rooms only, no file and no folder of a thread, with a total equal to the number of rooms listed
+- **THEN** every answer lists rooms only, no file and no folder of a thread, with a total equal to the number of rooms listed; the member's and the owner's answers list the project and the admin's does not
 
 #### Scenario: Filtering the AI rooms root by the title of a thread folder
 
@@ -2581,8 +2607,8 @@ the caller regains access.
 
 #### Scenario: DocSpace admin outside the project
 
-- **WHEN** a DocSpace admin who was never invited to two projects pins one of them
-- **THEN** `folders` of the AI rooms section of the admin's `getRootFolders` is empty, although the admin's listing of the section shows both
+- **WHEN** a DocSpace admin who was never invited to two projects tries to pin one of them and calls `getRootFolders`
+- **THEN** the pin answers 403, `folders` of the AI rooms section of the admin's `getRootFolders` is empty, and the admin's listing of the section shows neither
 
 #### Scenario: Creator of the project
 
@@ -2733,8 +2759,8 @@ an unknown one, an AI project, a room of another type. `count` SHALL be 1 to 100
 
 ### Requirement: Who is listed among the projects of a room
 
-`getRoomProjects` SHALL list a project only to a caller who may read it: a DocSpace admin, the creator of the
-project, or a member who holds a role of their own in it. A project the caller may not read SHALL be left out
+`getRoomProjects` SHALL list a project only to a caller who may read it: the creator of the project, or a
+member who holds a role of their own in it, a DocSpace admin included. A project the caller may not read SHALL be left out
 of the page and of the total, while `linkedProjectsCount` of the room still counts it.
 
 #### Scenario: Member of one of two projects
@@ -2755,7 +2781,7 @@ of the page and of the total, while `linkedProjectsCount` of the room still coun
 #### Scenario: DocSpace admin outside the projects
 
 - **WHEN** a DocSpace admin who is a member of neither of the two projects that link a room calls `getRoomProjects` for the room
-- **THEN** the page holds both projects and the total is 2
+- **THEN** the page is empty and the total is 0
 
 #### Scenario: Creator of a project
 

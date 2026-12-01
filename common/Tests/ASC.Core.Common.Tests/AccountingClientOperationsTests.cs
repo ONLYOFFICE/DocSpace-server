@@ -64,7 +64,7 @@ public class AccountingClientOperationsTests
         await client.GetCustomerOperationsAsync("portal-1", filter);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/portal-1/operations");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/by-name/portal-1/operations");
 
         var query = ParseQuery(handler.LastUri);
         query["startDate"].Should().Be("2024-01-15T10:30:00.0000000Z");
@@ -97,12 +97,45 @@ public class AccountingClientOperationsTests
         await client.GetCustomerMonthlyUsageAsync("portal-1", filter);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/portal-1/usage/monthly");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/by-name/portal-1/usage/monthly");
 
         var query = ParseQuery(handler.LastUri);
         query["timeZone"].Should().Be("Europe/Riga");
         query["startDate"].Should().Be("2026-01-01T00:00:00.0000000Z");
         query["endDate"].Should().Be("2026-03-01T00:00:00.0000000Z");
+    }
+
+    [Fact]
+    public async Task GetCustomerOperations_TypeTheClientDoesNotKnow_ReadsAsUnknownAndKeepsThePage()
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"collection":[{"type":"Deposit"},{"type":"SubscriptionRefund"},{"type":"goodwillCredit"},{"type":4},{"type":99},{"type":"4"},{"type":null}],"totalQuantity":7}"""));
+
+        var report = await client.GetCustomerOperationsAsync("portal-1", new OperationFilter());
+
+        report.Collection.Select(operation => operation.Type).Should().Equal(
+            OperationType.Deposit, OperationType.Unknown, OperationType.GoodwillCredit, OperationType.Deposit,
+            OperationType.Unknown, OperationType.Unknown, OperationType.Unknown);
+    }
+
+    [Fact]
+    public void OperationType_OutsideTheAccountingAnswer_RefusesANameItDoesNotKnow()
+    {
+        // The tolerant reading is for the accounting answer only; a DocSpace request with a misspelt type stays a 400.
+        var act = () => JsonSerializer.Deserialize<OperationType>("\"GoodwilCredit\"", JsonSerializerOptions.Web);
+
+        act.Should().Throw<JsonException>();
+    }
+
+    [Fact]
+    public void OperationType_IsWrittenByName_InTheAccountingModelAndOutsideIt()
+    {
+        foreach (var type in Enum.GetValues<OperationType>())
+        {
+            JsonSerializer.Serialize(type, JsonSerializerOptions.Web).Should().Be($"\"{type}\"");
+            JsonSerializer.Serialize(new Operation { Type = type }, JsonSerializerOptions.Web)
+                .Should().Contain($"\"type\":\"{type}\"");
+        }
     }
 
     [Fact]
@@ -155,7 +188,7 @@ public class AccountingClientOperationsTests
         var calls = 0;
         var (client, _) = CreateAccountingClient(_ => ++calls == 1
             ? Reply(HttpStatusCode.OK, OperationsPage(count: 2, totalQuantity: 10))
-            : Reply(HttpStatusCode.BadRequest, "Customer not found"));
+            : CustomerNotFound());
 
         var act = async () =>
         {
@@ -187,7 +220,7 @@ public class AccountingClientOperationsTests
         }
 
         items.Should().Be(3);
-        paths.Should().Equal("/api/customer/portal-1/usage?offset=0", "/api/customer/portal-1/usage?offset=2");
+        paths.Should().Equal("/api/customer/by-name/portal-1/usage?offset=0", "/api/customer/by-name/portal-1/usage?offset=2");
     }
 
     // The usage report builds this filter from a JSON body, where an empty or blank value is not turned into null
