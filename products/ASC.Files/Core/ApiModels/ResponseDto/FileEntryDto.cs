@@ -584,7 +584,7 @@ public class FileEntryDtoHelper(
             if (linkId != Guid.Empty)
             {
                 var securityDao = _daoFactory.GetSecurityDao<string>();
-                var record = await securityDao.GetSharesAsync([linkId]).FirstOrDefaultAsync();
+                var record = await securityDao.GetShareKeyLinksAsync([linkId]).FirstOrDefaultAsync();
                 if (record != null)
                 {
                     var linkData = await _externalShare.GetLinkDataAsync(entry, record.Subject);

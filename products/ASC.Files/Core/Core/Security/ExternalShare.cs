@@ -48,6 +48,8 @@ public class ExternalShare(
 {
     private ExternalSessionSnapshot _snapshot;
     private string _dbKey;
+    // a memo of one scope, not a cache: whether an id names a share-key link, kept for one request or operation
+    private readonly ConcurrentDictionary<Guid, bool> _shareKeyLinks = new();
     private const string RoomLinkPattern = "rooms/share?key={0}";
 
     public async Task<LinkData> GetLinkDataAsync<T>(FileEntry<T> entry, Guid linkId)
@@ -90,7 +92,7 @@ public class ExternalShare(
 
     public async Task<Status> ValidateAsync(Guid linkId, bool isAuthenticated)
     {
-        var record = await daoFactory.GetSecurityDao<string>().GetSharesAsync([linkId]).FirstOrDefaultAsync();
+        var record = await daoFactory.GetSecurityDao<string>().GetShareKeyLinksAsync([linkId]).FirstOrDefaultAsync();
 
         return record == null ? Status.Invalid : await ValidateRecordAsync(record, null, isAuthenticated);
     }
@@ -237,6 +239,70 @@ public class ExternalShare(
 
         var data = await ParseShareKeyAsync(key);
         return data?.Id ?? Guid.Empty;
+    }
+
+    /// <summary>
+    /// The id of the request's share key when it names a link a share key may name (<see cref="ShareKeyLink"/>),
+    /// otherwise <see cref="Guid.Empty"/>. Answered through <see cref="GetShareKeyLinkIdsAsync"/>.
+    /// </summary>
+    public async Task<Guid> GetShareKeyLinkIdAsync()
+    {
+        var linkId = await GetLinkIdAsync();
+        if (linkId == Guid.Empty)
+        {
+            return Guid.Empty;
+        }
+
+        var links = await GetShareKeyLinkIdsAsync([linkId]);
+
+        return links.Contains(linkId) ? linkId : Guid.Empty;
+    }
+
+    /// <summary>
+    /// The ids among these that name a link a share key may name (<see cref="ShareKeyLink"/>). The answer for an id
+    /// is kept for the lifetime of this instance (one request or one background operation), so the checks of later
+    /// entries do not ask the database again for an id already answered.
+    /// </summary>
+    public async Task<HashSet<Guid>> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids)
+    {
+        var result = new HashSet<Guid>();
+        var unknown = new List<Guid>();
+
+        foreach (var id in ids.Distinct())
+        {
+            if (id == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (!_shareKeyLinks.TryGetValue(id, out var isShareKeyLink))
+            {
+                unknown.Add(id);
+            }
+            else if (isShareKeyLink)
+            {
+                result.Add(id);
+            }
+        }
+
+        if (unknown.Count == 0)
+        {
+            return result;
+        }
+
+        var found = await daoFactory.GetSecurityDao<string>().GetShareKeyLinkIdsAsync(unknown).ToHashSetAsync();
+        foreach (var id in unknown)
+        {
+            var isShareKeyLink = found.Contains(id);
+            _shareKeyLinks.TryAdd(id, isShareKeyLink);
+
+            if (isShareKeyLink)
+            {
+                result.Add(id);
+            }
+        }
+
+        return result;
     }
 
     public Guid GetSessionId()
