@@ -1615,6 +1615,18 @@ background pass and be gone after it; a linked attachment SHALL stay.
 - **WHEN** the AI Tools service is off on a hosted portal
 - **THEN** the whole draft lifecycle still works
 
+### Requirement: Files of drafts dropped in a chat of an AI project
+
+Deleting a draft through the chat service SHALL also delete its file while that file still lies right in an AI
+project room: a device upload or a copy made for a chat of the project, which no message names yet. The file SHALL
+skip the trash, and a failure SHALL leave it in place without failing the delete. A file in a thread's folder or
+anywhere else SHALL stay.
+
+#### Scenario: Draft dropped in a chat of an AI project
+
+- **WHEN** the owner removes a draft whose file still lies in the room of an AI project, and attaches the same file again
+- **THEN** the dropped file is deleted with the draft, so the new one keeps the file's own name instead of "name (1)"
+
 ### Requirement: Linking attachments to a message
 
 `aiAttachmentsLinkToMessage` SHALL bind the caller's drafts to a message of the caller's thread so they are
