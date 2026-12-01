@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Liczba asystentów AI nie powinna przekraczać {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Łączna liczba asystentów AI, baz wiedzy i zestawów umiejętności nie powinna przekraczać {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Wyszukiwanie AI</value>
   </data>

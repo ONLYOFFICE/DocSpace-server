@@ -22467,7 +22467,7 @@
           "Settings / Quota"
         ],
         "summary": "Save the AI Agent quota settings",
-        "description": "Sets the default storage quota for AI agents of the portal, the starting limit of each new agent. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the\r\nplan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can\r\nrepeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new agents. A\r\nzero or negative size saves 0. It returns the saved settings, not the usage of agents. The call returns 400 if\r\n`defaultQuota` is not a JSON number. A number that is not a whole 64-bit number also returns 400. A size over\r\nthe storage quota of the portal also returns 400.",
+        "description": "Sets the default storage quota of the AI rooms section. It limits each AI agent, knowledge base and skill set\r\nwithout a limit of its own. Requires the EditPortalSettings permission, which the portal owner and DocSpace\r\nadmins have. Other callers get 403. If the plan of a SaaS portal lacks the statistics feature, the call\r\nreturns 402. The call changes data. You can repeat it with the same body. If `enableQuota` is false, the\r\nportal does not limit these rooms. A zero or negative size saves 0. It returns the saved settings, not the\r\nusage of the rooms. The call returns 400 if `defaultQuota` is not a JSON number. A number that is not a\r\nwhole 64-bit number also returns 400. A size over the storage quota of the portal also returns 400.",
         "operationId": "saveAiAgentQuotaSettings",
         "requestBody": {
           "content": {

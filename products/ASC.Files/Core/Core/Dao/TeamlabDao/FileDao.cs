@@ -568,8 +568,8 @@ internal class FileDao(
             quotaLockKey = $"room_{roomId}";
             currentRoom = await folderDao.GetFolderAsync(roomId);
             // a room changes its type only when the agent migration turns an AI agent into a Knowledge room (ClaimAiAgentRoomAsync),
-            // which takes no quota lock; an upload racing with that conversion is checked against the AI agent quota settings
-            roomQuotaSettings = currentRoom.FolderType is FolderType.AiRoom
+            // which takes no quota lock; an upload racing with that conversion may still be checked against the room quota settings
+            roomQuotaSettings = currentRoom.FolderType.IsAiHubRoom()
                 ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
         }
@@ -599,7 +599,7 @@ internal class FileDao(
                         if ((roomQuotaLimit * 2 < currentRoom.Counter + file.ContentLength) || roomQuotaLimit < currentRoom.Counter)
                         {
                             await filesMessageService.SendAsync(MessageAction.FileNotSavedDueToRoomQuota, file, MessageInitiator.DocsService, currentRoom.Title, file.Title);
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
                         }
 
                         await quotaSocketManager.RoomQuotaExceededAsync(roomId);
@@ -1481,7 +1481,7 @@ internal class FileDao(
         if (toRoomId != -1 && fromRoomId != toRoomId)
         {
             var toRoom = toFolder.IsRoom ? toFolder : await folderDao.GetFolderAsync(toRoomId);
-            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType is FolderType.AiRoom
+            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType.IsAiHubRoom()
                    ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -1491,7 +1491,7 @@ internal class FileDao(
                 {
                     if (roomQuotaLimit - toRoom.Counter < fileContentLength)
                     {
-                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiRoom);
+                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiProjectRoom);
                     }
                 }
             }

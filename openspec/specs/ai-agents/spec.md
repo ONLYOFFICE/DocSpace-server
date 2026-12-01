@@ -435,7 +435,7 @@ take no folder in the section root (403) and are deleted outright.
 
 #### Scenario: Settings that do not apply
 
-- **WHEN** the owner creates a project with `quota`, sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
+- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
 - **THEN** the system answers 400 and nothing is created or changed
 
 #### Scenario: Section listing

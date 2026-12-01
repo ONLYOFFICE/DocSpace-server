@@ -35,8 +35,8 @@ namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
 /// <c>POST files/owner</c> naming an AI project: only an active DocSpace admin or Room admin becomes its owner, and
-/// only the owner or an admin hands it over. The previous owner is given a role in the project, and the role the
-/// handover offers is <c>RoomManager</c>, which a project does not have (Bug 85475).
+/// only the owner or an admin hands it over. The previous owner stays in the project as Content creator, the only
+/// role a project offers.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
@@ -48,9 +48,10 @@ public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fix
             TestContext.Current.CancellationToken);
 
     /// <summary>
-    /// <c>FileStorageService.ChangeOwnerAsync</c> gives the previous owner <c>RoomManager</c> by default, a role
-    /// <c>AvailableRoomAccesses</c> does not offer for an AI project, so the handover answers 403 "The role is not
-    /// available for this user type" (c17aaf7877 took the role away from the project).
+    /// <c>FileStorageService.ChangeOwnerAsync</c> gave the previous owner <c>RoomManager</c>, a role
+    /// <c>AvailableRoomAccesses</c> no longer offered for an AI project after c17aaf7877, so the handover answered 403
+    /// "The role is not available for this user type". It now gives the previous owner of a project
+    /// <c>ContentCreator</c>.
     /// </summary>
     [Fact]
     [Trait("Bug", "85475")]
@@ -72,6 +73,9 @@ public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fix
         // Assert
         changed.Should().Be(200);
         (await RoomInfoAsOwnerAsync(projectId)).CreatedBy.Id.Should().Be(admin.Id);
+        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(projectId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        shares.Should().ContainSingle(share => share.SharedToUser != null && share.SharedToUser.Id == Owner.Id)
+            .Which.Access.Should().Be(FileShare.ContentCreator, "a project offers no Room manager, so the former owner stays as Content creator");
 
         await ActAsync(admin);
         (await ProjectModelAsync(projectId, admin)).Should().Be(chat.Id, "changing the owner leaves the model as it was");

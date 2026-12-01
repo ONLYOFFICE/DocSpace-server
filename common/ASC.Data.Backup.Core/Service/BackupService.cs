@@ -68,7 +68,7 @@ public class BackupService(
     /// </summary>
     public const string LocalStorageStandaloneOnly = "backup can not use local storage on a portal that is not a standalone installation";
 
-    public async Task<string> StartBackupAsync(BackupStorageType storageType, Dictionary<string, string> storageParams, string serverBaseUri, bool dump, bool enqueueTask = true, string taskId = null, int billingSessionId = 0, DateTime billingSessionExpire = default, IDictionary<string, string> headers = null)
+    public async Task<string> StartBackupAsync(BackupStorageType storageType, Dictionary<string, string> storageParams, string serverBaseUri, bool dump, bool enqueueTask = true, string taskId = null, long billingSessionId = 0, DateTime billingSessionExpire = default, IDictionary<string, string> headers = null)
     {
         await DemandPermissionsBackupAsync();
 
@@ -491,7 +491,7 @@ public class BackupService(
         return result;
     }
 
-    public async Task<bool> CloseCustomerSessionForBackupAsync(int tenantId, int sessionId)
+    public async Task<bool> CloseCustomerSessionForBackupAsync(int tenantId, long sessionId)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {
@@ -509,7 +509,7 @@ public class BackupService(
         return result;
     }
 
-    public async Task<Session> ExtendCustomerSessionForBackupAsync(int tenantId, int sessionId)
+    public async Task<Session> ExtendCustomerSessionForBackupAsync(int tenantId, long sessionId)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {
@@ -527,7 +527,7 @@ public class BackupService(
         return result;
     }
 
-    public async Task<bool> CompleteCustomerSessionForBackupAsync(int tenantId, int sessionId, string customerParticipantName, Dictionary<string, string> metadata = null)
+    public async Task<bool> CompleteCustomerSessionForBackupAsync(int tenantId, long sessionId, string customerParticipantName, Dictionary<string, string> metadata = null)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {

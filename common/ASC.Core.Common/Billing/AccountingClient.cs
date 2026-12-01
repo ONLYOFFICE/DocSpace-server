@@ -69,21 +69,21 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
         return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration));
     }
 
-    public async Task CloseCustomerSessionAsync(int sessionId)
+    public async Task CloseCustomerSessionAsync(long sessionId)
     {
         EnsureConfigured();
 
         await accountingApi.CloseCustomerSessionAsync(sessionId);
     }
 
-    public async Task<Session> ExtendCustomerSessionAsync(int sessionId, int duration)
+    public async Task<Session> ExtendCustomerSessionAsync(long sessionId, int duration)
     {
         EnsureConfigured();
 
-        return await accountingApi.ExtendCustomerSessionAsync(sessionId, duration);
+        return await accountingApi.ExtendCustomerSessionAsync(sessionId, new SessionExtendOperation(duration));
     }
 
-    public async Task CompleteCustomerSessionAsync(string portalId, string serviceName, int sessionId, int quantity,
+    public async Task CompleteCustomerSessionAsync(string portalId, string serviceName, long sessionId, int quantity,
         string customerParticipantName, Dictionary<string, string> metadata = null)
     {
         EnsureConfigured();
@@ -274,7 +274,7 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     {
         EnsureConfigured();
 
-        return await accountingApi.UpdateServiceLimitAsync(new ServiceLimitUpdateOperation(id, amountValue, quantityValue, enabled));
+        return await accountingApi.UpdateServiceLimitAsync(id, new ServiceLimitUpdateOperation(amountValue, quantityValue, enabled));
     }
 
     /// <summary>
@@ -434,6 +434,52 @@ public enum OperationType
     /// </summary>
     [Description("The unspent rest of a bonus credit written off when the credit expires")]
     GoodwillExpiration
+}
+
+/// <summary>
+/// Reads <see cref="Operation.Type"/> from the accounting answer: a name this enum has (in any case) or a number it
+/// defines reads as that member, and anything else - a name this enum does not know yet, an undefined number, a null -
+/// reads as <see cref="OperationType.Unknown"/> instead of failing the whole page. The accounting service adds operation
+/// types on its own schedule, and one new row must not hide the history of a portal. Writes the name. It is put on the
+/// property of the accounting model only: everywhere else, the API requests of DocSpace among them, the enum keeps
+/// <see cref="JsonStringEnumConverter"/>, which refuses a name it does not know.
+/// </summary>
+internal sealed class TolerantOperationTypeConverter : JsonConverter<OperationType>
+{
+    public override OperationType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.String:
+                // Only a member name matches; a number written as a string reads as Unknown.
+                var text = reader.GetString();
+
+                foreach (var name in Enum.GetNames<OperationType>())
+                {
+                    if (string.Equals(name, text, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Enum.Parse<OperationType>(name);
+                    }
+                }
+
+                return OperationType.Unknown;
+
+            case JsonTokenType.Number when reader.TryGetInt32(out var number) && Enum.IsDefined((OperationType)number):
+                return (OperationType)number;
+
+            case JsonTokenType.Number:
+            case JsonTokenType.Null:
+                return OperationType.Unknown;
+
+            default:
+                throw new JsonException($"Unexpected token {reader.TokenType} for {nameof(OperationType)}");
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, OperationType value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value.ToString());
+    }
 }
 
 /// <summary>
@@ -903,7 +949,7 @@ public class Session
     /// <summary>
     /// Unique identifier of the session.
     /// </summary>
-    public int SessionId { get; init; }
+    public long SessionId { get; init; }
 
     /// <summary>
     /// Amount reserved for the session.
@@ -1404,9 +1450,10 @@ public class Operation
     public string ParticipantName { get; set; }
 
     /// <summary>
-    /// Type of the operation
+    /// Type of the operation; Unknown for a type this version does not know.
     /// </summary>
     /// <example>Unknown</example>
+    [JsonConverter(typeof(TolerantOperationTypeConverter))]
     public OperationType Type { get; set; }
 
     /// <summary>
@@ -1853,7 +1900,6 @@ public record ServiceLimitCreateOperation(
     ServiceLimitPeriod Period);
 
 public record ServiceLimitUpdateOperation(
-    int Id,
     decimal? AmountValue,
     int? QuantityValue,
     bool? Enabled);
@@ -1873,10 +1919,12 @@ public record SessionOpenOperation(
     int Quantity,
     int Duration);
 
+public record SessionExtendOperation(int Duration);
+
 public record SessionCompleteOperation(
     string CustomerName,
     string ServiceName,
-    int SessionId,
+    long SessionId,
     int Quantity,
     string CustomerParticipantName,
     Dictionary<string, string> Metadata);
@@ -1950,14 +1998,16 @@ public static class AccountingHttpClientExtension
                         }
 
                         // A missing service limit is a definitive result ("no limit is set"), so its 404 is not retried.
-                        // Other 404s are retried: a customer created a moment ago may not be visible yet.
                         if (response.StatusCode == HttpStatusCode.NotFound && IsServiceLimitRequest(response.RequestMessage))
                         {
                             return false;
                         }
 
                         // "Customer not found" is a definitive result, not a transient error - retrying won't change it.
-                        if (response.StatusCode == HttpStatusCode.BadRequest)
+                        // A 404 counts as one only when its detail names a missing customer ("Customer '...' not
+                        // found"); a 400 counts whenever its body says "not found", whatever it names. Every other 404
+                        // and 400 of a GET is retried.
+                        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
                             return !IsCustomerNotFound(response.StatusCode, content);
@@ -2019,12 +2069,21 @@ public static class AccountingHttpClientExtension
         var detail = GetProblemDetail(content);
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
-        // On the service limit paths a 400 "not found" may name something other than the customer - a service group the
-        // accounting service does not have - and reporting that as a missing customer would hide the real reason.
+        // A missing customer is a 404 whose detail names the customer ("Customer '...' not found"), or any 400 whose body
+        // says "not found", whatever it names. On the service limit operations the detail has to start with "Customer":
+        // there a "not found" may name something else - a service group the accounting service does not have, a limit -
+        // and reporting that as a missing customer would hide the real reason.
         if (IsCustomerNotFound(response.StatusCode, content) &&
             (!serviceLimitRequest || detail.StartsWith("Customer", StringComparison.OrdinalIgnoreCase)))
         {
             return new AccountingCustomerNotFoundException();
+        }
+
+        // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
+        // limit, and is reported as the bad request the older routes answered with 400.
+        if (response.StatusCode == HttpStatusCode.NotFound && serviceLimitRequest && IsServiceGroupNotFound(detail))
+        {
+            return new AccountingBadRequestException(detail);
         }
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -2032,8 +2091,9 @@ public static class AccountingHttpClientExtension
             return new AccountingNotFoundException($"Accounting resource not found {content}");
         }
 
-        // A limit that does not exist is answered with 404 on a read but with 400 on an update or a deletion; both mean
-        // the same, and only this one 400 must not be confused with a threshold the accounting service rejects.
+        // A limit that does not exist is a 404 (taken above) or, from the older PUT serviceLimit with the id in the body,
+        // a 400 "Service limit '...' not found". Both mean the same, and only this one 400 must not be confused with a
+        // threshold the accounting service rejects.
         if (response.StatusCode == HttpStatusCode.BadRequest && serviceLimitRequest && IsServiceLimitNotFound(detail))
         {
             return new AccountingNotFoundException($"Accounting resource not found {content}");
@@ -2099,7 +2159,7 @@ public static class AccountingHttpClientExtension
         return content;
     }
 
-    // Both /serviceLimit itself (create, update) and every path below it.
+    // Both /serviceLimit itself (create) and every path below it.
     private static bool IsServiceLimitRequest(HttpRequestMessage request)
     {
         var path = request?.RequestUri?.AbsolutePath;
@@ -2115,10 +2175,26 @@ public static class AccountingHttpClientExtension
                detail.Contains("not found", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsServiceGroupNotFound(string detail)
+    {
+        return detail.StartsWith("Service group", StringComparison.OrdinalIgnoreCase) &&
+               detail.Contains("not found", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsCustomerNotFound(HttpStatusCode status, string content)
     {
-        return status == HttpStatusCode.BadRequest &&
-               content.Contains("not found", StringComparison.OrdinalIgnoreCase);
+        return status switch
+        {
+            HttpStatusCode.BadRequest => content.Contains("not found", StringComparison.OrdinalIgnoreCase),
+            HttpStatusCode.NotFound => IsCustomerNotFoundDetail(GetProblemDetail(content)),
+            _ => false
+        };
+    }
+
+    private static bool IsCustomerNotFoundDetail(string detail)
+    {
+        return detail.StartsWith("Customer", StringComparison.OrdinalIgnoreCase) &&
+               detail.Contains("not found", StringComparison.OrdinalIgnoreCase);
     }
 
     // Registered in UrlParameterFormatterMap for bool only, so nullable and non-nullable booleans in both
