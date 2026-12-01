@@ -15,6 +15,8 @@ See proposal.md for the why. The design builds on these requirements:
   narrow further.
 - `portal-settings` "Reading the Content Security Policy": `getCspSettings`, which the proxy asks when it has no
   cached header.
+- `webhooks-and-api-keys` "Developer Tools access rule": `limitedAccessForUsers`, which refuses `createApiKey` to
+  members other than the owner and DocSpace admins.
 
 The web client loads exactly what `getWebPlugins` returns and keys every plugin by `name` and `pluginName`,
 so one page must never see two plugins with the same `name` or `pluginName`.
@@ -26,8 +28,8 @@ so one page must never see two plugins with the same `name` or `pluginName`.
   two: a name belongs to the higher level.
 - A personal plugin cannot change the portal state, the portal Content Security Policy or the socket events of
   the portal. Its changes do write the portal's audit events, as a portal plugin's do.
-- The administrators of a portal decide whether its members may install plugins, see what they installed, and
-  can switch a member's plugin off or delete it.
+- The administrators of a portal see what its members installed and can switch a member's plugin off or delete
+  it; limiting developer tools to administrators stops the uploads of the other members.
 - No schema change, no migration.
 
 **Non-Goals:**
@@ -37,20 +39,31 @@ so one page must never see two plugins with the same `name` or `pluginName`.
 
 ## Decisions
 
-### Two switches: the installation's and the portal's
+### One switch: the installation's
 
-The installation key `plugins:personal` (on unless set) decides whether personal plugins exist at all;
-`getPortalSettings` reports it as `plugins.personalAvailable`. A portal setting of its own
-(`PersonalWebPluginsSettings`, off for every portal until an administrator switches it on with
-`setPersonalWebPlugins`) decides whether they run on the portal; `plugins.personal` reports both together. Off
-hides the personal plugins of all members at once: they are neither listed nor loaded, their domains leave the
-member headers, and the calls with `personal=true` answer 403. Files and states stay, so switching on brings
-them back. The switch sends `s:change-personal-web-plugins` with `enabled` to the quota room every open client
-joins, so open pages load or unload the personal plugins without a reload.
+The installation key `plugins:personal` (on unless set, off while the storage configuration has no module for
+personal plugins) decides whether personal plugins exist, together with the caller's role: a guest never has
+them. `getPortalSettings` reports the key as `plugins.personal`. A portal has no setting of its own; the portal
+switch of earlier builds of this branch was dropped from the product. Off hides the personal plugins
+of all members at once: they are neither listed nor loaded, their domains leave the member headers, and the
+calls with `personal=true` answer 403. Files and states stay, so the services started with the key on again
+bring them back.
 
 There is no state "blocked by the administrator" for one plugin: a member would get round it by uploading the
-plugin under another name. The administrator's levers are the portal switch, a member's plugin switched off or
-deleted, and the member's account itself.
+plugin under another name. The administrator's levers are the developer tools limit below, a member's plugin
+switched off or deleted, and the member's account itself.
+
+### Developer tools limit personal uploads
+
+While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is on, a personal upload, a re-upload
+included, answers 403 to a caller who is neither the owner nor a DocSpace admin, the way `createApiKey` refuses
+a new key: a personal plugin runs the member's own code in the portal pages. As with API keys, what exists
+stays: the member's personal plugins are still listed and loaded, and the member can still switch and delete
+them, so the limit never takes away a plugin a member relies on; an administrator who wants one gone uses
+`setMemberWebPlugin` or `deleteMemberWebPlugin`. The check is part of the personal upload demand, which the
+controller runs before it reads the form and the manager runs again, so no upload path skips it. Portal uploads
+need the portal-settings right anyway. `plugins.personal` does not reflect the limit; a client reads it from
+`limitedAccessDevToolsForUsers` of `getPortalSettings`.
 
 ### Storage: a module of its own
 
@@ -87,9 +100,10 @@ an administrator's list, and a client renders both fields as a link and an image
 
 ### Order of the checks
 
-For a personal upload the controller checks the plugin switches, the personal switches and the guest rule before
-it reads the form, and the manager repeats them before it looks at `system`. A guest who sends
-`personal=true&system=true` gets 403; a member gets 400 "Changes to system plugins are prohibited".
+For a personal upload the controller checks the plugin switches, the personal switch, the guest rule and the
+developer tools limit before it reads the form, and the manager repeats them before it looks at `system`. A
+guest, or a member the developer tools limit refuses, who sends `personal=true&system=true` gets 403; any other
+member gets 400 "Changes to system plugins are prohibited".
 
 ### Shadowing is computed at read time
 
@@ -150,7 +164,7 @@ its own session's.
 - The generation, a random value per host key at `csp:{host}:personal`, replaces dropping entries one by one. A
   change that can alter a member header starts a new one on every host of the portal (its domains, its alias and
   the request host): a personal upload, switch or deletion that changes the domains of the caller's header, a
-  portal plugin upload or deletion (it can shadow a personal one), `setPersonalWebPlugins`, an administrator's
+  portal plugin upload or deletion (it can shadow a personal one), an administrator's
   switch or deletion of a member's plugin with domains, and a save of the portal policy, which every member header
   repeats. A personal change that moves no domain starts none, so it costs the other members nothing.
   A personal call that cannot read the caller's domains before or after its change counts them as changed and
@@ -181,8 +195,8 @@ The portal event `s:change-web-plugin` goes to the whole portal and names the pl
 use it. A personal upload, switch or deletion, and an administrator's switch or deletion of a member's plugin,
 send `s:change-personal-web-plugin` with `webPluginName` and `enabled` to the private room
 `{tenantId}-private-{userId}` of the member, which only the member's sockets join; the web client re-reads the
-member's own list on it and loads or unloads the plugin in every open tab. `setPersonalWebPlugins` sends
-`s:change-personal-web-plugins` to the quota room. A failure to send is logged and does not fail the call.
+member's own list on it and loads or unloads the plugin in every open tab. A failure to send is logged and does
+not fail the call.
 
 ### Restore of the personal folders
 
@@ -200,9 +214,8 @@ The `plugins` section is read once, through the repository's configuration helpe
 for every value and a warning for one that cannot be read or lies out of bounds; `0` gives the default with a
 warning. The extension and the list of asset extensions are read element by element as lowercase extensions with
 a leading dot. `csp:default:maxSize` is read the same way, once, `0` included. Personal plugins count as off for
-the installation while the storage configuration has no module for them, so the switch cannot reach a storage
-that fails every call. `getPortalSettings` fills `plugins`
-from these settings through a mapper and adds the portal switch.
+the installation while the storage configuration has no module for them, so they cannot reach a storage that
+fails every call. `getPortalSettings` fills `plugins` from these settings through a mapper.
 
 ## Risks / Trade-offs
 
@@ -261,14 +274,18 @@ from these settings through a mapper and adds the portal switch.
 - [The warning about a missing storage module is written even where plugins or personal plugins are switched off,
   and a member whose header stays over the limit adds a warning with each plugin list] → log noise only;
   follow-up.
-- [A member installs a malicious plugin from someone else] → it runs with that member's rights only; personal
-  plugins are off on a portal until an administrator switches them on, and the administrator sees and can remove
-  every member's plugin.
+- [A member installs a malicious plugin from someone else] → it runs with that member's rights only; an
+  administrator can limit developer tools to administrators to stop new uploads, and sees and can remove every
+  member's plugin.
+- [No portal switch: an administrator cannot hide the personal plugins already installed on one portal at once]
+  → `setMemberWebPlugin` and `deleteMemberWebPlugin` act on each plugin, the installation key on every portal;
+  a portal switch is a follow-up if one is asked for again.
 
 ## Migration Plan
 
-No data migration. Existing portal plugins, states and CSP domains are untouched; personal plugins are off on
-every portal until an administrator switches them on. A manifest stored by an earlier portal upload no longer
+No data migration. Existing portal plugins, states and CSP domains are untouched; personal plugins are on for
+the members other than guests of every portal of an installation that keeps `plugins:personal` on, as soon as
+it runs this version. A manifest stored by an earlier portal upload no longer
 applies its `enabled`, `settings` and `cssUrl`, so a portal plugin that had no state row and a manifest saying
 `"enabled": true` reads as off until an administrator switches it on.
 

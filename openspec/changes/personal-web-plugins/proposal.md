@@ -13,13 +13,16 @@ alone, while the administrator keeps control of what runs for the portal.
   `deleteWebPlugin`. With it, a member who is not a guest installs, lists, reads, switches and deletes plugins
   of their own, without the portal-settings right. The plugin runs for that member only, and its state and
   settings are kept in the member's own settings row.
-- For a personal upload, the plugin switches, the personal switch and the guest rule are checked before the
-  `system` flag and before the form is read: `personal=true&system=true` answers a member 400 and a guest 403.
-- Personal plugins have two switches. The installation's `plugins:personal` (on unless set) is reported as
-  `plugins.personalAvailable`; the portal's is set by an administrator with the new `setPersonalWebPlugins`
-  (`POST api/2.0/settings/personalwebplugins`) and is off on every portal until then. `plugins.personal`
-  reports both together. Switching the portal's off hides every member's personal plugins and keeps them, and
-  sends `s:change-personal-web-plugins` with `enabled` to the portal's clients.
+- For a personal upload, the plugin switches, the personal switch, the guest rule and the developer tools rule
+  below are checked before the `system` flag and before the form is read: `personal=true&system=true` answers a
+  guest, and a member the developer tools rule refuses, 403, and any other member 400.
+- Personal plugins follow the installation's `plugins:personal` (on unless set) and the caller's role alone, and
+  `getPortalSettings` reports that switch as `plugins.personal`. A portal has no setting of its own for them, so
+  every portal of an installation that keeps them on offers them to its members other than guests.
+- While the portal limits developer tools to administrators (`limitedAccessForUsers` of
+  `setTenantDevToolsAccessSettings`), a personal upload, a re-upload included, answers 403 "Access denied" to a
+  caller who is neither the owner nor a DocSpace admin, as `createApiKey` does. The personal plugins installed
+  before are still listed and loaded for their owner, who can still switch and delete them.
 - An administrator lists the personal plugins of all members (`getMembersWebPlugins`,
   `GET api/2.0/settings/personalwebplugins/plugins`), each with its member and without the member's settings,
   and switches one off or deletes it (`setMemberWebPlugin`, `deleteMemberWebPlugin`).
@@ -53,7 +56,7 @@ alone, while the administrator keeps control of what runs for the portal.
   cookie, `logout` among them, deletes it too. The member's header is cached for the proxy for a day under a key
   the proxy derives itself from the session cookie and the portal's generation of member headers; a personal
   upload, update or deletion that changes the caller's domains, a portal plugin upload or deletion, an
-  administrator's call on a member's plugin with domains, the personal switch and a save of the portal policy
+  administrator's call on a member's plugin with domains and a save of the portal policy
   start a new generation on every host of the portal, and after any other change the
   member's next plugin list writes the header again.
 - `WebPluginDto` carries `cspDomains`, an empty string for a plugin that declares none.
@@ -66,8 +69,7 @@ alone, while the administrator keeps control of what runs for the portal.
   only; the web client follows it in every open tab.
 - A restore or a transfer moves a member's personal plugin folder to the member's new user id, keeping the files
   private.
-- New audit events: "Personal web plugins enabled" and "disabled", "Personal web plugin of a user updated" and
-  "deleted".
+- New audit events: "Personal web plugin of a user updated" and "deleted".
 - `refreshWebPlugin` gets a request model of its own and does not take `personal`.
 
 ## Capabilities
@@ -79,12 +81,13 @@ None.
 ### Modified Capabilities
 
 - `plugins`: found by `addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`, `updateWebPlugin`,
-  `deleteWebPlugin`, `refreshWebPlugin`, `getPortalSettings` (`plugins`) and the new `setPersonalWebPlugins`,
-  `getMembersWebPlugins`, `setMemberWebPlugin` and `deleteMemberWebPlugin`. `logout` and the other responses
+  `deleteWebPlugin`, `refreshWebPlugin`, `getPortalSettings` (`plugins`), `setTenantDevToolsAccessSettings`
+  (`limitedAccessForUsers`) and the new `getMembersWebPlugins`, `setMemberWebPlugin` and
+  `deleteMemberWebPlugin`. `logout` and the other responses
   that clear the session cookie now also delete the `asc_personal_csp` cookie; no requirement governs `logout`,
   so the cookie requirement of `plugins` states it. The 403 texts of the delta quote what the API sends,
   "Access denied", where the main spec quotes the exception text. Requirements modified:
-  - "Installation-wide plugin switches" (the personal switch; the main spec names `GET api/2.0/settings`
+  - "Installation-wide plugin switches" (`plugins.personal`; the main spec names `GET api/2.0/settings`
     `getSettings`, which is the operationId of `GET api/2.0/apps/{id}/settings`, so the delta uses the published
     `getPortalSettings`);
   - "Listing the plugins of a portal" (personal plugins in the list, `personal`);
@@ -103,14 +106,18 @@ None.
   - "Audit trail of plugin changes" (personal changes write the same events; the new events);
   - "Plugins in backup and restore" (personal folders follow their owner's new id, private).
 
-  Requirements added: the switch for personal plugins and the portal switch, personal plugins, the personal
-  plugins of members for an administrator, the name rule between the levels, the personal count limit, personal
+  Requirements added: the switch for personal plugins, personal uploads while developer tools are limited,
+  personal plugins, the personal plugins of members for an administrator, the name rule between the levels, the personal count limit, personal
   plugin files served to their owner, the checks of personal `cspDomains`, the size limit of a member's header,
   the `asc_personal_csp` cookie, the header cached for a member.
 - `portal-settings`: found by `getCspSettings`. Requirement modified: "Reading the Content Security Policy"
   (no 304 for a request with `asc_personal_csp` from a caller who has personal domains); requirement added: "Personal domains in the policy
   header". `configureCsp` now also starts a new generation of member headers; "Configuring the Content Security
   Policy" and "Content Security Policy follows the domain" still hold as written.
+- `webhooks-and-api-keys`: reached by `setTenantDevToolsAccessSettings`, whose `limitedAccessForUsers` now also
+  refuses personal uploads to members other than the owner and DocSpace admins. Its "Developer Tools access
+  rule" names webhooks and API keys and still holds as written for them; the `plugins` delta states the rule for
+  personal plugins; no delta.
 - `portal-lifecycle`: reached by `deletePortal` and `PUT portal/portalrename`, which now also start a new
   generation of member headers under the old domain. Its requirements still hold as written; no delta.
 - `backup-and-restore`: the portal archive now also holds the `personalwebplugins` module. "Contents of a portal
@@ -146,14 +153,15 @@ None.
   Affected: installations that set such values; the shipped buildtools configuration sets positive values within
   the bounds, that same list and the module. Stored data: none.
 
-- **Installation-wide plugin switches** (`getPortalSettings`): new `plugins.personalAvailable` and
-  `plugins.personal` fields. `personal` is false on every portal until an administrator switches personal
-  plugins on with the new `setPersonalWebPlugins`, so no existing portal gets personal plugins without that
-  decision. No existing field changes. Affected: the SDKs and the OpenAPI document get the two fields on
-  `PluginsDto` and four new operations under `api/2.0/settings/personalwebplugins`; the web client (`../client`,
-  branch `feature/personal-plugins`) reads the fields and calls the operations; a new socket event
-  `s:change-personal-web-plugins`; the audit trail gets four new events. Backup and restore: the portal switch is
-  a portal setting and travels with the portal. Stored data: none.
+- **Installation-wide plugin switches** (`getPortalSettings`): new `plugins.personal` field, true unless the
+  installation switched personal plugins off or keeps no storage for them. Every existing portal of such an
+  installation offers personal plugins to its members other than guests once it runs this version, without an
+  administrator's decision. An administrator cannot switch them off for one portal: limiting developer tools to
+  administrators stops other members' uploads, and `setMemberWebPlugin` and `deleteMemberWebPlugin` act on a
+  member's plugin. No existing field changes. Affected: the SDKs and the OpenAPI document get the field on
+  `PluginsDto` and three new operations under `api/2.0/settings/personalwebplugins/plugins`; the web client
+  (`../client`, branch `feature/personal-plugins`) reads the field and calls the operations; the audit trail
+  gets two new events. Backup and restore, stored data: none.
 - **Listing the plugins of a portal** (`getWebPlugins`). A member with personal plugins gets them after the
   portal plugins, with `personal` true. The list can now hold more than 100 entries: the portal plugins plus
   the member's own. The answer can set or delete the `asc_personal_csp` cookie. Affected:
@@ -177,8 +185,11 @@ None.
   without a shipped `plugin.css` no longer shows in `cssUrl` (for `enabled` and `settings` see "Stored state of
   a plugin"). A personal upload that adds domains over the size limit of the member's policy header answers 403
   "CSP header size exceeds maximum allowed size of N bytes." with the plugin installed and on, and the cookie
-  left as it was, unless reading the member's domains before or after it failed. The answer of a personal upload can set or delete the `asc_personal_csp` cookie. Affected: the
-  web client, which uploads personal plugins from the profile's Plugins tab; plugin packages whose manifest
+  left as it was, unless reading the member's domains before or after it failed. The answer of a personal upload can set or delete the `asc_personal_csp` cookie.
+  While the portal limits developer tools to administrators, a personal upload by a caller who is neither the
+  owner nor a DocSpace admin answers 403 "Access denied"; portal uploads are unchanged. Affected: the
+  web client, which uploads personal plugins from the profile's Plugins tab and can read the limit from
+  `limitedAccessDevToolsForUsers` of `getPortalSettings`; plugin packages whose manifest
   carries a `cssUrl`; the SDKs and the OpenAPI document (the new query parameter). A manifest stored before no
   longer applies these fields either (see "Stored state of a plugin").
 - **Links of a plugin manifest** (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`). On every level, a
@@ -238,11 +249,11 @@ None.
   `s:change-personal-web-plugin` with `webPluginName` and `enabled` to the owner's private room, and the
   portal's clients get no event for it; before the branch an administrator's `personal=true` call sent the
   portal event for the portal plugin it changed. An administrator's switch or deletion of a member's plugin sends
-  the same event to the member, and `setPersonalWebPlugins` sends `s:change-personal-web-plugins` to the portal.
-  Affected: socket events (two new ones); the web client follows both.
+  the same event to the member.
+  Affected: socket events (one new one); the web client follows it.
 - **Audit trail of plugin changes**. A personal upload, update or deletion writes "Webplugin uploaded",
   "Webplugin updated" or "Webplugin deleted" in the portal's audit trail, with no mark that the plugin is
-  personal. The portal switch and an administrator's action on a member's plugin write the four new events.
+  personal. An administrator's action on a member's plugin writes the two new events.
   Affected: administrators who read the audit trail (`history-and-audit`); webhooks: none.
 - **Plugins in backup and restore**. The portal backup now also carries the `personalwebplugins` storage module.
   A restore moves `<oldUserId>/` to the user's new id through the user mapping and skips the files of a user it
@@ -256,6 +267,13 @@ None.
   other caller sees no change. The proxy (buildtools `feature/personal-plugins`) reads such a member's header
   from the cache under the key it derives from the session cookie, and asks the API only when it is missing.
   Affected: the proxy; the SDKs and the OpenAPI document: none (no field changes).
+- **Script address of a plugin** (`url` and `cssUrl` of every plugin operation). The `hash` query of an
+  uploaded plugin is now its upload time, where it was its `version`; a plugin placed in storage without an
+  upload keeps the `version`. A re-upload of the same version now gets a new address, where it kept the old one
+  and browsers ran the script they had cached. Affected: the web client, which built asset addresses from
+  `version` and showed a warning about the cache (both changed with this branch); the OpenAPI document (the
+  description of `url`); existing stored data: each installed plugin gets a new address once, so browsers
+  load its files again; backup and restore keep the upload time, so the address survives a restore.
 
 ### Deviations
 

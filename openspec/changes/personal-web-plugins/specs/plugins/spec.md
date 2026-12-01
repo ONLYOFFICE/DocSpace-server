@@ -4,50 +4,51 @@
 
 ### Requirement: Switch for personal plugins
 
-`getPortalSettings` SHALL report to a signed-in caller `plugins.personalAvailable`, true unless the installation
-switched personal plugins off or keeps no storage for them, and `plugins.personal`, true only while they are available and an administrator switched them on
-for the portal, which a new portal has not. While plugins are on and `personal` is false, a guest's or member's
-call with `personal=true` SHALL answer 403 "Access denied", and `getWebPlugins` SHALL list no personal plugin.
+`getPortalSettings` SHALL report to a signed-in caller `plugins.personal`, true unless the installation
+switched personal plugins off or keeps no storage for them; no portal setting changes it. While plugins are on
+and `personal` is false, every call with `personal=true` SHALL answer 403 "Access denied" and `getWebPlugins`
+SHALL list no personal plugin. A guest's call with `personal=true` SHALL always answer 403 "Access denied".
 
 #### Scenario: New portal
 
 - **WHEN** a signed-in member calls `getPortalSettings` on a new portal of an installation that did not switch personal plugins off and keeps storage for them
-- **THEN** the answer carries `plugins.personalAvailable` true and `plugins.personal` false
+- **THEN** the answer carries `plugins.personal` true
+- **AND** a User's upload with `personal=true` answers 200 with no call of an administrator before it
 
 #### Scenario: Guest asks for personal plugins
 
 - **WHEN** plugins, their upload and personal plugins are on and a Guest uploads a package, lists, reads, updates with a valid body or deletes with `personal=true`
 - **THEN** the system answers 403 "Access denied"
 
-#### Scenario: Personal plugins switched off for the portal
-
-- **WHEN** plugins and their upload are on, an administrator switched personal plugins off, and a User uploads a package, lists, reads, updates with a valid body or deletes with `personal=true`
-- **THEN** the system answers 403 "Access denied"
-- **AND** the User's `getWebPlugins` without `personal` lists none of their personal plugins
-
 #### Scenario: Personal plugins switched off for the installation
 
-- **WHEN** the installation switched personal plugins off or keeps no storage for them
-- **THEN** `getPortalSettings` carries `plugins.personalAvailable` false and `plugins.personal` false, and `setPersonalWebPlugins` answers 403 "Access denied"
+- **WHEN** plugins and their upload are on, the installation switched personal plugins off or keeps no storage for them, and a User uploads a package, lists, reads, updates with a valid body or deletes with `personal=true`
+- **THEN** `getPortalSettings` carries `plugins.personal` false and each of these calls answers 403 "Access denied"
+- **AND** the User's `getWebPlugins` without `personal` lists none of their personal plugins
 
-### Requirement: Switching personal plugins for a portal
+### Requirement: Personal uploads while developer tools are limited
 
-`setPersonalWebPlugins` SHALL need the portal-settings right, and answer 403 "Access denied" without it, while
-plugins are off or while the installation switched personal plugins off. It SHALL store `enabled` for the portal
-and answer the plugin switches as `getPortalSettings` reports them. Switching off SHALL keep the files and states
-of personal plugins, so switching on again brings them back.
+While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is true, `addWebPluginFromFile` with
+`personal=true` SHALL answer 403 "Access denied" to a caller who is neither the owner nor a DocSpace admin, a
+re-upload of their own plugin included, and store nothing. The personal plugins they installed before SHALL stay
+listed and loaded for them, and they SHALL still switch and delete them with `personal=true`.
 
-#### Scenario: Member asks to switch
+#### Scenario: User or Room admin uploads while developer tools are limited
 
-- **WHEN** a User or a Room admin calls `setPersonalWebPlugins`
-- **THEN** the system answers 403 "Access denied" and `getPortalSettings` reports `plugins.personal` unchanged
+- **WHEN** plugins, their upload and personal plugins are on, developer tools are limited to administrators, and a User or a Room admin uploads a package with `personal=true`
+- **THEN** the system answers 403 "Access denied" and the caller's `getWebPlugins` with `personal=true` does not list the plugin
 
-#### Scenario: Off and on again
+#### Scenario: DocSpace admin uploads while developer tools are limited
 
-- **WHEN** a User holds an enabled personal plugin and a DocSpace admin switches personal plugins off and then on again
-- **THEN** each call answers `personal` as switched
-- **AND** while they are off the User's `getWebPlugins` lists none of the User's personal plugins, and `getMembersWebPlugins` still lists the plugin
-- **AND** afterwards it lists the plugin with `enabled` true
+- **WHEN** plugins, their upload and personal plugins are on, developer tools are limited to administrators, and a DocSpace admin uploads a package with `personal=true`
+- **THEN** the system answers 200 and the admin's `getWebPlugins` with `personal=true` lists the plugin with `personal` true and `enabled` true
+
+#### Scenario: Plugin installed before the limit
+
+- **WHEN** a User holds a personal plugin at version 1.0.0, installed before developer tools were limited to administrators, and uploads version 2.0.0 of it with `personal=true`
+- **THEN** the system answers 403 "Access denied" and the User's `getWebPlugin` with `personal=true` still reports version 1.0.0
+- **AND** the User's `getWebPlugins` lists the plugin with `personal` true and `enabled` true
+- **AND** the User's `updateWebPlugin` with `personal=true`, `enabled` false and empty `settings` answers 200, and then `deleteWebPlugin` with `personal=true` answers 200
 
 ### Requirement: Personal plugins of members for an administrator
 
@@ -95,9 +96,9 @@ Switching SHALL keep the member's settings, deleting SHALL drop the files and th
 
 ### Requirement: Personal plugins
 
-With `personal=true`, a signed-in member other than a guest SHALL upload, list, read, switch and delete
-plugins of their own (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`, `updateWebPlugin`,
-`deleteWebPlugin`) without the portal-settings right. A personal plugin SHALL carry `personal` true, and its
+With `personal=true`, a member other than a guest SHALL upload (unless developer tools are limited), list,
+read, switch and delete their own plugins (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`,
+`updateWebPlugin`, `deleteWebPlugin`) without the portal-settings right. A personal plugin SHALL carry `personal` true, and its
 `settings` SHALL reach its owner only. With `system=true` too, an upload SHALL answer 400
 "Changes to system plugins are prohibited" once the personal checks pass.
 
@@ -352,7 +353,7 @@ member's domains SHALL reach their cached header within a day.
 
 #### Scenario: New generation
 
-- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin, switches personal plugins or a member's personal plugin with domains, or saves the portal's domains with `configureCsp`, on any host of the portal
+- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin, switches a member's personal plugin with domains, or saves the portal's domains with `configureCsp`, on any host of the portal
 - **THEN** the proxy finds no member header cached before on any host of the portal, and takes each member's policy from `getCspSettings`, which caches it under the new generation
 
 #### Scenario: Personal change that moves no domain
@@ -375,7 +376,7 @@ member's domains SHALL reach their cached header within a day.
 ### Requirement: Installation-wide plugin switches
 
 `getPortalSettings` SHALL report to a signed-in caller the installation switches `plugins.enabled`, `plugins.upload`,
-`plugins.delete` (false unless set), and `plugins.personalAvailable` and `plugins.personal` as their requirement says.
+`plugins.delete` (false unless set), and `plugins.personal` as its requirement says.
 While plugins are off, every `settings/webplugins` and `settings/personalwebplugins` operation SHALL answer 403
 "Access denied", and so SHALL an upload while upload is off and a portal plugin deletion while delete is off.
 No tariff or edition gates plugins.
@@ -383,7 +384,7 @@ No tariff or edition gates plugins.
 #### Scenario: Signed-in member reads the switches
 
 - **WHEN** any signed-in member calls `getPortalSettings`
-- **THEN** the answer carries `plugins` with `enabled`, `upload`, `delete` and `personalAvailable` as the installation configured them, and `personal` as the portal set it
+- **THEN** the answer carries `plugins` with `enabled`, `upload`, `delete` and `personal` as the installation configured them
 
 #### Scenario: Plugins switched off for the installation
 
@@ -466,7 +467,7 @@ not a form). It SHALL store the package, without the manifest's `enabled`, `sett
 #### Scenario: Owner uploads a valid package
 
 - **WHEN** the owner posts one `.zip` holding a manifest and the entry script as `multipart/form-data`
-- **THEN** the system answers 200 with the plugin, `enabled` true, `system` false, `createBy` the owner and a `url` ending in `plugin.js?hash=<version>`
+- **THEN** the system answers 200 with the plugin, `enabled` true, `system` false, `createBy` the owner and a `url` ending in `plugin.js?hash=<upload time>`
 
 #### Scenario: Package too large
 
@@ -515,19 +516,19 @@ portal plugin with a different `name` has its `pluginName`.
 
 A package whose `name` is already installed in the same scope SHALL replace the stored files of that plugin,
 keep the `settings` string stored for the name (a personal plugin's in its owner's settings), switch the plugin
-on, and answer the new manifest; `url` SHALL change with the `version` through its `hash` query. The
+on, and answer the new manifest; `url` SHALL change with every upload through its `hash` query. The
 replacement SHALL be accepted even at the plugin limit, but a personal one SHALL answer 400 once a portal or
 installation-wide plugin has its `name` or `pluginName`.
 
 #### Scenario: New version uploaded
 
 - **WHEN** the owner uploads `example-plugin` version 1.0.0, saves settings for it, and uploads version 1.1.0 under the same name
-- **THEN** the second answer carries version 1.1.0, `enabled` true, the saved `settings` and a `url` ending in `?hash=1.1.0`
+- **THEN** the second answer carries version 1.1.0, `enabled` true, the saved `settings` and a `url` whose `hash` differs from the first answer's
 
 #### Scenario: Same version uploaded again
 
 - **WHEN** the same version is uploaded twice
-- **THEN** the files are replaced and the `url` is unchanged, so a browser may keep serving the cached script
+- **THEN** the files are replaced and the second `url` carries a different `hash`, so no browser runs the script it cached from the first upload
 
 #### Scenario: Personal plugin re-uploaded after a portal plugin took its name
 
@@ -716,13 +717,30 @@ files replaced in storage within an hour, when its cache expires.
 - **WHEN** a new version of a plugin is put into storage and nobody calls `refreshWebPlugin`
 - **THEN** `getWebPlugins` lists the new version within an hour, and no client is notified
 
+### Requirement: Plugin files served to the browser
+
+The system SHALL serve a plugin's files from the storage folder named after it: `url` SHALL be the
+absolute address of `plugin.js` with a `hash` query equal to the time the package was uploaded, or to the
+manifest `version` for a plugin placed in storage without an upload (none without either), and `cssUrl` the
+same address for `plugin.css` when shipped. A portal plugin's files SHALL be stored per portal, an
+installation-wide plugin's once; the proxy marks both immutable for a year.
+
+#### Scenario: Script address of an uploaded plugin
+
+- **WHEN** the owner uploads a plugin `draw.io` version 1.2.0
+- **THEN** its `url` ends in `/draw.io/plugin.js?hash=` followed by the upload time in 100-nanosecond ticks
+
+#### Scenario: Script address
+
+- **WHEN** a plugin `draw.io` version 1.2.0 ships with the installation, without an upload
+- **THEN** its `url` ends in `/draw.io/plugin.js?hash=1.2.0`
+
 ### Requirement: Clients are told when a plugin changes
 
 After a plugin is uploaded, switched, deleted or found changed by a refresh, the system SHALL send a real-time
 event naming the plugin and whether it is enabled: for a portal or installation-wide plugin to the portal's
 connected clients, for a personal plugin `s:change-personal-web-plugin` to its owner's connected clients only.
-`setPersonalWebPlugins` SHALL send `s:change-personal-web-plugins` with `enabled` to the portal's connected
-clients. A failure to send SHALL NOT fail the call.
+A failure to send SHALL NOT fail the call.
 
 #### Scenario: Plugin switched off
 
@@ -735,17 +753,12 @@ clients. A failure to send SHALL NOT fail the call.
 - **THEN** the User's connected clients receive `s:change-personal-web-plugin` with the plugin's `name` as `webPluginName` and `enabled` false
 - **AND** no other client of the portal receives an event for it
 
-#### Scenario: Personal plugins switched off for the portal
-
-- **WHEN** the owner switches personal plugins off with `setPersonalWebPlugins`
-- **THEN** every connected client of the portal receives `s:change-personal-web-plugins` with `enabled` false
-
 ### Requirement: Audit trail of plugin changes
 
 An upload, an update and a deletion, personal ones included, SHALL each write "Webplugin uploaded", "Webplugin
 updated" or "Webplugin deleted", naming the plugin, with its `pluginName` and `version` as the target.
-`setPersonalWebPlugins` SHALL write "Personal web plugins enabled" or "disabled", and `setMemberWebPlugin` and
-`deleteMemberWebPlugin` "Personal web plugin of a user updated" or "deleted", with the member as the target.
+`setMemberWebPlugin` and `deleteMemberWebPlugin` SHALL write "Personal web plugin of a user updated" or
+"deleted", with the member as the target.
 Reads and the refresh SHALL write none.
 
 #### Scenario: Upload audited

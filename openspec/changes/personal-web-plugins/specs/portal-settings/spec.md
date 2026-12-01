@@ -37,7 +37,7 @@ read of the personal domains SHALL count as none.
 `getCspSettings` SHALL answer 200 with `domains` and a non-empty `header` to every caller, an anonymous one
 included, and, unless the request carries `asc_personal_csp` and the caller has personal domains (requirement "Personal domains in the policy header"),
 SHALL answer 304 with an empty body when the settings did not change since `If-Modified-Since`. A portal with no
-stored domains SHALL answer an empty `domains`.
+stored domains SHALL answer an empty `domains`. The `frame-src` of the `header` SHALL allow `blob:`.
 
 #### Scenario: Every role reads what was configured
 
@@ -48,3 +48,8 @@ stored domains SHALL answer an empty `domains`.
 
 - **WHEN** the owner configured a domain and a caller without a session reads the policy
 - **THEN** the system answers 200 with that domain and a non-empty `header`
+
+#### Scenario: Frames from blob: URLs
+
+- **WHEN** the owner reads the policy
+- **THEN** the `frame-src` of the `header` lists `blob:`
