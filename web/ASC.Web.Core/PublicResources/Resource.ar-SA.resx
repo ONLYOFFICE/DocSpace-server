@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>معرف طلب العميل</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>معرّف العميل لتطبيق الجوال (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>سجّل الدخول إلى مساحة العمل الخاصة بك باستخدام حساب Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>قم بالسماح لهذا التطبيق بربط حساب DropBox الخاص بك بوحدة المستندات. ستتمكن نم إدارة الملفات وتحريرها ومشاركتها من DropBox مع مستخدمين {LogoText}. {0} سجل الدخول إلى حسابك على موقع Dropbox Developers وأنشئ تطبيقاً جديداً لتكامل {LogoText}. أدخل البيانات التي تلقيتها أدناه:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>عرف DropBox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>مفتاح التطبيق</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>مفتاح DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>سر التطبيق</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1444,6 +1447,9 @@
     <value>استخدم محرك بحث بالذكاء الاصطناعي لإثراء محادثات الذكاء الاصطناعي بمعلومات فورية من الإنترنت</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>تجاري</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>تجاري</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

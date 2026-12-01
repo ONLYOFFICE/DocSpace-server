@@ -53,8 +53,6 @@ public abstract class PrivateRoomContentTestBase(AspireAppFixture fixture) : Pri
 
     protected sealed record Bulk(int Status, string? Error, int Fetched, byte[]? Bytes, List<(string Name, byte[] Bytes)>? Entries);
 
-    protected sealed record Fetched(int Status, byte[] Bytes, string Disposition);
-
     /// <summary>Random bytes that begin with a unique printable marker, for leak checks.</summary>
     protected static byte[] MarkedBytes(string marker, int size = 600)
     {
@@ -202,14 +200,6 @@ public abstract class PrivateRoomContentTestBase(AspireAppFixture fixture) : Pri
         return (await _filesOperationsApi.GetOperationStatusesAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.FindAll(o => !o.Finished);
     }
 
-    protected async Task<Fetched> Fetch(string url)
-    {
-        using var response = await _filesClient.GetAsync(url, TestContext.Current.CancellationToken);
-        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
-
-        return new Fetched((int)response.StatusCode, bytes, response.Content.Headers.ContentDisposition?.ToString() ?? "");
-    }
-
     /// <summary>The presigned address as whoever the client is, then the bytes behind it. <c>Url</c> is set only when the address was issued.</summary>
     protected async Task<Download> DownloadVia(int fileId)
     {
@@ -324,23 +314,7 @@ public abstract class PrivateRoomContentTestBase(AspireAppFixture fixture) : Pri
 
         var got = await Fetch(operation.Url);
 
-        List<(string Name, byte[] Bytes)>? entries = null;
-
-        if (got.Bytes.Length > 2 && got.Bytes[0] == 'P' && got.Bytes[1] == 'K')
-        {
-            using var archive = new ZipArchive(new MemoryStream(got.Bytes));
-            entries = [];
-
-            foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
-            {
-                using var stream = entry.Open();
-                using var copy = new MemoryStream();
-                await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
-                entries.Add((entry.FullName, copy.ToArray()));
-            }
-        }
-
-        return new Bulk(200, operation.Error, got.Status, got.Bytes, entries);
+        return new Bulk(200, operation.Error, got.Status, got.Bytes, await ReadZipEntries(got.Bytes));
     }
 
     /// <summary>Waits until the file is gone for the caller (the delete runs as an operation); returns the last status seen.</summary>

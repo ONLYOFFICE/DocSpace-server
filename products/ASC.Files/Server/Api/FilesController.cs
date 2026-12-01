@@ -324,16 +324,27 @@ public abstract class FilesController<T>(
     /// changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title
     /// without an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With
     /// `enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.
-    /// If `templateId` is set, the call copies that file, which the caller must be able to read. Otherwise, `formId`
-    /// copies a form from the form gallery. Without both, the call uses the blank template of the format in the
-    /// caller's language. Requires the right to create files in the folder. Other callers get 403. The call changes
-    /// data. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and
-    /// the template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable template. The
-    /// call returns 404 for an unknown `formId` or a gallery form without a file of this format. It also returns 404 if
-    /// `templateId` is a string that matches no third-party file. If the new file exceeds the storage quota, the call
-    /// returns 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if
-    /// `templateId` is a number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A
-    /// guest without My documents gets 404 for it. To create the file in your own section, use
+    /// If `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`
+    /// is set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the
+    /// call uses the blank template of the format in the caller's language. Requires the right to create files in the
+    /// folder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The call
+    /// returns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also
+    /// returns 403 for a missing or unreadable `templateId` file. The call returns 404 for an unknown `formId` or a
+    /// gallery template without a file of this format. With a `formId`, it also returns 404 when no template gallery is
+    /// configured. A string `templateId` that matches no third-party file also returns 404. The call returns 502 if the
+    /// template gallery is unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the
+    /// gallery sends no template list or a list over 1 MB. A gallery or file address the server cannot request also
+    /// returns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns
+    /// 502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list
+    /// requests and 3 file requests. The server counts download requests per gallery host over 30 seconds. A request
+    /// fails if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests.
+    /// A template file's error status is not a failure. The server stops asking that host for 30 seconds after a failed
+    /// request. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail
+    /// immediately, and the call returns 502. This holds for all portals of the server process. The gallery
+    /// availability check can still return `true` then. If the new file exceeds the storage quota, the call returns
+    /// 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if `templateId` is a
+    /// number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A guest without My
+    /// documents gets 404 for it. To create the file in your own section, use
     /// `POST api/2.0/files/@my/file`.
     /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
     /// The user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.
@@ -347,9 +358,9 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The file created in the folder: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
-    [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the template does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
-    [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it")]
-    [SwaggerResponse(502, "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created")]
+    [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
+    [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
+    [SwaggerResponse(502, "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds")]
     [HttpPost("{folderId}/file")]
     public async Task<FileDto<T>> CreateFile(CreateFileRequestDto<T> inDto)
     {
@@ -1321,18 +1332,28 @@ public class FilesControllerCommon(
     /// format. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title
     /// without an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If
     /// `enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,
-    /// the portal copies that file and ignores `formId`. Otherwise, a nonzero `formId` makes the portal copy that form
-    /// from the form gallery. If neither is set, the portal uses its blank template for the format and the language of
-    /// the caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any signed-in user
-    /// can call it, except a guest. A guest who has My documents gets 403, and a guest without it gets 404. The call
-    /// changes data. Do not repeat it.
-    /// Each call creates another file. The returned title shows the extension that the portal stored. To create a file
-    /// in a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is
-    /// missing, empty, or too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns
-    /// 402 if the file does not fit into a storage quota. It returns 403 for a missing template. A template the caller
-    /// cannot read also returns 403. It returns 404 for an unknown `formId` or a gallery form
-    /// without a file of the format of the title. If a string `templateId` is not a file of a connected third-party
-    /// storage, the call also returns 404. If the form gallery does not answer or fails, the call returns 502.
+    /// the portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a
+    /// nonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal
+    /// uses its blank template for the format and the language of the caller. If there is no such template, or
+    /// `enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has
+    /// My documents gets 403. A guest without it gets 404. The call changes data. Do not repeat it. Each call creates
+    /// another file. The returned title shows the extension that the portal stored. To create a file in a room or
+    /// another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or
+    /// too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns 402 if the file does
+    /// not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the caller cannot read
+    /// it. It returns 404 for an unknown `formId` or a gallery template without a file of the title's format. A
+    /// `formId` without a configured gallery also returns 404. If a string `templateId` is not a file of a connected
+    /// third-party storage, the call also returns 404. The call returns 502 if the template gallery is unreachable,
+    /// takes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no template list or a
+    /// list over 1 MB. A gallery or file address the server cannot request also returns 502. A file over 50 MB also
+    /// returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without
+    /// a ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file requests. The
+    /// server counts download requests per gallery host over 30 seconds. A request fails if it cannot connect or times
+    /// out. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's error status is
+    /// not a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at
+    /// least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call returns
+    /// 502. This holds for all portals of the server process. The gallery availability check can still return `true`
+    /// then.
     /// </remarks>
     /// <summary>
     /// Create a file in My documents
@@ -1343,9 +1364,9 @@ public class FilesControllerCommon(
     [SwaggerResponse(200, "The file created in My documents: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, or `templateId` is a number that is not a 32-bit integer")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
-    [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the template does not exist or cannot be read")]
-    [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it")]
-    [SwaggerResponse(502, "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created")]
+    [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read")]
+    [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
+    [SwaggerResponse(502, "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds")]
     [HttpPost("@my/file")]
     public async Task<FileDto<int>> CreateFileInMyDocuments(CreateFileRequest<JsonElement> inDto)
     {

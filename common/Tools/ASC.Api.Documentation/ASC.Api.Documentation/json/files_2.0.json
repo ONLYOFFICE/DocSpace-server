@@ -2825,7 +2825,7 @@
           "Files / Files"
         ],
         "summary": "Create a file",
-        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. Otherwise, `formId`\r\ncopies a form from the form gallery. Without both, the call uses the blank template of the format in the\r\ncaller's language. Requires the right to create files in the folder. Other callers get 403. The call changes\r\ndata. Do not repeat it. Each call creates another file. The call returns 403 in the Rooms root, the archive, and\r\nthe template sections, even for a DocSpace admin. It also returns 403 for a missing or unreadable template. The\r\ncall returns 404 for an unknown `formId` or a gallery form without a file of this format. It also returns 404 if\r\n`templateId` is a string that matches no third-party file. If the new file exceeds the storage quota, the call\r\nreturns 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if\r\n`templateId` is a number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A\r\nguest without My documents gets 404 for it. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`\r\nis set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the\r\ncall uses the blank template of the format in the caller's language. Requires the right to create files in the\r\nfolder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The call\r\nreturns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also\r\nreturns 403 for a missing or unreadable `templateId` file. The call returns 404 for an unknown `formId` or a\r\ngallery template without a file of this format. With a `formId`, it also returns 404 when no template gallery is\r\nconfigured. A string `templateId` that matches no third-party file also returns 404. The call returns 502 if the\r\ntemplate gallery is unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the\r\ngallery sends no template list or a list over 1 MB. A gallery or file address the server cannot request also\r\nreturns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns\r\n502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list\r\nrequests and 3 file requests. The server counts download requests per gallery host over 30 seconds. A request\r\nfails if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests.\r\nA template file's error status is not a failure. The server stops asking that host for 30 seconds after a failed\r\nrequest. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail\r\nimmediately, and the call returns 502. This holds for all portals of the server process. The gallery\r\navailability check can still return `true` then. If the new file exceeds the storage quota, the call returns\r\n402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if `templateId` is a\r\nnumber that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A guest without My\r\ndocuments gets 404 for it. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
         "operationId": "createFile",
         "parameters": [
           {
@@ -2883,13 +2883,13 @@
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
           },
           "403": {
-            "description": "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the template does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room"
+            "description": "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room"
           },
           "404": {
-            "description": "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
+            "description": "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
           },
           "502": {
-            "description": "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created"
+            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -6844,7 +6844,7 @@
           "Files / Files"
         ],
         "summary": "Create a file in My documents",
-        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. Otherwise, a nonzero `formId` makes the portal copy that form\r\nfrom the form gallery. If neither is set, the portal uses its blank template for the format and the language of\r\nthe caller. If there is no such template, or `enableExternalExt` is true, the file is empty. Any signed-in user\r\ncan call it, except a guest. A guest who has My documents gets 403, and a guest without it gets 404. The call\r\nchanges data. Do not repeat it.\r\nEach call creates another file. The returned title shows the extension that the portal stored. To create a file\r\nin a room or another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is\r\nmissing, empty, or too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns\r\n402 if the file does not fit into a storage quota. It returns 403 for a missing template. A template the caller\r\ncannot read also returns 403. It returns 404 for an unknown `formId` or a gallery form\r\nwithout a file of the format of the title. If a string `templateId` is not a file of a connected third-party\r\nstorage, the call also returns 404. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a\r\nnonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal\r\nuses its blank template for the format and the language of the caller. If there is no such template, or\r\n`enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has\r\nMy documents gets 403. A guest without it gets 404. The call changes data. Do not repeat it. Each call creates\r\nanother file. The returned title shows the extension that the portal stored. To create a file in a room or\r\nanother folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or\r\ntoo long. A `templateId` number that is not a 32-bit integer also returns 400. It returns 402 if the file does\r\nnot fit into a storage quota. It returns 403 if the `templateId` file does not exist or the caller cannot read\r\nit. It returns 404 for an unknown `formId` or a gallery template without a file of the title's format. A\r\n`formId` without a configured gallery also returns 404. If a string `templateId` is not a file of a connected\r\nthird-party storage, the call also returns 404. The call returns 502 if the template gallery is unreachable,\r\ntakes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no template list or a\r\nlist over 1 MB. A gallery or file address the server cannot request also returns 502. A file over 50 MB also\r\nreturns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without\r\na ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file requests. The\r\nserver counts download requests per gallery host over 30 seconds. A request fails if it cannot connect or times\r\nout. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's error status is\r\nnot a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at\r\nleast half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call returns\r\n502. This holds for all portals of the server process. The gallery availability check can still return `true`\r\nthen.\n\nRaises the `file.created` webhook.",
         "operationId": "createFileInMyDocuments",
         "requestBody": {
           "content": {
@@ -6885,13 +6885,13 @@
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
           },
           "403": {
-            "description": "The caller is a guest whose My documents still exists, or the template does not exist or cannot be read"
+            "description": "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read"
           },
           "404": {
-            "description": "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the form gallery has no form with this `formId` or no file of the title's format for it"
+            "description": "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
           },
           "502": {
-            "description": "The form gallery did not answer or failed when the form of `formId` was fetched; no file is created"
+            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -8324,6 +8324,96 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/templategallery/available": {
+      "get": {
+        "tags": [
+          "Files / Files"
+        ],
+        "summary": "Check the template gallery",
+        "description": "Returns whether the template gallery answers the server with its template list. Call it when the gallery opens.\r\nIf it returns `false`, show the gallery as unavailable and do not offer its templates. The check does not ask\r\nfor the template files, which can be on another host. Any signed-in user can call it. Other callers get 401. The\r\ncall is read-only. The server keeps a `true` for 10 minutes for all portals of the installation. A failed check\r\nkeeps a known `true` for a day after the gallery last answered, however many checks fail. Without a shared\r\ncache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check\r\nreturns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting\r\nfor a refresh, the call can return an expired answer of the last day. A process may then return its own `false`\r\nwhile another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.\r\nWithout a configured gallery, the call returns `false`. The answer is not a promise that a template can be\r\ncreated. The server counts the requests of the downloads to each gallery host over 30 seconds. A request fails\r\nif it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. The\r\nserver stops asking that host for 30 seconds after a failed request. This happens when at least half of 5 or\r\nmore requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formId` fails, while this call can\r\nstill return `true`.",
+        "operationId": "getTemplateGalleryAvailable",
+        "responses": {
+          "200": {
+            "description": "`true` when the gallery answered with its template list, `false` when no gallery is configured or the server has failed to get the list and knows no `true` from the last day; while a slow check runs, also a process's own earlier `false`",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BooleanWrapper"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The caller is not signed in"
           },
           "429": {
             "description": "Too Many Requests.",
@@ -17482,7 +17572,7 @@
           "Files / Operations"
         ],
         "summary": "Bulk download",
-        "description": "Starts a background job that packs files and folders into one archive. The call converts the files of\r\n`fileConvertIds` before it packs them. Requires the right to download the listed items. If the caller can\r\ndownload none of them, the call returns 403. A room that forbids downloads denies this right to the Read role.\r\nThe settings of an external link can deny it too. The call checks the portal's own items and the items on\r\nthird-party storage as two separate groups. Each group with listed items needs one item the caller can\r\ndownload. The archive skips the items the caller cannot download and the ids that do not exist. A caller who\r\nis not signed in needs an external link to the items. Without one, the call returns 401. The call queues work.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. Do not\r\nrepeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty\r\nselection. At other times, an empty selection queues nothing and returns the existing operations. The call\r\nreturns the download operations of the caller, including the new one. If no listed item of a group exists, the\r\ncall returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or\r\n`value`.\n\nRaises the `folder.downloaded` webhook for each listed folder or room when the job packs it, not for the folders inside. Raises the `file.downloaded` webhook for each listed file when the job packs it, not for the files inside listed folders.",
+        "description": "Starts a background job that packs files and folders into one archive. The call converts the files of\r\n`fileConvertIds` before it packs them. Requires the right to download the listed items. If the caller can\r\ndownload none of them, the call returns 403. A room that forbids downloads denies this right to the Read role.\r\nThe settings of an external link can deny it too. The call checks the portal's own items and the items on\r\nthird-party storage as two separate groups. Each group with listed items needs one item the caller can\r\ndownload. The archive skips the items the caller cannot download and the ids that do not exist. A caller who\r\nis not signed in needs an external link to the items. Without one, the call returns 401. The call queues work.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. Then take the archive address from `url`. Do not\r\nrepeat the call while the job runs. Until it ends, each call of the same caller returns 403, even with an empty\r\nselection. At other times, an empty selection queues nothing and returns the existing operations. The call\r\nreturns the download operations of the caller, including the new one. If no listed item of a group exists, the\r\ncall returns 404. The call returns 400 if the body cannot be read or an item of `fileConvertIds` has no `key` or\r\n`value`. An empty `value` packs the file without conversion. Any other `value` must be Latin letters and\r\ndigits, with an optional leading dot. Otherwise the call returns 400.\n\nRaises the `folder.downloaded` webhook for each listed folder or room when the job packs it, not for the folders inside. Raises the `file.downloaded` webhook for each listed file when the job packs it, not for the files inside listed folders.",
         "operationId": "bulkDownload",
         "requestBody": {
           "content": {
@@ -17517,7 +17607,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, an item of `fileConvertIds` has no `key` or `value`, or a number in `folderIds`, `fileIds` or a `key` is not a 32-bit integer"
+            "description": "The request body cannot be read, an item of `fileConvertIds` has no `key` or `value` or has a non-empty `value` that is not Latin letters and digits with an optional leading dot, or a number in `folderIds`, `fileIds` or a `key` is not a 32-bit integer"
           },
           "401": {
             "description": "The caller is not signed in and holds no external link"
@@ -33910,7 +34000,7 @@
           "Rooms / AI"
         ],
         "summary": "Link sources to an AI project",
-        "description": "Links Instructions and Knowledge rooms to an AI project as its sources.\r\nEvery project member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nEach listed room must be an Instructions or Knowledge room that the caller also manages.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the project would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
+        "description": "Links Instructions and Knowledge rooms to an AI project as its sources.\r\nEvery project member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nEach listed room must be an Instructions or Knowledge room the caller can read.\r\nRead access that comes only from a membership of another project does not count.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the project would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
         "operationId": "linkProjectSources",
         "parameters": [
           {
@@ -33944,7 +34034,7 @@
             "description": "The rooms are linked"
           },
           "400": {
-            "description": "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller manages, or the project would hold more than 20 rooms of one kind"
+            "description": "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller can read other than through another project, or the project would hold more than 20 rooms of one kind"
           },
           "403": {
             "description": "The caller may not edit the project, or the AI features are turned off on the portal"
@@ -39527,7 +39617,7 @@
                 "type": "string"
               }
             ],
-            "description": "An existing file the new one copies its content from, as a number for a file in the portal and as a string for\r\none in a connected third-party storage; the caller has to be able to read it. Left out, a blank template for\r\nthe format and the language of the caller is used."
+            "description": "An existing file the new one copies its content from, as a number for a file in the portal and as a string for\r\none in a connected third-party storage; the caller has to be able to read it."
           },
           "enableExternalExt": {
             "examples": [
@@ -39538,10 +39628,10 @@
           },
           "formId": {
             "examples": [
-              0
+              21
             ],
             "type": "integer",
-            "description": "A ready form from the form gallery of the portal to copy instead of a template, named by the identifier the\r\ngallery reports for it. It takes precedence over `templateId`; 0 means no form.",
+            "description": "A template of the template gallery of the installation to copy, named by the identifier the gallery reports for\r\nit; 0 means none.",
             "format": "int32"
           }
         },
@@ -41342,7 +41432,7 @@
               "null",
               "string"
             ],
-            "description": "The format the file is converted to before it is packed, as a file extension without a leading dot."
+            "description": "The format the file is converted to before it is packed, as a file extension of Latin letters and digits,\r\nsuch as `pdf`; a leading dot is allowed."
           },
           "password": {
             "examples": [

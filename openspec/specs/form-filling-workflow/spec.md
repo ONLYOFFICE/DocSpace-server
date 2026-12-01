@@ -285,7 +285,7 @@ their files SHALL be protected as the scenarios state.
 
 #### Scenario: Files inside the per-form folders
 
-- **WHEN** any member acts on a file inside a per-form subfolder
+- **WHEN** any member, the portal owner and the DocSpace admins included, acts on a file inside a per-form subfolder
 - **THEN** the file cannot be renamed, locked, moved, duplicated, have its history edited, be submitted to the form gallery or embedded
 - **AND** a draft is fillable only by its creator, and a submitted copy is neither filled nor edited by anyone
 

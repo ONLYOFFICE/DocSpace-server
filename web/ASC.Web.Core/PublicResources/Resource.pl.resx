@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID klienta aplikacji</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID klienta aplikacji mobilnej (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Zaloguj się do swojej przestrzeni roboczej za pomocą konta Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Włącz tę aplikację, aby połączyć swoje konto Dropbox z modułem Dokumenty. Będziesz w stanie zarządzać plikami z Dropbox, edytować je i udostępniać użytkownikom {LogoText}. {0} Zaloguj się na swoje konto na stronie dla programistów Dropbox i utwórz nową aplikację do integracji {LogoText}. Wprowadź otrzymane dane poniżej:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Klucz aplikacji</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Klucz</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Sekret aplikacji</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1444,6 +1447,9 @@
     <value>Korzystaj z wyszukiwarki AI, aby wzbogacać czaty AI o informacje z internetu w czasie rzeczywistym</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Biznes</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Biznes</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

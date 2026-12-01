@@ -229,12 +229,12 @@ public class FormResultFoldersTests(
     }
 
     /// <summary>
-    /// The file-action rule of the per-form result folders refuses Duplicate to everyone, and the room
-    /// owner is refused Rename, Move and Lock on the same draft; Duplicate alone comes back true for the
-    /// owner. Suspected defect F4 of the form-filling-workflow spec.
+    /// The file-action rule of the per-form result folders refuses Duplicate to everyone. Defect FW4 (F4 of the
+    /// form-filling-workflow spec): the administrator bypass of the room sections answered Duplicate true for the
+    /// portal owner before that rule was reached; the rule now stands before the bypass.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "FW4")]
     public async Task DraftInInProcessSubfolder_CannotBeDuplicatedByTheRoomOwner()
     {
         // Arrange
