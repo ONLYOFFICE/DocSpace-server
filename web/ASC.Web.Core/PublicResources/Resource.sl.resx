@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Število AI agentov ne sme presegati {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Skupno število AI agentov, baz znanja in naborov veščin ne sme presegati {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Iskanje z AI</value>
   </data>

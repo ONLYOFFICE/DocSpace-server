@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Numri i agjentëve AI nuk duhet të tejkalojë {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Numri total i agjentëve AI, bazave të njohurive dhe grupeve të aftësive nuk duhet të tejkalojë {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Kërkim me AI</value>
   </data>

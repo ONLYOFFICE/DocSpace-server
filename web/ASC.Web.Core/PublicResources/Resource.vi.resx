@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Số lượng AI agent không được vượt quá {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Tổng số AI agent, cơ sở tri thức và bộ kỹ năng không được vượt quá {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Tìm kiếm AI</value>
   </data>

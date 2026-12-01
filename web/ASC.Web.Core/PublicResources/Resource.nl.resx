@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Het aantal AI-agenten mag niet hoger zijn dan {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Het totale aantal AI-agenten, kennisbanken en vaardighedensets mag niet hoger zijn dan {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI-zoeken</value>
   </data>

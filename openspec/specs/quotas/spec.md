@@ -210,6 +210,8 @@ SHALL be refused (403, see `room-types`).
 
 - **WHEN** the owner or a DocSpace admin calls `saveAiAgentQuotaSettings` with the same two bodies
 - **THEN** the answers mirror the room case
+- **AND** the AI agents of the quotas are the rooms of the AI rooms section: AI projects, Knowledge rooms and Instructions rooms (v4.1); an old AI agent room (`AiRoom`) follows the room settings
+- **AND** `updateRoomsQuota`, `resetRoomQuota` and the `quota` of a room created or updated check and apply the AI agent settings for a room of the AI rooms section and the room settings for any other room
 - **AND** `aiAgentsUpdateQuota` and `aiAgentsResetQuota` relay the room quota calls for AI agents through the AI service
 
 #### Scenario: Other roles are refused
@@ -250,8 +252,8 @@ the `statistic` feature (402); a hosted portal SHALL be refused (415). The chang
 
 `getFilesUsedSpace` SHALL report, for the whole portal, the space in bytes taken by each root section with
 its localized title: `myDocumentsUsedSpace`, `trashUsedSpace`, `roomsUsedSpace` and `archiveUsedSpace`
-always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace`, the room templates and the default
-templates. It SHALL require the portal-settings right (403; 401 for anonymous). The counters are incremental
+always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace` (AI rooms), the room templates and the
+default templates. It SHALL require the portal-settings right (403; 401 for anonymous). The counters are incremental
 and can lag the operation by a moment.
 
 #### Scenario: Sections are present with titles and non-negative values
@@ -385,14 +387,14 @@ same for every caller.
 
 The tariff SHALL limit the number of rooms (`room` / `countRoom`), paid users (`manager` / `countPaidUser`:
 DocSpace and Room admins), free users (`users` / `countUser`) and AI agents (`aiagent`, v3.6); `-1` means
-unlimited. Exceeding a limit SHALL be refused, under a per-portal lock, with 402 "The number of
-rooms/admins/AI agents should not exceed <limit>". A 402 from an AI request may instead be a wallet
+unlimited. Exceeding a limit SHALL be refused, under a per-portal lock, with 402 "... should not exceed
+<limit>". A 402 from an AI request may instead be a wallet
 spending limit (`billing`, "Spending limits on the AI services").
 
 #### Scenario: Which actions count against which limit
 
-- **WHEN** a room is created, created from a template or as a third-party room, copied or restored from the archive; an AI agent is created; an account is invited or promoted to DocSpace admin or Room admin, re-enabled in such a role, provisioned by SSO/LDAP in one, or the invitation link of a paid role is read or created; a User or a Guest is invited
-- **THEN** the room actions are checked against `room`, the agent against `aiagent`, the paid-role actions against `manager` and the User or Guest invitation against `users`
+- **WHEN** a room is created, created from a template or as a third-party room, copied or restored from the archive; an AI project, a Knowledge room or an Instructions room is created; an account is invited or promoted to DocSpace admin or Room admin, re-enabled in such a role, provisioned by SSO/LDAP in one, or the invitation link of a paid role is read or created; a User or a Guest is invited
+- **THEN** the room actions are checked against `room`, the rooms of the AI rooms section against `aiagent` (v4.1: the AI agents of the limit are those rooms, and the refusal reads "The total number of AI agents, knowledge bases and skill sets should not exceed <limit>"), the paid-role actions against `manager` and the User or Guest invitation against `users`
 
 #### Scenario: Invitation link of a paid role when the paid limit is reached
 

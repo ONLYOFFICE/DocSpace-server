@@ -84,21 +84,22 @@ public class VirtualRoomsInternalController(
     /// Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or
     /// an AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace
     /// admin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest
-    /// gets 402. It comes instead of the 403 for the user type, not of the other 403s. This does not apply to a room of
-    /// the AI rooms section. The call changes data. Do not repeat it. Each call creates another room. A repeat with the
-    /// same `logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The
-    /// call adds the tag names that the portal does not have yet. A public room and a form filling room get a primary
+    /// gets 402. It comes instead of the 403 for the user type, not of the other 403s. For AI rooms, the AI agent limit
+    /// applies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same
+    /// `logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call
+    /// adds the tag names that the portal does not have yet. A public room and a form filling room get a primary
     /// external link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400
     /// if `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set
     /// together with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also returns 400 with
     /// settings that do not apply to its type. The call returns 402 if the portal reached the room limit of its plan.
-    /// It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A room of
-    /// the AI rooms section passes both checks. A logo that does not fit into the storage quota also returns 402. The
-    /// call returns 403 if `quota` is set while room quotas are turned off, or is over the portal limit. It also
-    /// returns 403 for a public room while the portal forbids external sharing. A private room also returns 403 if the
-    /// caller has no encryption keys. A Knowledge room returns 403 while vectorization is turned off. An AI project
-    /// returns 403 while the portal has no AI service and no AI provider. It also returns 403 while AI features are
-    /// turned off. If `logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.
+    /// It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms
+    /// count toward the AI agent limit instead. A logo that does not fit into the storage quota also returns 402. The
+    /// call returns 403 if `quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms,
+    /// the AI agent quota decides. It also returns 403 for a public room while the portal forbids external sharing. A
+    /// private room also returns 403 if the caller has no encryption keys. A Knowledge room returns 403 while
+    /// vectorization is turned off. An AI project returns 403 while the portal has no AI service and no AI provider. It
+    /// also returns 403 while AI features are turned off. If `logo.tmpFile` names no uploaded picture, or one already
+    /// used, the call returns 404.
     /// </remarks>
     /// <summary>Create a room</summary>
     /// <path>api/2.0/files/rooms</path>
@@ -107,8 +108,8 @@ public class VirtualRoomsInternalController(
     [Tags("Rooms")]
     [SwaggerResponse(200, "The created room with its id, type, settings, logo and tags", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
-    [SwaggerResponse(402, "The portal has reached the room limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
-    [SwaggerResponse(403, "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded")]
+    [SwaggerResponse(402, "The portal has reached the room limit of its pricing plan (for a room of the AI rooms section, the AI agent limit), its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
+    [SwaggerResponse(403, "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms (for a room of the AI rooms section, for AI agents) is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded")]
     [SwaggerResponse(404, "`logo.tmpFile` names no uploaded picture, or one already used")]
     [HttpPost("")]
     public async Task<FolderDto<int>> CreateRoom(CreateRoomRequestDto inDto)
@@ -497,10 +498,10 @@ public abstract class VirtualRoomsController<T>(
     /// can repeat it with the same body. A room that already has this limit stays the same and is still returned.
     /// The call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the
     /// rooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room
-    /// quota feature is turned off, or `quota` exceeds the portal storage limit. For AI agents, it checks the agent
-    /// quota feature instead. It also returns 403 for a room in Trash or in the archive. To restore the portal
-    /// default, use `PUT api/2.0/files/rooms/resetquota`. To remove the custom limit, send a `quota` of `-1` to
-    /// `PUT api/2.0/files/rooms/{id}`.
+    /// quota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms
+    /// and Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash
+    /// or in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the
+    /// custom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
     /// </remarks>
     /// <summary>Change the room quota limit</summary>
     /// <path>api/2.0/files/rooms/roomquota</path>
@@ -510,13 +511,14 @@ public abstract class VirtualRoomsController<T>(
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the new limit was applied", typeof(IAsyncEnumerable<FolderDto<int>>))]
-    [SwaggerResponse(403, "The storage quota for rooms (for an AI agent, for agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive")]
+    [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("roomquota")]
     public async IAsyncEnumerable<FolderDto<int>> UpdateRoomsQuota(UpdateRoomsQuotaRequestDto<T> inDto)
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
 
-        var folderTitles = new List<string>();
+        var roomTitles = new List<string>();
+        var aiHubRoomTitles = new List<string>();
 
         foreach (var roomId in folderIntIds)
         {
@@ -526,35 +528,42 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
-            folderTitles.Add(NotifyConstants.GetRoomTitle(room));
+            (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
             yield return await _folderDtoHelper.GetAsync(room);
         }
 
-        if (folderTitles.Count == 0)
-        {
-            yield break;
-        }
+        SendQuotaChanged(roomTitles, MessageAction.CustomQuotaPerRoomChanged, MessageAction.CustomQuotaPerRoomDisabled);
+        SendQuotaChanged(aiHubRoomTitles, MessageAction.CustomQuotaPerAiAgentChanged, MessageAction.CustomQuotaPerAiAgentDisabled);
 
-        if (inDto.Quota >= 0)
+        void SendQuotaChanged(List<string> titles, MessageAction changed, MessageAction disabled)
         {
-            filesMessageService.Send(MessageAction.CustomQuotaPerRoomChanged, inDto.Quota.ToString(), folderTitles.ToArray());
-        }
-        else
-        {
-            filesMessageService.Send(MessageAction.CustomQuotaPerRoomDisabled, string.Join(", ", folderTitles.ToArray()));
+            if (titles.Count == 0)
+            {
+                return;
+            }
+
+            if (inDto.Quota >= 0)
+            {
+                filesMessageService.Send(changed, inDto.Quota.ToString(), titles.ToArray());
+            }
+            else
+            {
+                filesMessageService.Send(disabled, string.Join(", ", titles));
+            }
         }
     }
 
     /// <remarks>
-    /// Restores the default room quota of the portal on each listed room. It returns the updated rooms in the order
-    /// of `roomIds`. This does not remove the limit. The room then follows the portal default, which a DocSpace admin
-    /// can change at any time. Requires the room manager role in each room. Other callers get 403. The call changes
-    /// data, and you can repeat it with the same body. The call skips unknown rooms and rooms in third-party storage.
-    /// The call is not atomic. If a room fails, the rooms before it keep the default, and the rest keep their limit.
-    /// It returns 403 if the room quota feature is off, or a room is in Trash or the archive. For AI agents, it
-    /// checks the agent quota feature instead. To give the rooms their own value, use
-    /// `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a `quota` of `-1` to
-    /// `PUT api/2.0/files/rooms/{id}`.
+    /// Restores the default room quota of the portal on each listed room. AI projects, Knowledge rooms and
+    /// Instructions rooms get the default AI agent quota instead. It returns the updated rooms in the order of
+    /// `roomIds`. This does not remove the limit. The room then follows the portal default, which a
+    /// DocSpace admin can change at any time. Requires the room manager role in each room. Other callers get 403.
+    /// The call changes data, and you can repeat it with the same body. The call skips unknown rooms and rooms in
+    /// third-party storage. The call is not atomic. If a room fails, the rooms before it keep the default, and the
+    /// rest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.
+    /// For AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give
+    /// the rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a
+    /// `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
     /// </remarks>
     /// <summary>Reset the room quota limit</summary>
     /// <path>api/2.0/files/rooms/resetquota</path>
@@ -564,13 +573,13 @@ public abstract class VirtualRoomsController<T>(
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the default limit was restored", typeof(IAsyncEnumerable<FolderDto<int>>))]
-    [SwaggerResponse(403, "The storage quota for rooms (for an AI agent, for agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive")]
+    [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("resetquota")]
     public async IAsyncEnumerable<FolderDto<int>> ResetRoomQuota(UpdateRoomsRoomIdsRequestDto<T> inDto)
     {
         var (folderIntIds, _) = FileOperationsManager.GetIds(inDto.RoomIds);
-        var folderTitles = new List<string>();
-        var quotaRoomSettings = await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
+        var roomTitles = new List<string>();
+        var aiHubRoomTitles = new List<string>();
 
         foreach (var roomId in folderIntIds)
         {
@@ -580,17 +589,22 @@ public abstract class VirtualRoomsController<T>(
                 continue;
             }
 
-            folderTitles.Add(NotifyConstants.GetRoomTitle(room));
+            (room.FolderType.IsAiHubRoom() ? aiHubRoomTitles : roomTitles).Add(NotifyConstants.GetRoomTitle(room));
 
             yield return await _folderDtoHelper.GetAsync(room);
         }
 
-        if (folderTitles.Count == 0)
+        if (roomTitles.Count > 0)
         {
-            yield break;
+            var quotaRoomSettings = await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
+            filesMessageService.Send(MessageAction.CustomQuotaPerRoomDefault, quotaRoomSettings.DefaultQuota.ToString(), roomTitles.ToArray());
         }
 
-        filesMessageService.Send(MessageAction.CustomQuotaPerRoomDefault, quotaRoomSettings.DefaultQuota.ToString(), folderTitles.ToArray());
+        if (aiHubRoomTitles.Count > 0)
+        {
+            var quotaAiAgentSettings = await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>();
+            filesMessageService.Send(MessageAction.CustomQuotaPerAiAgentDefault, quotaAiAgentSettings.DefaultQuota.ToString(), aiHubRoomTitles.ToArray());
+        }
     }
 
 

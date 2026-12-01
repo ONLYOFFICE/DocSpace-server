@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>يجب ألا يتجاوز عدد وكلاء الذكاء الاصطناعي {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>يجب ألا يتجاوز العدد الإجمالي لوكلاء الذكاء الاصطناعي وقواعد المعرفة ومجموعات المهارات {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>بحث الذكاء الاصطناعي</value>
   </data>
