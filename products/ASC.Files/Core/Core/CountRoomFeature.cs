@@ -88,7 +88,7 @@ public class CountAIAgentChecker(
 {
     public override string GetExceptionMessage(long size)
     {
-        return string.Format(Resource.TariffsFeature_aiagent_exception, size);
+        return string.Format(Resource.TariffsFeature_aihub_exception, size);
     }
     public override async Task CheckAddAsync(int tenantId, int newValue)
     {
@@ -110,15 +110,13 @@ public class CountAIAgentCheckerStatistic(IServiceProvider serviceProvider) : IT
         var folderDao = serviceProvider.GetService<IFolderDao<int>>();
         var globalFolder = serviceProvider.GetService<GlobalFolder>();
 
-        var parentId = await globalFolder.GetFolderAiAgentsAsync(daoFactory);
+        var parentId = await globalFolder.GetFolderAiHubAsync(daoFactory);
         if (parentId == 0)
         {
             return 0;
         }
 
-        var aiAgentsCount = await folderDao.GetFoldersCountAsync(parentId, FilterType.None, false, Guid.Empty, string.Empty);
-
-        return aiAgentsCount;
+        return await folderDao.GetFoldersCountAsync(parentId, FilterType.None, false, Guid.Empty, string.Empty);
     }
 }
 

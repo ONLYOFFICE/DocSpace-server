@@ -673,12 +673,20 @@ public class FileStorageService //: IFileStorageService
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
 
         if (folderType.IsAiHubRoom() && (privacy || indexing.HasValue || lifetime != null || denyDownload.HasValue || watermark != null || chatSettings != null ||
-                                          sendFormToExternalDB.HasValue || saveFormAsXLSX.HasValue || (quota.HasValue && folderType == FolderType.AiProjectRoom)))
+                                          sendFormToExternalDB.HasValue || saveFormAsXLSX.HasValue))
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(roomType));
         }
 
-        await CheckQuotaFeatureAsync<TenantRoomQuotaSettings>(quota);
+        if (folderType.IsAiHubRoom())
+        {
+            await CheckQuotaFeatureAsync<TenantAiAgentQuotaSettings>(quota);
+        }
+        else
+        {
+            await CheckQuotaFeatureAsync<TenantRoomQuotaSettings>(quota);
+        }
+
         await CheckPublicRoomCreationAsync(folderType);
         await CheckKnowledgeRoomCreationAsync(folderType);
         await CheckAiProjectRoomCreationAsync(folderType);
@@ -687,7 +695,14 @@ public class FileStorageService //: IFileStorageService
         {
             var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
 
-            return await CreateRoomAsync(() => InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX));
+            return await CreateRoomAsync(async () =>
+            {
+                await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
+                {
+                    await countAIAgentChecker.CheckAppend();
+                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                }
+            });
         }
 
         var parentId = await globalFolderHelper.GetFolderVirtualRooms();
@@ -706,7 +721,7 @@ public class FileStorageService //: IFileStorageService
         bool? sendFormToExternalDB = null,
         bool? saveFormAsXLSX = null)
     {
-        await CheckQuotaFeatureAsync<TenantAiAgentQuotaSettings>(quota);
+        await CheckQuotaFeatureAsync<TenantRoomQuotaSettings>(quota);
 
         var tenantId = tenantManager.GetCurrentTenantId();
         var parentId = await globalFolderHelper.GetFolderAiAgentsAsync();
@@ -944,12 +959,12 @@ public class FileStorageService //: IFileStorageService
     /// A quota may only be requested while the matching per-entity quota feature is on. For the
     /// template operations the quota itself is applied at the end of the background job; the toggle
     /// is validated up front so the caller gets a synchronous refusal instead of an operation that
-    /// fails after all the copying is done. The toggle is picked by the entity's own kind, so an
-    /// AI-agent room reaching this path is gated by the agent feature, not the room one.
+    /// fails after all the copying is done. The toggle is picked by the entity's own kind, so a
+    /// room of the AI rooms section reaching this path is gated by the agent feature, not the room one.
     /// </summary>
     private async Task CheckQuotaFeatureAsync<T>(Folder<T> entity, long? quota)
     {
-        if (entity.FolderType is FolderType.AiRoom)
+        if (entity.FolderType.IsAiHubRoom())
         {
             await CheckQuotaFeatureAsync<TenantAiAgentQuotaSettings>(quota);
         }
@@ -1433,7 +1448,7 @@ public class FileStorageService //: IFileStorageService
 
         // The per-entity quota is a portal feature: refuse to set or reset one while it is off.
         // Each entity kind has its own toggle (same classification as CheckCustomQuotaAsync).
-        TenantEntityQuotaSettings entityQuotaSettings = folder.FolderType is FolderType.AiRoom
+        TenantEntityQuotaSettings entityQuotaSettings = folder.FolderType.IsAiHubRoom()
             ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
             : isRoom
                 ? await settingsManager.LoadAsync<TenantRoomQuotaSettings>()
@@ -1545,8 +1560,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         if (folder.FolderType.IsAiHubRoom() && (updateData.Indexing.HasValue || updateData.DenyDownload.HasValue || updateData.Lifetime != null || updateData.Watermark != null ||
-                                                 updateData.SendFormToExternalDB.HasValue || updateData.SaveFormAsXLSX.HasValue ||
-                                                 (updateData.Quota.HasValue && folder.FolderType == FolderType.AiProjectRoom)))
+                                                 updateData.SendFormToExternalDB.HasValue || updateData.SaveFormAsXLSX.HasValue))
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(updateData));
         }
@@ -1687,18 +1701,18 @@ public class FileStorageService //: IFileStorageService
             {
                 if (updateData.Quota >= 0)
                 {
-                    filesMessageService.Send(folder.FolderType is FolderType.AiRoom ? MessageAction.CustomQuotaPerAiAgentChanged : MessageAction.CustomQuotaPerRoomChanged, updateData.Quota.ToString(), [folder.Title]);
+                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentChanged : MessageAction.CustomQuotaPerRoomChanged, updateData.Quota.ToString(), [folder.Title]);
                 }
                 else if (updateData.Quota == -1)
                 {
-                    filesMessageService.Send(folder.FolderType is FolderType.AiRoom ? MessageAction.CustomQuotaPerAiAgentDisabled : MessageAction.CustomQuotaPerRoomDisabled, folder.Title);
+                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentDisabled : MessageAction.CustomQuotaPerRoomDisabled, folder.Title);
                 }
                 else
                 {
-                    TenantEntityQuotaSettings quotaSettings = folder.FolderType is FolderType.AiRoom
+                    TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
                         ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                         : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
-                    filesMessageService.Send(folder.FolderType is FolderType.AiRoom ? MessageAction.CustomQuotaPerAiAgentDefault : MessageAction.CustomQuotaPerRoomDefault, quotaSettings.DefaultQuota.ToString(), [folder.Title]);
+                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentDefault : MessageAction.CustomQuotaPerRoomDefault, quotaSettings.DefaultQuota.ToString(), [folder.Title]);
                 }
             }
         }
@@ -5577,7 +5591,7 @@ public class FileStorageService //: IFileStorageService
                     Aces =
                     [
                         new AceWrapper { Access = FileShare.None, Id = userInfo.Id },
-                        new AceWrapper { Access = newShare, Id = createBy }
+                        new AceWrapper { Access = folder.FolderType == FolderType.AiProjectRoom ? FileShare.ContentCreator : newShare, Id = createBy }
                     ]
                 }, false, socket: false, beforeOwnerChange: true);
 
