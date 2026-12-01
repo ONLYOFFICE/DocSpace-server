@@ -534,10 +534,11 @@ Instructions room or an unknown id answers 404 on either route.
 ### Requirement: Sources of an AI project
 
 `getProjectSources` SHALL list the Instructions and Knowledge rooms linked to a project, sorted by title;
-`linkProjectSources` SHALL link active rooms of those two types that the caller manages and refuse the whole
+`linkProjectSources` SHALL link active rooms of those two types that the caller can read and refuse the whole
 call (400, linking nothing) for any other room id, an empty list, over 40 ids or more than 20 rooms of one
-kind; `unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes
-refuse a member of the project (403) and are audited.
+kind;
+`unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes refuse a
+member of the project (403) and are audited.
 
 #### Scenario: Over the limit
 
@@ -546,8 +547,9 @@ refuse a member of the project (403) and are audited.
 
 #### Scenario: Room not linkable
 
-- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or an Instructions room where they are only a Viewer
+- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or a room they cannot read
 - **THEN** the system answers 400 and nothing is linked
+
 
 #### Scenario: Deleted room
 
@@ -558,6 +560,22 @@ refuse a member of the project (403) and are audited.
 
 - **WHEN** the owner of the project links a room twice, or one already linked
 - **THEN** the room is linked once, and clients are told of the change
+
+### Requirement: Read access a link needs
+
+Any role in a room, a Viewer included, SHALL be enough for `linkProjectSources` to link it. Read access that the
+caller has only through a membership of another project SHALL NOT count: such a room is refused like a room the
+caller cannot read (400, linking nothing), so a link never passes a project's access on to another project.
+
+#### Scenario: Viewer links a room
+
+- **WHEN** the owner of the project links an Instructions room where they are only a Viewer
+- **THEN** the system answers 204 and the room is linked
+
+#### Scenario: Room read only through another project
+
+- **WHEN** a Content creator of one project, who has no role in its linked Instructions room, links that room to a project they own
+- **THEN** the system answers 400 and nothing is linked
 
 ### Requirement: Access through a project
 

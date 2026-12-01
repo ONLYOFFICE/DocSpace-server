@@ -145,11 +145,14 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Model moved (scenario) | `T/ChatTests/ChatProjectModelTests.cs:94` | TEST-CONFIRMED [run: PASS] |
 | Audited, pushed | `products/ASC.Files/Server/Api/VirtualRoomsController.cs` (`setProjectModel`) | CODE-ONLY |
 | **Sources of an AI project** | | |
-| Sorted; duplicates once (scenario) | `Hub/AiProjectSourcesLinkTests.cs:42,56,77` | TEST-CONFIRMED [run: PASS] |
-| Refused whole: other type, unknown, deleted, empty, over 40, unreadable, Viewer (scenario "Room not linkable") | `Hub/AiProjectSourcesLinkTests.cs:94,111,125,138,153,166,179,197,217` | TEST-CONFIRMED [run: PASS] |
+| Sorted; duplicates once (scenario) | `Hub/AiProjectSourcesLinkTests.cs::GetSources_NewProject_ReturnsEmptyLists, LinkSources_AsOwner_ReturnsRoomsSortedByTitle, LinkSources_AlreadyLinkedAndDuplicateIds_LinksEachRoomOnce` | TEST-CONFIRMED [run: PASS] |
+| Refused whole: other type, unknown, deleted, empty, over 40, unreadable, not a project (scenario "Room not linkable") | `Hub/AiProjectSourcesLinkTests.cs::LinkSources_RoomOfAnotherType_Returns400AndLinksNothing, LinkSources_AnotherProject_Returns400, LinkSources_UnknownRoom_Returns400, LinkSources_DeletedRoom_Returns400, LinkSources_EmptyRoomIds_Returns400, LinkSources_MoreThanFortyIds_Returns400, LinkSources_RoomTheCallerCannotRead_Returns400, LinkSources_InstructionsRoomInsteadOfProject_Returns404` | TEST-CONFIRMED [run: PASS] |
 | Over the limit (scenario); deleted room (scenario); unlink | `Hub/AiProjectSourcesUnlinkTests.cs:42,60,113,129` | TEST-CONFIRMED [run: PASS] |
-| Manager only | `Hub/AiProjectSourcesLinkTests.cs:231`; `Hub/AiProjectSourcesUnlinkTests.cs:73,91` | TEST-CONFIRMED [run: PASS] |
+| Manager only | `Hub/AiProjectSourcesLinkTests.cs::LinkSources_UserWithoutAccess_Returns403`; `Hub/AiProjectSourcesUnlinkTests.cs::UnlinkSources_UserWithoutAccess_Returns403, UnlinkSources_RoomManagerWhoIsOnlyProjectMember_Returns403AndKeepsLink` | TEST-CONFIRMED [run: PASS] |
 | Audited and pushed | `products/ASC.Files/Core` (share and socket calls in the link service) | CODE-ONLY |
+| **Read access a link needs** | | |
+| Viewer links a room (scenario) | `Hub/AiProjectSourcesLinkTests.cs::LinkSources_RoomWhereProjectManagerIsOnlyViewer_LinksTheRoom` | TEST-CONFIRMED [run: PASS] |
+| Read only through another project refused (scenario "Room read only through another project") | `Hub/AiProjectSourcesLinkTests.cs::LinkSources_RoomReadOnlyThroughAnotherProject_Returns400` | TEST-CONFIRMED [run: PASS] |
 | **Access through a project** | | |
 | Member reads linked room; non-member 403; not listed in members | `Hub/AiProjectMemberAccessTests.cs:45,67,142` | TEST-CONFIRMED [run: PASS] |
 | Unlink / removal ends it (scenario); own role not lowered | `Hub/AiProjectMemberAccessTests.cs:85,104,122` | TEST-CONFIRMED [run: PASS] |
