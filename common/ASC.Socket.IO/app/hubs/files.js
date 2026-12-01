@@ -172,6 +172,7 @@ module.exports = (io) => {
     const isModuleRoomPart = (part) => typeof part === "string" && /^(\d+-)?plugin-/.test(part);
     const isRefusedRoomPart = (part) => isPrivateRoomPart(part) || (session.anonymous && isModuleRoomPart(part));
     const isMembersPluginsRoom = (part) => typeof part === "string" && /^(\d+-)?members-webplugins$/.test(part);
+    const isAdminRoomName = (room) => typeof room === "string" && /^(\d+-)?(backup|members-webplugins)$/.test(room);
 
     function changeSubscription(roomParts, individual, changeFunc) {
       if (!roomParts) return;
@@ -254,14 +255,14 @@ module.exports = (io) => {
         roomParts = roomParts.filter(rp=> !isMembersPluginsRoom(rp));
         if(!isAdmin() && !isOwner())
         {
-          roomParts = roomParts.filter(rp=> !adminRoomParts.includes(rp));
+          roomParts = roomParts.filter(rp=> !isAdminRoomName(rp));
         }
         logger.info(`client ${socket.id} join rooms [${roomParts.join(",")}]`);
         socket.join(roomParts);
       } 
       else 
       {
-        if(isMembersPluginsRoom(roomParts) || (adminRoomParts.includes(roomParts) && !isAdmin() && !isOwner()))
+        if(isMembersPluginsRoom(roomParts) || (isAdminRoomName(roomParts) && !isAdmin() && !isOwner()))
         {
             return;
         }

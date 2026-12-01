@@ -102,6 +102,17 @@ public class CspSessionKeyTests
     }
 
     [Fact]
+    public void PersonalHostsLock_KeyOfItsOwn_NotTheCacheKeyOfTheHostList()
+    {
+        // Act
+        var lockKey = LockKeyHelper.GetPersonalCspHostsKey(5);
+        var cacheKey = CspSettingsHelper.GetPersonalHostsCacheKey(5);
+
+        // Assert
+        lockKey.Should().NotBe(cacheKey);
+    }
+
+    [Fact]
     public void GetSessionKey_WithoutAGeneration_UsesZero()
     {
         // Act

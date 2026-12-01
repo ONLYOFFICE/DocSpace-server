@@ -511,7 +511,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         options.DebugBeginRestoreStorage();
 
         var fileGroups = GetFilesToProcess(dataReader).GroupBy(file => file.Module).ToList();
-        var configuredModules = StorageFactoryConfig.GetModuleList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var configuredModules = (StorageFactoryConfig.GetStorage("current")?.Module ?? []).Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groupsProcessed = 0;
         foreach (var group in fileGroups)
         {

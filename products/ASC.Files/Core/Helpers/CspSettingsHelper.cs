@@ -302,7 +302,7 @@ public class CspSettingsHelper(
         }
     }
 
-    private static string GetPersonalHostsCacheKey(int tenantId)
+    public static string GetPersonalHostsCacheKey(int tenantId)
     {
         return $"csp:personal-hosts:{tenantId}";
     }
