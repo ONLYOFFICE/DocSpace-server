@@ -602,12 +602,12 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 #### Scenario: Reading the job
 
-- **WHEN** the Owner or a DocSpace admin reads the job after `startRemove`
+- **WHEN** the Owner, or a DocSpace admin on the job of an account that is not a DocSpace admin, reads the job after `startRemove`
 - **THEN** `error` is empty
 
 #### Scenario: Cancelling
 
-- **WHEN** the Owner or a DocSpace admin calls `terminateRemove`
+- **WHEN** the Owner, or a DocSpace admin on the job of an account that is not a DocSpace admin, calls `terminateRemove`
 - **THEN** the call succeeds
 
 #### Scenario: Non-administrator
@@ -678,7 +678,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching a type conversion
 
-`getUserTypeUpdateProgress` SHALL report a conversion started by `startUserTypeUpdate` to the Owner and DocSpace admins, ending with `isCompleted` true, `percentage` 100 and an empty `error`. A Room admin, User or Guest SHALL get 403. Who may convert whom is in `user-type-permissions`.
+`getUserTypeUpdateProgress` SHALL report a conversion started by `startUserTypeUpdate` to the Owner and DocSpace admins, ending with `isCompleted` true, `percentage` 100 and an empty `error`. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the conversion of another DocSpace admin while the job has not changed that type. Who may convert whom is in `user-type-permissions`.
 
 #### Scenario: Polling to the end
 
@@ -690,14 +690,19 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 - **WHEN** a Room admin, User or Guest calls the operation
 - **THEN** the answer is 403 "Access denied"
 
+#### Scenario: Peer administrator's conversion
+
+- **WHEN** a DocSpace admin reads or cancels the conversion of another DocSpace admin
+- **THEN** the answer is 403 "Access denied"
+
 ### Requirement: Cancelling a type conversion
 
-`terminateUserTypeUpdate` SHALL cancel the conversion for the Owner and DocSpace admins, whoever started it, and SHALL return it with status Canceled. A Room admin, User or Guest SHALL get 403.
+`terminateUserTypeUpdate` SHALL cancel the conversion for the Owner and DocSpace admins, whoever started it, and SHALL return it with status Canceled. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the conversion of another DocSpace admin while the job has not changed that type.
 
 #### Scenario: Administrator cancels the Owner's conversion
 
-- **WHEN** a DocSpace admin cancels a demotion the Owner started before it ran
-- **THEN** the answer has `isCompleted` true and status Canceled, and the target is still a DocSpace admin
+- **WHEN** a DocSpace admin cancels a demotion of a Room admin the Owner started before it ran
+- **THEN** the answer has `isCompleted` true and status Canceled, and the target is still a Room admin
 
 ### Requirement: Listing third-party providers
 

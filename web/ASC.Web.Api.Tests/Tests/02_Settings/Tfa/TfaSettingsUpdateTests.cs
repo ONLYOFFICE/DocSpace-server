@@ -131,6 +131,44 @@ public class TfaSettingsUpdateTests(
         result.Response.Should().BeFalse();
     }
 
+    /// <summary>
+    /// A body without <c>type</c> used to bind as None: the call answered 200 false and switched two-factor
+    /// authentication off for the whole portal. It is refused with 400 now, and the policy stays as it was.
+    /// </summary>
+    // The typed constructor always sends type, so the body without it goes raw.
+    [Fact]
+    public async Task UpdateTfaSettings_WithoutType_Returns400AndKeepsThePolicy()
+    {
+        // Arrange: switching the method on signs every session out, so the owner signs in again with a code
+        await EnableTfaAppAsync();
+        await LinkTfaAppAsync(Owner);
+
+        // Act
+        using var response = await _webApi.PutAsync(
+            "api/2.0/settings/tfaapp",
+            new { mandatoryUsers = Array.Empty<string>() },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var settings = (await _tfaSettingsApi.GetTfaSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
+    }
+
+    // The typed model sends the number, so the name of the method goes raw.
+    [Fact]
+    public async Task UpdateTfaSettings_TypeAsMethodName_SwitchesTheMethodOn()
+    {
+        // Act
+        using var response = await _webApi.PutAsync("api/2.0/settings/tfaapp", new { type = "App" }, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK, body);
+        JsonDocument.Parse(body).RootElement.GetProperty("response").GetBoolean().Should().BeTrue();
+    }
+
     // mandatoryUsers is typed List<Guid> — a malformed id ("not-a-guid") is a value the typed
     // constructor cannot carry at all, so this goes raw.
     [Fact]

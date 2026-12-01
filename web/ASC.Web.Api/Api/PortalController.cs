@@ -1223,9 +1223,7 @@ public class PortalController(
     [HttpPost("sendcongratulations")]
     public async Task SendCongratulations([FromQuery] SendCongratulationsDto inDto)
     {
-        // the welcome letters and the second factor of the whole portal are the owner's to start: a key of any other
-        // account must not send the letters or switch the second factor on
-        if (inDto.Userid != tenantManager.GetCurrentTenant().OwnerId)
+        if (!PortalWelcomeAccess.IsPortalOwner(inDto.Userid, tenantManager.GetCurrentTenant().OwnerId))
         {
             throw new SecurityException("Access Denied.");
         }

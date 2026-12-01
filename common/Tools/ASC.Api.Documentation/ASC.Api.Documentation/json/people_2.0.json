@@ -11752,7 +11752,7 @@
           "People / User type"
         ],
         "summary": "Get the user type change progress",
-        "description": "Returns the state of the type change job of an account. Start the job with `POST api/2.0/people/type`. Requires\r\na DocSpace admin. Other callers get 403. A room admin also gets 403, even for its own job. The call is\r\nread-only. This is the call to poll. Repeat it until `isCompleted` is true. If no job exists for the account,\r\nthe call returns 200 with an empty body. A failed job has its message in `error`. To cancel a running job, use\r\n`PUT api/2.0/people/type/terminate`.",
+        "description": "Returns the state of the type change job of an account. Start the job with `POST api/2.0/people/type`. Requires\r\na DocSpace admin. Other callers get 403. A room admin also gets 403, even for its own job. Only the portal owner\r\ncan read the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403 for it. The\r\ncall is read-only. This is the call to poll. Repeat it until `isCompleted` is true. If no job exists for the account,\r\nthe call returns 200 with an empty body. A failed job has its message in `error`. To cancel a running job, use\r\n`PUT api/2.0/people/type/terminate`.",
         "operationId": "getUserTypeUpdateProgress",
         "parameters": [
           {
@@ -11792,7 +11792,7 @@
             }
           },
           "403": {
-            "description": "No permissions to perform this action"
+            "description": "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner"
           },
           "401": {
             "description": "Unauthorized",
@@ -11877,7 +11877,7 @@
           "People / User type"
         ],
         "summary": "Terminate updating user type",
-        "description": "Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. The call changes\r\ndata, and you can repeat it. If no job exists for the account, the call returns 200 with an empty body.\r\nCancelling does not undo the type change or the moves that the job already made. You cannot resume a cancelled\r\njob. To try again, start a new job with `POST api/2.0/people/type`. The response has `status` set to `Canceled`\r\nand `isCompleted` set to true. If `userId` is missing, the call returns 400.",
+        "description": "Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. Only the portal\r\nowner can cancel the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403\r\nfor it. The call changes\r\ndata, and you can repeat it. If no job exists for the account, the call returns 200 with an empty body.\r\nCancelling does not undo the type change or the moves that the job already made. You cannot resume a cancelled\r\njob. To try again, start a new job with `POST api/2.0/people/type`. The response has `status` set to `Canceled`\r\nand `isCompleted` set to true. If `userId` is missing, the call returns 400.",
         "operationId": "terminateUserTypeUpdate",
         "requestBody": {
           "content": {
@@ -11915,7 +11915,7 @@
             "description": "The request body cannot be read or has no `userId`"
           },
           "403": {
-            "description": "No permissions to perform this action"
+            "description": "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner"
           },
           "401": {
             "description": "Unauthorized",

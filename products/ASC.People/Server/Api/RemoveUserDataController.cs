@@ -67,7 +67,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
         await permissionContext.DemandPermissionsAsync(Constants.Action_EditUser);
 
         var tenant = tenantManager.GetCurrentTenant();
-        await DemandOwnerForDocSpaceAdminAsync(tenant, inDto.UserId);
+        await UserJobAccess.DemandOwnerForDocSpaceAdminAsync(userManager, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
         var progressItem = await queueWorkerRemove.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
@@ -193,20 +193,9 @@ public class RemoveUserDataController(PermissionContext permissionContext,
         await permissionContext.DemandPermissionsAsync(Constants.Action_EditUser);
 
         var tenant = tenantManager.GetCurrentTenant();
-        await DemandOwnerForDocSpaceAdminAsync(tenant, inDto.UserId);
+        await UserJobAccess.DemandOwnerForDocSpaceAdminAsync(userManager, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
         await queueWorkerRemove.Terminate(tenant.Id, inDto.UserId);
-    }
-
-    // Only the portal owner may delete the data of a DocSpace admin (StartRemove), so only the owner may read or
-    // cancel such a job, as for the reassignment. The rule follows the account's type, so it holds until the job
-    // deletes the profile.
-    private async Task DemandOwnerForDocSpaceAdminAsync(Tenant tenant, Guid userId)
-    {
-        if (await userManager.GetUserTypeAsync(userId) is EmployeeType.DocSpaceAdmin && !securityContext.CurrentAccount.ID.Equals(tenant.OwnerId))
-        {
-            throw new SecurityException(Resource.ErrorAccessDenied);
-        }
     }
 
     /// <remarks>

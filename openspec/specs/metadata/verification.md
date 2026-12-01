@@ -346,7 +346,7 @@ limit" (21150, 21249); `MetadataFilterConditionRequest.fieldId` now says a custo
   the worker's refresh policy changed in 4.1.0 (`09cfe2c5ed`, `32ad89fb81`); only their observable rule ("the stored
   values are the truth") is specified.
 - **Cascade internals**: the per-tree run lock and its one-hour timeout, batch size 1000, the reconciliation of a
-  pass that outlived a template/field change or an un-cascade (`Op:438-523`), the dedupe rule of the queue
+  pass that outlived a template/field change or an un-cascade (`Op::ReconcileAsync, ReconcileFieldsAsync`), the dedupe rule of the queue
   (`Worker:43-80`), the nearest-source resolver (`Resolver`, unit-tested in `T/MetadataCascadeResolverTests.cs`):
   implementation behind the "nearest cascading ancestor wins" requirement.
 - **The portal-wide custom-field lock and the per-entry link lock** (`Service:78-85, 339`): concurrency plumbing.

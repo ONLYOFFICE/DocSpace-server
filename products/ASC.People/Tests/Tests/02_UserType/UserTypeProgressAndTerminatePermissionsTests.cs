@@ -36,7 +36,7 @@ namespace ASC.People.Tests.Tests._02_UserType;
 /// <summary>
 /// Permission checks on <c>GET /people/type/progress/{userid}</c> and
 /// <c>PUT /people/type/terminate</c>: only an Owner or a DocSpace admin may inspect or cancel a
-/// type-change task, regardless of who started it.
+/// type-change task, regardless of who started it, and only the Owner the task of a DocSpace admin.
 /// </summary>
 public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -227,5 +227,40 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
 
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// Only the owner may change the type of a DocSpace admin, and any DocSpace admin used to read and cancel that
+    /// job. The refusal is decided by the account's type before the job is looked up, so no job is started here: a
+    /// started job could change the type before the question.
+    /// </summary>
+    [Fact]
+    public async Task GetUserTypeUpdateProgress_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userTypeApi.GetUserTypeUpdateProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task TerminateUserTypeUpdate_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userTypeApi.TerminateUserTypeUpdateAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

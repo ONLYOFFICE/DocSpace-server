@@ -488,7 +488,7 @@ public partial class FileUploader(
         return uploadSession;
     }
 
-    // A session belongs to whoever opened it (set in CreateUploadSessionAsync), and only that account writes parts
+    // A session belongs to whoever opened it (set in InitiateUploadAsync), and only that account writes parts
     // into it, finalizes it or aborts it, as the upload handler does; knowing the id of a session is not enough.
     private void DemandSessionOwner<T>(ChunkedUploadSession<T> uploadSession)
     {

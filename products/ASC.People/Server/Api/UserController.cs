@@ -2639,8 +2639,9 @@ public class UserController(
 
     /// <remarks>
     /// Returns the state of the type change job of an account. Start the job with `POST api/2.0/people/type`. Requires
-    /// a DocSpace admin. Other callers get 403. A room admin also gets 403, even for its own job. The call is
-    /// read-only. This is the call to poll. Repeat it until `isCompleted` is true. If no job exists for the account,
+    /// a DocSpace admin. Other callers get 403. A room admin also gets 403, even for its own job. Only the portal owner
+    /// can read the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403 for it. The
+    /// call is read-only. This is the call to poll. Repeat it until `isCompleted` is true. If no job exists for the account,
     /// the call returns 200 with an empty body. A failed job has its message in `error`. To cancel a running job, use
     /// `PUT api/2.0/people/type/terminate`.
     /// </remarks>
@@ -2648,20 +2649,24 @@ public class UserController(
     /// <path>api/2.0/people/type/progress/{userId}</path>
     [Tags("People / User type")]
     [SwaggerResponse(200, "The state of the queued user type change, or an empty body when nothing is queued for the user", typeof(TaskProgressResponseDto))]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner")]
     [HttpGet("type/progress/{userId:guid}")]
     public async Task<TaskProgressResponseDto> GetUserTypeUpdateProgress(UserIdRequestDto inDto)
     {
         await _permissionContext.DemandPermissionsAsync(Constants.Action_AddRemoveUser);
 
         var tenant = tenantManager.GetCurrentTenant();
+        await UserJobAccess.DemandOwnerForDocSpaceAdminAsync(_userManager, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
+
         var progressItem = await queueWorkerUpdateUserType.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
         return TaskProgressResponseDto.Get(progressItem);
     }
 
     /// <remarks>
-    /// Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. The call changes
+    /// Cancels the type change job of an account. Requires a DocSpace admin. Other callers get 403. Only the portal
+    /// owner can cancel the job of a DocSpace admin, until the job changes the type. Other DocSpace admins get 403
+    /// for it. The call changes
     /// data, and you can repeat it. If no job exists for the account, the call returns 200 with an empty body.
     /// Cancelling does not undo the type change or the moves that the job already made. You cannot resume a cancelled
     /// job. To try again, start a new job with `POST api/2.0/people/type`. The response has `status` set to `Canceled`
@@ -2672,13 +2677,15 @@ public class UserController(
     [Tags("People / User type")]
     [SwaggerResponse(200, "The state of the cancelled user type change, or an empty body when nothing was queued for the user", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`")]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin, or the account is a DocSpace admin and the caller is not the portal owner")]
     [HttpPut("type/terminate")]
     public async Task<TaskProgressResponseDto> TerminateUserTypeUpdate(TerminateRequestDto inDto)
     {
         await _permissionContext.DemandPermissionsAsync(Constants.Action_AddRemoveUser);
 
         var tenant = tenantManager.GetCurrentTenant();
+        await UserJobAccess.DemandOwnerForDocSpaceAdminAsync(_userManager, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
+
         var progressItem = await queueWorkerUpdateUserType.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
         if (progressItem != null)

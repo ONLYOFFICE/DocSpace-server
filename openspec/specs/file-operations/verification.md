@@ -100,7 +100,8 @@ test carries the mark or its summary says so, "red by code reading" means the pa
 | Unknown or ill-shaped session id → 404 on finalize, both part routes and abort | `UploadSessionLifecycleTests.cs:183-199`; `ChunkedUploadSessionHolder.cs:70-85` | TEST-CONFIRMED [run: PASS] |
 | **Isolation of upload sessions** | | |
 | Anonymous: 401 on create, both part routes, finalize, abort; the Owner's session completes | `UploadSessionIsolationTests.cs:48-85` | TEST-CONFIRMED [run: PASS] |
-| Abort checks the folder of the route (foreign My documents → 403) and the session owner; the upload completes | `UploadSessionIsolationTests.cs:115-149`; `FileUploader.cs::AbortUploadAsync` (folder of the route), `493-499` (owner) | TEST-CONFIRMED [run: PASS] |
+| Abort checks the folder of the route (foreign My documents → 403) and the session owner; the upload completes | `UploadSessionIsolationTests.cs:115-149`; `FileUploader.cs::AbortUploadAsync` (folder of the route), `DemandSessionOwner` (owner) | TEST-CONFIRMED [run: PASS] |
+| Another account's part and finalize on an open session: 403, nothing lands (F24) | `06_Operations/UploadSession/UploadSessionForeignIdBugTests.cs::UploadSession_UserWithoutFolderAccessPresentsOwnersSessionId_IsRefusedAndNothingLands`; `FileUploader.cs::GetOwnSessionAsync, DemandSessionOwner` | TEST-CONFIRMED |
 | Two accounts interleaved: own file in own folder, abort of the other's session 403 | `UploadSessionIsolationTests.cs:171-218` | TEST-CONFIRMED [run: PASS] |
 | **Aborting an upload session** | | |
 | Abort before parts: no file; after one chunk: no file, session 404 on every method, neighbour completes; abort in room; own session by Owner / Content creator | `06_Operations/UploadSession/AbortUploadSessionTests.cs:49-84, 120-134`; `UploadSessionLifecycleTests.cs:131-181`; `AbortUploadSessionPermissionsTests.cs:67-101` | TEST-CONFIRMED [run: PASS] |

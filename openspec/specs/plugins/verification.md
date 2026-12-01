@@ -56,7 +56,7 @@ raw JSON because of P8. The TS suite the ported tests come from has the same two
 | Minimal valid package = `config.json` + `plugin.js` (the shared builder of the suite) | `Tests/WebPluginsTestData.cs:50-75` | TEST-CONFIRMED [run: NO-LINK] |
 | `cssUrl` derived from `url` when `plugin.css` exists | `WebPluginManager.cs::AddWebPluginFromFileAsync, GetWebPluginsFromStorageAsync`; `Tests/WebPluginPackageTests.cs:67-84` | TEST-CONFIRMED [run: PASS] |
 | **Plugin name and uniqueness** | | |
-| `name` regex `^[a-z0-9_.-]+$`, no leading dot; `pluginName` regex `^[0-9a-zA-Z_$]+$`; "Wrong plugin name" | `WebPluginManager.cs::GetCacheKey, IsValidName, ValidatePlugin`; `Resource.resx:942-944`; `Tests/WebPluginPackageTests.cs:137-157` | TEST-CONFIRMED [run: PASS] |
+| `name` regex `^[a-z0-9_.-]+$`, no leading dot; `pluginName` regex `^[0-9a-zA-Z_$]+$`; "Wrong plugin name" | `WebPluginManager.cs::IsValidName, ValidatePlugin`; `Resource.resx:942-944`; `Tests/WebPluginPackageTests.cs:137-157` | TEST-CONFIRMED [run: PASS] |
 | Portal package: refused when a system plugin has the `name` (any case) or `pluginName`, or another portal plugin with a different name has the `pluginName`; "Plugin already exist" | `WebPluginManager.cs::ValidatePlugin`; `Resource.resx:927-929`; `Tests/WebPluginPackageTests.cs:159-171` (another portal plugin with the same `pluginName`) | TEST-CONFIRMED [run: PASS] (portal half); CODE-ONLY: the system-plugin half (unreachable: no installation-wide plugin on the stand) |
 | **Re-uploading a plugin under the same name** | | |
 | Folder deleted and rewritten; stored settings for the name read back and kept; switched on; `hash` from `version` | `WebPluginManager.cs::AddWebPluginFromFileAsync, CopyPluginFromTempToStore`; `WebPluginDto:143-148` (url text); `Tests/WebPluginReuploadTests.cs:46-64` | TEST-CONFIRMED [run: PASS] |
@@ -76,7 +76,7 @@ raw JSON because of P8. The TS suite the ported tests come from has the same two
 | Settings decrypted on every read, returned verbatim | `WebPluginManager.cs::GetWebPluginsAsync`; `Tests/WebPluginStateTests.cs:100-116` | TEST-CONFIRMED [run: PASS] |
 | **Stored state of a plugin** | | |
 | Row kept only while `enabled || settings != null`, otherwise removed; manifest values apply when no row exists | `WebPluginManager.cs::UpdateWebPluginAsync` (`UpdateWebPluginAsync`), `296-329` (state applied only when a row exists), `409-418` (manifest deserialised into the same object, `enabled` and `settings` included); `Tests/WebPluginStateTests.cs:117-133, 224-238` (manifest `enabled: true` keeps the plugin on, P1) | TEST-CONFIRMED [run: FAIL-BUG] (state without row); TEST-CONFIRMED (manifest value, P1) |
-| Undecryptable settings → plugin reported off | `WebPluginManager.cs::GetWebPluginsAsync`; `web/ASC.Web.Api.Tests/Tests/02_Settings/Webplugins/WebPluginUndecryptableSettingsTests.cs` `GetWebPlugins_StoredSettingsCannotBeDecrypted_ShowsThePluginDisabledAndStoresNothing` (the cipher text is replaced in the database) | TEST-CONFIRMED [run: PASS] |
+| Undecryptable settings → plugin reported off | `WebPluginManager.cs::GetWebPluginsAsync`; `web/ASC.Web.Api.Tests/Tests/02_Settings/Webplugins/WebPluginUndecryptableSettingsTests.cs` `GetWebPlugins_StoredSettingsCannotBeDecrypted_ShowsThePluginDisabledAndStoresNothing` (the cipher text is replaced in the database) | TEST-CONFIRMED |
 | **Content Security Policy domains of a plugin** | | |
 | `cspDomains` comma-separated; added on upload and on enable, removed on disable and delete; `InvalidOperationException` (403) when the header exceeds `csp:default.maxSize` (15 KB default); state saved before the CSP call | `Controller:92, 190, 254, 257-280`; `products/ASC.Files/Core/Helpers/CspSettingsHelper.cs::SaveAsync, CspOptions`; `Manager:50`; `Tests/WebPluginCspTests.cs:59-121`; refresh in ``Tests/WebPluginRefreshTests.cs:104-128` | TEST-CONFIRMED [run: FAIL-BUG] (add/remove, 403 over the limit); TEST-CONFIRMED (state saved before the CSP call, P2) |
 | **Deleting a plugin** | | |
@@ -125,7 +125,7 @@ raw JSON because of P8. The TS suite the ported tests come from has the same two
 - **The Content Security Policy mechanics** beyond the domain list a plugin adds (header building, per-domain cache
   keys, standalone base domain): `CspSettingsHelper`, its own concern.
 - **Rate-limit headers and 429 rows** of the yaml: generic policy.
-- **The in-memory manifest cache and its cross-node reset** (`Manager:132-137, 353-367`): implementation; the
+- **The in-memory manifest cache and its cross-node reset** (`Manager::ResetWebPluginsCacheAsync, GetWebPluginsFromCacheAsync`): implementation; the
   refresh requirement describes its observable effect only.
 - **The exact storage layout** (`$STORAGE_ROOT\Studio\{tenant}\webplugins\<name>\…`, `~/studio/webplugins`): configuration.
 

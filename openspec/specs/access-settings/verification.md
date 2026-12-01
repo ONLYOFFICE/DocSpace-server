@@ -76,18 +76,18 @@ and from the method body where a row needed the request; test line numbers point
 | **Enforcing IP restrictions** | `S/IpRestrictions/IpRestrictionsEnforcementTests.cs:56,73,89,103,127` (caller address set with `X-Forwarded-For`, trusted from 127.0.0.1) | TEST-CONFIRMED [run: PASS] |
 | **Listing two-factor methods** | `S/Tfa/TfaGetSettingsTests.cs:46`; `S/Tfa/TfaSettingsPermissionsTests.cs:83`; fields `Tfa:87-112` | TEST-CONFIRMED [run: PASS] |
 | **Changing the two-factor policy** | | |
-| Owner, admin enable and disable | `S/Tfa/TfaSettingsUpdateTests.cs:46,57,191,206` | TEST-CONFIRMED [run: PASS] |
+| Owner, admin enable and disable | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_Owner_EnablesApp_ReturnsTrue, UpdateTfaSettings_Owner_DisablesTfa_Returns200, UpdateTfaSettings_DocSpaceAdmin_EnablesApp_ReturnsTrue, UpdateTfaSettings_DocSpaceAdmin_DisablesTfa_Returns200` | TEST-CONFIRMED [run: PASS] |
 | SMS without provider 405 (bug 82970) | `S/Tfa/TfaSettingsUpdateTests.cs:71` | TEST-CONFIRMED [run: PASS] |
 | Anonymous 401, roles below admin 403 | `S/Tfa/TfaSettingsPermissionsTests.cs:48,66` | TEST-CONFIRMED [run: PASS] |
 | Enabling one method switches the other off | `TfaappController.cs::UpdateTfaSettings`. Unreachable: SMS cannot be switched on without a provider, so neither direction can be observed | CODE-ONLY |
 | **Validation of the two-factor policy** | | |
-| Malformed `mandatoryUsers` 400 | `S/Tfa/TfaSettingsUpdateTests.cs:134` | TEST-CONFIRMED [run: PASS] |
-| Malformed `trustedIps` 400, sign-in keeps working (bug 82994) | `S/Tfa/TfaSettingsUpdateTests.cs:155` | TEST-CONFIRMED [run: PASS] |
-| Nonexistent user and group ids accepted | `S/Tfa/TfaSettingsUpdateTests.cs:110,121` | TEST-CONFIRMED [run: PASS] |
-| `type` outside the enum 400, the policy kept | `S/Tfa/TfaSettingsUpdateTests.cs:91` `UpdateTfaSettings_OutOfRangeType_Returns400AndKeepsThePolicy` | TEST-CONFIRMED |
+| Malformed `mandatoryUsers` 400 | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_MalformedMandatoryUsersId_ReturnsValidationError` | TEST-CONFIRMED [run: PASS] |
+| Malformed `trustedIps` 400, sign-in keeps working (bug 82994) | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_MalformedTrustedIpsEntry_ShouldNotCrashSubsequentLogin` | TEST-CONFIRMED [run: PASS] |
+| Nonexistent user and group ids accepted | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_NonExistentMandatoryUsersId_IsIgnored_ReturnsFalse, UpdateTfaSettings_NonExistentMandatoryGroupsId_IsIgnored_ReturnsFalse` | TEST-CONFIRMED [run: PASS] |
+| `type` outside the enum or missing 400, the policy kept; a method's name is read as its value | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_OutOfRangeType_Returns400AndKeepsThePolicy, UpdateTfaSettings_WithoutType_Returns400AndKeepsThePolicy, UpdateTfaSettings_TypeAsMethodName_SwitchesTheMethodOn` | TEST-CONFIRMED |
 | Owner named while `id` is not the caller's: 403 | `S/Tfa/TfaOwnerGuardTests.cs:55,71,89,101` (the owner listing themselves without `id` is refused too, AC-8) | TEST-CONFIRMED [run: PASS] |
-| **Switching a two-factor method on ends sessions** | `S/Tfa/TfaSettingsUpdateTests.cs:221,238`; `TfaappController.cs::UpdateTfaSettings` | TEST-CONFIRMED [run: PASS] |
-| **Who must pass the second factor** | `S/Tfa/TfaSettingsUpdateTests.cs:174`; `S/Tfa/TfaTrustedIpsOverrideTests.cs:70,98`; `web/ASC.Web.Core/Sms/TfaSettingsBase.cs:64-105` | TEST-CONFIRMED [run: PASS] |
+| **Switching a two-factor method on ends sessions** | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_EnablingApp_InvalidatesOwnersOwnToken, UpdateTfaSettings_EnablingApp_InvalidatesEveryPortalSession`; `TfaappController.cs::UpdateTfaSettings` | TEST-CONFIRMED [run: PASS] |
+| **Who must pass the second factor** | `S/Tfa/TfaSettingsUpdateTests.cs::UpdateTfaSettings_MandatoryUser_ForcesTfaSetupOnLogin`; `S/Tfa/TfaTrustedIpsOverrideTests.cs:70,98`; `web/ASC.Web.Core/Sms/TfaSettingsBase.cs:64-105` | TEST-CONFIRMED [run: PASS] |
 | **Policy change with a confirmation link** | | |
 | Link returned; 405; refused callers | `S/Tfa/TfaSettingsLinkTests.cs:49,63`; `S/Tfa/TfaSettingsPermissionsTests.cs:97,115` | TEST-CONFIRMED [run: PASS] |
 | Empty string when off or exempt | `S/Tfa/TfaOwnerGuardTests.cs:112,123` | TEST-CONFIRMED [run: PASS] |

@@ -73,7 +73,7 @@ public class UserStatusUpdatePermissionsTests(AspireAppFixture fixture) : BaseTe
             async () => await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, request, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     // Same bug as above: a DocSpace admin could deactivate the portal owner; it is now refused.
@@ -92,7 +92,7 @@ public class UserStatusUpdatePermissionsTests(AspireAppFixture fixture) : BaseTe
             async () => await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, request, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     /// <summary>
@@ -158,6 +158,6 @@ public class UserStatusUpdatePermissionsTests(AspireAppFixture fixture) : BaseTe
             async () => await _userStatusApi.UpdateUserStatusAsync(action, request, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

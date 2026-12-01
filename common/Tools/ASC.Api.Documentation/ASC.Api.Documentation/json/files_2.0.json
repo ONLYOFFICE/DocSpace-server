@@ -43252,13 +43252,13 @@
           },
           "error": {
             "examples": [
-              "Connection refused"
+              "Failed to synchronize form data to external database."
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "Why this form was not exported. It is empty for a successful entry, and for a failed one it carries either the\r\nmessage of the underlying failure or the generic export error of the portal."
+            "description": "Why this form was not exported. It is empty for a successful entry. For a failed one it is the text of a\r\nrefusal, such as a missing form or a lack of rights, a note that the form is not indexed yet, or a generic text\r\nfor any other failure."
           }
         },
         "description": "What happened to one original form while the room was being exported to the external database."
@@ -43285,13 +43285,13 @@
           },
           "error": {
             "examples": [
-              "Connection refused"
+              "Failed to synchronize form data to external database."
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The message of a failure that stopped the whole job. It is empty while the job is running and after a job that\r\nended without such a failure; a job that finished with individual forms rejected reports those in `forms` and\r\nleaves this field empty."
+            "description": "Why the whole job stopped: the text of a refusal, such as a missing room or a lack of rights, or a generic text\r\nfor any other failure, a failed database connection included. It is empty while the job is running and after a\r\njob that ended without such a failure; a job that finished with individual forms rejected reports those in\r\n`forms` and leaves this field empty."
           },
           "percentage": {
             "examples": [

@@ -392,6 +392,11 @@ SHALL leave the other account's session untouched.
 - **WHEN** the Owner and a member each open a session in their own My documents and their parts are sent turn by turn, the member also trying to abort the Owner's session
 - **THEN** the abort answers 403, and each account's folder holds exactly one file with that account's bytes
 
+#### Scenario: Session id presented by another account
+
+- **WHEN** a Room admin without access to the Owner's folder sends a part into the Owner's open session and finalizes it
+- **THEN** both calls answer 403 and no file lands in the folder
+
 ### Requirement: Aborting an upload session
 
 `abortUploadSession` (`DELETE .../session/{sessionId}`) SHALL drop a session that was opened by the caller,
