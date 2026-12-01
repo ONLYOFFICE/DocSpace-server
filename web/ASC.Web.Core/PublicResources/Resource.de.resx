@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Client-ID der App</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Client-ID der mobilen App (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Melden Sie sich mit einem Apple-ID-Konto in Ihrem Arbeitsbereich an</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Erlauben Sie dieser App, die Verbindung von Dropbox mit dem Modul Dokumente zu ermöglichen. Dadurch können Sie Dateien aus Ihrem Dropbox-Konto verwalten, bearbeiten und für {LogoText}-Benutzer freigeben. {0}Melden Sie bei Ihrem Konto auf der Dropbox-Seite für Entwickler an, erstellen Sie eine neue App für die Integration mit {LogoText}. Fügen Sie die erhaltenen Daten unten ein:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>Dropbox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>App-Schlüssel</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox-Schlüssel</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>App-Geheimnis</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
