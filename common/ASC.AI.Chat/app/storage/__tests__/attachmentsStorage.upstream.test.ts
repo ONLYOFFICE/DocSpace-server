@@ -498,13 +498,8 @@ describe("update, delete and the cascades", () => {
     });
   });
 
-  /** The records the backend holds, as a delete reads them first. */
-  const records = (response: unknown[] = []) =>
-    http.post(`${AI}/attachments/read`, () => HttpResponse.json({ response, status: 0 }));
-
   it("deletes one record under its encoded id and takes a 404 as deleted", async () => {
     upstream.use(
-      records(),
       http.delete(`${AI}/attachments/*`, ({ request }) =>
         request.url.endsWith("gone")
           ? HttpResponse.json({}, { status: 404 })
@@ -516,88 +511,34 @@ describe("update, delete and the cascades", () => {
     await new HttpAttachmentsStorage().delete("gone");
 
     expect(upstream.seen.map((r) => r.path)).toEqual([
-      "/internal/ai/attachments/read",
       "/internal/ai/attachments/a%2Fb",
-      "/internal/ai/attachments/read",
       "/internal/ai/attachments/gone",
     ]);
   });
 
   it.each([403, 500])("passes a %i of a delete on", async (status) => {
-    upstream.use(
-      records(),
-      http.delete(`${AI}/attachments/:id`, () => HttpResponse.json({}, { status })),
-    );
+    upstream.use(http.delete(`${AI}/attachments/:id`, () => HttpResponse.json({}, { status })));
 
     expect(await failure(new HttpAttachmentsStorage().delete("a"))).toMatchObject({ status });
   });
 
-  it("deletes nothing when the records cannot be read first", async () => {
-    upstream.use(http.post(`${AI}/attachments/read`, () => HttpResponse.json({}, { status: 500 })));
-
-    expect(await failure(new HttpAttachmentsStorage().delete("a"))).toMatchObject({ status: 500 });
-    expect(upstream.seen.map((r) => r.method)).toEqual(["POST"]);
-  });
-
   it("deletes many records with their ids in the body, and nothing for none", async () => {
-    upstream.use(
-      records(),
-      http.delete(`${AI}/attachments`, () => new HttpResponse(null, { status: 204 })),
-    );
+    upstream.use(http.delete(`${AI}/attachments`, () => new HttpResponse(null, { status: 204 })));
 
     await new HttpAttachmentsStorage().deleteMany([]);
     await new HttpAttachmentsStorage().deleteMany(["a", "b"]);
 
     expect(upstream.seen.map((r) => [r.method, r.path, r.body])).toEqual([
-      ["POST", "/internal/ai/attachments/read", { ids: ["a", "b"] }],
       ["DELETE", "/internal/ai/attachments", { ids: ["a", "b"] }],
     ]);
   });
 
   it("passes a refused delete of many on", async () => {
-    upstream.use(
-      records(),
-      http.delete(`${AI}/attachments`, () => HttpResponse.json({}, { status: 404 })),
-    );
+    upstream.use(http.delete(`${AI}/attachments`, () => HttpResponse.json({}, { status: 404 })));
 
     expect(await failure(new HttpAttachmentsStorage().deleteMany(["a"]))).toMatchObject({
       status: 404,
     });
-  });
-
-  // A file dropped from a draft in a chat of an AI project still lies in the project room:
-  // the next attach of the same file made "name (1).ext" next to it.
-  it("deletes the file of a dropped attachment that still lies in the project room", async () => {
-    upstream.use(
-      records([attachmentDto({ id: "a" })]),
-      http.delete(`${AI}/attachments/:id`, () => new HttpResponse(null, { status: 204 })),
-      http.get(`${FILES}/file/40`, () => HttpResponse.json(fileDto({ id: 40, folderId: 37 }))),
-      http.get(`${FILES}/folder/37`, () => HttpResponse.json(folderDto({ id: 37, roomType: 12 }))),
-      http.delete(`${FILES}/file/40`, () => HttpResponse.json({ response: [], status: 0 })),
-    );
-
-    await new HttpAttachmentsStorage().delete("a");
-
-    // Past the trash, as this request's own operation only.
-    const removal = upstream.seen.find(
-      (r) => r.method === "DELETE" && r.path === "/api/2.0/files/file/40?returnSingleOperation=true",
-    );
-    expect(removal).toMatchObject({ body: { deleteAfter: false, immediately: true } });
-  });
-
-  it("leaves the file of a dropped attachment that lies anywhere else", async () => {
-    upstream.use(
-      records([attachmentDto({ id: "a" })]),
-      http.delete(`${AI}/attachments/:id`, () => new HttpResponse(null, { status: 204 })),
-      http.get(`${FILES}/file/40`, () => HttpResponse.json(fileDto({ id: 40, folderId: 5 }))),
-      http.get(`${FILES}/folder/5`, () => HttpResponse.json(folderDto({ id: 5 }))),
-    );
-
-    await new HttpAttachmentsStorage().delete("a");
-
-    expect(upstream.seen.filter((r) => r.path.startsWith("/api/2.0/files/file/40"))).toEqual([
-      expect.objectContaining({ method: "GET" }),
-    ]);
   });
 
   it("leaves the cascades of a message and a thread to the backend", async () => {

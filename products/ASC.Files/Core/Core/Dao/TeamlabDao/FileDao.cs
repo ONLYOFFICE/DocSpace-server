@@ -1341,7 +1341,7 @@ internal class FileDao(
         return deletedIds;
     }
 
-    public async IAsyncEnumerable<(int FileId, int ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds)
+    public async IAsyncEnumerable<(int FileId, int ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
     {
         if (attachmentIds.Count == 0)
         {
@@ -1352,7 +1352,7 @@ internal class FileDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await foreach (var file in filesDbContext.ChatDraftFilesAsync(tenantId, attachmentIds))
+        await foreach (var file in filesDbContext.ChatDraftFilesAsync(tenantId, attachmentIds, createdBy))
         {
             yield return (file.Id, file.ProjectId, file.Size);
         }
@@ -1387,7 +1387,7 @@ internal class FileDao(
 
             inAiProject ??= await GetFolderTypeAsync(folderId) == FolderType.AiProjectRoom;
 
-            return !inAiProject.Value || await IsExistByCreatorAsync(title, folderId, _authContext.CurrentAccount.ID);
+            return !inAiProject.Value;
         }
     }
 
@@ -1396,13 +1396,6 @@ internal class FileDao(
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         return await filesDbContext.FolderTypeByIdAsync(tenantId, folderId);
-    }
-
-    private async Task<bool> IsExistByCreatorAsync(string title, int folderId, Guid createBy)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        return await filesDbContext.DbFilesAnyByCreatorAsync(tenantId, title, folderId, createBy);
     }
 
     public async Task<TTo> MoveFileAsync<TTo>(int fileId, TTo toFolderId, bool deleteLinks, string newTitle)
@@ -1425,9 +1418,11 @@ internal class FileDao(
         return MoveFileAsync(fileId, toFolderId, deleteLinks, null, null);
     }
 
-    public Task<int> MoveThreadFileAsync(int fileId, int toFolderId, Guid threadId)
+    public async Task<int> MoveThreadFileAsync(int fileId, int toFolderId, Guid threadId, string title)
     {
-        return MoveFileAsync(fileId, toFolderId, false, null, threadId);
+        var newTitle = await GetAvailableTitleAsync(title, toFolderId);
+
+        return await MoveFileAsync(fileId, toFolderId, false, newTitle, threadId);
     }
 
     /// <summary>
