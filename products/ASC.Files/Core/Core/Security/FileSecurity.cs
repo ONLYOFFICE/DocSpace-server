@@ -1729,6 +1729,7 @@ public class FileSecurity(
         }
 
         var inPrivateRoom = isRoom ? folder is { SettingsPrivate: true } : room is { SettingsPrivate: true };
+        var inAiProject = isRoom ? folder is { FolderType: FolderType.AiProjectRoom } : room is { FolderType: FolderType.AiProjectRoom };
 
         // The content of an end-to-end encrypted room never leaves it as a copy, whether the room is
         // active or archived, and the server has no clear text to build an index or a vector from.
@@ -1811,7 +1812,7 @@ public class FileSecurity(
                 // cannot read anything in one and must not be handed access to it by role alone. This
                 // skips the bypass rather than denying outright: an administrator who *was* invited
                 // falls through to the ordinary share-based checks and keeps their access.
-                if (isDocSpaceAdmin && !inPrivateRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && !inAiProject && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -3126,6 +3127,8 @@ public class FileSecurity(
                 // holding a key, so an administrator who was never invited cannot read anything in one
                 // and has no business seeing it listed either.
                 .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
+                .Where(r => r.FolderType != FolderType.AiProjectRoom || r.CreateBy == currentUserId ||
+                            internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
                 .ToListAsync();
 
         // the metadata values are stored for the internal entries only, so a provider based room can never

@@ -43,7 +43,6 @@ public class AiHubService(
     AiProjectThreadsService projectThreadsService,
     ProfileReader profileReader,
     FileSecurity fileSecurity,
-    FileSecurityCommon fileSecurityCommon,
     AuthContext authContext,
     TenantManager tenantManager,
     GlobalFolderHelper globalFolderHelper,
@@ -134,15 +133,14 @@ public class AiHubService(
 
         var roomsFolderId = await globalFolderHelper.GetFolderAiHubAsync();
         var userId = authContext.CurrentAccount.ID;
-        var isAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(userId);
 
-        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId, isAdmin);
+        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId);
         if (startIndex >= total)
         {
             return ([], total);
         }
 
-        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, isAdmin, startIndex, count);
+        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, startIndex, count);
 
         return (projects, total);
     }

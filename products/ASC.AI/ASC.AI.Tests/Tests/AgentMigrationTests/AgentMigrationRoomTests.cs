@@ -68,7 +68,7 @@ public class AgentMigrationRoomTests(AspireAppFixture fixture) : AgentMigrationT
         // Assert
         result.Migrated.Should().Be(1);
 
-        var project = await ProjectOfAsync(title);
+        var project = await ProjectOfAsync(title, author);
         project.Id.Should().NotBe(agent.Id, "the project is a new room");
         project.CreatedBy.Id.Should().Be(author.Id);
 
