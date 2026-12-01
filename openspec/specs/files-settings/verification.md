@@ -50,6 +50,7 @@ None of those specs was edited.
 | Not combined with the portal mode | `products/ASC.Files/Core/Configuration/FilesSettings.cs::GetDeepLinkHandlingMode` (reads the account's settings only) | CODE-ONLY |
 | **Deep link handling mode change is announced to the account** | | |
 | `s:change-deep-link-handling-mode` to the account's own connections only, none when nothing changed | `T/05_Features/Socket/SocketDeepLinkHandlingModeEventsTests.cs::SetMode_ReachesTheUsersOtherConnectionsWithTheNewMode, SetMode_DoesNotReachAnotherUser, SetMode_SameModeAgain_SendsNothing` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| A failed announcement does not fail the stored, audited change | `products/ASC.Files/Core/Configuration/FilesSettings.cs::SetDeepLinkHandlingMode` (own `try/catch` after the save and the audit, warning through `FilesSettingsHelperLogger.WarningDeepLinkHandlingModeNotice`); the stand cannot make the socket queue or the tariff read fail | CODE-ONLY |
 | **Conversion prompt can only be hidden** | | |
 | Always true, two independent flags, `{}` true | `T/07_Settings/Editor/HideConfirmConvertTests.cs:67-116` | TEST-CONFIRMED [run: PASS] |
 | Isolated per user, every role, 401 | same file 120-168 by name | TEST-CONFIRMED [run: NO-LINK] |

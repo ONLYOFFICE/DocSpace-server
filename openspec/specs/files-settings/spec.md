@@ -74,13 +74,19 @@ portal does not combine the value with the portal mode of `getDeepLinkSettings`;
 ### Requirement: Deep link handling mode change is announced to the account
 
 A changed deep link handling mode SHALL be announced with `s:change-deep-link-handling-mode` to the account's own
-connections only. A call that changes nothing SHALL announce nothing.
+connections only. A call that changes nothing SHALL announce nothing. The announcement SHALL be best-effort: when it
+cannot be sent, the mode stays stored and audited and the call still answers it.
 
 #### Scenario: Another device of the same account
 
 - **WHEN** an account changes the mode while another of its connections is open
 - **THEN** that connection gets `s:change-deep-link-handling-mode` with the new `handlingMode`, and no other account
   gets it
+
+#### Scenario: The announcement cannot be sent
+
+- **WHEN** an account changes the mode and the announcement fails (the socket queue or the tariff read behind it)
+- **THEN** the call answers the new mode, `getFilesSettings` reports it, and the failure is logged as a warning
 
 ### Requirement: Conversion prompt can only be hidden
 

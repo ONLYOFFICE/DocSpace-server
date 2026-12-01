@@ -260,7 +260,8 @@ public class FilesSettingsHelper(
     MessageService messageService,
     SettingsManager settingsManager,
     QuotaSocketManager quotaSocketManager,
-    AuthContext authContext)
+    AuthContext authContext,
+    ILogger<FilesSettingsHelper> logger)
 {
     private static readonly FilesSettings _emptySettings = new();
 
@@ -409,7 +410,8 @@ public class FilesSettingsHelper(
 
     /// <summary>
     /// Stores the caller's mode. The audit record and the socket event follow only a mode that changed and was saved;
-    /// a save the store refuses fails the call, so the caller is never told a mode is stored when it is not.
+    /// a save the store refuses fails the call, so the caller is never told a mode is stored when it is not. The socket
+    /// event is best-effort: its failure is logged and the saved mode is still answered.
     /// </summary>
     public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(DeepLinkHandlingMode value)
     {
@@ -428,7 +430,18 @@ public class FilesSettingsHelper(
         }
 
         messageService.SendHeadersMessage(MessageAction.DocumentsDeepLinkSettingsUpdated);
-        await quotaSocketManager.ChangeDeepLinkHandlingModeAsync(authContext.CurrentAccount.ID, value);
+
+        // The mode is stored and audited by now: a failed announcement (the socket queue or the tariff read behind
+        // it) must not answer 500 for a change that took effect. Other tabs pick the mode up on their next read.
+        var userId = authContext.CurrentAccount.ID;
+        try
+        {
+            await quotaSocketManager.ChangeDeepLinkHandlingModeAsync(userId, value);
+        }
+        catch (Exception e)
+        {
+            logger.WarningDeepLinkHandlingModeNotice(value, userId, e);
+        }
 
         return value;
     }
