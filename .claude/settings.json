@@ -43,7 +43,8 @@
     "docspace": {
       "source": {
         "source": "git",
-        "url": "https://git.onlyoffice.com/ONLYOFFICE/DocSpace.git"
+        "url": "https://git.onlyoffice.com/ONLYOFFICE/DocSpace.git",
+        "sparsePaths": [".claude-plugin", "plugins"]
       }
     }
   },
