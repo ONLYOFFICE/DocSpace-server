@@ -247,6 +247,8 @@ public class PersonalWebPluginTests(
     [InlineData("Sec-Fetch-Site", "cross-site", true)]
     [InlineData("Sec-Fetch-Site", "same-site", true)]
     [InlineData("Sec-Fetch-Site", "cross-site", false)]
+    [InlineData("Origin", "https://another-site.example", true)]
+    [InlineData("Origin", "https://another-site.example", false)]
     public async Task UploadWebPlugin_RequestFromAnotherSite_Forbidden(string header, string value, bool personal)
     {
         // Arrange
@@ -263,17 +265,19 @@ public class PersonalWebPluginTests(
             .Should().Contain("Access denied");
     }
 
-    [Fact]
-    public async Task UploadPersonalWebPlugin_RequestFromPortalPage_Installed()
+    [Theory]
+    [InlineData("same-origin")]
+    [InlineData("none")]
+    public async Task UploadPersonalWebPlugin_RequestFromPortalPage_Installed(string fetchSite)
     {
         // Arrange
-        const string pluginName = "same-origin-autotest";
+        var pluginName = $"{fetchSite}-autotest";
         var user = await InviteMember(EmployeeType.User);
         await _webApiClient.Authenticate(user);
 
         // Act
         using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, pluginName, true, TestContext.Current.CancellationToken, AuthCookie(user), ("Sec-Fetch-Site", "same-origin"));
+            _webApiClient, pluginName, true, TestContext.Current.CancellationToken, AuthCookie(user), ("Sec-Fetch-Site", fetchSite));
         var personalPlugins = await ListPluginsAsync(personal: true);
 
         // Assert

@@ -879,7 +879,11 @@ public class WebPluginManager(
         {
             var webPlugins = await GetWebPluginsFromStorageAsync(tenantId, owner);
 
-            ctx.Tags = [CacheExtention.GetWebPluginsTag(tenantId)];
+            if (!owner.HasValue)
+            {
+                ctx.Tags = [CacheExtention.GetWebPluginsTag(tenantId)];
+            }
+
             return ctx.Modified(webPlugins);
 
         }, opt => opt.Duration = TimeSpan.FromHours(1));
