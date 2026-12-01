@@ -1185,6 +1185,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>ԱԲ գործակալների թիվը չպետք է գերազանցի {0}-ը</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>ԱԲ գործակալների, գիտելիքների բազաների և հմտությունների հավաքածուների ընդհանուր թիվը չպետք է գերազանցի {0}-ը</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>ԱԲ որոնում</value>
   </data>
