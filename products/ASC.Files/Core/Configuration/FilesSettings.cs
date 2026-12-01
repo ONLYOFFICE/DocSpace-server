@@ -439,8 +439,8 @@ public class FilesSettingsHelper(
     /// </summary>
     /// <remarks>
     /// The loaded settings are the instance the settings cache keeps and hands to every later load of this process
-    /// (<c>SettingsCacheInstanceTests</c>), so they are never changed: the change goes into a copy, and the cache sees
-    /// it only after a successful save has removed the entry.
+    /// until the entry expires or is removed (<c>SettingsCacheInstanceTests</c>), so they are never changed: the
+    /// change goes into a copy, and the cache sees it only after a successful save has removed the entry.
     /// </remarks>
     internal static async Task<DeepLinkHandlingMode> SetDeepLinkHandlingModeAsync(
         FilesSettings loaded,

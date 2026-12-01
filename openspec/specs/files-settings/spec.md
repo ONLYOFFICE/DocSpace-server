@@ -21,8 +21,8 @@ the differences and the suspected defects are in `verification.md` next to this 
 `displayRecent`, `displayFileExtension`, `storeOriginal`, `changeDeleteConfirm`, `hideConfirmCancelOperation`,
 `hideConfirmRoomLifetime`, `keepNewFileName` and `setOpenEditorInSameTab` SHALL store the request's `set` for the
 calling account alone and answer with the resulting boolean. Every role down to a guest MAY change its own value;
-an anonymous or terminated caller gets 401. A change of `keepNewFileName`, `displayFileExtension` or `showQuickActions`
-SHALL be listed in the audit trail.
+an anonymous or terminated caller gets 401. A stored change of `keepNewFileName` or `displayFileExtension` SHALL be
+listed in the audit trail.
 
 #### Scenario: Value set and read back
 
@@ -48,7 +48,8 @@ SHALL be listed in the audit trail.
 
 `showQuickActions` and `setOrganizeRoomsGrouping` (`PUT files/showquickactions`, `PUT files/settings/organizegrouping`)
 SHALL store `set` for the calling account and answer with a boolean, for every authenticated role. The portal only
-records the preference: `getRoomsFolder` returns the same rooms whichever way the grouping is set.
+records the preference: `getRoomsFolder` returns the same rooms whichever way the grouping is set. A stored change of
+`showQuickActions` SHALL be listed in the audit trail.
 
 #### Scenario: Grouping off
 

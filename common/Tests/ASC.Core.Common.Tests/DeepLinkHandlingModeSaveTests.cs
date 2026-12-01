@@ -34,7 +34,7 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The steps of <c>PUT api/2.0/files/deeplinkhandlingmode</c> that the stand cannot reach: a save the store refuses and
+/// The steps of <c>PUT api/2.0/files/deepLinkHandlingMode</c> that the stand cannot reach: a save the store refuses and
 /// an announcement that fails. A refused save fails the call, writes no audit record, sends no event and leaves the
 /// mode the next load of this process reads as it was, so a repeated call tries the save again. A failed announcement leaves
 /// the stored, audited mode answered and logs a warning.
