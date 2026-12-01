@@ -53,7 +53,7 @@ public interface ITariffService
     /// Redeems a promo code for the portal and forgets a remembered failure to read the balance, so the next read asks
     /// the accounting service. Failures
     /// are not caught: a code the billing service refuses comes back as a <see cref="BillingPromoCodeException"/>.
-    /// <paramref name="initiator"/> is the e-mail of the user who redeems the code.
+    /// <paramref name="initiator"/> is the id of the user who redeems the code.
     /// </summary>
     Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator);
     Task<bool> SwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);

@@ -993,9 +993,9 @@ public class PaymentController(
             throw new BillingException("payment_method_required");
         }
 
-        var initiator = await userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
-
-        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, initiator.Email);
+        // The user id, as a top-up sends its participant: the operations report shows the user of an id as the Contact
+        // of an operation.
+        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString());
 
         return promoCodeDtoMapper.Map(result);
     }
