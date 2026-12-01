@@ -93,7 +93,7 @@ rows, and `cssUrl` is derived on every read from a shipped `plugin.css`. An inst
 three fields, so its manifest stays the default state of the other portals (P1 stays open for it).
 
 Every level, the installation-wide one included, keeps `homePage` only as an absolute http or https address and
-`image` only as a plain relative path inside the package (no query, fragment, `%` escape, control character or
+`image` only as a plain relative path inside the package (no query, fragment, colon, `%` escape, control character or
 empty, `.` or `..` segment), on upload and on every read: a member's manifest now reaches
 an administrator's list, and a client renders both fields as a link and an image source. The read is the same
 `PrepareStoredPlugin` for every list, so a manifest stored before the rule is covered too.
@@ -130,8 +130,9 @@ the member's settings; `deleteMemberWebPlugin` deletes the folder and the state.
 `s:change-personal-web-plugin` to the member's private room and write an audit event with the member as the
 target. The list includes the plugins of deleted members, so an administrator can remove them. An administrator
 manages every member's plugins, the owner's and other DocSpace admins' included: switching off or deleting a
-plugin is the lever against a harmful one, and the audit trail records who did it. The event goes to the member
-only; an administrator's open list refreshes when it is opened again.
+plugin is the lever against a harmful one, and the audit trail records who did it. The member's clients get that
+event, and the clients of the owner and DocSpace admins that joined the room `members-webplugins` get
+`s:change-members-web-plugin` with the member's id, so an open list of members' plugins follows every change.
 
 ### Personal domains: checked as hosts, kept out of frame-ancestors
 
@@ -179,7 +180,9 @@ its own session's.
   hint by the domains after it. When those after it could not be read, the call starts a new generation, refuses
   nothing and leaves the hint. The refusal is
   recognised by its own exception type. A call that adds no domain, a personal DELETE, a PUT with `enabled` false
-  and the plugin list log a warning without the stack, delete the hint and answer as usual.
+  and the plugin list log a warning with the exception, about once an hour per member and condition (two calls at
+  the same moment, or a cache that cannot hold the mark, log it again),
+  delete the hint and answer as usual.
 - Every response that clears the session cookie also deletes the hint. The session's header stays until it
   expires, but no request can reach it without that session cookie.
 
@@ -221,12 +224,17 @@ fails every call. `getPortalSettings` fills `plugins` from these settings throug
 
 - [The `pluginName` of a personal plugin can collide with a portal plugin added later] → the personal copy is
   shadowed, never loaded twice.
-- [Personal files count against no quota and stay after the user is deleted] → the administrator's list shows
-  the plugins of deleted members, which the administrator can delete; the per-member limit bounds their number
-  and the package size limit each one; quota and automatic cleanup are follow-ups.
-- [Parallel uploads of one member can pass the count limit] → stated in the requirement; follow-up.
-- [An administrator's switch and the member's own save of the plugin's settings at the same moment] → both load
-  and save the member's settings row, so the later save wins; follow-up together with the count limit.
+- [Personal files count in the portal's storage quota, with no quota of their own, and stay after the user is
+  deleted] → the administrator's list shows the plugins of deleted members, which the administrator can delete;
+  the per-member limit bounds their number and the package size limit each one; a per-member quota and automatic
+  cleanup are follow-ups.
+- [Parallel uploads of one member, or an administrator's switch and the member's own save at the same moment]
+  → every call that changes a member's personal plugins, the administrator's included, runs under one
+  distributed lock per portal and member, so the count check and the copy, and each load and save of the
+  member's settings row, cannot interleave on one server. Across servers the lock orders the calls, but the
+  list and the settings row they read come from a per-server cache that another server clears through the
+  backplane, so a call taken right after another's can still read the state from before it. The switch-off of
+  a plugin whose settings cannot be decrypted, made on a read, takes the member's lock too.
 - [A browser that sends `asc_personal_csp` with a session cookie the cache holds no header for costs the proxy
   one `getCspSettings` call per page] → the call caches the header for a valid session; a revoked one keeps
   costing until the browser signs in again.
@@ -243,7 +251,7 @@ fails every call. `getPortalSettings` fills `plugins` from these settings throug
   follow-up.
 - [A cached member header outlives a change outside the calls that start a new generation: a member made a guest,
   an installation-wide plugin uploaded or deleted on another portal, a refresh or the hourly expiry of the cached
-  manifests that changes shadowing, a changed configuration re-saved at startup] → the member's next plugin list
+  manifests that changes shadowing] → the member's next plugin list
   writes the header again, and a header expires after a day.
 - [A call with `asc_personal_csp`, no personal domains and an unchanged `If-Modified-Since` gets 304 before
   anything is cached; a personal call whose new generation, or whose read of the domains after its change, fails leaves the
@@ -257,22 +265,20 @@ fails every call. `getPortalSettings` fills `plugins` from these settings throug
 - [A request carrying `asc_auth_key` twice] → the proxy skips the cached member header and asks `getCspSettings`,
   which answers for the session it authenticated and caches nothing, so a cookie set for a parent domain cannot
   pick another session's header.
-- [An administrator's open list of members' plugins is not told about changes] → it is read again when opened;
-  follow-up together with live updates in the client.
 - [`plugins:delete` off] → an administrator still deletes a member's plugin: the flag guards the portal's own
   plugins, and removing a member's plugin is the lever against a harmful one.
 - [A member made a guest keeps their personal plugins in the tabs already open] → no event reaches the member's
   private room; their next page loads without the plugins; follow-up.
 - [An administrator's delete during the member's upload of the same plugin can leave files without a manifest or
-  the state of a deleted plugin, and no call removes a folder without a readable `config.json`] → rare; a lock per
-  member and plugin is a follow-up together with the count limit.
+  the state of a deleted plugin, and no call removes a folder without a readable `config.json`] → the per-member
+  lock serializes the two calls; a folder without a readable `config.json` is still removed by no call.
 - [A re-upload removes the old folder before it writes the new files, so a storage failure midway leaves a partial
   plugin] → the cache is reset and the failure logged, and the plugin is uploaded again; follow-up.
 - [A `*.` wildcard is checked by its number of labels, not against the public suffix list, which the solution does
   not carry, so `*.co.uk` passes] → it reaches its owner's pages only, where the plugin already runs its own
   code; follow-up.
 - [The warning about a missing storage module is written even where plugins or personal plugins are switched off,
-  and a member whose header stays over the limit adds a warning with each plugin list] → log noise only;
+  and a member whose header stays over the limit adds a warning about once an hour] → log noise only;
   follow-up.
 - [A member installs a malicious plugin from someone else] → it runs with that member's rights only; an
   administrator can limit developer tools to administrators to stop new uploads, and sees and can remove every

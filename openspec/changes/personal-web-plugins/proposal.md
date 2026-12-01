@@ -65,8 +65,9 @@ alone, while the administrator keeps control of what runs for the portal.
 - The cached plugin manifests of a portal now expire after an hour, so plugin files replaced in storage show up
   within an hour even without `refreshWebPlugin`.
 - A personal upload, switch or deletion, and an administrator's switch or deletion of a member's plugin, send
-  the socket event `s:change-personal-web-plugin` with `webPluginName` and `enabled` to the member's private room
-  only; the web client follows it in every open tab.
+  the socket event `s:change-personal-web-plugin` with `webPluginName` and `enabled` to the member's private room,
+  and `s:change-members-web-plugin` with the member's `userId` as well to the room `members-webplugins`, which only
+  the portal owner and DocSpace admins can join; the web client follows both.
 - A restore or a transfer moves a member's personal plugin folder to the member's new user id, keeping the files
   private.
 - New audit events: "Personal web plugin of a user updated" and "deleted".
@@ -96,20 +97,25 @@ None.
   - "Plugin name and uniqueness" (a refusal because of a taken name answers without the archive prefix);
   - "Re-uploading a plugin under the same name" (personal settings, a name a portal plugin took);
   - "Portal plugin count limit" (the caller's personal plugins come on top of the 100);
-  - "Installation-wide plugins" (`system=true` with `personal=true`);
+  - "Installation-wide plugins" (`system=true` with `personal=true`; the sentence that such a plugin has an
+    empty `createBy` and a zero `createOn` is dropped: a `system=true` upload already stored its uploader and
+    upload time on the base, and the script address now depends on them);
   - "Switching a plugin on or off and storing its settings" (personal state);
   - "Stored state of a plugin" (the member's settings row, manifest values the server drops);
   - "Content Security Policy domains of a plugin" (personal domains stay out of the portal policy);
   - "Deleting a plugin" (personal deletion);
   - "Refreshing a plugin replaced in storage" (files show up within an hour without the call);
+  - "Plugin files served to the browser" (the `hash` of the script address from the upload time and the
+    version);
   - "Clients are told when a plugin changes" (the personal events);
   - "Audit trail of plugin changes" (personal changes write the same events; the new events);
   - "Plugins in backup and restore" (personal folders follow their owner's new id, private).
 
-  Requirements added: the switch for personal plugins, personal uploads while developer tools are limited,
-  personal plugins, the personal plugins of members for an administrator, the name rule between the levels, the personal count limit, personal
-  plugin files served to their owner, the checks of personal `cspDomains`, the size limit of a member's header,
-  the `asc_personal_csp` cookie, the header cached for a member.
+  Requirements added: "Switch for personal plugins", "Personal uploads while developer tools are limited",
+  "Personal plugins of members for an administrator", "Personal plugins", "A plugin name belongs to the higher
+  level", "Personal plugin count limit", "Personal plugin files served to their owner", "Links of a plugin
+  manifest", "Content Security Policy domains of a personal plugin", "Size limit of a member's policy header",
+  "Cookie of the personal Content Security Policy", "Policy header cached for a member".
 - `portal-settings`: found by `getCspSettings`. Requirement modified: "Reading the Content Security Policy"
   (no 304 for a request with `asc_personal_csp` from a caller who has personal domains); requirement added: "Personal domains in the policy
   header". `configureCsp` now also starts a new generation of member headers; "Configuring the Content Security
@@ -194,7 +200,7 @@ None.
   longer applies these fields either (see "Stored state of a plugin").
 - **Links of a plugin manifest** (`addWebPluginFromFile`, `getWebPlugins`, `getWebPlugin`). On every level, a
   manifest `homePage` that is not an absolute http or https address and an `image` that is not a plain relative path
-  inside the package (no query, fragment, `%` escape, control character or empty, `.` or `..` segment) are dropped, on upload and on every read of a stored manifest, where they were served as
+  inside the package (no query, fragment, colon, `%` escape, control character or empty, `.` or `..` segment) are dropped, on upload and on every read of a stored manifest, where they were served as
   declared before. Affected: plugins whose manifest gives `image` as an outside address or such a path, or `homePage` in another
   form: they are served without that field. Stored data: none; a manifest stored before keeps the value in
   storage, and every read drops it.
@@ -249,8 +255,9 @@ None.
   `s:change-personal-web-plugin` with `webPluginName` and `enabled` to the owner's private room, and the
   portal's clients get no event for it; before the branch an administrator's `personal=true` call sent the
   portal event for the portal plugin it changed. An administrator's switch or deletion of a member's plugin sends
-  the same event to the member.
-  Affected: socket events (one new one); the web client follows it.
+  the same event to the member. Each of them also sends `s:change-members-web-plugin` to the room
+  `members-webplugins` of the owner and DocSpace admins.
+  Affected: socket events (two new ones); the web client follows them.
 - **Audit trail of plugin changes**. A personal upload, update or deletion writes "Webplugin uploaded",
   "Webplugin updated" or "Webplugin deleted" in the portal's audit trail, with no mark that the plugin is
   personal. An administrator's action on a member's plugin writes the two new events.
@@ -258,8 +265,10 @@ None.
 - **Plugins in backup and restore**. The portal backup now also carries the `personalwebplugins` storage module.
   A restore moves `<oldUserId>/` to the user's new id through the user mapping and skips the files of a user it
   does not restore, except a dump restore, which keeps them as they are; a transfer of the portal to another
-  region does the same, and both save the files with the module's private ACL. Affected: backup and restore and
-  the portal migration; every installation declares the module in `storage.json`; existing stored data: none.
+  region does the same, and both save the files with the module's private ACL. A restore on an installation
+  whose `storage.json` does not declare `personalwebplugins` now skips the personal files with a warning, where
+  it failed; any other missing module, and a transfer, still fail. Affected: backup and restore and the portal migration; every installation declares the module in
+  `storage.json`; existing stored data: none.
 - **Reading the Content Security Policy** (`getCspSettings`). A request with the `asc_personal_csp` cookie
   from a signed-in member with enabled, unshadowed personal plugins that declare domains gets a longer `header`
   and never 304; when the longer header would pass the size limit, it gets the portal header, still without 304
@@ -267,9 +276,9 @@ None.
   other caller sees no change. The proxy (buildtools `feature/personal-plugins`) reads such a member's header
   from the cache under the key it derives from the session cookie, and asks the API only when it is missing.
   Affected: the proxy; the SDKs and the OpenAPI document: none (no field changes).
-- **Script address of a plugin** (`url` and `cssUrl` of every plugin operation). The `hash` query of an
-  uploaded plugin is now its upload time, where it was its `version`; a plugin placed in storage without an
-  upload keeps the `version`. A re-upload of the same version now gets a new address, where it kept the old one
+- **Plugin files served to the browser** (`url` and `cssUrl` of every plugin operation). The `hash` query of
+  an uploaded plugin is now its upload time and its `version`, where it was its `version`; a manifest without an
+  upload time keeps the `version` alone. A re-upload of the same version now gets a new address, where it kept the old one
   and browsers ran the script they had cached. Affected: the web client, which built asset addresses from
   `version` and showed a warning about the cache (both changed with this branch); the OpenAPI document (the
   description of `url`); existing stored data: each installed plugin gets a new address once, so browsers
@@ -277,13 +286,16 @@ None.
 
 ### Deviations
 
+- **S6** (developer tools limited to administrators): kept, and extended to personal uploads: while the portal
+  limits developer tools, a personal upload by a caller who is neither the owner nor a DocSpace admin answers 403.
+
 - **P9** (count limit answers "Plugin not found"): fixed. The limit check now looks the new name up in the
   list it already holds instead of calling the lookup that throws.
 - **P1** (manifest `enabled` wins over a missing state row): fixed for portal and personal plugins, also for
   manifests an earlier upload stored: neither an upload nor a read takes their `enabled` and `settings`. An
   installation-wide manifest, shipped or uploaded with `system=true`, still carries them, and a shipped
   manifest's `createBy` and `createOn` are still trusted.
-- **P2** (state saved before the CSP save, then 403): kept, and extended to personal plugins. A personal upload,
+- **P2** (state saved before the CSP save, then 403): made worse, extended to personal plugins. A personal upload,
   or a personal update with `enabled` true, that adds domains over the size limit of the member's policy header
   answers 403 after its change was saved, as a portal call does, unless reading the member's domains before or
   after it failed.

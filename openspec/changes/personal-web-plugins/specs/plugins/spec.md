@@ -7,7 +7,7 @@
 `getPortalSettings` SHALL report to a signed-in caller `plugins.personal`, true unless the installation
 switched personal plugins off or keeps no storage for them; no portal setting changes it. While plugins are on
 and `personal` is false, every call with `personal=true` SHALL answer 403 "Access denied" and `getWebPlugins`
-SHALL list no personal plugin. A guest's call with `personal=true` SHALL always answer 403 "Access denied".
+SHALL list no personal plugin. A guest's valid call with `personal=true` SHALL answer 403 "Access denied".
 
 #### Scenario: New portal
 
@@ -169,8 +169,8 @@ left out of its owner's list until the portal plugin is deleted.
 A member SHALL hold at most 10 personal plugins by default: an upload of a new name beyond that SHALL answer
 400 "The number of plugins exceeds the limit", while a re-upload of a name the member
 holds is accepted unless a portal or installation-wide plugin has taken its `name` or `pluginName`. Personal
-plugins SHALL NOT count toward the portal limit. Uploads of the same member that run at the same time can
-together pass the limit.
+plugins SHALL NOT count toward the portal limit. Concurrent uploads of one member SHALL run one
+at a time; only a list cached on another server can let them pass the limit.
 
 #### Scenario: Limit reached
 
@@ -202,8 +202,8 @@ folder, with the same `hash` query as a portal plugin.
 ### Requirement: Links of a plugin manifest
 
 A plugin of every level SHALL keep its manifest's `homePage` only when it is an absolute http or https address,
-and its `image` only when it is a relative path inside the package, without a query, a fragment, a `%` escape,
-a control character or an empty, `.` or `..` segment. Any other value SHALL be dropped on upload and on every read of the storage, and the plugin SHALL be
+and its `image` only when it is a relative path inside the package, without a query, a fragment, a colon, a `%`
+escape, a control character or an empty, `.` or `..` segment. Any other value SHALL be dropped on upload and on every read of the storage, and the plugin SHALL be
 installed and served without that field.
 
 #### Scenario: Manifest links outside the web or the package
@@ -263,10 +263,9 @@ header, outside `frame-ancestors`, never the portal's list.
 
 ### Requirement: Size limit of a member's policy header
 
-A personal upload or update that adds domains to the caller's header and so makes it pass the size limit, 15 KB
-by default, SHALL keep its change, answer 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and
-leave `asc_personal_csp` as it was, unless the caller's domains before or after it could not be read. Any other personal
-call, and `getWebPlugins` without `personal`, SHALL answer 200, and `getCspSettings` SHALL fall back to the
+A personal upload or update that adds domains pushing the caller's header past the size limit, 15 KB by default,
+ SHALL keep its change, answer 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and
+leave `asc_personal_csp` as it was, unless reading the caller's domains or the cache failed. Any other personal call, and `getWebPlugins` without `personal`, SHALL answer 200, and `getCspSettings` SHALL fall back to the
 portal's header.
 
 #### Scenario: Personal upload over the limit
@@ -325,11 +324,11 @@ cookie, `logout` included, SHALL delete it too.
 
 ### Requirement: Policy header cached for a member
 
-The calls that set `asc_personal_csp`, and `getCspSettings` (unless 304) for a caller carrying it, SHALL cache
-for the proxy, for a day, the header `getCspSettings` gives, under a key of the session cookie and the portal's
-member-header generation, if the request has one session cookie and no `Authorization`. The calls of the
-scenario "New generation" SHALL start a new generation on every host of the portal; any other change of a
-member's domains SHALL reach their cached header within a day.
+The calls that set `asc_personal_csp`, and `getCspSettings` (unless 304) for a caller with it and personal
+domains, SHALL cache for the proxy, for a day, the header `getCspSettings` gives, under a key of the session
+cookie and the member-header generation, if the request has one session cookie and no `Authorization`. The calls
+of "New generation" SHALL start a new generation on every host of the portal; any other change of a member's
+domains SHALL reach their cached header within a day.
 
 #### Scenario: Unchanged header
 
@@ -346,14 +345,19 @@ member's domains SHALL reach their cached header within a day.
 - **WHEN** a request carries `asc_auth_key` twice, in any letter case, the second one after a `;` or a `,`, with `asc_personal_csp`
 - **THEN** the proxy asks `getCspSettings`, which answers for the session it authenticated and caches nothing for it
 
+#### Scenario: Request under a host that is not the portal's
+
+- **WHEN** a member's request with `asc_personal_csp` reaches `getCspSettings` under a host that is not one of the portal's addresses
+- **THEN** it answers the member's `header` and caches nothing for the session
+
 #### Scenario: Personal domains not read
 
 - **WHEN** `getCspSettings` cannot read the personal domains of a member whose request carries `asc_personal_csp`
-- **THEN** it answers the portal's `header` and caches nothing for the session
+- **THEN** it answers as to a caller without personal domains, the portal's `header` or 304 to a matching `If-Modified-Since`, and caches nothing for the session
 
 #### Scenario: New generation
 
-- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin, switches a member's personal plugin with domains, or saves the portal's domains with `configureCsp`, on any host of the portal
+- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin, switches a member's personal plugin with domains, saves the portal's domains with `configureCsp`, or a server re-saves the portal header after a configuration change, on any host of the portal
 - **THEN** the proxy finds no member header cached before on any host of the portal, and takes each member's policy from `getCspSettings`, which caches it under the new generation
 
 #### Scenario: Personal change that moves no domain
@@ -377,7 +381,7 @@ member's domains SHALL reach their cached header within a day.
 
 `getPortalSettings` SHALL report to a signed-in caller the installation switches `plugins.enabled`, `plugins.upload`,
 `plugins.delete` (false unless set), and `plugins.personal` as its requirement says.
-While plugins are off, every `settings/webplugins` and `settings/personalwebplugins` operation SHALL answer 403
+While plugins are off, every valid `settings/webplugins` and `settings/personalwebplugins` call SHALL answer 403
 "Access denied", and so SHALL an upload while upload is off and a portal plugin deletion while delete is off.
 No tariff or edition gates plugins.
 
@@ -404,7 +408,7 @@ No tariff or edition gates plugins.
 ### Requirement: Listing the plugins of a portal
 
 `getWebPlugins` SHALL return, to any signed-in member without a settings right, the installation-wide
-plugins, then the portal's own that none of them shadows (100 at most in all), then the caller's personal ones
+plugins, then the portal's own that none of them shadows (100 at most in all by default), then the caller's personal ones
 that no plugin above shadows; no paging. A set `enabled` SHALL keep only the plugins in that state. Each entry
 SHALL carry the manifest data, `createBy`, `createOn`, the state (`enabled`, `settings`), `system`, `personal`,
 `url` and `cssUrl`. Anonymous: 401.
@@ -459,7 +463,7 @@ that is not installed there. Any signed-in member may read it; anonymous 401.
 ### Requirement: Uploading a plugin package
 
 `addWebPluginFromFile` SHALL require the portal-settings right unless `personal=true` (owner, DocSpace admin;
-others 403 "Access denied", anonymous 401) and a form with one non-empty `.zip` of at most 5 MB (400 "No
+others 403 "Access denied", anonymous 401) and a form with one non-empty `.zip` of at most 5 MB by default (400 "No
 input file", "Too many input files", "Wrong file extension" or "File size exceeds limit"; 403 when the body is
 not a form). It SHALL store the package, without the manifest's `enabled`, `settings` and `cssUrl` unless
 `system=true`, switch it on and answer 200 with it.
@@ -467,7 +471,7 @@ not a form). It SHALL store the package, without the manifest's `enabled`, `sett
 #### Scenario: Owner uploads a valid package
 
 - **WHEN** the owner posts one `.zip` holding a manifest and the entry script as `multipart/form-data`
-- **THEN** the system answers 200 with the plugin, `enabled` true, `system` false, `createBy` the owner and a `url` ending in `plugin.js?hash=<upload time>`
+- **THEN** the system answers 200 with the plugin, `enabled` true, `system` false, `createBy` the owner and a `url` ending in `plugin.js?hash=<upload time>-<version>`
 
 #### Scenario: Package too large
 
@@ -537,7 +541,7 @@ installation-wide plugin has its `name` or `pluginName`.
 
 ### Requirement: Portal plugin count limit
 
-A portal SHALL hold at most 100 plugins, the installation-wide ones counted in: an upload that would add
+A portal SHALL hold at most 100 plugins by default, the installation-wide ones counted in: an upload that would add
 a new name beyond that SHALL answer 400 "The number of plugins exceeds the limit",
 while a re-upload of an installed name is accepted. The portal and installation-wide part of the list SHALL
 never return more than that number; the caller's personal plugins come on top.
@@ -554,8 +558,7 @@ never return more than that number; the caller's personal plugins come on top.
 
 ### Requirement: Installation-wide plugins
 
-An installation-wide plugin SHALL be available to every portal with `system` true, an empty `createBy` and
-a zero `createOn`, and SHALL win its `name` over a portal plugin; its state and `settings` SHALL be stored per
+An installation-wide plugin SHALL be available to every portal with `system` true, and SHALL win its `name` over a portal plugin; its state and `settings` SHALL be stored per
 portal. `addWebPluginFromFile` with `system=true`, unless `personal=true`, SHALL store the package
 installation-wide on a self-hosted installation only, else 403 "Changes to system plugins are prohibited", and
 SHALL refuse a `name` or `pluginName` the uploading portal has (400).
@@ -639,10 +642,10 @@ settings.
 ### Requirement: Content Security Policy domains of a plugin
 
 A plugin manifest MAY declare `cspDomains`, a comma-separated list of origins. Uploading or switching a portal
-plugin on SHALL add them to the portal's Content Security Policy domains; switching it off or deleting it
-SHALL remove them. A personal plugin's domains SHALL never reach the portal's domains. When adding them would
-push the policy header over 15 KB the call SHALL answer 403 "CSP header size exceeds maximum allowed size of
-15360 bytes." after the plugin state was already saved.
+plugin on SHALL add them to the portal's policy domains; switching it off or deleting it SHALL remove them. A
+personal plugin's domains SHALL never reach the portal's domains. When adding them would push the header over
+its limit, 15 KB by default, the call SHALL answer 403 "CSP header size exceeds maximum allowed size of 15360
+bytes." after the plugin state was already saved.
 
 #### Scenario: Plugin with external domains enabled
 
@@ -661,10 +664,10 @@ push the policy header over 15 KB the call SHALL answer 403 "CSP header size exc
 
 ### Requirement: Deleting a plugin
 
-`deleteWebPlugin` SHALL require the portal-settings right (403 "Access denied", anonymous 401) and the
-delete switch unless `personal=true`, find the plugin by `name` in any case (404 "Plugin not found", also
+`deleteWebPlugin` SHALL, unless `personal=true`, require the portal-settings right (403 "Access denied",
+anonymous 401) and the delete switch, find the plugin by `name` in any case (404 "Plugin not found", also
 when its folder is missing from storage), refuse an installation-wide plugin on a hosted installation with
-403 "Changes to system plugins are prohibited", and otherwise delete the folder, drop the state and settings,
+403 "Changes to system plugins are prohibited", and otherwise drop the state and settings, delete the folder,
 remove the plugin's CSP domains, write the audit event and answer 200.
 
 #### Scenario: Owner deletes an uploaded plugin
@@ -720,26 +723,27 @@ files replaced in storage within an hour, when its cache expires.
 ### Requirement: Plugin files served to the browser
 
 The system SHALL serve a plugin's files from the storage folder named after it: `url` SHALL be the
-absolute address of `plugin.js` with a `hash` query equal to the time the package was uploaded, or to the
-manifest `version` for a plugin placed in storage without an upload (none without either), and `cssUrl` the
+absolute address of `plugin.js` with a `hash` query of the upload time and the manifest `version`, or of the
+`version` alone for a manifest without an upload time (none without either), and `cssUrl` the
 same address for `plugin.css` when shipped. A portal plugin's files SHALL be stored per portal, an
 installation-wide plugin's once; the proxy marks both immutable for a year.
 
 #### Scenario: Script address of an uploaded plugin
 
 - **WHEN** the owner uploads a plugin `draw.io` version 1.2.0
-- **THEN** its `url` ends in `/draw.io/plugin.js?hash=` followed by the upload time in 100-nanosecond ticks
+- **THEN** its `url` ends in `/draw.io/plugin.js?hash=` followed by the upload time in 100-nanosecond ticks and `-1.2.0`
 
 #### Scenario: Script address
 
-- **WHEN** a plugin `draw.io` version 1.2.0 ships with the installation, without an upload
+- **WHEN** a plugin `draw.io` version 1.2.0 ships with the installation, its manifest without an upload time
 - **THEN** its `url` ends in `/draw.io/plugin.js?hash=1.2.0`
 
 ### Requirement: Clients are told when a plugin changes
 
 After a plugin is uploaded, switched, deleted or found changed by a refresh, the system SHALL send a real-time
 event naming the plugin and whether it is enabled: for a portal or installation-wide plugin to the portal's
-connected clients, for a personal plugin `s:change-personal-web-plugin` to its owner's connected clients only.
+connected clients, for a personal plugin `s:change-personal-web-plugin` to its owner's clients and `s:change-members-web-plugin`
+with the owner's id to the room `members-webplugins`, open to the portal owner and DocSpace admins.
 A failure to send SHALL NOT fail the call.
 
 #### Scenario: Plugin switched off
@@ -751,6 +755,7 @@ A failure to send SHALL NOT fail the call.
 
 - **WHEN** a User switches their personal plugin off with `personal=true`
 - **THEN** the User's connected clients receive `s:change-personal-web-plugin` with the plugin's `name` as `webPluginName` and `enabled` false
+- **AND** the clients of the portal owner and DocSpace admins in `members-webplugins` receive `s:change-members-web-plugin` with the User's id as `userId`
 - **AND** no other client of the portal receives an event for it
 
 ### Requirement: Audit trail of plugin changes
@@ -758,8 +763,13 @@ A failure to send SHALL NOT fail the call.
 An upload, an update and a deletion, personal ones included, SHALL each write "Webplugin uploaded", "Webplugin
 updated" or "Webplugin deleted", naming the plugin, with its `pluginName` and `version` as the target.
 `setMemberWebPlugin` and `deleteMemberWebPlugin` SHALL write "Personal web plugin of a user updated" or
-"deleted", with the member as the target.
+"deleted", with the member as the target; a `setMemberWebPlugin` that leaves the state as it was writes none.
 Reads and the refresh SHALL write none.
+
+#### Scenario: Member's plugin switched to the state it has
+
+- **WHEN** a DocSpace admin calls `setMemberWebPlugin` with `enabled` false for a member's plugin that is already off
+- **THEN** the system answers 200 and writes no audit event, and no client is told
 
 #### Scenario: Upload audited
 
@@ -788,3 +798,8 @@ portal's states for them apply to whatever that installation ships.
 
 - **WHEN** a portal whose User holds an enabled personal plugin is backed up and restored on the same installation, and the restore gives the User a new user id
 - **THEN** that User's `getWebPlugins` with `personal=true` lists the plugin with `enabled` true and its settings
+
+#### Scenario: Restore on an installation without the personal module
+
+- **WHEN** a backup that holds personal plugin files is restored on an installation whose `storage.json` does not declare `personalwebplugins`
+- **THEN** the restore completes without those files and logs a warning for the module, and the portal's own plugins are restored

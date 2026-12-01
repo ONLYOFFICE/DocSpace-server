@@ -34,10 +34,10 @@ read of the personal domains SHALL count as none.
 
 ### Requirement: Reading the Content Security Policy
 
-`getCspSettings` SHALL answer 200 with `domains` and a non-empty `header` to every caller, an anonymous one
-included, and, unless the request carries `asc_personal_csp` and the caller has personal domains (requirement "Personal domains in the policy header"),
-SHALL answer 304 with an empty body when the settings did not change since `If-Modified-Since`. A portal with no
-stored domains SHALL answer an empty `domains`. The `frame-src` of the `header` SHALL allow `blob:`.
+`getCspSettings` SHALL answer 200 with `domains` and a non-empty `header` to every caller, anonymous included,
+or 403 when a re-cached portal header passes the size limit, and, unless a caller with personal domains sends
+`asc_personal_csp`, SHALL answer 304 with an empty body when nothing changed since `If-Modified-Since`. A portal with no stored domains SHALL answer an empty `domains`. The
+`frame-src` of the `header` SHALL allow `blob:`, whatever the installation configures.
 
 #### Scenario: Every role reads what was configured
 
