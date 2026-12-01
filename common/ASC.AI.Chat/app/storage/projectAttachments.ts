@@ -48,6 +48,7 @@ import {
   envelopeResponse,
   filesApiGet,
   filesApiRequest,
+  resolveAiProjectEntityId,
 } from "./docspaceFilesApi.js";
 import type { FilesApiBody } from "./docspaceFilesApi.js";
 import { mediaTypeOf } from "./docspaceFileTransfer.js";
@@ -231,4 +232,52 @@ export async function copyManyIntoProject(
   const copied = await pooled(unique, UPSTREAM_CONCURRENCY, (id) => copyIntoProject(projectId, id));
   const copies = new Map(unique.map((id, i) => [id, copied[i] as string]));
   return entryIds.map((id) => copies.get(id) as string);
+}
+
+/**
+ * Removes the files of attachments dropped from a draft in a chat of an AI
+ * project, so the room keeps no file that no message names.
+ *
+ * A file attached there lies in the project room until its message is sent:
+ * the client uploads a file from the device into the room, a file picked in
+ * the portal is copied there ({@link copyIntoProject}), and the Files
+ * service moves it into the thread's folder of attachments once a message
+ * names it. A file removed from the draft before that stayed in the room,
+ * and attaching the same file again made "name (1).ext" next to it - the
+ * upload and the copy both ask for a numbered name when it is taken.
+ *
+ * Only a file that lies right in a project room is removed: one in the
+ * thread's folder belongs to a sent message, and one anywhere else is a
+ * file of the user's, attached where it is. The project lists no contents,
+ * so a file in its room is one a draft brought there. Best effort, as the
+ * attachment record is gone already: a failure is logged with the file's id.
+ * The file skips the trash, and `returnSingleOperation` keeps the user's own
+ * file operations in their queue (see `removeOrphanImage`).
+ */
+export async function removeUnsentFromProject(entryIds: readonly string[]): Promise<void> {
+  const unique = [...new Set(entryIds)].filter((id) => FILE_ID.test(id));
+  await pooled(unique, UPSTREAM_CONCURRENCY, async (entryId) => {
+    try {
+      const info = await filesApiGet(`file/${entryId}`);
+      const folderId = isObject(info) ? getEntityId(info, "folderId") : undefined;
+      if (folderId === undefined || (await resolveAiProjectEntityId(folderId)) !== folderId) {
+        return;
+      }
+      await filesApiRequest(
+        "DELETE",
+        `file/${encodeURIComponent(entryId)}?returnSingleOperation=true`,
+        { json: { deleteAfter: false, immediately: true } },
+      );
+      logger.info(
+        `removeUnsentFromProject: asked to delete file ${entryId} of project ${folderId}, ` +
+          `its attachment was dropped before a message named it`,
+      );
+    } catch (err) {
+      logger.warn(
+        `removeUnsentFromProject: file ${entryId} is left in its folder, its removal failed: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  });
 }
