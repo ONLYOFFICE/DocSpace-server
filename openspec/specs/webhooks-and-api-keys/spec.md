@@ -52,6 +52,12 @@ the DocSpace Owner and DocSpace admins always may, a Room admin or a User only w
 - **THEN** the call answers 403 with "Access denied" — the restriction applies to Room admins as well as Users, although the setting is named after Users
 - **AND** the DocSpace Owner and a DocSpace admin still create a key with 200
 
+#### Scenario: Own API key while the restriction is on
+
+- **WHEN** `limitedAccessForUsers` is `true` and a Room admin or a User renames, re-scopes or switches their own API key, created before the restriction
+- **THEN** the call answers 403 with "Access denied" and the key stays as it was
+- **AND** a DocSpace admin still switches that key off with 200
+
 #### Scenario: Restriction blocks every webhook endpoint
 
 - **WHEN** `limitedAccessForUsers` is `true` and a User calls `getTenantWebhooks`, `createWebhook`, `updateWebhook`, `enableWebhook`, `removeWebhook`, `getWebhooksLogs`, `retryWebhook` or `retryWebhooks` — even for a subscription and a delivery record of their own created before the restriction
