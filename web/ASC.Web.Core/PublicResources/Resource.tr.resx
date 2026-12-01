@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Uygulama Müşteri Kimliği</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobil uygulama istemci kimliği (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Apple Kimliği hesabıyla çalışma alanınızda oturum açın</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Dropbox hesabınızı Belgeler modülüne bağlamak için bu uygulamayı etkinleştirin. Dropbox'taki dosyaları, {LogoText} kullanıcılarıyla yönetebilecek, düzenleyebilecek ve paylaşabileceksiniz. {0}Dropbox Developers web sitesinde hesabınızda oturum açın ve {LogoText} entegrasyonu için yeni bir uygulama oluşturun. Aldığınız verileri aşağıya girin:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Uygulama anahtarı</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox Anahtar</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Uygulama gizli anahtarı</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
