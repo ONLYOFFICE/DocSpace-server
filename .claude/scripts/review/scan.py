@@ -67,8 +67,8 @@ GATE: list[str] = []
 # readability/ settings, which it checks against each other) and the plain-word table of description-rules.md §5.3.
 CHECK_TEXTS_INPUTS = tuple(f".claude/skills/openapi-desc-opt/{p}" for p in (
     "check_texts.py", "scan.py", "tools.py", "readability/", "references/description-rules.md"))
-REVIEW_TOOLING = (".claude/rules", ".claude/profiles/review-deep.md", ".claude/scripts/review", ".claude/scripts/prove-red.sh",
-                  "openspec/config.yaml", *CHECK_TEXTS_INPUTS)
+REVIEW_TOOLING = (".claude/rules", ".claude/profiles/review-deep.md", ".claude/profiles/review.md", ".claude/scripts/review",
+                  ".claude/scripts/prove-red.sh", "openspec/config.yaml", *CHECK_TEXTS_INPUTS)
 # Rules whose `paths:` say less than where they apply: CLAUDE.md (Git Workflow) has every branch follow
 # fixing-findings.md §6 and §9-§12, whatever files the branch changes.
 ALWAYS_APPLIES = {".claude/rules/fixing-findings.md"}
@@ -1764,7 +1764,7 @@ def main() -> None:
     attribution = [
         re.compile(rf"(?:Co-Authored|Assisted|Generated)-By\s*[:=]\s*{ai}(?:\s+{model})*(?=\s*(?:[<\"'\n\\]|$))", re.I),
         re.compile(r"noreply@anthropic\.com", re.I),
-        re.compile(rf"\bGenerated (?:with|by|using) \[?{ai}\b"),
+        re.compile(rf"(?:^|[\"'`(>])[^\S\n]*(?:\U0001F916[^\S\n]*)?Generated (?:with|by|using) \[?{ai}\b", re.I | re.M),
         re.compile(r"https?://claude\.com/claude-code", re.I),
         re.compile("\U0001F916"),
     ]
