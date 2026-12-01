@@ -745,8 +745,9 @@ identified or the commit is no longer an ancestor, establish the boundary or run
 Header line: branch, base, number of commits and files, sha reviewed, what was run (build / format
 / tests) and what was **not** — "verified by reading the code, tests not run" when that is the case;
 the tooling the review ran with (the scan's "tooling of the scanned tree" line, of the copy you ran:
-the base's when you ran the base's scan), and, with earlier checks of the branch, the newest sha they
-covered (§1 "Earlier checks of the branch").
+the base's when you ran the base's scan), the `docspace` plugin version (`version` of the plugin's
+`.claude-plugin/plugin.json`; the scan does not see the plugin's half of the rules), and, with
+earlier checks of the branch, the newest sha they covered (§1 "Earlier checks of the branch").
 Coverage line: how many chunks, and the files no reviewer read in full (they also go to "Not
 verified"), the class matrices built with their row counts, which findings you opened yourself
 in §4 versus took from a reviewer's citation, in a re-check whether the fresh reviewer of §7 point 3
@@ -870,7 +871,7 @@ open to a new argument (§4); the findings the check fixed stay out (§8 "Self-r
 ```
 Hand-over check
 - checked tree: <tree id the scan printed for the passes>; final tree: <tree id after the fixes>
-  (in the PR description: commit <sha> once committed; the copy in the commit body gives the tree); date; base <base> at merge-base <sha>, rules of the base: yes
+  (in the PR description: commit <sha> once committed; the copy in the commit body gives the tree); date; base <base> at merge-base <sha>, rules of the base: yes; plugin docspace <version>
 - passes: <light: one pass, n = .. | full: two independent passes n1 = .., n2 = .., in common m = ..,
   estimated unfound .. | review round <date>: n = ..>; all fixed in one batch
 - batch check: scan hints answered; texts re-read; claims written: <n pinned by a test | n CODE-ONLY>;

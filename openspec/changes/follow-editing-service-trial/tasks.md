@@ -46,4 +46,4 @@ checks that proved it, and leave open what the specs, the documents and the test
 
 - Check on a local Enterprise stand that the API and the worker share the cached answer of the editing service (the key of `DocsTrialCache.GetCacheKey()`), and that an open trial banner reads the new `dueDate` after `s:change-tariff`.
 - Web client: subscribe to `s:change-tariff` in the `quota` room and read `GET api/2.0/portal/tariff` again (`SocketEvents` in `../client/libs/ui-kit/utils/socket/index.ts`).
-- Archive the change with `openspec-archive-change` after the branch is merged, so the deltas reach the main specs.
+- Archive the change with `/docspace:openspec-archive-change` after the branch is merged, so the deltas reach the main specs.
