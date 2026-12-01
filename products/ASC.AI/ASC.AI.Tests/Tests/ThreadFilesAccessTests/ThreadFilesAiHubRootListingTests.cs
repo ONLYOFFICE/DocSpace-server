@@ -59,7 +59,7 @@ public class ThreadFilesAiHubRootListingTests(AspireAppFixture fixture) : Thread
             await AiHubRootIdAsync(),
             cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        AssertOnlyRoomsListed(content, project, expectProject: true);
+        AssertOnlyRoomsListed(content, project, expectProject: viewer != Viewer.PortalAdmin, projectHidden: viewer == Viewer.PortalAdmin);
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public class ThreadFilesAiHubRootListingTests(AspireAppFixture fixture) : Thread
             new FolderMetadataSearch(count: 100),
             TestContext.Current.CancellationToken)).Response;
 
-        AssertOnlyRoomsListed(content, project, expectProject: true);
+        AssertOnlyRoomsListed(content, project, expectProject: viewer != Viewer.PortalAdmin, projectHidden: viewer == Viewer.PortalAdmin);
     }
 
     [Theory]
@@ -113,7 +113,7 @@ public class ThreadFilesAiHubRootListingTests(AspireAppFixture fixture) : Thread
             searchArea: SearchArea.AiHub,
             cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        AssertOnlyRoomsListed(content, project, expectProject: true);
+        AssertOnlyRoomsListed(content, project, expectProject: viewer != Viewer.PortalAdmin, projectHidden: viewer == Viewer.PortalAdmin);
     }
 
     [Theory]
@@ -171,7 +171,7 @@ public class ThreadFilesAiHubRootListingTests(AspireAppFixture fixture) : Thread
             cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
     }
 
-    private static void AssertOnlyRoomsListed(FolderContentDto content, ProjectContent project, bool expectProject)
+    private static void AssertOnlyRoomsListed(FolderContentDto content, ProjectContent project, bool expectProject, bool projectHidden = false)
     {
         var folderIds = (content.Folders ?? []).OfType<FileEntryDto>().Select(f => f.Id).ToList();
         var fileIds = (content.Files ?? []).OfType<FileEntryDto>().Select(f => f.Id).ToList();
@@ -179,6 +179,11 @@ public class ThreadFilesAiHubRootListingTests(AspireAppFixture fixture) : Thread
         if (expectProject)
         {
             folderIds.Should().Contain(project.ProjectId);
+        }
+
+        if (projectHidden)
+        {
+            folderIds.Should().NotContain(project.ProjectId, "a DocSpace admin outside the project is not shown it");
         }
 
         folderIds.Should().NotContain(project.ThreadFolderId);

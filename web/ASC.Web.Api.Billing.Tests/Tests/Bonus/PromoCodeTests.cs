@@ -62,7 +62,29 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         var call = PaymentCalls.Should().ContainSingle(c => c.Route == ApplyPromoCodeRoute).Subject;
         BillingValue(call, "Code").Should().Be(PromoCode);
-        BillingValue(call, "Initiator").Should().Be(Owner.Email);
+        BillingValue(call, "Initiator").Should().Be(Owner.Id.ToString());
+    }
+
+    // The initiator is the id of the user who redeems the code, as a top-up sends its participant; until bug 85549 it was
+    // the e-mail, and the bonus rows of the operations report had no Contact. The payer here is a member, so the owner's
+    // id cannot pass for it.
+    [Fact]
+    [Trait("Bug", "85549")]
+    public async Task ApplyPromoCode_MemberWhoIsThePayer_SendsTheCallersIdAsTheInitiator()
+    {
+        // Arrange
+        var payer = await InviteMember(EmployeeType.User);
+        Payments.Customer(payer.Email);
+        Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
+            """{"Status":"completed","Amount":10,"Currency":"USD","ExpiresAt":null}""");
+        await _webApiClient.Authenticate(payer);
+
+        // Act
+        await _paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), TestContext.Current.CancellationToken);
+
+        // Assert
+        var call = PaymentCalls.Should().ContainSingle(c => c.Route == ApplyPromoCodeRoute).Subject;
+        BillingValue(call, "Initiator").Should().Be(payer.Id.ToString());
     }
 
     // The billing service may send the expiry without an offset, or with an offset of its own; the answer gives it the

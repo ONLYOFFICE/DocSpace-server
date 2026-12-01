@@ -47,7 +47,6 @@ public class ThreadFilesProjectListingTests(AspireAppFixture fixture) : ThreadFi
     [Theory]
     [InlineData(Viewer.Author)]
     [InlineData(Viewer.ProjectOwner)]
-    [InlineData(Viewer.PortalAdmin)]
     public async Task List_ProjectWithThreadFiles_IsEmpty(Viewer viewer)
     {
         var artifact = await CreateProjectWithThreadFilesAsync();
@@ -65,7 +64,6 @@ public class ThreadFilesProjectListingTests(AspireAppFixture fixture) : ThreadFi
     [Theory]
     [InlineData(Viewer.Author)]
     [InlineData(Viewer.ProjectOwner)]
-    [InlineData(Viewer.PortalAdmin)]
     public async Task ListFolders_ProjectWithThreadFiles_IsEmpty(Viewer viewer)
     {
         var artifact = await CreateProjectWithThreadFilesAsync();
@@ -74,6 +72,23 @@ public class ThreadFilesProjectListingTests(AspireAppFixture fixture) : ThreadFi
         var folders = (await FoldersApi.GetFoldersAsync(artifact.ProjectId, TestContext.Current.CancellationToken)).Response;
 
         folders.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task List_ProjectWithThreadFiles_DocSpaceAdminOutsideTheProject_Returns403()
+    {
+        var artifact = await CreateProjectWithThreadFilesAsync();
+
+        await AuthenticateAsync(Viewer.PortalAdmin, artifact);
+        var content = await Assert.ThrowsAsync<ApiException>(async () => await FoldersApi.GetFolderByFolderIdAsync(
+            artifact.ProjectId,
+            cancellationToken: TestContext.Current.CancellationToken));
+        var folders = await Assert.ThrowsAsync<ApiException>(async () => await FoldersApi.GetFoldersAsync(
+            artifact.ProjectId,
+            TestContext.Current.CancellationToken));
+
+        content.ErrorCode.Should().Be(403, content.ErrorContent!.ToString());
+        folders.ErrorCode.Should().Be(403, folders.ErrorContent!.ToString());
     }
 
     [Fact]
