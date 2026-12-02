@@ -47,28 +47,25 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
     private const MessageAction SkillSetCreated = (MessageAction)5166;
     private const MessageAction SkillSetRenamed = (MessageAction)5167;
 
-    public static TheoryData<int, string> HubRoomKinds => new()
+    public static TheoryData<RoomType, string> HubRoomKinds => new()
     {
-        { AiProjectRoomType, "AI agent" },
-        { InstructionsRoomType, "Skill set" }
+        { RoomType.AiProjectRoom, "AI agent" },
+        { RoomType.InstructionsRoom, "Skill set" }
     };
 
     [Theory]
     [MemberData(nameof(HubRoomKinds))]
-    public async Task CreateRenameDelete_OfAHubRoom_AreAuditedUnderAiChat(int roomType, string kind)
+    public async Task CreateRenameDelete_OfAHubRoom_AreAuditedUnderAiChat(RoomType roomType, string kind)
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
         await _webApiClient.Authenticate(Owner);
         var oldTitle = $"audit-old-{Guid.NewGuid():N}";
         var newTitle = $"audit-new-{Guid.NewGuid():N}";
-        var roomId = (await CreateHubRoomAsync(roomType, oldTitle)).GetProperty("id").GetInt32();
+        var roomId = (await CreateSectionRoomAsync(roomType, oldTitle)).Id;
 
         // Act
-        using (var renamed = await UpdateRoomResponseAsync(roomId, new { title = newTitle }))
-        {
-            renamed.IsSuccessStatusCode.Should().BeTrue();
-        }
+        await _roomsApi.UpdateRoomAsync(roomId, new UpdateRoomRequest(title: newTitle), TestContext.Current.CancellationToken);
 
         await DeleteRoomAndWaitAsync(roomId);
 
@@ -97,7 +94,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         await _filesClient.Authenticate(Owner);
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-skills-{Guid.NewGuid():N}";
-        var roomId = await CreateInstructionsRoomAsync(title);
+        var roomId = (await CreateSectionRoomAsync(RoomType.InstructionsRoom, title)).Id;
 
         // Act
         await UploadSkillAsync(roomId, "audit-checker");
@@ -115,19 +112,12 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         await _webApiClient.Authenticate(Owner);
         var projectTitle = $"audit-project-{Guid.NewGuid():N}";
         var skillSetTitle = $"audit-skills-{Guid.NewGuid():N}";
-        var projectId = await CreateProjectAsync(projectTitle);
-        var skillSetId = await CreateInstructionsRoomAsync(skillSetTitle);
+        var projectId = (await CreateSectionRoomAsync(RoomType.AiProjectRoom, projectTitle)).Id;
+        var skillSetId = (await CreateSectionRoomAsync(RoomType.InstructionsRoom, skillSetTitle)).Id;
 
         // Act
-        using (var linked = await LinkSourcesAsync(projectId, skillSetId))
-        {
-            linked.IsSuccessStatusCode.Should().BeTrue();
-        }
-
-        using (var unlinked = await UnlinkSourcesAsync(projectId, skillSetId))
-        {
-            unlinked.IsSuccessStatusCode.Should().BeTrue();
-        }
+        await LinkAsync(projectId, skillSetId);
+        await UnlinkAsync(projectId, skillSetId);
 
         // Assert
         var unlinkedText = $"Skill sets and knowledge bases unlinked from AI agent {projectTitle}: [{skillSetTitle}]";
@@ -146,13 +136,10 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
-        var roomId = await CreateInstructionsRoomAsync($"history-{Guid.NewGuid():N}");
+        var roomId = (await CreateSectionRoomAsync(RoomType.InstructionsRoom, $"history-{Guid.NewGuid():N}")).Id;
 
         // Act
-        using (var response = await UpdateRoomResponseAsync(roomId, new { title = $"history-renamed-{Guid.NewGuid():N}" }))
-        {
-            response.IsSuccessStatusCode.Should().BeTrue();
-        }
+        await _roomsApi.UpdateRoomAsync(roomId, new UpdateRoomRequest(title: $"history-renamed-{Guid.NewGuid():N}"), TestContext.Current.CancellationToken);
 
         // Assert
         var actions = await PollHistoryActionIdsAsync(roomId, ids => ids.Contains(SkillSetRenamed));

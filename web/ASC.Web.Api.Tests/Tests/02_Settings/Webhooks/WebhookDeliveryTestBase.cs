@@ -482,24 +482,10 @@ public abstract class WebhookDeliveryTestBase(
             EmployeeStatus.Terminated, new UpdateMembersRequestDto([member.Id], false), TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>: the integration-test
-    /// stack has no AI gateway, and without a profile the portal refuses to create an AI project. Runs before anything
-    /// asks whether the portal has a profile, since that answer is cached.
-    /// </summary>
-    protected async Task<Guid> PlantAiProfileAsync()
+    /// <summary>Plants an AI model profile of this test's portal, <see cref="AspireHostFixture{TClients}.PlantAiProfileAsync"/>.</summary>
+    protected Task<Guid> PlantAiProfileAsync()
     {
-        var id = Guid.NewGuid();
-
-        await ExecuteSqlAsync(
-            """
-            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
-            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
-            """,
-            ("@id", id.ToString()),
-            ("@tenantId", TenantId));
-
-        return id;
+        return _fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
     }
 
     /// <summary>
