@@ -260,7 +260,8 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
 
         await _filesClient.Authenticate(null);
 
-        // The folder content route answers 403 where the others answer 401.
+        // The folder content route answers 403 where the others answer 401, and so do the file keys: that call is open
+        // without signing in for the visitors of a link, and a caller without a link session is refused with 403.
         var attempts = new (string Name, Func<Task<(int Status, string Text)>> Call, int Expected)[]
         {
             ("room info", () => Attempt(() => _roomsApi.GetRoomInfoWithHttpInfoAsync(scene.RoomId, Ct)), 401),
@@ -268,7 +269,7 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
             ("room content", () => Attempt(() => _foldersApi.GetFolderByFolderIdWithHttpInfoAsync(scene.RoomId, cancellationToken: Ct)), 403),
             ("subfolders", () => Attempt(() => _foldersApi.GetFoldersWithHttpInfoAsync(scene.OuterId, Ct)), 401),
             ("file info", () => Attempt(() => _filesApi.GetFileInfoWithHttpInfoAsync(scene.RootFile.Id, cancellationToken: Ct)), 401),
-            ("file keys", () => Attempt(() => _sharingApi.GetEncryptionAccessWithHttpInfoAsync(scene.RootFile.Id, Ct)), 401),
+            ("file keys", () => Attempt(() => _sharingApi.GetEncryptionAccessWithHttpInfoAsync(scene.RootFile.Id, Ct)), 403),
             ("download address", () => Attempt(() => _filesApi.GetPresignedUriWithHttpInfoAsync(scene.RootFile.Id, Ct)), 401)
         };
 
