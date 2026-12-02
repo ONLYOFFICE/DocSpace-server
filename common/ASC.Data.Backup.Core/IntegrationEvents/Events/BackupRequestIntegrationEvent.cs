@@ -51,7 +51,7 @@ public record BackupRequestIntegrationEvent : IntegrationEvent
                                   string serverBaseUri = null,
                                   bool dump = false,
                                   string taskId = null,
-                                  int billingSessionId = 0,
+                                  long billingSessionId = 0,
                                   DateTime billingSessionExpire = default,
                                   IDictionary<string, string> headers = null) : base(createBy, tenantId)
     {
@@ -93,7 +93,7 @@ public record BackupRequestIntegrationEvent : IntegrationEvent
     public string TaskId { get; private init; }
 
     [ProtoMember(10)]
-    public int BillingSessionId { get; private init; }
+    public long BillingSessionId { get; private init; }
 
     [ProtoMember(11)]
     public DateTime BillingSessionExpire { get; private init; }

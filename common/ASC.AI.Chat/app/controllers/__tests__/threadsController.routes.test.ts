@@ -304,7 +304,10 @@ describe("threadsController.openOrCreate", () => {
     engine.openOrCreate.mockResolvedValue({ threadId: "t2", title: "", priorMessages: [] });
 
     const reply = await invoke(threadsController.openOrCreate, {
-      body: { profile: { id: profile.id } },
+      body: {
+        profile: { id: profile.id },
+        firstMessage: { role: "user", content: [{ type: "text", text: "hi" }] },
+      },
     });
 
     expect(reply.status).toBe(200);

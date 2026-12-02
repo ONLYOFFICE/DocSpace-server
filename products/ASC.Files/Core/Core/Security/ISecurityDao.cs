@@ -37,6 +37,17 @@ public interface ISecurityDao<T>
 {
     Task SetShareAsync(FileShareRecord<T> r);
     IAsyncEnumerable<FileShareRecord<T>> GetSharesAsync(IEnumerable<Guid> subjects, Guid? ownerId = null);
+
+    /// <summary>
+    /// The records of the links with these ids that a share key may name (<see cref="ShareKeyLink"/>); an id of any
+    /// other record gives nothing. Read the id of a share key through this method, never through <see cref="GetSharesAsync(IEnumerable{Guid}, Guid?)"/>.
+    /// </summary>
+    IAsyncEnumerable<FileShareRecord<T>> GetShareKeyLinksAsync(IEnumerable<Guid> linkIds);
+
+    /// <summary>
+    /// The ids among these that name a link a share key may name, each once, without reading the records.
+    /// </summary>
+    IAsyncEnumerable<Guid> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids);
     Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false);
     Task RemoveBySubjectAsync(Guid subject, bool withoutOwner);
     Task RemoveSecuritiesAsync(Guid subject, Guid ownerId, SubjectType subjectType);

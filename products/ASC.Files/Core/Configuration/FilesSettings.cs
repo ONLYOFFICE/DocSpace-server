@@ -73,6 +73,12 @@ public class FilesSettings : ISettings<FilesSettings>
     public bool? ShowQuickActions { get; set; }
 
     /// <summary>
+    /// Specifies how the user opens documents in a mobile browser when the portal leaves the choice to the user.
+    /// </summary>
+    [JsonPropertyName("DeepLinkHandlingMode")]
+    public DeepLinkHandlingMode? DeepLinkHandlingModeSetting { get; set; }
+
+    /// <summary>
     /// Specifies whether to notify about file conversion.
     /// </summary>
     [JsonPropertyName("ConvertNotify")]
@@ -212,6 +218,12 @@ public class FilesSettings : ISettings<FilesSettings>
     [JsonPropertyName("BlockExistingLinksOnRestrict")]
     public bool BlockExistingLinksOnRestrictSetting { get; set; }
 
+    /// <summary>
+    /// A shallow copy to change and save, so a change the store refuses never reaches the instance the settings cache
+    /// keeps. The lists and nested settings are shared with the original: replace them in the copy, never change them.
+    /// </summary>
+    internal FilesSettings CopyToChange() => (FilesSettings)MemberwiseClone();
+
     public FilesSettings GetDefault()
     {
         return new FilesSettings
@@ -254,7 +266,8 @@ public class FilesSettingsHelper(
     MessageService messageService,
     SettingsManager settingsManager,
     QuotaSocketManager quotaSocketManager,
-    AuthContext authContext)
+    AuthContext authContext,
+    ILogger<FilesSettingsHelper> logger)
 {
     private static readonly FilesSettings _emptySettings = new();
 
@@ -391,6 +404,79 @@ public class FilesSettingsHelper(
             current.ShowQuickActions = value;
             await SaveForCurrentUser(current);
             messageService.SendHeadersMessage(MessageAction.DocumentsShowQuickActionsUpdated);
+        }
+
+        return value;
+    }
+
+    // An account that never chose is asked each time; ProvideChoice is stored as null (SetDeepLinkHandlingModeAsync), so
+    // such an account's settings equal the default and SettingsManager keeps no row for this field alone.
+    public async Task<DeepLinkHandlingMode> GetDeepLinkHandlingMode() =>
+        (await LoadForCurrentUser()).DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice;
+
+    /// <summary>
+    /// Stores the caller's mode. The audit record and the socket event follow only a mode that changed and was saved;
+    /// a save the store refuses fails the call and leaves the mode the next load reads as it was, so a repeated call
+    /// tries the save again. The socket event is best-effort: its failure is logged and the saved mode is still answered.
+    /// </summary>
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(DeepLinkHandlingMode value)
+    {
+        var userId = authContext.CurrentAccount.ID;
+
+        return await SetDeepLinkHandlingModeAsync(
+            await LoadForCurrentUser(),
+            value,
+            settingsManager.SaveForCurrentUserAsync,
+            () => messageService.SendHeadersMessage(MessageAction.DocumentsDeepLinkSettingsUpdated),
+            () => quotaSocketManager.ChangeDeepLinkHandlingModeAsync(userId),
+            logger,
+            userId);
+    }
+
+    /// <summary>
+    /// The steps of <see cref="SetDeepLinkHandlingMode"/> without its services, so a unit test reaches the failures the
+    /// stand cannot cause: a refused save and a failed announcement.
+    /// </summary>
+    /// <remarks>
+    /// The loaded settings are the instance the settings cache keeps and hands to later loads of this process
+    /// (<c>SettingsCacheInstanceTests</c>), so they are never changed: the change goes into a copy, and the cache sees
+    /// it only after a successful save has removed the entry.
+    /// </remarks>
+    internal static async Task<DeepLinkHandlingMode> SetDeepLinkHandlingModeAsync(
+        FilesSettings loaded,
+        DeepLinkHandlingMode value,
+        Func<FilesSettings, Task<bool>> save,
+        System.Action audit,
+        Func<Task> announce,
+        ILogger logger,
+        Guid userId)
+    {
+        if ((loaded.DeepLinkHandlingModeSetting ?? DeepLinkHandlingMode.ProvideChoice) == value)
+        {
+            return value;
+        }
+
+        var changed = loaded.CopyToChange();
+
+        // "Ask each time" is the default, stored as its absence
+        changed.DeepLinkHandlingModeSetting = value == DeepLinkHandlingMode.ProvideChoice ? null : value;
+
+        if (!await save(changed))
+        {
+            throw new Exception("The deep link handling mode could not be saved.");
+        }
+
+        audit();
+
+        // The mode is stored and audited by now: a failed announcement (the socket queue or the tariff read behind
+        // it) must not answer 500 for a change that took effect. Other tabs pick the mode up on their next read.
+        try
+        {
+            await announce();
+        }
+        catch (Exception e)
+        {
+            logger.WarningDeepLinkHandlingModeNotice(value, userId, e);
         }
 
         return value;

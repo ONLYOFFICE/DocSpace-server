@@ -43,7 +43,6 @@ public class AiHubService(
     AiProjectThreadsService projectThreadsService,
     ProfileReader profileReader,
     FileSecurity fileSecurity,
-    FileSecurityCommon fileSecurityCommon,
     AuthContext authContext,
     TenantManager tenantManager,
     GlobalFolderHelper globalFolderHelper,
@@ -135,15 +134,14 @@ public class AiHubService(
 
         var roomsFolderId = await globalFolderHelper.GetFolderAiHubAsync();
         var userId = authContext.CurrentAccount.ID;
-        var isAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(userId);
 
-        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId, isAdmin);
+        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId);
         if (startIndex >= total)
         {
             return ([], total);
         }
 
-        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, isAdmin, startIndex, count);
+        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, startIndex, count);
 
         return (projects, total);
     }
@@ -158,17 +156,13 @@ public class AiHubService(
         ThrowIfNotLinkable([.. roomIds.Where(id => !linkable.ContainsKey(id))]);
 
         var rooms = await daoFactory.GetFolderDao<int>().GetFoldersAsync(linkable.Keys).ToListAsync();
-        var editableIds = new HashSet<int>();
 
-        foreach (var room in rooms)
-        {
-            if (await fileSecurity.CanEditRoomAsync(room))
-            {
-                editableIds.Add(room.Id);
-            }
-        }
+        var readableIds = await fileSecurity.FilterReadAsync(rooms.ToAsyncEnumerable())
+            .Where(r => r.ShareRecord is not { SubjectType: SubjectType.AiProject })
+            .Select(r => r.Id)
+            .ToHashSetAsync();
 
-        ThrowIfNotLinkable([.. roomIds.Where(id => !editableIds.Contains(id))]);
+        ThrowIfNotLinkable([.. roomIds.Where(id => !readableIds.Contains(id))]);
 
         List<Folder<int>> added;
 

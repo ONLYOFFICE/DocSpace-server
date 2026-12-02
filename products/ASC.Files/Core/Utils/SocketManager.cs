@@ -386,7 +386,7 @@ public class SocketManager(
 
     private async Task<string> Serialize<T>(FileEntry<T> entry)
     {
-        var externalMediaAccess = entry.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+        var externalMediaAccess = entry.ShareRecord is { IsShareKeyLink: true };
         string requestToken = null;
 
         if (externalMediaAccess)
@@ -428,6 +428,7 @@ public class SocketManager(
         // an administrator who is not a member of a private room has no access to it, so its title must not reach them either
         if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.Archive &&
             entry is not Folder<T> { IsRoom: true, SettingsPrivate: true } &&
+            entry is not Folder<T> { FolderType: FolderType.AiProjectRoom } &&
             !await DocSpaceHelper.InAiProjectAsync(entry, daoFactory.GetCacheFolderDao<T>()) &&
             !await DocSpaceHelper.LocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>()))
         {

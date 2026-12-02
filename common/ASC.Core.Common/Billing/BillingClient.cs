@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -294,7 +294,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     /// </summary>
     /// <param name="portalId">The portal the code is redeemed for.</param>
     /// <param name="promoCode">The promo code as the user entered it.</param>
-    /// <param name="initiator">The e-mail of the user who redeems the code, kept in the billing audit.</param>
+    /// <param name="initiator">The id of the user who redeems the code.</param>
     public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator)
     {
         EnsureConfigured();
@@ -494,7 +494,7 @@ public class PromoCodeRequestDto : BillingPortalRequestDto
     /// <summary>The promo code as the user entered it, without surrounding spaces.</summary>
     public List<string> Code { get; set; }
 
-    /// <summary>The e-mail of the user who redeems the code, kept in the billing audit.</summary>
+    /// <summary>The id of the user who redeems the code.</summary>
     public List<string> Initiator { get; set; }
 }
 

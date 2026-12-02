@@ -76,7 +76,8 @@ public class AiHubController(
     /// Every agent member then gets read access to these rooms.
     /// A member with a higher role in a room keeps that role.
     /// Requires the right to manage the agent. Other callers get 403, including members with read access only.
-    /// Each listed room must be a skill set or knowledge base that the caller also manages.
+    /// Each listed room must be a skill set or knowledge base the caller can read.
+    /// Read access that comes only from a membership of another agent does not count.
     /// If any room fails this check, the call returns 400 and links nothing.
     /// The call changes data and skips rooms that are already linked.
     /// So you can repeat it with the same body.
@@ -91,7 +92,7 @@ public class AiHubController(
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for the AI agent, only when the call links a new source")]
     [Tags("Rooms / AI")]
     [SwaggerResponse(204, "The sources are linked")]
-    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active skill set or knowledge base the caller manages, or the agent would hold more than 20 rooms of one kind")]
+    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active skill set or knowledge base the caller can read other than through another agent, or the agent would hold more than 20 rooms of one kind")]
     [SwaggerResponse(403, "The caller may not edit the agent, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No AI agent has this id")]
     [HttpPost("{id}/sources")]

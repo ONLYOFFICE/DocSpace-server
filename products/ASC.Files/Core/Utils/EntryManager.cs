@@ -1925,7 +1925,7 @@ public class EntryManager(IDaoFactory daoFactory,
             if (roomId != -1)
             {
                 var currentRoom = await folderDao.GetFolderAsync((T)Convert.ChangeType(roomId, typeof(T)));
-                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType is FolderType.AiRoom
+                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType.IsAiHubRoom()
                    ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
                 if (quotaSettings.EnableQuota)
@@ -1935,7 +1935,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     {
                         if (roomQuotaLimit - currentRoom.Counter < file.ContentLength)
                         {
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
                         }
                     }
                 }
@@ -2188,7 +2188,7 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        linkId ??= await externalShare.GetLinkIdAsync();
+        linkId ??= await externalShare.GetShareKeyLinkIdAsync();
 
         var userId = authContext.CurrentAccount.ID;
         if (linkId != Guid.Empty && file.CreateBy != userId)

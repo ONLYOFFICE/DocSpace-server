@@ -270,7 +270,10 @@ internal class SettingsActionMapper : ILocationActionMapper
                 ActionType.Update, [
                     MessageAction.DocumentsThirdPartySettingsUpdated, MessageAction.DocumentsOverwritingSettingsUpdated,
                     MessageAction.DocumentsForcesave, MessageAction.DocumentsStoreForcesave, MessageAction.DocumentsUploadingFormatsSettingsUpdated,
-                    MessageAction.DocumentsExternalShareSettingsUpdated, MessageAction.DocumentsDefaultTemplatesSettingsUpdated
+                    MessageAction.DocumentsExternalShareSettingsUpdated, MessageAction.DocumentsDefaultTemplatesSettingsUpdated,
+                    // the personal settings of the caller's own files settings
+                    MessageAction.DocumentsKeepNewFileNameSettingsUpdated, MessageAction.DocumentsDisplayFileExtensionUpdated,
+                    MessageAction.DocumentsShowQuickActionsUpdated, MessageAction.DocumentsDeepLinkSettingsUpdated
                 ]
             }
         };

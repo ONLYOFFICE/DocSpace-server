@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Αναγνωριστικό πελάτη εφαρμογής</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Αναγνωριστικό πελάτη εφαρμογής για κινητά (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Συνδεθείτε στον χώρο εργασίας σας με έναν λογαριασμό Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Ενεργοποιήστε αυτήν την εφαρμογή για να συνδέσετε τον λογαριασμό Dropbox σας με την ενότητα εγγράφων. Θα μπορείτε να διαχειρίζεστε, να επεξεργάζεστε και να μοιράζεστε αρχεία από το Dropbox με τους χρήστες του {LogoText}. {0}Συνδεθείτε στον λογαριασμό σας στον ιστότοπο Dropbox Developers και δημιουργήστε μια νέα εφαρμογή για την ενσωμάτωση του {LogoText}. Εισάγετε τα δεδομένα που λάβατε παρακάτω:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Κλειδί εφαρμογής</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Κλειδί DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Μυστικός κωδικός εφαρμογής</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -1185,6 +1188,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Ο αριθμός των εκπροσώπων AI δεν πρέπει να υπερβαίνει τα {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Ο συνολικός αριθμός των εκπροσώπων AI, των βάσεων γνώσεων και των συνόλων δεξιοτήτων δεν πρέπει να υπερβαίνει τα {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Αναζήτηση AI</value>
   </data>
@@ -1441,6 +1447,9 @@
     <value>Χρησιμοποιήστε μια μηχανή αναζήτησης AI για να εμπλουτίσετε τις συνομιλίες AI με πληροφορίες σε πραγματικό χρόνο από το διαδίκτυο</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Επαγγελματικό</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Επαγγελματικό</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

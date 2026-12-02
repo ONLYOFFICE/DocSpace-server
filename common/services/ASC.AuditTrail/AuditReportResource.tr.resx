@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Yüklenen Format Ayarları Güncellendi</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Mobilde dosya açma ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Dosya uzantısını görüntüleme ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Yeni dosya adı ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Hızlı eylemler ayarları güncellendi</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Yükle</value>
   </data>

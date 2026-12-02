@@ -172,6 +172,12 @@ anonymous 401; malformed or empty id 400, unknown id 404. `aiProfilesGetById` SH
 nor the headers. Hosted, the catalogue SHALL be the gateway's model list without embedding and restricted
 models, served whole inside an AI project too.
 
+#### Scenario: BYOK model marked
+
+- **WHEN** a member calls `aiProfilesList` or `aiProfilesGetById` and a model runs on the portal's own
+  provider key
+- **THEN** that profile carries the provider as `byokProvider`, and a model on the gateway's key carries none
+
 #### Scenario: Guest cannot read the catalogue
 
 - **WHEN** a Guest calls `aiProfilesList` or `aiProfilesGetById` with a real id
@@ -435,7 +441,7 @@ take no folder in the section root (403) and are deleted outright.
 
 #### Scenario: Settings that do not apply
 
-- **WHEN** the owner creates a project with `quota`, sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
+- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
 - **THEN** the system answers 400 and nothing is created or changed
 
 #### Scenario: Section listing
@@ -452,7 +458,7 @@ take no folder in the section root (403) and are deleted outright.
 
 An Instructions room SHALL offer the Room manager, Content creator, Editor and Viewer roles, a Knowledge room
 the same without Editor, an AI project only Content creator. Every member reads the project; a member SHALL NOT
-edit it, its owner does; a non-member other than a DocSpace admin SHALL NOT read its model, sources or skills
+edit it, its owner does; a non-member, a DocSpace admin included, SHALL NOT read its model, sources or skills
 (403).
 
 #### Scenario: Content creator reads, does not write
@@ -460,10 +466,31 @@ edit it, its owner does; a non-member other than a DocSpace admin SHALL NOT read
 - **WHEN** a Content creator of the project reads the project model and then sets it
 - **THEN** the read answers 200 and the write 403
 
+### Requirement: A DocSpace admin outside an AI project
+
+A DocSpace admin, the portal owner included, SHALL have no access to a project they neither created nor are a
+member of: the AI rooms section SHALL NOT list it to them, and `getRoomInfo`, `pinRoom` and `changeFileOwner` on
+it SHALL answer 403. Invited to the project, the admin SHALL see it as any member does.
+
 #### Scenario: DocSpace admin outside the project
 
-- **WHEN** a DocSpace admin who is not a member of a project calls `getProjectModel`, `getProjectSources` and `getRoomSkills` for it
-- **THEN** each call answers 200
+- **WHEN** a DocSpace admin who is not a member of a project calls `getRoomInfo`, `getProjectModel`, `getProjectSources` and `getRoomSkills` for it
+- **THEN** each call answers 403
+
+#### Scenario: DocSpace admin takes a Room admin's project
+
+- **WHEN** a DocSpace admin who is not a member of a Room admin's project calls `changeFileOwner` to become its owner
+- **THEN** the system answers 403 and the Room admin stays its owner
+
+#### Scenario: DocSpace admin lists the AI rooms section
+
+- **WHEN** the owner creates a project and an Instructions room, and a DocSpace admin who is not a member of the project lists the AI rooms section
+- **THEN** the Instructions room is listed to the admin and the project is not, while the owner's listing holds both
+
+#### Scenario: DocSpace admin invited to the project
+
+- **WHEN** the owner invites a DocSpace admin to a project as Content creator and the admin lists the AI rooms section and reads the project
+- **THEN** the project is listed and the read answers 200
 
 ### Requirement: Users only in an AI project
 
@@ -513,10 +540,11 @@ Instructions room or an unknown id answers 404 on either route.
 ### Requirement: Sources of an AI project
 
 `getProjectSources` SHALL list the Instructions and Knowledge rooms linked to a project, sorted by title;
-`linkProjectSources` SHALL link active rooms of those two types that the caller manages and refuse the whole
+`linkProjectSources` SHALL link active rooms of those two types that the caller can read and refuse the whole
 call (400, linking nothing) for any other room id, an empty list, over 40 ids or more than 20 rooms of one
-kind; `unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes
-refuse a member of the project (403) and are audited.
+kind;
+`unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes refuse a
+member of the project (403) and are audited.
 
 #### Scenario: Over the limit
 
@@ -525,8 +553,9 @@ refuse a member of the project (403) and are audited.
 
 #### Scenario: Room not linkable
 
-- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or an Instructions room where they are only a Viewer
+- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or a room they cannot read
 - **THEN** the system answers 400 and nothing is linked
+
 
 #### Scenario: Deleted room
 
@@ -537,6 +566,22 @@ refuse a member of the project (403) and are audited.
 
 - **WHEN** the owner of the project links a room twice, or one already linked
 - **THEN** the room is linked once, and clients are told of the change
+
+### Requirement: Read access a link needs
+
+Any role in a room, a Viewer included, SHALL be enough for `linkProjectSources` to link it. Read access that the
+caller has only through a membership of another project SHALL NOT count: such a room is refused like a room the
+caller cannot read (400, linking nothing), so a link never passes a project's access on to another project.
+
+#### Scenario: Viewer links a room
+
+- **WHEN** the owner of the project links an Instructions room where they are only a Viewer
+- **THEN** the system answers 204 and the room is linked
+
+#### Scenario: Room read only through another project
+
+- **WHEN** a Content creator of one project, who has no role in its linked Instructions room, links that room to a project they own
+- **THEN** the system answers 400 and nothing is linked
 
 ### Requirement: Access through a project
 
@@ -705,12 +750,18 @@ message is appended.
 - **WHEN** the owner creates a thread without a `profileId`
 - **THEN** the thread has no model until a send brings one
 
+#### Scenario: Thread in an AI project on another model
+
+- **WHEN** a member creates a thread in an AI project, through `aiThreadsCreate` or `aiThreadsOpenOrCreate`,
+  naming a profile other than the project's model
+- **THEN** the thread is stored on the project's model and the title is generated on it
+
 ### Requirement: Where a thread may be started
 
 `entityId` of `aiThreadsCreate` SHALL be checked and, an AI project excepted, never used as a partition: omitted, null, empty or 0 is
 the ordinary case; a value naming no folder, a malformed one included, 404; a folder the caller cannot open
-403; any accessible folder is accepted, Read in a room sufficing. An AI project SHALL refuse a Room admin or
-a User who is not its member (403).
+403; any accessible folder is accepted, Read in a room sufficing. An AI project SHALL refuse a caller who is not
+its member (403), a DocSpace admin included.
 
 #### Scenario: Non-member of a room
 
@@ -724,7 +775,7 @@ a User who is not its member (403).
 
 #### Scenario: Outsider of a project
 
-- **WHEN** a Room admin or a User who is not in a project starts a thread with it as `entityId`
+- **WHEN** a DocSpace admin, a Room admin or a User who is not in a project starts a thread with it as `entityId`
 - **THEN** the system answers 403
 
 ### Requirement: Thread privacy
@@ -830,6 +881,18 @@ a `threadId` it SHALL create a thread titled from `firstMessage`, storing the me
 
 - **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile and a `firstMessage` but no `threadId`
 - **THEN** a thread is created and listed, with nothing stored in it
+
+#### Scenario: Opened without a first message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile but neither a `threadId` nor a
+  `firstMessage`
+- **THEN** an empty thread titled `New chat` is created and listed
+
+#### Scenario: First message that is not a message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` without a `threadId` and with a `firstMessage` that is
+  not a message object with a known role
+- **THEN** the system answers 400 and creates nothing
 
 ### Requirement: Regenerating a thread title
 
@@ -951,8 +1014,22 @@ neither the question nor an answer.
 
 #### Scenario: Project without a usable model
 
-- **WHEN** the owner sends into an AI project whose model is gone or cannot chat
+- **WHEN** the owner sends into an AI project that has no model configured, or whose model cannot chat
 - **THEN** the system answers 409 with `code` `projectModelUnavailable` before any stream
+
+#### Scenario: Project model no profile carries
+
+- **WHEN** the owner sends into an AI project whose model was restricted out of the catalogue after it was
+  chosen, and the portal's Chat binding the round falls back to names no usable profile either
+- **THEN** the system answers 400 `unknown profileId: <id>` with `code` `projectModelUnavailable` before
+  any stream, the same for `aiSend`, and the restricted model does not answer
+
+#### Scenario: Project model restricted, portal model usable
+
+- **WHEN** the owner sends into an AI project whose own model was restricted out of the catalogue while the
+  portal's Chat binding names a usable profile
+- **THEN** the round runs on the portal's model, since the Files service reports the restricted model as
+  no model, and the restricted model does not answer
 
 ### Requirement: The model of a chat
 
@@ -1455,6 +1532,12 @@ chat completions, image generation, search and contents (others 404).
 - **WHEN** a Guest posts a completion or an image generation
 - **THEN** the system answers 403
 
+#### Scenario: Image body that is not a JSON object
+
+- **WHEN** the owner posts an image generation whose body is empty, malformed or not a JSON object, sent
+  with any `Content-Type`
+- **THEN** the system answers 400 and the provider is not called
+
 ### Requirement: Editor tools catalogue
 
 `aiEditorToolsList` SHALL publish the tool catalogue — unique names, a description, an object input schema
@@ -1575,6 +1658,23 @@ background pass and be gone after it; a linked attachment SHALL stay.
 
 - **WHEN** the AI Tools service is off on a hosted portal
 - **THEN** the whole draft lifecycle still works
+
+### Requirement: Files of drafts dropped in a chat of an AI project
+
+`aiAttachmentsDelete` and `aiAttachmentsDeleteMany` SHALL also delete, at once and past the trash, the caller's
+file that a deleted draft brought into an AI project and no message names yet. A failure SHALL leave the draft
+deleted and the file to the background pass. A file in a thread's folder or anywhere else SHALL stay, and so
+SHALL a draft or a file of another user.
+
+#### Scenario: Draft dropped in a chat of an AI project
+
+- **WHEN** the owner uploads a file into the project, attaches it and deletes the attachment, before the background pass
+- **THEN** `getFileInfo` of the file answers 404
+
+#### Scenario: Draft of another user named in the delete
+
+- **WHEN** a member deletes their own draft and the owner's draft of a project file in one `aiAttachmentsDeleteMany`
+- **THEN** only the member's file is gone; the owner still reads their draft and `getFileInfo` of their file
 
 ### Requirement: Linking attachments to a message
 
@@ -2093,7 +2193,7 @@ picture nor a document text can be read from. `moveBatchItems` into a project SH
 #### Scenario: Same file twice
 
 - **WHEN** the owner copies one file into the project twice, both times with the overwrite conflict type
-- **THEN** the project holds two copies with different ids and different titles
+- **THEN** the project holds two copies with different ids, both under the title of the source
 
 #### Scenario: Caller outside the project
 
@@ -2175,6 +2275,22 @@ that a message of another thread already holds.
 - **WHEN** the creator uploads a file into the project, attaches it, deletes the attachment and links it to a message of a project thread
 - **THEN** the link answers 204 and `getThreadAttachments` lists nothing with total 0
 
+### Requirement: Titles of attachments in a project
+
+A file uploaded or copied into an AI project SHALL keep its own title even when a file of the project already
+has it. Linking it to a message SHALL move it into the thread's attachments under that title, or under a
+numbered one (`name (1).ext`) when a file there already has it.
+
+#### Scenario: Same title uploaded twice
+
+- **WHEN** the owner uploads `notes.txt` into the project through two chunked sessions
+- **THEN** both files are titled `notes.txt` and have different ids
+
+#### Scenario: Same title sent in one thread
+
+- **WHEN** the creator uploads two files titled `notes.txt` into the project, attaches both and links them to messages of one thread
+- **THEN** `getThreadAttachments` lists `notes.txt` and `notes (1).txt`
+
 ### Requirement: Privacy of the contents of a project
 
 A file or folder inside an AI project (an artifact, an attachment, a file not sent yet) SHALL be readable by
@@ -2220,13 +2336,13 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 
 ### Requirement: Used space of a project
 
-The project's `usedSpace` SHALL be null for a caller who may not edit the project, a DocSpace admin outside it
-included, and sorting the AI rooms root by `UsedSpace` SHALL order projects by title.
+The project's `usedSpace` SHALL be null for a member who may not edit the project, and sorting the AI rooms root
+by `UsedSpace` SHALL order projects by title.
 
 #### Scenario: Used space of a project
 
-- **WHEN** a member uploads a file into a project, and another member, the project's owner and a DocSpace admin each call `getRoomInfo`
-- **THEN** `usedSpace` is positive for the owner and null for the member and the admin
+- **WHEN** a member uploads a file into a project, and another member and the project's owner each call `getRoomInfo`
+- **THEN** `usedSpace` is positive for the owner and null for the member
 
 #### Scenario: Used space in an agent webhook
 
@@ -2241,14 +2357,19 @@ included, and sorting the AI rooms root by `UsedSpace` SHALL order projects by t
 ### Requirement: The contents of a project are not listed
 
 `getFolderByFolderId` of an AI project SHALL answer no files, no folders and total 0, `getFolders` an empty
-list, and a search inside the project nothing, to the creator of the files, the project's owner and a DocSpace
-admin alike. `getRoomInfo` of a project SHALL report `filesCount` and `foldersCount` 0. `getProjectSources`
+list, and a search inside the project nothing, to the creator of the files and the project's owner alike; a
+DocSpace admin outside the project SHALL be refused both with 403. `getRoomInfo` of a project SHALL report `filesCount` and `foldersCount` 0. `getProjectSources`
 and `getRoomSkills` of the project SHALL answer as they do for a project without files.
 
 #### Scenario: Listing a project that holds thread files
 
-- **WHEN** the creator of the files, the project's owner and a DocSpace admin each call `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
+- **WHEN** the creator of the files and the project's owner each call `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
 - **THEN** every answer holds no files and no folders, with total 0
+
+#### Scenario: DocSpace admin outside the project lists it
+
+- **WHEN** a DocSpace admin who is not a member calls `getFolderByFolderId` and `getFolders` for a project with an artifact and a file not sent yet
+- **THEN** both calls answer 403
 
 #### Scenario: Search inside the project
 
@@ -2275,7 +2396,7 @@ inside a project SHALL count in `total` of these listings.
 #### Scenario: Listing the AI rooms root
 
 - **WHEN** another member of the project, the project's owner and a DocSpace admin each call `getFolderByFolderId` and `searchFolder` of the AI rooms root, and `getFolderByFolderId` of the rooms root with `searchArea` AiHub, for a project with an artifact and a file not sent yet
-- **THEN** every answer lists the project and other rooms only, no file and no folder of a thread, with a total equal to the number of rooms listed
+- **THEN** every answer lists rooms only, no file and no folder of a thread, with a total equal to the number of rooms listed; the member's and the owner's answers list the project and the admin's does not
 
 #### Scenario: Filtering the AI rooms root by the title of a thread folder
 
@@ -2581,8 +2702,8 @@ the caller regains access.
 
 #### Scenario: DocSpace admin outside the project
 
-- **WHEN** a DocSpace admin who was never invited to two projects pins one of them
-- **THEN** `folders` of the AI rooms section of the admin's `getRootFolders` is empty, although the admin's listing of the section shows both
+- **WHEN** a DocSpace admin who was never invited to two projects tries to pin one of them and calls `getRootFolders`
+- **THEN** the pin answers 403, `folders` of the AI rooms section of the admin's `getRootFolders` is empty, and the admin's listing of the section shows neither
 
 #### Scenario: Creator of the project
 
@@ -2733,8 +2854,8 @@ an unknown one, an AI project, a room of another type. `count` SHALL be 1 to 100
 
 ### Requirement: Who is listed among the projects of a room
 
-`getRoomProjects` SHALL list a project only to a caller who may read it: a DocSpace admin, the creator of the
-project, or a member who holds a role of their own in it. A project the caller may not read SHALL be left out
+`getRoomProjects` SHALL list a project only to a caller who may read it: the creator of the project, or a
+member who holds a role of their own in it, a DocSpace admin included. A project the caller may not read SHALL be left out
 of the page and of the total, while `linkedProjectsCount` of the room still counts it.
 
 #### Scenario: Member of one of two projects
@@ -2755,7 +2876,7 @@ of the page and of the total, while `linkedProjectsCount` of the room still coun
 #### Scenario: DocSpace admin outside the projects
 
 - **WHEN** a DocSpace admin who is a member of neither of the two projects that link a room calls `getRoomProjects` for the room
-- **THEN** the page holds both projects and the total is 2
+- **THEN** the page is empty and the total is 0
 
 #### Scenario: Creator of a project
 
