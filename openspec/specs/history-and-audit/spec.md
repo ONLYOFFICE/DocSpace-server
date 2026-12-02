@@ -361,11 +361,11 @@ in these events is in `private-rooms`.
 
 ### Requirement: Location (`context`) of an audit event
 
-The system SHALL set the `context` of an audit event from the module of its action — Files, Folders,
-Rooms, Settings, Contacts, AI Chat — and, for Documents events that carry room information, SHALL
-replace it with `<module>: <room title>` — AI Chat for an AI agent, an AI project, an Instructions or
-a Knowledge room, otherwise Rooms; for a rename, the title before it — and the root folder title (My
-documents or Trash) outside rooms. No product or "General" prefix is written.
+The system SHALL set an audit event's `context` from its action's module — Files, Folders, Rooms,
+Settings, Contacts, AI Chat — and, for Documents events with room information, SHALL replace it with
+`<module>: <room title>` (on a rename, the old title): AI Chat for an AI agent, and for an AI project,
+Instructions or Knowledge room whose event carries the AI Chat mark, otherwise Rooms; outside rooms, the
+root folder title (My documents or Trash). No product or "General" prefix is written.
 
 #### Scenario: Action inside a room
 
@@ -379,9 +379,14 @@ documents or Trash) outside rooms. No product or "General" prefix is written.
 
 #### Scenario: AI Chat entries
 
-- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, an Instructions or a Knowledge room is duplicated, or a file is uploaded to an Instructions room
+- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, or an Instructions or a Knowledge room is duplicated
 - **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted`, and for a duplicate `SkillSetCopied` or `KnowledgeBaseCopied` ("AI agent created", "Skill set created", "Skill set copied: <title of the copy>" …), in the AI Chat location (`location` `Agents`), never `RoomCreated` or `RoomCopied`
-- **AND** their `context` is `AI Chat: <title>` — for a rename the title before it, for the file the title of the Instructions room
+- **AND** their `context` is `AI Chat: <title>` — for a rename the title before it
+
+#### Scenario: A file event in an AI Chat room
+
+- **WHEN** a file is uploaded to an Instructions room
+- **THEN** the event's `context` is `AI Chat: <title of the room>` and its `location` stays `Files`
 
 ### Requirement: Reading the audit trail
 

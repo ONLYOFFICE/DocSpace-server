@@ -62,7 +62,7 @@ public class AiRoomsDigestTests
         activity.RoomUri.Should().Contain("/" + string.Format(link, roomId));
 
         scope.Services.GetRequiredService<StudioWhatsNewNotify>().TryGetUserActivityText(activity, out var text).Should().BeTrue();
-        text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{title}</a> - <b>");
+        text.Should().Be($"<b>{DisplayName(scope, actor)}</b> {verb}: <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{title}</a> - <b>{activity.Date.ConvertNumerals("t")}</b>");
 
         var member = await CreateMemberAsync(scope);
         (await DigestOfAsync(scope, member, scheduleDate)).Should().NotContain(a => a.RoomTitle == title);
@@ -142,7 +142,7 @@ public class AiRoomsDigestTests
         activity.RoomUri.Should().Contain($"/ai-rooms/{room.Id}/filter?folder={room.Id}");
 
         scope.Services.GetRequiredService<StudioWhatsNewNotify>().TryGetUserActivityText(activity, out var text).Should().BeTrue();
-        text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <b>{oldTitle}</b> > <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{newTitle}</a> - <b>");
+        text.Should().Be($"<b>{DisplayName(scope, actor)}</b> {verb}: <b>{oldTitle}</b> > <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{newTitle}</a> - <b>{activity.Date.ConvertNumerals("t")}</b>");
 
         readerActivities.Should().NotContain(a => a.RoomTitle == newTitle);
         outsiderActivities.Should().NotContain(a => a.RoomTitle == newTitle);
@@ -172,7 +172,7 @@ public class AiRoomsDigestTests
         });
     }
 
-    private static async Task AddAuditEventAsync(LetterScope scope, Guid userId, MessageAction action, DateTime date, int roomId, string title, FolderType roomType, string oldTitle = null)
+    private static async Task AddAuditEventAsync(LetterScope scope, Guid userId, MessageAction action, DateTime date, int roomId, string title, FolderType roomType, string? oldTitle = null)
     {
         var description = JsonSerializer.Serialize(new EventDescription<int> { RoomId = roomId, RoomTitle = title, RoomOldTitle = oldTitle, Type = (int)roomType });
 

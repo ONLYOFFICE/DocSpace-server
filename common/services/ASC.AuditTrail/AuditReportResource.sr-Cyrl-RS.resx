@@ -1351,7 +1351,7 @@
     <value>Скупови вештина и базе знања одвезани од АИ агента {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI модел АИ агента {0} је промењен у {1}</value>
+    <value>АИ модел АИ агента {0} је промењен у {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>База знања је копирана: {0}</value>

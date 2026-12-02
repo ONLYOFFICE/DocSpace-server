@@ -2346,7 +2346,7 @@ by `UsedSpace` SHALL order projects by title.
 
 #### Scenario: Used space in an agent webhook
 
-- **WHEN** the owner and a Content creator of a project each subscribe to `agent.updated`, and the owner renames the project
+- **WHEN** the owner and a Content creator of a project each subscribe to every event, which includes `agent.updated`, and the owner renames the project
 - **THEN** the owner's payload carries `usedSpace` and the Content creator's does not
 
 #### Scenario: Sorting by used space

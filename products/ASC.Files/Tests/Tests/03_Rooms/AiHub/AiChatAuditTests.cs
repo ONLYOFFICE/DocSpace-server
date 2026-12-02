@@ -103,14 +103,15 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         await WaitLongOperation(result.Response.FirstOrDefault()?.Id);
 
         // Assert
-        var copiedPrefix = $"Skill set copied: {title}";
-        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action.StartsWith(copiedPrefix, StringComparison.Ordinal)));
+        var copyTitle = (await GetAiHubFoldersAsync()).Single(f => f.Id != roomId && f.RoomType == RoomType.InstructionsRoom).Title;
+        var copiedText = $"Skill set copied: {copyTitle}";
+        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == copiedText));
 
-        var copiedEvent = events.Single(e => e.Action.StartsWith(copiedPrefix, StringComparison.Ordinal));
-        copiedEvent.Context.Should().StartWith($"AI Chat: {title}");
+        var copiedEvent = events.Single(e => e.Action == copiedText);
+        copiedEvent.Context.Should().Be($"AI Chat: {copyTitle}");
         copiedEvent.Location.Should().Be(LocationType.Agents);
 
-        events.Should().NotContain(e => e.Action.StartsWith($"Room copied: {title}", StringComparison.Ordinal));
+        events.Should().NotContain(e => e.Action == $"Room copied: {copyTitle}");
     }
 
     [Fact]
@@ -127,7 +128,9 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 
         // Assert
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.ActionId == MessageAction.FileUploaded));
-        events.Single(e => e.ActionId == MessageAction.FileUploaded).Context.Should().Be($"AI Chat: {title}");
+        var uploaded = events.Single(e => e.ActionId == MessageAction.FileUploaded);
+        uploaded.Context.Should().Be($"AI Chat: {title}");
+        uploaded.Location.Should().Be(LocationType.Files);
     }
 
     [Fact]

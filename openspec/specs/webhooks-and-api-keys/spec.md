@@ -192,7 +192,7 @@ events that type may receive.
 - **AND** `file.created` 128, `file.uploaded` 256, `file.updated` 512, `file.trashed` 1024, `file.deleted` 2048, `file.restored` 4096, `file.copied` 8192, `file.moved` 16384, `file.downloaded` 2^34 (listed after `file.moved`)
 - **AND** `folder.created` 32768, `folder.updated` 65536, `folder.trashed` 131072, `folder.deleted` 262144, `folder.restored` 524288, `folder.copied` 1048576, `folder.moved` 2097152, `folder.downloaded` 2^35 (listed after `folder.moved`)
 - **AND** `room.created` 4194304, `room.updated` 8388608, `room.archived` 16777216, `room.deleted` 33554432, `room.restored` 67108864, `room.copied` 134217728, `form.submit` 268435456, `form.filled.out` 536870912, `form.stopped` 1073741824
-- **AND** `agent.created` 2^31, `agent.updated` 2^32, `agent.deleted` 2^33, `skillSet.created` 2^36, `skillSet.updated` 2^37, `skillSet.deleted` 2^38, `knowledgeBase.created` 2^39, `knowledgeBase.updated` 2^40, `knowledgeBase.deleted` 2^41, `skillSet.copied` 2^42, `knowledgeBase.copied` 2^43
+- **AND** `agent.created` 2^31, `agent.updated` 2^32, `agent.deleted` 2^33, `skillSet.created` 2^36, `skillSet.updated` 2^37, `skillSet.deleted` 2^38, `skillSet.copied` 2^42 (listed after `skillSet.deleted`), `knowledgeBase.created` 2^39, `knowledgeBase.updated` 2^40, `knowledgeBase.deleted` 2^41, `knowledgeBase.copied` 2^43 (listed after `knowledgeBase.deleted`)
 
 #### Scenario: Availability per user type
 

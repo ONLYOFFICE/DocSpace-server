@@ -1351,7 +1351,7 @@
     <value>Prasmju kopas un zināšanu bāzes atsaistītas no MI aģenta {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>MI aģenta {0} AI modelis nomainīts uz {1}</value>
+    <value>MI aģenta {0} MI modelis nomainīts uz {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>Zināšanu bāze kopēta: {0}</value>

@@ -1351,7 +1351,7 @@
     <value>Seturi de abilități și baze de cunoștințe disociate de agentul IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modelul AI al agentului IA {0} a fost schimbat în {1}</value>
+    <value>Modelul IA al agentului IA {0} a fost schimbat în {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>Baza de cunoștințe a fost copiată: {0}</value>

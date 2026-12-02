@@ -216,6 +216,7 @@ public class WebhookAiChatEventsTests(
         // Assert
         unlinked.Should().Be(1, "unlinking a room changes the agent");
         (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "unlinking a room that is not linked changes nothing");
+        (await CountEventsAsync(subscription.Id, "skillSet.updated", roomId)).Should().Be(0, "the unlinked room does not raise its own event");
     }
 
     [Fact]

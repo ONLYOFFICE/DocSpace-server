@@ -1351,7 +1351,7 @@
     <value>Набори от умения и бази знания, отделени от ИИ агент {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI моделът на ИИ агент {0} е променен на {1}</value>
+    <value>ИИ моделът на ИИ агент {0} е променен на {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>Базата знания е копирана: {0}</value>

@@ -1351,7 +1351,7 @@
     <value>Grupe aftësish dhe baza njohurish të shkëputura nga agjenti IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modeli AI i agjentit IA {0} u ndryshua në {1}</value>
+    <value>Modeli IA i agjentit IA {0} u ndryshua në {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">
     <value>Baza e njohurive u kopjua: {0}</value>

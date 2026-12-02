@@ -52,6 +52,7 @@ global using ASC.Common.Caching;
 global using ASC.Common.DependencyInjection;
 global using ASC.Core;
 global using ASC.Core.Billing;
+global using ASC.Core.Common;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Context;
 global using ASC.Core.Common.Settings;

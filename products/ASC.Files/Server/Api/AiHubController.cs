@@ -189,9 +189,7 @@ public class AiHubController(
     /// Returns the AI agents that use a knowledge base or skill set as a source, one page at a time.
     /// Requires read access to the room. Other callers get 403.
     /// The call is read-only.
-    /// It lists only the agents the caller may read.
-    /// A DocSpace admin reads every agent.
-    /// Other callers read the agents they created or are members of.
+    /// It lists only the agents the caller created or is a member of, for a DocSpace admin too.
     /// So the list can be shorter than `linkedProjectsCount` of the room, which counts every agent.
     /// The call sorts the agents by title.
     /// The total in the answer counts the listed agents of all pages.
