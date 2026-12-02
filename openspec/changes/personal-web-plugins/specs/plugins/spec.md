@@ -360,9 +360,9 @@ cookie, `logout` included, SHALL delete it too.
 
 The calls that set `asc_personal_csp`, and `getCspSettings` (unless 304) for a caller with it and personal
 domains, SHALL cache for the proxy, for a day, the header `getCspSettings` gives, under a key of the session
-cookie and the member-header generation, if the request has one session cookie and no `Authorization`. The calls
-of "New generation" SHALL start one on each host a member header was written under in the last day; any other
-domain change SHALL reach the cached header within a day.
+cookie and the member-header generation, if the request has one session cookie and no `Authorization`. "New
+generation" calls SHALL start one on the portal's hosts and the last 64 hosts with a member header in a day; other
+changes SHALL reach it within a day.
 
 #### Scenario: Unchanged header
 
@@ -392,7 +392,7 @@ domain change SHALL reach the cached header within a day.
 #### Scenario: More hosts than the list keeps
 
 - **WHEN** member headers of a portal were written under more than 64 hosts within a day
-- **THEN** the host written longest ago leaves the list, with a warning about once an hour per portal, and a new generation reaches the headers on it only when they expire, within a day
+- **THEN** the host written longest ago leaves the list, with a warning about once an hour per portal; unless it is a host of the portal or of the request that starts a new generation, that generation reaches the headers on it only when they expire, within a day
 
 #### Scenario: New generation
 

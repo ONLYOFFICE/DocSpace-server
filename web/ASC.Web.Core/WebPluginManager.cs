@@ -912,11 +912,9 @@ public class WebPluginManager(
                     {
                         await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
                     }
-                    catch (WebPluginOwnerBusyException busy)
+                    catch (WebPluginOwnerBusyException)
                     {
                         ownerBusy = true;
-
-                        log.ErrorWithException(webPlugin.Name, busy);
                     }
                 }
             }

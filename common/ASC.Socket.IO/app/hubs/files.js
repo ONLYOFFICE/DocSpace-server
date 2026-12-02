@@ -33,6 +33,7 @@
 
 module.exports = (io) => {
   const logger = require("../log.js");
+  const { mayJoinInSpaces } = require("./roomNames.js");
   const moment = require("moment");
   const filesIO = io; //TODO: Restore .of("/files");
 
@@ -171,9 +172,6 @@ module.exports = (io) => {
     // module rooms carry what a module chose to show the portal's users; a share-link visitor is not one of them
     const isModuleRoomPart = (part) => typeof part === "string" && /^(\d+-)?plugin-/.test(part);
     const isRefusedRoomPart = (part) => isPrivateRoomPart(part) || (session.anonymous && isModuleRoomPart(part));
-    const isMembersPluginsRoom = (part) => typeof part === "string" && /^(\d+-)?members-webplugins$/.test(part);
-    const isAdminRoomName = (room) => typeof room === "string" && /^(\d+-)?(backup|members-webplugins)$/.test(room);
-    const mayJoinAdminRoomName = (room) => (isAdmin() || isOwner()) && room.startsWith(`${tenantId()}-`);
 
     function changeSubscription(roomParts, individual, changeFunc) {
       if (!roomParts) return;
@@ -253,13 +251,13 @@ module.exports = (io) => {
 
       if (Array.isArray(roomParts)) 
       {
-        roomParts = roomParts.filter(rp=> !isMembersPluginsRoom(rp) && (!isAdminRoomName(rp) || mayJoinAdminRoomName(rp)));
+        roomParts = roomParts.filter(rp=> mayJoinInSpaces(rp, { tenantId: Number(tenantId()), isAdmin: !!(isAdmin() || isOwner()) }));
         logger.info(`client ${socket.id} join rooms [${roomParts.join(",")}]`);
         socket.join(roomParts);
       } 
       else 
       {
-        if(isMembersPluginsRoom(roomParts) || (isAdminRoomName(roomParts) && !mayJoinAdminRoomName(roomParts)))
+        if(!mayJoinInSpaces(roomParts, { tenantId: Number(tenantId()), isAdmin: !!(isAdmin() || isOwner()) }))
         {
             return;
         }
@@ -511,7 +509,10 @@ module.exports = (io) => {
   function logoutSession({ room, loginEventId, redirectUrl } = {}) {
     logger.info(`logout user ${room} session ${loginEventId}, redirectUrl ${redirectUrl}`);
     filesIO.to(room).emit("s:logout-session", { loginEventId, redirectUrl });
-    filesIO.in(room).disconnectSockets();
+
+    if (!loginEventId) {
+      filesIO.in(room).disconnectSockets();
+    }
   }
 
   // The user's own setting of how documents open in a mobile browser changed (QuotaSocketManager): it goes to all of
