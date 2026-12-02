@@ -200,8 +200,7 @@ function sendProfileMutation(res: Response, result: ProfileMutationResult): void
 
 // The profile as an answer carries it: the fields of `AiProfile` in the
 // published document, by name. Spread from the storage, it carried whatever
-// the AI service adds to its ProfileDto (the BYOK provider of a profile that
-// runs on the portal's own key is one), and `key` and `headers` never leave
+// the AI service adds to its ProfileDto, and `key` and `headers` never leave
 // through these answers (ts-ai-failure-paths.md §5). An absent field is left
 // undefined, which the JSON answer omits.
 export type ProfileAnswer = Omit<Profile, "key" | "headers"> & { useResponsesApi?: boolean };
@@ -229,10 +228,26 @@ export function profileForResponse(profile: Profile): ProfileAnswer {
   };
 }
 
+// A profile as the reads the model lists are built from answer it
+// (profiles/list, profiles/get-by-id, assignments with expand=profile): the
+// fields above plus the BYOK provider of a profile that runs on the portal's
+// own provider key, which `dtoToProfile` reads from the ProfileDto. A
+// provider id, not a secret: a model list marks such a model with it (Bug
+// 85479). Published as `AiDocspaceProfile`.
+export type ProfileReadAnswer = ProfileAnswer & { byokProvider?: string };
+
+export function withByokProvider<T extends ProfileAnswer>(
+  answer: T,
+  profile: Profile,
+): T & { byokProvider?: string } {
+  const byokProvider = readProp(profile, "byokProvider");
+  return typeof byokProvider === "string" ? { ...answer, byokProvider } : answer;
+}
+
 // The profile as the settings cards read it: the listed fields and the provider key. The answer
 // of a write goes to the DocSpace admin who sent the key, and the widget puts it into its list as
 // it came; the list carries the key for an administrator alone, since the AI service reads it
-// `forClient` and drops the key for everyone else (spec ai-agents, "Key in the list for an
+// in `secureMode` and drops the key for everyone else (spec ai-agents, "Key in the list for an
 // administrator"). `headers` and whatever else the object carries do not leave.
 export function profileForSettings(profile: Profile): ProfileAnswer & { key?: string } {
   const answer: ProfileAnswer & { key?: string } = profileForResponse(profile);
@@ -475,7 +490,7 @@ export const profilesController = {
       res.status(404).json({ error: "Profile not found" });
       return;
     }
-    res.json(profileForResponse(profile));
+    res.json(withByokProvider(profileForResponse(profile), profile));
   }),
 
   // `readAllForClient`, not `engine.list()`: the engine reads the full
@@ -486,6 +501,6 @@ export const profilesController = {
   // (see profileForSettings).
   list: asyncHandler(async (_req, res) => {
     const profiles = await storage.profiles.readAllForClient();
-    res.json(profiles.map(profileForSettings));
+    res.json(profiles.map((profile) => withByokProvider(profileForSettings(profile), profile)));
   }),
 };

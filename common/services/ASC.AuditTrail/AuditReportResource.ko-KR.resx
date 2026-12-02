@@ -342,6 +342,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>업로딩 형식 설정이 업데이트되었습니다</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>모바일 파일 열기 설정이 업데이트되었습니다</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>파일 확장자 표시 설정이 업데이트되었습니다</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>새 파일 이름 설정이 업데이트되었습니다</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>빠른 작업 설정이 업데이트되었습니다</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>다운로드</value>
   </data>
@@ -1166,6 +1178,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI 서비스가 비활성화되었습니다</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 업데이트되었습니다</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 삭제되었습니다</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI 서비스가 활성화되었습니다</value>

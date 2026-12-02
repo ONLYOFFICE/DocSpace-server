@@ -40,31 +40,31 @@ namespace ASC.Core.Billing;
 /// </summary>
 public interface IAccountingApi
 {
-    [Get("/customer/{portalId}/balance")]
+    [Get("/customer/by-name/{portalId}/balance")]
     Task<Balance> GetCustomerBalanceAsync(string portalId, CancellationToken cancellationToken = default);
 
-    [Get("/customer/{portalId}/goodwill")]
+    [Get("/customer/by-name/{portalId}/goodwill")]
     Task<GoodwillBalance> GetCustomerGoodwillAsync(string portalId, CancellationToken cancellationToken = default);
 
     [Post("/session/open")]
     Task<Session> OpenCustomerSessionAsync([Body] SessionOpenOperation data);
 
-    [Put("/session/close")]
-    Task CloseCustomerSessionAsync([Query] int sessionId);
+    [Post("/session/{sessionId}/close")]
+    Task CloseCustomerSessionAsync(long sessionId);
 
-    [Put("/session/extend")]
-    Task<Session> ExtendCustomerSessionAsync([Query] int sessionId, [Query] int duration);
+    [Post("/session/{sessionId}/extend")]
+    Task<Session> ExtendCustomerSessionAsync(long sessionId, [Body] SessionExtendOperation data);
 
     [Post("/session/complete")]
     Task CompleteCustomerSessionAsync([Body] SessionCompleteOperation data);
 
-    [Get("/customer/{portalId}/operations")]
+    [Get("/customer/by-name/{portalId}/operations")]
     Task<Report> GetCustomerOperationsAsync(string portalId, [Query] OperationFilter filter);
 
-    [Get("/customer/{portalId}/usage/monthly")]
+    [Get("/customer/by-name/{portalId}/usage/monthly")]
     Task<List<CustomerMonthlyUsage>> GetCustomerMonthlyUsageAsync(string portalId, [Query] MonthlyUsageFilter filter);
 
-    [Get("/customer/{portalId}/usage")]
+    [Get("/customer/by-name/{portalId}/usage")]
     Task<UsageReport> GetCustomerServiceUsageAsync(string portalId, UsageFilter filter);
 
     /// <summary>
@@ -73,24 +73,24 @@ public interface IAccountingApi
     /// <see cref="BaseReport{T}.TotalQuantity"/> or on an empty page. Leave <see cref="PagedFilter.Offset"/> unset -
     /// the offset travels in its own query parameter.
     /// </summary>
-    [Get("/customer/{portalId}/operations")]
+    [Get("/customer/by-name/{portalId}/operations")]
     [Paged(Items = nameof(Report.Collection), Total = nameof(Report.TotalQuantity))]
     PagedEnumerable<Report, Operation> GetCustomerOperationPages(string portalId, [Query] OperationFilter filter, [PageToken, AliasAs("offset")] int offset = 0);
 
     /// <summary>
     /// All service usage records matching the filter, page by page; paging as in <see cref="GetCustomerOperationPages"/>.
     /// </summary>
-    [Get("/customer/{portalId}/usage")]
+    [Get("/customer/by-name/{portalId}/usage")]
     [Paged(Items = nameof(UsageReport.Collection), Total = nameof(UsageReport.TotalQuantity))]
     PagedEnumerable<UsageReport, CustomerServiceUsage> GetCustomerServiceUsagePages(string portalId, UsageFilter filter, [PageToken, AliasAs("offset")] int offset = 0);
 
-    [Get("/customer/{portalId}/deposits")]
+    [Get("/customer/by-name/{portalId}/deposits")]
     Task<DepositReport> GetCustomerDepositsAsync(string portalId, [Query] DepositFilter filter);
 
     /// <summary>
     /// All balance top-ups matching the filter, page by page; paging as in <see cref="GetCustomerOperationPages"/>.
     /// </summary>
-    [Get("/customer/{portalId}/deposits")]
+    [Get("/customer/by-name/{portalId}/deposits")]
     [Paged(Items = nameof(DepositReport.Collection), Total = nameof(DepositReport.TotalQuantity))]
     PagedEnumerable<DepositReport, Deposit> GetCustomerDepositPages(string portalId, [Query] DepositFilter filter, [PageToken, AliasAs("offset")] int offset = 0);
 
@@ -116,13 +116,13 @@ public interface IAccountingApi
     [Get("/serviceLimit/{id}")]
     Task<ServiceLimit> GetServiceLimitAsync(int id);
 
-    [Get("/serviceLimit/by-customer/{portalId}/by-group/{groupName}/total")]
+    [Get("/serviceLimit/by-customer-name/{portalId}/by-group-name/{groupName}/total")]
     Task<ServiceLimit> GetTotalServiceLimitAsync(string portalId, string groupName, [Query] bool includeUsage);
 
-    [Get("/serviceLimit/by-customer/{portalId}/by-group/{groupName}/global")]
+    [Get("/serviceLimit/by-customer-name/{portalId}/by-group-name/{groupName}/global")]
     Task<ServiceLimit> GetGlobalServiceLimitAsync(string portalId, string groupName);
 
-    [Get("/serviceLimit/by-customer/{portalId}/by-group/{groupName}/participants")]
+    [Get("/serviceLimit/by-customer-name/{portalId}/by-group-name/{groupName}/participants")]
     Task<ServiceLimitReport> GetParticipantServiceLimitsAsync(string portalId, string groupName, [Query] ServiceLimitFilter filter);
 
     /// <summary>
@@ -130,20 +130,20 @@ public interface IAccountingApi
     /// <see cref="GetCustomerOperationPages"/>. Leave <see cref="ServiceLimitFilter.Offset"/> unset - the offset
     /// travels in its own query parameter.
     /// </summary>
-    [Get("/serviceLimit/by-customer/{portalId}/by-group/{groupName}/participants")]
+    [Get("/serviceLimit/by-customer-name/{portalId}/by-group-name/{groupName}/participants")]
     [Paged(Items = nameof(ServiceLimitReport.Collection), Total = nameof(ServiceLimitReport.TotalQuantity))]
     PagedEnumerable<ServiceLimitReport, ServiceLimit> GetParticipantServiceLimitPages(string portalId, string groupName, [Query] ServiceLimitFilter filter, [PageToken, AliasAs("offset")] int offset = 0);
 
     [Post("/serviceLimit")]
     Task<ServiceLimit> CreateServiceLimitAsync([Body] ServiceLimitCreateOperation data);
 
-    [Put("/serviceLimit")]
-    Task<ServiceLimit> UpdateServiceLimitAsync([Body] ServiceLimitUpdateOperation data);
+    [Put("/serviceLimit/{id}")]
+    Task<ServiceLimit> UpdateServiceLimitAsync(int id, [Body] ServiceLimitUpdateOperation data);
 
     [Put("/serviceLimit/participants")]
     Task<int> SetParticipantServiceLimitsAsync([Body] ServiceLimitParticipantSetOperation data);
 
-    [Put("/serviceLimit/by-customer/{portalId}/by-group/{groupName}/participants/disable")]
+    [Post("/serviceLimit/by-customer-name/{portalId}/by-group-name/{groupName}/participants/disable")]
     Task<int> DisableParticipantServiceLimitsAsync(string portalId, string groupName);
 
     [Delete("/serviceLimit/{id}")]

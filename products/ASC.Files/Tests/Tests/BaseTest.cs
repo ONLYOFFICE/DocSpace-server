@@ -55,6 +55,9 @@ public class BaseTest(
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
 
+    /// <summary>A client of this portal that returns a redirect with its <c>Location</c> instead of following it.</summary>
+    protected HttpClient CreateClientWithoutRedirects(string resourceName) => _clients.CreateClientWithoutRedirects(resourceName);
+
     protected HttpClient _filesClient = null!;
     protected HttpClient _peopleClient = null!;
     protected HttpClient _webApiClient = null!;
@@ -66,6 +69,7 @@ public class BaseTest(
     protected RoomsApi _roomsApi = null!;
     protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -79,6 +83,7 @@ public class BaseTest(
     protected UserStatusApi _userStatusApi = null!;
     protected UserDataApi _userDataApi = null!;
     protected PhotosApi _photosApi = null!;
+    protected UserTypeApi _userTypeApi = null!;
     protected ProfilesApi _profilesApi = null!;
 
     protected CommonSettingsApi _commonSettingsApi = null!;
@@ -129,6 +134,7 @@ public class BaseTest(
         _roomsApi = _clients.RoomsApi;
         _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
+        _webhooksApi = _clients.WebhooksApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;
@@ -142,6 +148,7 @@ public class BaseTest(
         _userStatusApi = _clients.UserStatusApi;
         _userDataApi = _clients.UserDataApi;
         _photosApi = _clients.PhotosApi;
+        _userTypeApi = _clients.UserTypeApi;
         _profilesApi = _clients.ProfilesApi;
 
         _commonSettingsApi = _clients.CommonSettingsApi;
@@ -656,4 +663,43 @@ public class BaseTest(
             TestContext.Current.CancellationToken);
     }
 
+    /// <summary>What a GET of an address answered: the status, the body and the Content-Disposition header.</summary>
+    protected sealed record Fetched(int Status, byte[] Bytes, string Disposition)
+    {
+        /// <summary>The file name the Content-Disposition header gives, or null when it gives none.</summary>
+        public string? FileName => ContentDispositionHeaderValue.TryParse(Disposition, out var value)
+            ? value.FileNameStar ?? value.FileName?.Trim('"')
+            : null;
+    }
+
+    /// <summary>Fetches an address with the Files client as it is authenticated now, following redirects.</summary>
+    protected async Task<Fetched> Fetch(string url)
+    {
+        using var response = await _filesClient.GetAsync(url, TestContext.Current.CancellationToken);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+        return new Fetched((int)response.StatusCode, bytes, response.Content.Headers.ContentDisposition?.ToString() ?? "");
+    }
+
+    /// <summary>The file entries of a zip archive with their bytes, or null when the bytes are not a zip archive.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>?> ReadZipEntries(byte[] bytes)
+    {
+        if (bytes.Length <= 2 || bytes[0] != 'P' || bytes[1] != 'K')
+        {
+            return null;
+        }
+
+        using var archive = new ZipArchive(new MemoryStream(bytes));
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+        {
+            await using var stream = entry.Open();
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            entries.Add((entry.FullName, copy.ToArray()));
+        }
+
+        return entries;
+    }
 }

@@ -61,7 +61,8 @@ public class FileSecurity(
     VectorizationHelper vectorizationHelper,
     AiAccessibility aiAccessibility,
     IServiceProvider serviceProvider,
-    AiConfiguration aiConfiguration)
+    AiConfiguration aiConfiguration,
+    PrivateRoomsGate privateRoomsGate)
     : IFileSecurity
 {
     public readonly FileShare DefaultMyShare = FileShare.Restrict;
@@ -256,7 +257,7 @@ public class FileSecurity(
                 FolderType.AiProjectRoom,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
-                        { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
+                    { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
                 }.ToFrozenDictionary()
             }
         }.ToFrozenDictionary();
@@ -1254,7 +1255,8 @@ public class FileSecurity(
         if (e.RootFolderType == FolderType.AiHub &&
             parentFolders.Exists(f => f.FolderType == FolderType.AiProjectRoom) &&
             (e.CreateBy != userId ||
-             action is not (FilesSecurityActions.Read or FilesSecurityActions.Download or FilesSecurityActions.Copy)))
+             (action is not (FilesSecurityActions.Read or FilesSecurityActions.Download or FilesSecurityActions.Copy) &&
+              (file == null || action != FilesSecurityActions.ReadHistory))))
         {
             return false;
         }
@@ -1728,6 +1730,13 @@ public class FileSecurity(
         }
 
         var inPrivateRoom = isRoom ? folder is { SettingsPrivate: true } : room is { SettingsPrivate: true };
+        var inAiProject = isRoom ? folder is { FolderType: FolderType.AiProjectRoom } : room is { FolderType: FolderType.AiProjectRoom };
+
+        // While the end-to-end encrypted rooms app is off, nothing of a private room is listed or served to anybody.
+        if (inPrivateRoom && !await privateRoomsGate.IsEnabledAsync())
+        {
+            return false;
+        }
 
         // The content of an end-to-end encrypted room never leaves it as a copy, whether the room is
         // active or archived, and the server has no clear text to build an index or a vector from.
@@ -1736,8 +1745,42 @@ public class FileSecurity(
                 FilesSecurityActions.Duplicate or
                 FilesSecurityActions.IndexExport or
                 FilesSecurityActions.UseChat or
+                FilesSecurityActions.CanUseAi or
                 FilesSecurityActions.Vectorization or
                 FilesSecurityActions.StartFilling)
+        {
+            return false;
+        }
+
+        // An encrypted file is an opaque blob to the server: a new name, a version comment, a lock, a link, a filter or
+        // the form gallery would each need its content or break the keys bound to it. Checked before full access, so
+        // the room's owner is refused too.
+        if (file is { Encrypted: true } && action is
+                FilesSecurityActions.Rename or
+                FilesSecurityActions.ReadHistory or
+                FilesSecurityActions.EditHistory or
+                FilesSecurityActions.Lock or
+                FilesSecurityActions.CopyLink or
+                FilesSecurityActions.CustomFilter or
+                FilesSecurityActions.SubmitToFormGallery)
+        {
+            return false;
+        }
+
+        // Stands before the administrator bypass of the room sections: no one, the portal owner included,
+        // changes or duplicates a draft or a submitted copy in a per-form result folder.
+        if (file != null &&
+            action is
+                FilesSecurityActions.Rename or
+                FilesSecurityActions.Lock or
+                FilesSecurityActions.Move or
+                FilesSecurityActions.Duplicate or
+                FilesSecurityActions.EditHistory or
+                FilesSecurityActions.SubmitToFormGallery or
+                FilesSecurityActions.Embed or
+                FilesSecurityActions.EditInternal or
+                FilesSecurityActions.EditExpiration &&
+            parentFolders?.LastOrDefault()?.FolderType is FolderType.FormFillingFolderInProgress or FolderType.FormFillingFolderDone)
         {
             return false;
         }
@@ -1810,7 +1853,7 @@ public class FileSecurity(
                 // cannot read anything in one and must not be handed access to it by role alone. This
                 // skips the bypass rather than denying outright: an administrator who *was* invited
                 // falls through to the ordinary share-based checks and keeps their access.
-                if (isDocSpaceAdmin && !inPrivateRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && !inAiProject && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -2007,25 +2050,6 @@ public class FileSecurity(
                     return false;
                 }
 
-                if (action is
-                       FilesSecurityActions.Rename or
-                       FilesSecurityActions.Lock or
-                       FilesSecurityActions.Move or
-                       FilesSecurityActions.Duplicate or
-                       FilesSecurityActions.EditHistory or
-                       FilesSecurityActions.SubmitToFormGallery or
-                       FilesSecurityActions.Embed or
-                       FilesSecurityActions.EditInternal or
-                       FilesSecurityActions.EditExpiration &&
-                   file != null)
-                {
-                    var fileFolder = parentFolders?.LastOrDefault();
-                    if (fileFolder?.FolderType is FolderType.FormFillingFolderInProgress or FolderType.FormFillingFolderDone)
-                    {
-                        return false;
-                    }
-                }
-
                 if (action == FilesSecurityActions.CopyLink && file != null)
                 {
                     if (parentFolders.Exists(parent => DocSpaceHelper.IsFormsFillingSystemFolder(parent.FolderType)))
@@ -2170,7 +2194,7 @@ public class FileSecurity(
             var cachedRecords = GetCachedRecords<T>();
             if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                  cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
-                cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetLinkIdAsync()), out value)) &&
+                cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value)) &&
                 value != null)
             {
                 ace = value.Clone();
@@ -2212,6 +2236,17 @@ public class FileSecurity(
         e.ShareRecord = ace;
         e.Access = ace?.Share ?? defaultShare;
         e.Access = e.RootFolderType is FolderType.ThirdpartyBackup ? FileShare.Restrict : e.Access;
+
+        // Handing a private room over reveals none of its content: changeFileOwner refuses a new owner who lacks a key of
+        // an encrypted file. So a DocSpace admin who is a member may do it, whatever their role there; it is how a room
+        // whose owner a directory synchronization disabled, or whose owner was removed, gets a new one. The administrator
+        // bypass above stays off for private rooms, so an administrator who is not a member is still refused.
+        if (action == FilesSecurityActions.ChangeOwner && isRoom && inPrivateRoom && isDocSpaceAdmin &&
+            e.RootFolderType == FolderType.VirtualRooms &&
+            ace is { SubjectType: SubjectType.User, Share: not (FileShare.Restrict or FileShare.None) } && ace.Subject == userId)
+        {
+            return true;
+        }
 
         if (file != null)
         {
@@ -3018,14 +3053,23 @@ public class FileSecurity(
             withSubfolders = false;
         }
 
-        if (isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates))
+        var rooms = isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates)
+            ? await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
+                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter)
+            : await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
+                subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+
+        // While the end-to-end encrypted rooms app is off, no area and no filter lists a private room, and nothing that
+        // lies in one (a search with subfolders).
+        if (!await privateRoomsGate.IsEnabledAsync())
         {
-            return await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+            var cacheFolderDao = daoFactory.GetCacheFolderDao<int>();
+            rooms = await rooms.ToAsyncEnumerable()
+                .Where(async (e, _) => e is not FileEntry<int> entry || !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(entry, cacheFolderDao))
+                .ToListAsync();
         }
 
-        return await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-            subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+        return rooms;
     }
 
     public async Task<List<FileEntry>> GetAiHubRootProjectsAsync()
@@ -3125,6 +3169,8 @@ public class FileSecurity(
                 // holding a key, so an administrator who was never invited cannot read anything in one
                 // and has no business seeing it listed either.
                 .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
+                .Where(r => r.FolderType != FolderType.AiProjectRoom || r.CreateBy == currentUserId ||
+                            internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
                 .ToListAsync();
 
         // the metadata values are stored for the internal entries only, so a provider based room can never
@@ -3884,7 +3930,12 @@ public class FileSecurity(
 
     }
 
-    public async Task<int> GetLinksSettings<T>(FileEntry<T> fileEntry, SubjectType subjectType)
+    /// <summary>
+    /// The number of links of a kind the entry may have. An item of a private room reports none, so that a client
+    /// offers no ordinary link there; <paramref name="privateLink"/> asks for the limit of a link with key material
+    /// instead, which is the limit of a room of the same type.
+    /// </summary>
+    public async Task<int> GetLinksSettings<T>(FileEntry<T> fileEntry, SubjectType subjectType, bool privateLink = false)
     {
         FrozenDictionary<FolderType, FrozenDictionary<SubjectType, int>> linkSettings;
 
@@ -3921,7 +3972,7 @@ public class FileSecurity(
             linkSettings = _linkCountRoomFileSettingsAccesses;
         }
 
-        if (room is { SettingsPrivate: true })
+        if (room is { SettingsPrivate: true } && !privateLink)
         {
             return 0;
         }
@@ -3970,19 +4021,55 @@ public class FileSecurity(
         }
 
         var linkId = await externalShare.GetLinkIdAsync();
-        if (linkId != Guid.Empty)
-        {
-            result.Add(new(linkId, SubjectOrderType.CurrentLink));
-        }
 
+        var remembered = new List<Guid>();
         if (includeAvailableLinks)
         {
             await foreach (var tag in daoFactory.GetTagDao<T>().GetTagsAsync(userId, default, TagType.RecentByLink))
             {
-                if (Guid.TryParse(tag.Name, out var tagId) && linkId != tagId)
+                if (Guid.TryParse(tag.Name, out var tagId))
                 {
-                    result.Add(new(tagId, SubjectOrderType.RecentByLink));
+                    remembered.Add(tagId);
                 }
+            }
+        }
+
+        // ExternalShare keeps the answer per id for the request or operation, so later entries do not ask again
+        var shareKeyLinks = await externalShare.GetShareKeyLinkIdsAsync(remembered);
+
+        var shareKeyLinkId = await externalShare.GetShareKeyLinkIdAsync();
+        if (shareKeyLinkId != Guid.Empty)
+        {
+            shareKeyLinks.Add(shareKeyLinkId);
+        }
+
+        result.AddRange(SelectLinkSubjects(linkId, remembered, shareKeyLinks));
+
+        return result;
+    }
+
+    /// <summary>
+    /// The subjects a share key and the RecentByLink tags add after the account's own and its groups':
+    /// the key's id first, as the current link, then each remembered id once, in the order of the tags. An
+    /// id ranks the account only when <paramref name="shareKeyLinks"/> holds it, the ids that name a link a share key
+    /// may name (<see cref="ShareKeyLink"/>): a key or a tag whose id names a member's or a group's record would
+    /// otherwise give its holder that member's access.
+    /// </summary>
+    public static List<OrderedSubject> SelectLinkSubjects(Guid currentLinkId, IEnumerable<Guid> remembered, IReadOnlySet<Guid> shareKeyLinks)
+    {
+        var result = new List<OrderedSubject>();
+
+        if (currentLinkId != Guid.Empty && shareKeyLinks.Contains(currentLinkId))
+        {
+            result.Add(new(currentLinkId, SubjectOrderType.CurrentLink));
+        }
+
+        var seen = new HashSet<Guid> { currentLinkId };
+        foreach (var id in remembered)
+        {
+            if (id != Guid.Empty && shareKeyLinks.Contains(id) && seen.Add(id))
+            {
+                result.Add(new(id, SubjectOrderType.RecentByLink));
             }
         }
 

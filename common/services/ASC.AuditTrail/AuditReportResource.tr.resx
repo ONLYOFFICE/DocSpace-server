@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Yüklenen Format Ayarları Güncellendi</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Mobilde dosya açma ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Dosya uzantısını görüntüleme ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Yeni dosya adı ayarları güncellendi</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Hızlı eylemler ayarları güncellendi</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Yükle</value>
   </data>
@@ -1181,6 +1193,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI hizmetleri devre dışı bırakıldı</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi güncellendi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi silindi</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI hizmetleri etkinleştirildi</value>

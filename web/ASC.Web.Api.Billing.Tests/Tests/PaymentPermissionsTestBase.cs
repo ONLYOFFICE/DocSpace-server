@@ -141,10 +141,15 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         "GET payment/activeservices"
     ];
 
-    /// <summary>The bonuses: the bonus balance with its bonus credits, and redeeming a promo code for a bonus.</summary>
+    /// <summary>The bonuses as an administrator reads them: the bonus balance with its bonus credits.</summary>
     protected static string[] BonusAdministratorOperations =>
     [
-        "GET payment/customer/goodwill",
+        "GET payment/customer/goodwill"
+    ];
+
+    /// <summary>Redeeming a promo code for a bonus, which the payer does in the top-up dialog of the wallet.</summary>
+    protected static string[] BonusPayerOperations =>
+    [
         "POST payment/promoCode"
     ];
 
@@ -179,7 +184,7 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     [
         .. SubscriptionPayerOperations, .. WalletPayerOperations, .. CheckoutAdministratorOperations,
         .. CustomerAdministratorOperations, .. UsageOperations, .. UsageReportOperations, .. WalletAdministratorOperations,
-        .. BonusAdministratorOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
+        .. BonusAdministratorOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
         .. ServiceLimitWriteOperations
     ];
 

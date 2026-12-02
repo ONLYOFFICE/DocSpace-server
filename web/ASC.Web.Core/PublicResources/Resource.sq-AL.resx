@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID-ja e klientit të aplikacionit</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID-ja e klientit të aplikacionit celular (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Identifikohuni në hapësirën tuaj të punës me një llogari Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Aktivizoni këtë aplikacion për të lidhur llogarinë tuaj Dropbox me modulin Documents. Ju do të jeni në gjendje të menaxhoni, modifikoni dhe ndani skedarë nga Dropbox me përdoruesit e {LogoText}. {0}Identifikohu në llogarinë tënde në faqen e internetit të Zhvilluesve të Dropbox dhe krijoni një aplikacion të ri për integrimin e {LogoText}. Shtoni të dhënat që keni marrë më poshtë:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Çelësi i aplikacionit</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Çelësi DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Sekreti i aplikacionit</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Arkivi i gabuar i shtojcave</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Vlera cspDomains përmban një adresë të pavlefshme ose është shumë e gjatë</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Shtojca tashmë ekziston</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Ndryshimet në shtojcat e sistemit janë të ndaluara</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Një shtojcë me të njëjtin emër ose pluginName është instaluar tashmë për të gjithë portalin</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Numri i shtojcave e kalon limitin</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Numri i agjentëve AI nuk duhet të tejkalojë {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Numri total i agjentëve AI, bazave të njohurive dhe grupeve të aftësive nuk duhet të tejkalojë {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Kërkim me AI</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>Përdorni një motor kërkimi me AI për të pasuruar bisedat me AI me informacione në kohë reale nga interneti</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

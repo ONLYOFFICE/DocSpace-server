@@ -73,7 +73,7 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 
 ### Requirement: Checking whether an email is taken
 
-`checkUserExistsByEmail` (`GET people/exists`) SHALL tell an authenticated caller or the holder of an invitation or guest-share confirmation key whether an address belongs to an account and, when it does, that account's status. A missing address SHALL answer 400.
+`checkUserExistsByEmail` (`GET people/exists`) SHALL tell an authenticated caller or the holder of an invitation or guest-share confirmation key whether an address belongs to an account and, when it does, that account's status, also `Pending` for an invitation not yet accepted and `Terminated` for a deactivated profile, which still holds its address. A missing, blank or malformed address SHALL answer 400.
 
 #### Scenario: Address in use
 
@@ -84,6 +84,11 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 
 - **WHEN** no profile holds the address
 - **THEN** the answer has `exists` false and no `status`
+
+#### Scenario: Pending or deactivated holder
+
+- **WHEN** the address belongs to an invited account that has not accepted, or to a deactivated profile
+- **THEN** the answer has `exists` true and the `status` `Pending` or `Terminated`
 
 ### Requirement: Token diagnostics
 

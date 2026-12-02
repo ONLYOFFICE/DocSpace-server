@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 
 /// <summary>
-/// Who is listed by <c>GET api/2.0/files/rooms/{id}/projects</c>: a project only to a caller who may read it, a
-/// DocSpace admin, the creator of the project or a member with a role of their own in it, while
+/// Who is listed by <c>GET api/2.0/files/rooms/{id}/projects</c>: a project only to a caller who may read it, the
+/// creator of the project or a member with a role of their own in it, a DocSpace admin included, while
 /// <c>linkedProjectsCount</c> of the room counts every project. A Knowledge room needs vectorization, which the test
 /// environment does not have, so the room here is an Instructions room.
 /// </summary>
@@ -95,16 +95,18 @@ public class AiRoomProjectsVisibilityTests(AspireAppFixture fixture) : AiHubTest
     }
 
     [Fact]
-    public async Task GetRoomProjects_DocSpaceAdminOutsideTheProjects_ListsBoth()
+    public async Task GetRoomProjects_DocSpaceAdminOutsideTheProjects_EmptyPageAndTotal0()
     {
         var (roomId, projectIds) = await CreateRoomWithProjectsAsync("Autotest Project One", "Autotest Project Two");
+        var all = await GetRoomProjectsAsync(roomId);
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
 
         var page = await GetRoomProjectsAsync(roomId);
 
-        IdsOf(page).Should().Equal(projectIds);
-        page.Total.Should().Be(2);
+        IdsOf(all).Should().Equal(projectIds);
+        page.Response.Should().BeEmpty();
+        page.Total.Should().Be(0);
     }
 
     [Fact]
@@ -120,13 +122,12 @@ public class AiRoomProjectsVisibilityTests(AspireAppFixture fixture) : AiHubTest
         await _filesClient.Authenticate(anotherRoomAdmin);
         var otherProject = (await CreateSectionRoomAsync(RoomType.AiProjectRoom, "Autotest Other Project")).Id;
         await LinkAsync(otherProject, roomId);
-        await _filesClient.Authenticate(Owner);
-        var all = await GetRoomProjectsAsync(roomId);
         await _filesClient.Authenticate(roomAdmin);
 
         var page = await GetRoomProjectsAsync(roomId);
+        var room = await GetRoomInfoAsync(roomId);
 
-        IdsOf(all).Should().BeEquivalentTo([ownProject, otherProject]);
+        room.LinkedProjectsCount.Should().Be(2);
         IdsOf(page).Should().Equal(ownProject);
         page.Total.Should().Be(1);
     }

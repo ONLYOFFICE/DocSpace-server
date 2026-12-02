@@ -34,8 +34,8 @@
 namespace ASC.Web.Api.Billing.Tests.Tests.Bonus;
 
 /// <summary>
-/// The bonuses only a DocSpace administrator may touch: the bonus balance with its bonus credits, and redeeming a promo
-/// code for a bonus.
+/// The bonuses only a DocSpace administrator may read: the bonus balance with its bonus credits. Redeeming a promo code
+/// is the payer's, <see cref="BonusPayerPermissionsTests"/>.
 /// </summary>
 public class BonusPermissionsTests(AspireAppFixture fixture) : PaymentPermissionsTestBase(fixture)
 {

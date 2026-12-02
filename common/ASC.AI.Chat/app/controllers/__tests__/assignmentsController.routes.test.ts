@@ -71,7 +71,7 @@ const upstream = useUpstream();
 
 // A profile as `HttpProfilesStorage.dtoToProfile` maps it from the AI service's
 // `ProfileDto` (products/ASC.AI/Server/Models/ResponseDto/ProfileDto.cs), read
-// with forClient=true; `key` and `headers` carry markers to prove they are dropped.
+// with secureMode=true; `key` and `headers` carry markers to prove they are dropped.
 const storedProfile = {
   id: "11111111-1111-1111-1111-111111111111",
   name: "OpenAI GPT-4o",
@@ -738,8 +738,9 @@ describe("assignmentsController.getAllAssignments", () => {
 
     const reply = await invoke(handler, { method: "GET", query: { expand: "profile" } });
 
+    // The BYOK provider stays: the model lists mark the model with it (Bug 85479).
     expect(reply.body).toEqual({
-      assignments: { Chat: forClient("p1", 1) },
+      assignments: { Chat: { ...forClient("p1", 1), byokProvider: "openai" } },
       profilesTotal: 1,
       chatProfilesTotal: 1,
     });

@@ -341,17 +341,17 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiAttachmentsGetMany:
     "Returns several attachments in one call, aligned by position with the `ids` that were sent, so the answer can be zipped straight onto the request. An ID that no longer exists leaves its slot empty rather than shortening the list, which is how a caller tells which of them are gone. `ids` has to be present and non-empty - an empty batch is rejected rather than answered with an empty list - and names at most 100 attachments. Nothing is changed by the call.",
   aiAttachmentsDelete:
-    "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI project and not sent yet, that file is removed with it and its size is returned to the project. An attachment already bound to a message is left as it is, and so is a file outside a project. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
+    "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI project and not sent yet, that file is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. An attachment already bound to a message is left as it is, and so is a file outside a project. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
   aiAttachmentsDeleteMany:
-    "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. A draft made from a file uploaded or copied into an AI project and not sent yet takes that file with it, and the file's size is returned to the project. Attachments already bound to a message are left as they are, and so are files outside a project. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
+    "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. The file of a draft made from a file uploaded or copied into an AI project and not sent yet is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. Attachments already bound to a message are left as they are, and so are files outside a project. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
   aiAttachmentsLinkToMessage:
     "Binds draft attachments to the chat message that owns them, after that message has been persisted, so that deleting the message removes them too. All three of `ids`, `messageId` and `threadId` are required, `ids` names at most 100 attachments, and the references are verified rather than trusted: an unknown message answers 404, a message that belongs to a different thread answers 400, and attachments that no longer exist answer 404 naming each missing ID. That verification exists because the underlying binding call skips unknown IDs silently, which used to report success for a link that had not happened. Drafts stay unbound until this succeeds.",
 
   // Editor tools - DocSpace tools exposed to the document editor's AI plugin.
   aiEditorToolsList:
-    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports.",
+    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the Knowledge rooms the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
   aiEditorToolsCall:
-    "Executes one DocSpace tool on behalf of the document editor's AI plugin, server-side and under the caller's own credentials, so the browser never holds the transport. `name` has to be exactly one of the tools `GET api/2.0/ai/editor-tools/list` reports (surrounding whitespace is ignored, letter case is not); anything else, including a tool the editor is not allowed to reach, is refused with 400 before anything runs. The result is always returned as a string - a structured result is serialised - because the plugin relays it to the model verbatim. A tool that fails does so inside that string as an error payload rather than as an HTTP status, so check the content before trusting it.",
+    "Executes one DocSpace tool on behalf of the document editor's AI plugin, server-side and under the caller's own credentials, so the browser never holds the transport. `name` has to be exactly one of the tools `GET api/2.0/ai/editor-tools/list` reports (surrounding whitespace is ignored, letter case is not); anything else, including a tool the editor is not allowed to reach, is refused with 400 before anything runs. The result is always returned as a string - a structured result is serialised - because the plugin relays it to the model verbatim. A tool that fails does so inside that string as an error payload rather than as an HTTP status, so check the content before trusting it. The knowledge search runs only over the rooms in `knowledgeRoomIds` - pass the same ones the catalogue was listed with; without them the tool is unknown here.",
 
   // Export.
   aiExportTextToDocx:
@@ -466,6 +466,8 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
     "Returns the portal's document agent settings, as the Document Agent tab of the portal settings shows them: `enabled` (whether the `document_agent` tool is offered to the chat), `profileId` (the model profile its tasks run on, null for the chat's own model), `reasoning` (`default` for the model's own default, else `off`, `low`, `medium`, `high`, `max`), `maxToolCalls` and `maxFileBytes` (the limits of one task, at most the agent's own ceilings of 150 and 32 MiB), `taskLog` (whether every task leaves its full log as a file) and `taskLogFolderId` (where the logs go, null for next to the task's results). The settings are kept by the DocSpace AI service and proxied from it; a portal that never saved any gets the defaults, and a profile or a log folder that no longer exists comes back as null. Any member of the portal may read them, a guest may not.",
   aiSettingsSetDocumentAgent:
     "Replaces the portal's document agent settings and returns the stored result. The whole object is required, every field as `GET api/2.0/ai/document-agent/settings` returns it; a limit above the agent's ceiling, an unknown reasoning level or a missing field is rejected rather than coerced. The DocSpace AI service stores them and checks the rest: the profile has to exist, and the log folder has to be a portal folder (not a third-party one, not in the trash) the caller may create files in. Only a portal administrator may write.",
+  aiSettingsGetPluginAgent:
+    "Reports whether the calling user can have a plugin of the portal built in the chat: `available` is true when the installation configures a plugin agent with its plugin skill and the caller is the portal owner or a DocSpace admin, the same condition under which the chat offers the model its `plugin_agent` and `install_plugin` tools. No reason is given for a false: an installation without a plugin agent and a caller who may not use one answer alike. A client reads it before it offers to build a plugin.",
 
   // Threads - chat threads and their messages.
   aiThreadsCreate:
@@ -531,7 +533,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Web search - the portal's provider configuration, plus the editor passthrough.
   aiWebSearchGetActiveConfig:
-    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. The provider key is not part of the answer, so a client cannot read it back after storing it.",
+    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. Only a DocSpace admin, whose settings edit it, gets the provider key in the answer; every other caller gets the configuration without it.",
   aiWebSearchIsConfigured:
     "Tells whether web search is available in a scope, as a bare boolean, which is the cheap check for hiding or showing the feature. `entityId` picks a room and has to name one the caller can open. It reports the same state as `GET api/2.0/ai/web-search/get-active-config` without transferring the configuration itself. A true answer means a provider is stored, not that the provider is currently reachable - probe that with `POST api/2.0/ai/web-search/test-connection`.",
   aiWebSearchTestConnection:
@@ -661,49 +663,49 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, no AI " +
       "profile could be resolved for the requested action, or `threadId`, `entityId`, " +
-      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendWithStreamOpenAI: {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, " +
-      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiRegenerateStream: {
     "400":
-      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiApproveToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiDenyToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
 
   // Assignments - every write validates its action type first; reading all
@@ -711,9 +713,9 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiSend: {
     "400":
       "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or " +
-      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`).",
+      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendCustom: {
     "400":
@@ -1604,6 +1606,7 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
   aiSkillsGenerate:
     "The skill's title, its name and the whole Markdown file, frontmatter included; nothing is saved.",
   aiSkillsCreate: "The ID and the title of the new skill file.",
+  aiSettingsGetPluginAgent: "Whether the caller is offered the plugin agent, as `{ available }`.",
   aiTemplatesList: "The agents, skill sets and knowledge bases of the catalog.",
   aiTemplatesInstall:
     "The new room of the template and, for an agent, the rooms made for its skill sets and knowledge bases.",
@@ -1714,7 +1717,7 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Confirms the indexing was queued. It carries no job handle, so there is nothing to poll.",
 
   aiWebSearchGetActiveConfig:
-    "The configuration in force for the scope, without the provider key, or an empty result when " +
+    "The configuration in force for the scope, with the provider key for a DocSpace admin only, or an empty result when " +
     "web search is not configured.",
   aiWebSearchIsConfigured: "Whether a web-search provider is stored for the scope.",
   aiWebSearchTestConnection:
@@ -1888,8 +1891,15 @@ const OPERATION_RESPONSE_SCHEMAS: Readonly<Record<string, Json>> = {
           additionalProperties: false,
         },
       },
+      prompt: {
+        type: "string",
+        description:
+          "The system-prompt fragment the DocSpace tools ship for this catalog - the one the " +
+          "DocSpace chat appends to its own system prompt, such as the knowledge search's " +
+          "instructions. Empty when the tools have none or it could not be read.",
+      },
     },
-    required: ["tools"],
+    required: ["tools", "prompt"],
     additionalProperties: false,
   },
 
@@ -2296,7 +2306,7 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
     additionalProperties: false,
   },
 
-  // The controller reads exactly these three keys and ignores anything else.
+  // The controller reads exactly these four keys and ignores anything else.
   aiEditorToolsCall: {
     type: "object",
     properties: {
@@ -2319,6 +2329,16 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
         type: "string",
         description: "Room the call is scoped to. Left out for a portal-wide call.",
         examples: [EXAMPLE_IDS.room],
+      },
+      knowledgeRoomIds: {
+        type: "array",
+        description:
+          "Knowledge rooms the editor's chat has connected, the same ones it passed to the " +
+          "tools endpoint. They scope the knowledge search: without them that tool is not " +
+          "known here and its call is rejected with 400. Values that are not positive " +
+          "integer ids are skipped, duplicates count once, and only the first 20 are read.",
+        items: { type: ["integer", "string"] },
+        examples: [[1234, 1235]],
       },
     },
     required: ["name"],
@@ -2455,9 +2475,32 @@ function engineOperation(
 // Query parameters of a custom route. Engine routes get theirs from
 // `RouteSpec.params`, but a custom route has no such list, so a route that reads
 // the query says so here. These carry their own types and prose because they are
-// richer than the bare-name mechanism above. No custom route reads its query
-// at the moment.
-const OPERATION_QUERY_PARAMS: Readonly<Record<string, readonly Json[]>> = {};
+// richer than the bare-name mechanism above.
+const OPERATION_QUERY_PARAMS: Readonly<Record<string, readonly Json[]>> = {
+  aiEditorToolsList: [
+    {
+      name: "entityId",
+      in: "query",
+      description: "Room the catalogue is scoped to. Left out for a portal-wide catalogue.",
+      required: false,
+      schema: { type: "string", examples: [EXAMPLE_IDS.room] },
+    },
+    {
+      name: "knowledgeRoomIds",
+      in: "query",
+      description:
+        "Knowledge rooms the editor's chat has connected, one parameter per room. With at " +
+        "least one Knowledge room the caller can read, and vectorization set up on the " +
+        "portal, the catalogue carries the knowledge search, scoped to those rooms. Values " +
+        "that are not positive integer ids are skipped, duplicates count once, and only the " +
+        "first 20 are read.",
+      required: false,
+      style: "form",
+      explode: true,
+      schema: { type: "array", items: { type: "integer" }, examples: [[1234, 1235]] },
+    },
+  ],
+};
 
 function customOperation(
   route: CustomRouteDoc,

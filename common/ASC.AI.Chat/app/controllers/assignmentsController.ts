@@ -39,8 +39,8 @@ import { assertAiAccess } from "./aiAccess.js";
 import { asyncHandler, unpackPositional } from "./_helpers.js";
 import { asActionType, asString, isObject } from "../narrow.js";
 import { assertEntityAccessible } from "../storage/docspaceFilesApi.js";
-import { profileForResponse } from "./profilesController.js";
-import type { ProfileAnswer } from "./profilesController.js";
+import { profileForResponse, withByokProvider } from "./profilesController.js";
+import type { ProfileAnswer, ProfileReadAnswer } from "./profilesController.js";
 
 const engine = new AssignmentsEngine({ storage });
 
@@ -265,10 +265,12 @@ export const assignmentsController = {
       // list is read for a client, which still hands an administrator the key
       // and headers the settings cards edit, and none of that is this
       // answer's to carry (ts-ai-failure-paths.md §5).
-      const assignments: Record<string, ProfileAnswer> = {};
+      const assignments: Record<string, ProfileReadAnswer> = {};
       for (const [actionType, profileId] of Object.entries(result)) {
         const profile = profileId ? byId.get(profileId) : undefined;
-        if (profile) assignments[actionType] = profileForResponse(profile);
+        if (profile) {
+          assignments[actionType] = withByokProvider(profileForResponse(profile), profile);
+        }
       }
       // A profile without known capabilities may chat, as the widget's
       // model picker assumes (`CapabilitiesUI.Chat`).

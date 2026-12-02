@@ -444,6 +444,9 @@ public enum MessageAction
     [Description("File opened by a document builder script")]
     FileOpenedByDocumentBuilder = 5208,
 
+    [Description("Documents deep link settings updated")]
+    DocumentsDeepLinkSettingsUpdated = 5209,
+
     [Description("File change owner")]
     FileChangeOwner = 5043,
 
@@ -660,6 +663,11 @@ public enum MessageAction
     /// File keys of those who left a private room removed
     /// </summary>
     RoomFileKeysRevoked = 5165,
+
+    /// <summary>
+    /// An external link of an item in a private room opened with its proof, once per link session
+    /// </summary>
+    PrivateLinkOpened = 5166,
 
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
@@ -1122,6 +1130,12 @@ public enum MessageAction
 
     [Description("Promo code applied")]
     CustomerPromoCodeApplied = 6127,
+
+    [Description("Personal web plugin of a user updated")]
+    PersonalWebPluginUpdated = 6130,
+
+    [Description("Personal web plugin of a user deleted")]
+    PersonalWebPluginDeleted = 6131,
 
     #endregion
 

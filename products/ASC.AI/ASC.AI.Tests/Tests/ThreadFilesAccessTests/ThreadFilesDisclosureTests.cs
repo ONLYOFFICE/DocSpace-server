@@ -40,14 +40,12 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
     public enum Viewer
     {
         ProjectMember,
-        ProjectOwner,
-        PortalAdmin
+        ProjectOwner
     }
 
     [Theory]
     [InlineData(Viewer.ProjectMember, false)]
     [InlineData(Viewer.ProjectOwner, true)]
-    [InlineData(Viewer.PortalAdmin, false)]
     public async Task GetRoomInfo_OfAProject_ShowsTheUsedSpaceToWhoManagesIt(Viewer viewer, bool sees)
     {
         var projectId = await CreateProjectAsync();
@@ -62,7 +60,6 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
         {
             Viewer.ProjectMember => await InviteMemberAsync(projectId),
             Viewer.ProjectOwner => Owner,
-            Viewer.PortalAdmin => await InviteContact(EmployeeType.DocSpaceAdmin, TestContext.Current.CancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(viewer))
         });
         var room = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
@@ -82,8 +79,8 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
     public async Task ListAiHubRoot_SortedByUsedSpace_OrdersProjectsByTitle()
     {
         await FilesHttpClient.Authenticate(Owner);
-        var empty = await AgentsTests.AiProjects.CreateAsync(RoomsApi, $"aaa-{Guid.NewGuid():N}");
-        var filled = await AgentsTests.AiProjects.CreateAsync(RoomsApi, $"zzz-{Guid.NewGuid():N}");
+        var empty = await CreateAiProjectAsync($"aaa-{Guid.NewGuid():N}");
+        var filled = await CreateAiProjectAsync($"zzz-{Guid.NewGuid():N}");
         var member = await InviteMemberAsync(filled);
         await RoomsApi.SetRoomSecurityAsync(
             empty,

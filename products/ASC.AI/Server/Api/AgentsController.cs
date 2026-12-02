@@ -109,16 +109,27 @@ public class AgentsController(
     }
 
     /// <remarks>
-    /// Creates an ai agent.
+    /// Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the
+    /// portal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets
+    /// 402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated
+    /// call creates another agent. The call ignores the members in `share`. To invite them, use
+    /// `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or
+    /// `title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than
+    /// the portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created
+    /// then. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the
+    /// tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the
+    /// storage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A
+    /// `quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already
+    /// used, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.
     /// </remarks>
     /// <summary>Create an ai agent</summary>
     /// <path>api/2.0/ai/agents</path>
     [RaisesWebhook(WebhookTrigger.AgentCreated)]
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "Agent information", typeof(FolderDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
-    [SwaggerResponse(402, "The portal has reached the AI agent limit of its pricing plan or its payment is overdue, or the logo does not fit into the portal storage quota")]
-    [SwaggerResponse(403, "The caller is a user or a guest, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, a tag name is empty, or `private` is set")]
+    [SwaggerResponse(402, "The portal has reached the AI agent limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
+    [SwaggerResponse(403, "The caller is a user or a guest, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded")]
     [SwaggerResponse(404, "`logo.tmpFile` names no uploaded picture, or one already used")]
     [SwaggerResponse(500, "`logo.width` or `logo.height` is larger than 2147483647")]
     [HttpPost("agents")]
