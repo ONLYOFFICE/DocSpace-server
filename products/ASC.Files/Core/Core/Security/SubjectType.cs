@@ -85,3 +85,21 @@ public enum SubjectType
     [Description("Read access to a room linked to an AI project the user is a member of")]
     AiProject = 5
 }
+/// <summary>
+/// The kinds of link a share key may name: the primary external link and an additional one. The places that create
+/// a share key check the record against these kinds, and the places that look up a record or rank a subject by the
+/// id of a share key take records of these kinds only (<c>ISecurityDao.GetShareKeyLinksAsync</c>,
+/// <c>ExternalShare.GetShareKeyLinkIdAsync</c>): a key whose id names any other record (a member, a group, an
+/// invitation link) grants no access of that record.
+/// </summary>
+public static class ShareKeyLink
+{
+    private static readonly SubjectType[] _types = [SubjectType.ExternalLink, SubjectType.PrimaryExternalLink];
+
+    public static IReadOnlyList<SubjectType> Types => _types;
+
+    public static bool Is(SubjectType subjectType)
+    {
+        return Array.IndexOf(_types, subjectType) >= 0;
+    }
+}

@@ -56,7 +56,7 @@ public class ExternalLinkHelper(
         var data = await externalShare.ParseShareKeyAsync(key);
         var securityDao = daoFactory.GetSecurityDao<string>();
 
-        var record = await securityDao.GetSharesAsync([data.Id]).FirstOrDefaultAsync();
+        var record = await securityDao.GetShareKeyLinksAsync([data.Id]).FirstOrDefaultAsync();
         if (record == null)
         {
             return result;

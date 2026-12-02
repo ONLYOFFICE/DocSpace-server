@@ -1615,6 +1615,23 @@ background pass and be gone after it; a linked attachment SHALL stay.
 - **WHEN** the AI Tools service is off on a hosted portal
 - **THEN** the whole draft lifecycle still works
 
+### Requirement: Files of drafts dropped in a chat of an AI project
+
+`aiAttachmentsDelete` and `aiAttachmentsDeleteMany` SHALL also delete, at once and past the trash, the caller's
+file that a deleted draft brought into an AI project and no message names yet. A failure SHALL leave the draft
+deleted and the file to the background pass. A file in a thread's folder or anywhere else SHALL stay, and so
+SHALL a draft or a file of another user.
+
+#### Scenario: Draft dropped in a chat of an AI project
+
+- **WHEN** the owner uploads a file into the project, attaches it and deletes the attachment, before the background pass
+- **THEN** `getFileInfo` of the file answers 404
+
+#### Scenario: Draft of another user named in the delete
+
+- **WHEN** a member deletes their own draft and the owner's draft of a project file in one `aiAttachmentsDeleteMany`
+- **THEN** only the member's file is gone; the owner still reads their draft and `getFileInfo` of their file
+
 ### Requirement: Linking attachments to a message
 
 `aiAttachmentsLinkToMessage` SHALL bind the caller's drafts to a message of the caller's thread so they are
@@ -2132,7 +2149,7 @@ picture nor a document text can be read from. `moveBatchItems` into a project SH
 #### Scenario: Same file twice
 
 - **WHEN** the owner copies one file into the project twice, both times with the overwrite conflict type
-- **THEN** the project holds two copies with different ids and different titles
+- **THEN** the project holds two copies with different ids, both under the title of the source
 
 #### Scenario: Caller outside the project
 
@@ -2213,6 +2230,22 @@ that a message of another thread already holds.
 
 - **WHEN** the creator uploads a file into the project, attaches it, deletes the attachment and links it to a message of a project thread
 - **THEN** the link answers 204 and `getThreadAttachments` lists nothing with total 0
+
+### Requirement: Titles of attachments in a project
+
+A file uploaded or copied into an AI project SHALL keep its own title even when a file of the project already
+has it. Linking it to a message SHALL move it into the thread's attachments under that title, or under a
+numbered one (`name (1).ext`) when a file there already has it.
+
+#### Scenario: Same title uploaded twice
+
+- **WHEN** the owner uploads `notes.txt` into the project through two chunked sessions
+- **THEN** both files are titled `notes.txt` and have different ids
+
+#### Scenario: Same title sent in one thread
+
+- **WHEN** the creator uploads two files titled `notes.txt` into the project, attaches both and links them to messages of one thread
+- **THEN** `getThreadAttachments` lists `notes.txt` and `notes (1).txt`
 
 ### Requirement: Privacy of the contents of a project
 
