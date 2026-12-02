@@ -354,11 +354,14 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         async Task<string> RoomListing(SearchArea? area, string? filterValue) =>
             (await Attempt(() => _roomsApi.GetRoomsFolderWithHttpInfoAsync(searchArea: area, filterValue: filterValue, count: 100, cancellationToken: Ct))).Text;
 
-        // The controls: the manager finds the room in the private-rooms views, with and without a title search.
+        // The controls: the manager finds the room in the private-rooms views, with and without a title search. A title
+        // search goes through the search index, which takes the new room in asynchronously, so it is polled; once the
+        // manager finds it, the outsider's searches below run against an index that has the room.
         await _filesClient.Authenticate(manager);
         foreach (var filterValue in new string?[] { null, scene.Title })
         {
-            MentionsRoom(await RoomListing(SearchArea.PrivateRooms, filterValue), scene.RoomId).Should().BeTrue($"the manager lists the room ({filterValue ?? "no filter"})");
+            var listing = await PollUntil(() => RoomListing(SearchArea.PrivateRooms, filterValue), text => MentionsRoom(text, scene.RoomId), TimeSpan.FromSeconds(30));
+            MentionsRoom(listing, scene.RoomId).Should().BeTrue($"the manager lists the room ({filterValue ?? "no filter"})");
         }
 
         MentionsRoom((await Attempt(() => _foldersApi.GetPrivateRoomsFolderWithHttpInfoAsync(count: 100, cancellationToken: Ct))).Text, scene.RoomId)
