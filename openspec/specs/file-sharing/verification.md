@@ -20,7 +20,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Claim | Source | Status |
 |---|---|---|
 | **Sharing a file or folder from My documents with accounts and groups** | | |
-| Accepted levels for a user/group share on an entry in My documents: ReadWrite, Editing, Review, Comment, Read, Restrict (and FillForms on a PDF form); None withdraws; room roles, Varies, and FillForms on a non-PDF file refused with 403 | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:46-127` (users on a docx, groups, refused levels on file and folder, FillForms on a PDF); `FileSecurity.cs:87-98`, `FileSharing.cs` (`ErrorMessage_RoleNotAvailable` → 403) | TEST-CONFIRMED [run: PASS] |
+| Accepted levels for a user/group share on an entry in My documents: ReadWrite, Editing, Review, Comment, Read, Restrict (and FillForms on a PDF form); None withdraws; room roles, Varies, and FillForms on a non-PDF file refused with 403 | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:46-127` (users on a docx, groups, refused levels on file and folder, FillForms on a PDF); `FileSecurity.cs::_availableRoomFileAccesses`, `FileSharing.cs` (`ErrorMessage_RoleNotAvailable` → 403) | TEST-CONFIRMED [run: PASS] |
 | File shared with two accounts at Read / Editing — listed, each reads with its own access | `04_Security/FileShareTests.cs:516-583` | TEST-CONFIRMED [run: PASS] |
 | Folder shared with a group at Editing — group record, members read folder and files with Editing | `04_Security/FolderShareTests.cs:446-579` | TEST-CONFIRMED [run: PASS] |
 | File shared with a group at Comment — members get comment, not edit | `04_Security/FileShareTests.cs:586-653` | TEST-CONFIRMED [run: PASS] |
@@ -29,7 +29,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Sharing message too long → 400 | `04_Security/Sharing/SetSecurityInfoTests.cs:127-143` (bug 79156 trait); yaml `setFileSecurityInfo` | TEST-CONFIRMED [run: PASS] |
 | **Who may share and with whom** | | |
 | Account with a Read share cannot re-share → 403 | `04_Security/Sharing/SetSecurityInfoTests.cs:73-87, 147-156` | TEST-CONFIRMED [run: PASS] |
-| Guest cannot re-share → 403, own share kept, nothing added | `04_Security/Sharing/SetSecurityInfoTests.cs:97-123, 165-186` (bug 83263); `products/ASC.Files/Core/Utils/FileSharing.cs:696-709` (`CanSetAccessAsync` returns false for a guest) | TEST-CONFIRMED [run: PASS] |
+| Guest cannot re-share → 403, own share kept, nothing added | `04_Security/Sharing/SetSecurityInfoTests.cs:97-123, 165-186` (bug 83263); `products/ASC.Files/Core/Utils/FileSharing.cs::CanSetAccessAsync` (`CanSetAccessAsync` returns false for a guest) | TEST-CONFIRMED [run: PASS] |
 | Guest of another member silently dropped (Room admin, User) | `04_Security/FileShareTests.cs:1227-1258, 1288-1309`; `SetSecurityInfoTests.cs:190-206`; yaml `setFileSecurityInfo` | TEST-CONFIRMED [run: PASS] |
 | Own guest / DocSpace admin / Room admin / User accepted as recipients of a User's or Room admin's file | `04_Security/FileShareTests.cs:1246-1258, 1261-1285` | TEST-CONFIRMED [run: PASS] |
 | **Sharing state of an entry** | | |
@@ -56,7 +56,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Share given on a file created inside a shared folder is recorded at the file level | `FileShareTests.cs:1007-1039` (bug 78660) | TEST-CONFIRMED [run: PASS] |
 | In rooms a personal right beats link rights | `04_Security/RoomShareTests.cs:1147-1178` (Viewer of a custom room opening an Editing file link keeps Read); `FileSecurity.cs::GetUserOrderedSubjectsAsync` | TEST-CONFIRMED [run: PASS] |
 | **The last opened link is remembered** | | |
-| Opening via link + recent records a `RecentByLink` tag; earlier link tags for the entry are removed (only the last link counts) | `products/ASC.Files/Core/Utils/EntryManager.cs:2167-2181` (`MarkAsRecent`), `products/ASC.Files/Core/Utils/FileMarker.cs:1333-1351` (`MarkAsRecentByLink`); `FileSecurity.cs::GetUserOrderedSubjectsAsync` (remembered links join the subject list) | CODE-ONLY |
+| Opening via link + recent records a `RecentByLink` tag; earlier link tags for the entry are removed (only the last link counts) | `products/ASC.Files/Core/Utils/EntryManager.cs::FileRenameAsync` (`MarkAsRecent`), `products/ASC.Files/Core/Utils/FileMarker.cs:1333-1351` (`MarkAsRecentByLink`); `FileSecurity.cs::GetUserOrderedSubjectsAsync` (remembered links join the subject list) | CODE-ONLY |
 | Three links in turn → access by id equals the last link | `04_Security/FileShareTests.cs:894-948` | TEST-CONFIRMED [run: PASS] |
 | Unused link deleted → file stays in Shared with me | `04_Security/FileShareTests.cs:951-1003` (bug 77819) | TEST-CONFIRMED [run: PASS] |
 | **The Shared with me section** | | |
@@ -76,7 +76,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Recipient's call clears the recipient's favorites, recent and new marks; owner record and links untouched; the owner's own call on an entry of their own My documents revokes the shares but keeps the owner's marks | `04_Security/Sharing/RemoveSecurityInfoTests.cs:228-271` (recipient), `273-303` (owner); `FileSharing.cs` `RemoveAceAsync` (early return under the caller's My documents) | TEST-CONFIRMED [run: PASS] |
 | Folder reached by link removed, then reopened → back in the list | `04_Security/FolderShareTests.cs:729-762` | TEST-CONFIRMED [run: PASS] |
 | **Guests cannot re-share** | | |
-| `CanSetAccessAsync` false for every guest regardless of access | `04_Security/Sharing/SetSecurityInfoTests.cs:209-233` (guest holding ReadWrite or Editing re-shares → 403, nothing added); `FileSharing.cs:696-709` | TEST-CONFIRMED [run: PASS] |
+| `CanSetAccessAsync` false for every guest regardless of access | `04_Security/Sharing/SetSecurityInfoTests.cs:209-233` (guest holding ReadWrite or Editing re-shares → 403, nothing added); `FileSharing.cs::CanSetAccessAsync` | TEST-CONFIRMED [run: PASS] |
 | Guest sees only the owner in `getSharedUsers` | `04_Security/Sharing/SharedUsersTests.cs:155-172` (bug 81109) | TEST-CONFIRMED [run: PASS] |
 | Member list: no caller, no accounts without access; 403 / 401 / 404 | `SharedUsersTests.cs:47-145, 176-238, 286-291` (bug 83105) | TEST-CONFIRMED [run: PASS] |
 | **Sharing a PDF form from My documents** | | |
@@ -90,7 +90,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Room file added by owner / manager / editor / commenter / guest; origin folder and room reported | `01_Files/Recent/RecentRoomFileAccessTests.cs:49-171`; `AddFileToRecentTests.cs:90-134` | TEST-CONFIRMED [run: PASS] |
 | Another member's private file → 403; anonymous → 401; missing → 404; idempotent | `01_Files/Recent/RecentPermissionsTests.cs:81-111`; `AddFileToRecentTests.cs:60-72, 138-149` | TEST-CONFIRMED [run: PASS] |
 | Delete from Recent: single, several, not-in-recent; 401 anonymous; no access check, no body | `01_Files/Recent/DeleteRecentTests.cs:43-90`; `DeleteRecentPermissionsTests.cs:46-93`; yaml `deleteRecent` | TEST-CONFIRMED [run: PASS] |
-| Recorded when opened through the file handler | `products/ASC.Files/Core/HttpHandlers/FileHandler.ashx.cs:498` (`TryMarkAsRecent`) → `EntryManager.MarkAsRecent` | CODE-ONLY |
+| Recorded when opened through the file handler | `products/ASC.Files/Core/HttpHandlers/FileHandler.ashx.cs::TryMarkAsRecent` (`TryMarkAsRecent`) → `EntryManager.MarkAsRecent` | CODE-ONLY |
 | At most 1000 recent marks per account | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs:61, 346-355` (`MaxRecentTagsCount`) | CODE-ONLY |
 | **The Favorites section** | | |
 | Read access suffices (User, Guest on a room file); 401 anonymous | `06_Operations/Favorites/AddFavoritesPermissionsTests.cs:47-120`; `DeleteFavoritesPermissionsTests.cs:46-115` | TEST-CONFIRMED [run: PASS] |
@@ -125,7 +125,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Nothing to remove (Removing a share) | `RemoveSecurityInfoTests.cs:151-158, 205-225` | TEST-CONFIRMED [run: PASS] |
 | History bounded (The Recent section) | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs:61, 346-355` (`MaxRecentTagsCount` = 1000) | CODE-ONLY |
 | Listing filters (The Favorites section) | `FavoritesFilterTypeTests.cs:47-150`; `06_Operations/Favorites/FavoritesTests.cs:49-341`; `FavoritesQueryTests.cs:48-163` | TEST-CONFIRMED [run: PASS] |
-| Names moved out of the spec text: the "product code" of the Purpose is `FileSecurity`, `FileSharing`, `EntryManager`, `FileMarker` and `TagDao`; "the file handler" is `FileHandler.ashx.cs:498` (`TryMarkAsRecent`) | files cited in the rows above | CODE-ONLY |
+| Names moved out of the spec text: the "product code" of the Purpose is `FileSecurity`, `FileSharing`, `EntryManager`, `FileMarker` and `TagDao`; "the file handler" is `FileHandler.ashx.cs::TryMarkAsRecent` (`TryMarkAsRecent`) | files cited in the rows above | CODE-ONLY |
 
 ### Scenarios added in the v4.1.0 revision
 
@@ -224,7 +224,7 @@ link bugs and are to be added to the `shared-links` rows of `deviations.md`, not
 | **Members of a group on an entry's access list**: a reader with read access gets no members, total 0, file and folder; the owner gets them | `04_Security/Sharing/AccessListMembersTests.cs:56-73,82-98` (`bf49b2b96a`) | TEST-CONFIRMED [run: PASS] |
 | A group without a record on the file: empty, total 0 (it used to count any portal group) | `04_Security/Sharing/AccessListMembersTests.cs:109-125` | TEST-CONFIRMED [run: PASS] |
 | `filterValue` in upper case: list and count agree | `04_Security/Sharing/GroupAndOwnerSharingTests.cs:96-115` (`2410f9d7fb`; on MySQL proves nothing red, the comparison ignores case anyway) | TEST-CONFIRMED [run: PASS] |
-| Rule: list shown only when `CanSeeSharesAsync` (room → any reader, otherwise manager) | `products/ASC.Files/Core/Utils/FileSharing.cs:1175-1182,906-916` | CODE-ONLY for the room-reader column |
+| Rule: list shown only when `CanSeeSharesAsync` (room → any reader, otherwise manager) | `products/ASC.Files/Core/Utils/FileSharing.cs::GetSharedInfoShortFileAsync, GetPureShareSubjectsAsync` | CODE-ONLY for the room-reader column |
 | **Reading the access list of a room**: order, `filterType` default, links only with the right to see them, 403/404/400 | `products/ASC.Files/Server/Api/VirtualRoomsController.cs::GetRoomSecurityInfo`; yaml `getRoomSecurityInfo` | CODE-ONLY (many room tests call it as a helper, none asserts the order or the refusals here) |
 | A User member reads the room access list without other members' contact details | `04_Security/Sharing/AccessListMembersTests.cs:165-184` | TEST-CONFIRMED [run: PASS] |
 | Documented 500 "An id is a number that is not a 32-bit integer" removed from `getSecurityInfo`, `setSecurityInfo`, `removeSecurityInfo`, `changeFileOwner` | `0ff3031b59` | READ; no requirement cited it |

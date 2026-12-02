@@ -137,6 +137,26 @@ public class SettingsManager(
         return result;
     }
 
+    public async Task<Dictionary<Guid, T>> LoadForUsersAsync<T>(IEnumerable<Guid> userIds) where T : class, ISettings<T>
+    {
+        var ids = userIds.Distinct().ToList();
+        var result = ids.ToDictionary(id => id, _ => GetDefault<T>());
+
+        if (ids.Count == 0)
+        {
+            return result;
+        }
+
+        await using var context = await dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var row in context.WebStudioSettingsOfUsersAsync(tenantManager.GetCurrentTenantId(), T.ID, ids))
+        {
+            result[row.UserId] = Deserialize<T>(row.Data);
+        }
+
+        return result;
+    }
+
     public Task<bool> SaveForDefaultTenantAsync<T>(T data) where T : class, ISettings<T>
     {
         return SaveAsync(data, Tenant.DefaultTenant);

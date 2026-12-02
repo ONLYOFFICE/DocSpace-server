@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Tekoälypalvelut on poistettu käytöstä</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Käyttäjän {1} henkilökohtainen laajennus {0} päivitetty</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Käyttäjän {1} henkilökohtainen laajennus {0} poistettu</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Tekoälypalvelut on otettu käyttöön</value>
   </data>

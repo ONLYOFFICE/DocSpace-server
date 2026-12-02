@@ -368,7 +368,7 @@ export type AiAssignmentsExpanded = {
    * The bound profiles keyed by action type, as `GET api/2.0/ai/profiles/list`
    * describes them. A binding whose profile no longer exists is left out.
    */
-  assignments: Record<string, Profile>;
+  assignments: Record<string, DocspaceProfile>;
   /**
    * How many profiles the portal has.
    *
@@ -505,8 +505,8 @@ export type Res_aiProfilesTestConnection =
     };
 // `key` and `headers` are stripped from the HTTP response (Bug 82821) —
 // see profilesController.getById.
-export type Res_aiProfilesGetById = Omit<Profile, "key" | "headers">;
-export type Res_aiProfilesList = Profile[];
+export type Res_aiProfilesGetById = Omit<DocspaceProfile, "key" | "headers">;
+export type Res_aiProfilesList = DocspaceProfile[];
 
 /* -------------------------------- BYOK --------------------------------- */
 

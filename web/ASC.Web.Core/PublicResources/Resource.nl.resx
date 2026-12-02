@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Verkeerd plug-in archief</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>De waarde van cspDomains bevat een ongeldig adres of is te lang</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plug-in bestaat al</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Wijzigingen aan systeem plug-ins zijn verboden</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Er is al een plug-in met dezelfde naam of pluginName geïnstalleerd voor het hele portaal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Het aantal plug-ins overschrijdt de limiet</value>

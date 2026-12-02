@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Dịch vụ AI đã bị vô hiệu hóa</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã được cập nhật</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã bị xóa</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Dịch vụ AI đã được kích hoạt</value>
   </data>

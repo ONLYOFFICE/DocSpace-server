@@ -1146,6 +1146,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI xidmətləri deaktiv edildi</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} istifadəçisinin {0} şəxsi plagini yeniləndi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} istifadəçisinin {0} şəxsi plagini silindi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI xidmətləri aktiv edildi</value>
   </data>

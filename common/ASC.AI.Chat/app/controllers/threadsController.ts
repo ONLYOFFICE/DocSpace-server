@@ -50,7 +50,7 @@ import {
 } from "./_helpers.js";
 import { asString, parseInteger, isObject, getString } from "../narrow.js";
 import { assertEntityAccessible, primeSourceMeta } from "../storage/docspaceFilesApi.js";
-import { getSourceMeta } from "../requestContext.js";
+import { getSourceMeta, markForwardHeadersToProvider } from "../requestContext.js";
 import { readAiProjectChatContext } from "../storage/aiProjectChatContext.js";
 import { readStoredProfile, resolveStoredProfile } from "./storedProfile.js";
 import { clientFault } from "../httpErrors.js";
@@ -151,10 +151,14 @@ interface CreateBody {
 //  2. A live profile must be resolvable — an explicit `profileId` that exists,
 //     or the `Chat` assignment for the scope — otherwise there is no model to
 //     run the thread against, so reject with 404.
+// Answers the profile id the thread must be stored with: inside an AI project
+// it is the project's model, whatever the caller sent (Bug 82915 — a foreign
+// profileId is ignored, as the round would be pinned to the project model
+// anyway); `undefined` elsewhere, where the caller's profile stands.
 export async function assertThreadCreatable(
   entityId: string | undefined,
   profileId: string | undefined,
-): Promise<void> {
+): Promise<string | undefined> {
   await assertEntityAccessible(entityId);
   // Inside an AI project only its owner, Project managers and Members may
   // chat; the project's model is what the round will use.
@@ -164,7 +168,7 @@ export async function assertThreadCreatable(
       throw clientFault(403, "You cannot chat in this AI project");
     }
     if (project.profileAvailable && project.effectiveProfileId) {
-      return;
+      return project.effectiveProfileId;
     }
     throw clientFault(409, "The model of this AI project is not available");
   }
@@ -173,17 +177,20 @@ export async function assertThreadCreatable(
   // resolution instead of relaying an opaque error (Bug 83045). A lookup
   // that fails any other way is the service failing, and is passed on.
   if (profileId && (await readStoredProfile(profileId))) {
-    return;
+    return undefined;
   }
   // A chat slot whose profile is gone is no profile, not a server failure.
   const resolved = await resolveOrNull(ActionType.Chat, entityId);
   if (resolved?.profile) {
-    return;
+    return undefined;
   }
   throw clientFault(404, "no AI profile is available for this thread");
 }
 
 type ThreadMessageInput = Omit<ThreadMessageLike, "id" | "createdAt">;
+
+// The title the engine gives a thread whose generated title came back empty.
+const UNTITLED_THREAD = "New chat";
 
 // A message the storage keeps verbatim: an object with a known role and
 // something to store (`invalidMessageError`). Its parts are the widget's
@@ -221,8 +228,8 @@ interface UpdateMessageBody {
 export const threadsController = {
   create: asyncHandler<CreateBody>(async (req, res) => {
     await assertAiAccess();
-    await assertThreadCreatable(req.body?.entityId, req.body?.profileId);
-    const thread = await engine.create(req.body);
+    const pinned = await assertThreadCreatable(req.body?.entityId, req.body?.profileId);
+    const thread = await engine.create(pinned ? { ...req.body, profileId: pinned } : req.body);
     res.json(thread);
   }),
 
@@ -243,7 +250,26 @@ export const threadsController = {
       });
       return;
     }
+    // A first message that is sent must be a message: the engine reads its
+    // role and content for the title, and anything else died there as a 500
+    // (Bug 82826). Checked before anything is primed.
+    const creating = !getString(body, "threadId");
+    const firstMessage = body["firstMessage"];
+    const hasFirstMessage = firstMessage !== undefined && firstMessage !== null;
+    if (creating && hasFirstMessage) {
+      const messageError = invalidMessageError(firstMessage);
+      if (messageError) {
+        res.status(400).json({ error: `firstMessage: ${messageError}` });
+        return;
+      }
+    }
     await assertEntityAccessible(getString(body, "entityId"));
+    // Creating generates the title through the provider. For an `onlyoffice`
+    // gateway profile that call needs the caller's forwarded auth headers,
+    // which the profile picks up only when marked before it is resolved;
+    // without them the gateway refused the title request and the route
+    // answered 500 (Bug 82826). Mirrors the aiController round handlers.
+    markForwardHeadersToProvider();
     // The title generated on create must reach the provider with the same
     // source metadata a chat round sends. Resolved server-side into the
     // request context, where the engine's `resolveSource` reads it (mirrors
@@ -253,15 +279,40 @@ export const threadsController = {
     // entry.
     await primeSourceMeta(getString(body, "entityId"));
     // Only the id of the sent profile is trusted (see storedProfile.ts).
-    const profile = await resolveStoredProfile(body.profile);
+    let profile = await resolveStoredProfile(body.profile);
+    let profileId = getString(body, "profileId");
     // Without a threadId this creates a thread, so it is gated as
     // threads/create is: inside an AI project only those who may chat in it
-    // get one, and only while its model is available. Opening a thread that
-    // exists is left to the storage, which answers the caller's own threads.
-    if (!getString(body, "threadId")) {
-      await assertThreadCreatable(getString(body, "entityId"), profile.id);
+    // get one, only while its model is available, and on that model (the
+    // title included), whatever profile was sent (Bug 82915). Opening a
+    // thread that exists is left to the storage, which answers the caller's
+    // own threads.
+    if (creating) {
+      const pinned = await assertThreadCreatable(getString(body, "entityId"), profile.id);
+      if (pinned) {
+        if (pinned !== profile.id) {
+          profile = await resolveStoredProfile({ id: pinned });
+        }
+        profileId = pinned;
+      }
     }
-    const result = await engine.openOrCreate({ ...(body as OpenOrCreateInput), profile });
+    // Without a first message there is nothing to title the thread from: it
+    // is created empty under the engine's own fallback title, as the engine
+    // names a thread whose title came back empty (deviation A23, Bug 82826).
+    if (creating && !hasFirstMessage) {
+      const created = await engine.create({
+        title: UNTITLED_THREAD,
+        entityId: getString(body, "entityId"),
+        ...(profileId === undefined ? {} : { profileId }),
+      });
+      res.json({ threadId: created.threadId, title: UNTITLED_THREAD, priorMessages: [] });
+      return;
+    }
+    const result = await engine.openOrCreate({
+      ...(body as OpenOrCreateInput),
+      profile,
+      ...(profileId === undefined ? {} : { profileId }),
+    });
     res.json(result);
   }),
 
@@ -413,6 +464,11 @@ export const threadsController = {
       ? getString(args.entityMeta, "entityId")
       : undefined;
     await primeSourceMeta(entityIdHint);
+    // The title request goes to the provider: an `onlyoffice` gateway profile
+    // needs the caller's forwarded auth headers, marked before the profile is
+    // resolved below, or the gateway refuses it and the route answers 500
+    // (Bug 82828, the same cause as Bug 82826).
+    markForwardHeadersToProvider();
     // Only the id of the sent profile is trusted (see storedProfile.ts).
     const profile = await resolveStoredProfile(args.profile);
     const title = await engine.regenerateTitle(args.threadId, profile);

@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Nesprávny archív pluginu</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Hodnota cspDomains obsahuje neplatnú adresu alebo je príliš dlhá</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin už existuje</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Zmeny systémových pluginov sú zakázané</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Plugin s rovnakým názvom alebo pluginName je už nainštalovaný pre celý portál</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Počet pluginov prekračuje limit</value>

@@ -750,9 +750,9 @@ internal class ProviderFileDao(
         return fileDao.GetFileKeys(selector.ConvertId(fileId), userId);
     }
 
-    public Task DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
+    public Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(new List<Guid>());
     }
 
     public Task DeleteFileKeysAsync(Guid userId)

@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Pogrešna arhiva dodataka</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Vrednost cspDomains sadrži nevažeću adresu ili je predugačka</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Dodatak već postoji</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Promene sistemskih dodataka su zabranjene</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Dodatak sa istim imenom ili pluginName već je instaliran za ceo portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Broj dodataka premašuje ograničenje</value>

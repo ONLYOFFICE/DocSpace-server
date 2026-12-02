@@ -575,9 +575,9 @@ internal class SharePointFileDao(
         return Task.FromResult<List<FileKeys>>([]);
     }
 
-    public Task DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
+    public Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(new List<Guid>());
     }
 
     public Task DeleteFileKeysAsync(Guid userId)

@@ -158,6 +158,7 @@ describe("readAiProjectChatContext", () => {
       profileId: null,
       effectiveProfileId: PROFILE,
       profileAvailable: true,
+      profileUnknown: false,
       instructionsRoomIds: [7],
       knowledgeRoomIds: [9, 10],
       unavailableRoomIds: [],
