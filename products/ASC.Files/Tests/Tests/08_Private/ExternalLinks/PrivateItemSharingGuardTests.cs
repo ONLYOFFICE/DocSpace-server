@@ -195,4 +195,19 @@ public class PrivateItemSharingGuardTests(AspireAppFixture fixture) : PrivateLin
         await _filesClient.Authenticate(member);
         (await FolderLinkCount(folderId)).Should().Be(0);
     }
+
+    [Fact]
+    public async Task APrivateRoom_GetsNoPrimaryLink()
+    {
+        // An ordinary room gets its primary link from the same call first, so the refusal below is the private room's.
+        await _filesClient.Authenticate(Owner);
+        var ordinaryRoom = await CreateCustomRoom("Autotest Ordinary Links");
+        (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(ordinaryRoom.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink.Should().NotBeNull();
+
+        var room = await CreateRoomAsOwner();
+        var exception = await Assert.ThrowsAsync<ApiException>(() => _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        (await RoomLinkCount(room.Id)).Should().Be(0);
+    }
 }

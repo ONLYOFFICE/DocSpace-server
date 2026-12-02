@@ -112,20 +112,28 @@ public abstract class PrivateLinkTestBase(AspireAppFixture fixture) : PrivacyRoo
         return response.Headers.TryGetValues("Set-Cookie", out var values) ? [.. values.Select(v => v.Split(';')[0])] : [];
     }
 
-    private static readonly JsonSerializerOptions _withoutNulls = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
-
-    /// <summary>Sends a request on the caller's current identity, on a link token and with the cookies of its session.</summary>
-    protected async Task<HttpResponseMessage> SendOnLink(HttpMethod method, string path, string token, IEnumerable<string> cookies, object? body = null)
+    /// <summary>
+    /// Calls the API through the SDK on the caller's current identity, on a link token and with the cookies of its
+    /// session, the way the visitor's browser sends them.
+    /// </summary>
+    protected async Task<T> CallOnLink<T>(string token, IEnumerable<string> cookies, Func<Task<T>> call)
     {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, token);
-        request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies));
-        if (body != null)
+        _filesClient.DefaultRequestHeaders.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, token);
+        var cookie = string.Join("; ", cookies);
+        if (cookie.Length > 0)
         {
-            request.Content = JsonContent.Create(body, options: _withoutNulls);
+            _filesClient.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", cookie);
         }
 
-        return await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
+        try
+        {
+            return await call();
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+            _filesClient.DefaultRequestHeaders.Remove("Cookie");
+        }
     }
 
     protected static string RandomBase64(int bytes) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));

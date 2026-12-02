@@ -80,10 +80,8 @@ public class PrivateLinkAuditTests(AspireAppFixture fixture) : PrivateLinkTestBa
         var session = await OpenLinkSession(token, proof);
 
         // Reading through the open session is no new opening.
-        using (var read = await SendOnLink(HttpMethod.Get, $"api/2.0/files/file/{file.Id}", token, session))
-        {
-            ((int)read.StatusCode).Should().Be(200);
-        }
+        (await CallOnLink(token, session, async () => (await _filesApi.GetFileInfoAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response))
+            .Id.Should().Be(file.Id);
 
         var events = await PollUntil(LastEvents, e => e.Any(x => ActionIdOf(x) == PrivateLinkOpened && x.GetProperty("action").GetString()!.Contains(linkTitle)));
 

@@ -46,7 +46,7 @@ public class UserDisabledIntegrationEventHandler(
     PrivateRoomAccountHelper privateRoomAccountHelper,
     TenantManager tenantManager,
     SecurityContext securityContext,
-    UserManager userManager)
+    EFUserService userService)
     : IIntegrationEventHandler<UserDisabledIntegrationEvent>
 {
     public async Task Handle(UserDisabledIntegrationEvent @event)
@@ -58,9 +58,11 @@ public class UserDisabledIntegrationEventHandler(
             await tenantManager.SetCurrentTenantAsync(@event.TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
 
-            // An account deleted before the worker got here holds nothing either: its keys go too.
-            var user = await userManager.GetUsersAsync(@event.UserId, false);
-            if (!Equals(user, ASC.Core.Users.Constants.LostUser) && !user.Removed && user.Status != EmployeeStatus.Terminated)
+            // An account deleted before the worker got here holds nothing either: its keys go too. The account is read from
+            // the database, not through the user cache of this process: the event can arrive before the cache of the
+            // worker learns of the disabling, and an account read as active there would keep its keys.
+            var user = await userService.GetUserAsync(@event.TenantId, @event.UserId);
+            if (user != null && !user.Removed && user.Status != EmployeeStatus.Terminated)
             {
                 return;
             }

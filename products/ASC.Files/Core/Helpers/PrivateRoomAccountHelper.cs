@@ -55,6 +55,7 @@ public class PrivateRoomAccountHelper(
     ShareLinkKeyDao shareLinkKeyDao,
     DocumentServiceHelper documentServiceHelper,
     PrivateRoomsGate privateRoomsGate,
+    FilesMessageService filesMessageService,
     ILogger<PrivateRoomAccountHelper> logger)
 {
     /// <summary>
@@ -159,6 +160,8 @@ public class PrivateRoomAccountHelper(
 
         await RevokeFileKeysOfDisabledAsync(userId);
 
+        var userName = roomIds.Count > 0 ? (await userManager.GetUsersAsync(userId)).DisplayUserName(false, displayUserSettingsHelper) : null;
+
         foreach (var roomId in roomIds)
         {
             var room = await folderDao.GetFolderAsync(roomId);
@@ -169,10 +172,30 @@ public class PrivateRoomAccountHelper(
 
             await fileSecurity.ShareAsync(room.Id, FileEntryType.Folder, userId, FileShare.None);
 
-            // As a member who leaves: an open editor session of the room's files ends, then the client is told.
+            // The same record as the removal of a member through the room's access, through the overload that records
+            // outside a request too: the type change runs as a background job. The access is gone either way.
+            try
+            {
+                await filesMessageService.SendAsync(MessageAction.RoomRemoveUser, room, userId, userName);
+            }
+            catch (Exception exception)
+            {
+                logger.WarningAuditLeavePrivateRoomFailed(userId, room.Id, exception);
+            }
+
+            // As a member who leaves: an open editor session of the room's files ends, and the client is told, each on
+            // its own, so that a Document Server that does not answer still lets the client learn the room is gone.
             try
             {
                 await documentServiceHelper.CheckRoomUsersForDropAsync(room);
+            }
+            catch (Exception exception)
+            {
+                logger.WarningLeavePrivateRoomDropFailed(userId, room.Id, exception);
+            }
+
+            try
+            {
                 await socketManager.DeleteFolder(room, [userId]);
             }
             catch (Exception exception)

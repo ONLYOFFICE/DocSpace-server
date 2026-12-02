@@ -113,6 +113,13 @@ public partial class FilesDbContext
         return AbstractQueries.MarkAuditReferencesAsCorruptedAsync(this, eventsIds);
     }
 
+    /// <summary>Deletes the keys the users hold for the files of a room, at any depth, and returns how many it deleted.</summary>
+    [PreCompileQuery]
+    public Task<int> DeleteFileKeysOfUsersInRoomAsync(int tenantId, int roomId, IEnumerable<Guid> userIds)
+    {
+        return AbstractQueries.DeleteFileKeysOfUsersInRoomAsync(this, tenantId, roomId, userIds);
+    }
+
     [PreCompileQuery]
     public IAsyncEnumerable<int> FileIdsWithKeyAsync(int tenantId, IEnumerable<int> fileIds, Guid userId)
     {
@@ -120,7 +127,7 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task DeleteFileKeysOfUsersAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public Task<int> DeleteFileKeysOfUsersAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         return AbstractQueries.DeleteFileKeysOfUsersAsync(this, tenantId, fileIds, userIds);
     }
@@ -140,12 +147,21 @@ public partial class FilesDbContext
 
 static file class AbstractQueries
 {
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<Guid>, Task> DeleteFileKeysOfUsersAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<Guid>, Task<int>> DeleteFileKeysOfUsersAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds) =>
             ctx.DbFileKeys
                 .Where(x => x.TenantId == tenantId)
                 .Where(x => fileIds.Contains(x.FileId))
                 .Where(x => userIds.Contains(x.UserId))
+                .ExecuteDelete());
+
+    public static readonly Func<FilesDbContext, int, int, IEnumerable<Guid>, Task<int>> DeleteFileKeysOfUsersInRoomAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int roomId, IEnumerable<Guid> userIds) =>
+            ctx.DbFileKeys
+                .Where(x => x.TenantId == tenantId)
+                .Where(x => userIds.Contains(x.UserId))
+                .Where(x => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == x.FileId &&
+                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
                 .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, Guid, Task> DeleteAllFileKeysOfUserAsync =

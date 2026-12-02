@@ -93,7 +93,10 @@ public class PrivateRoomContentGatesTests(AspireAppFixture fixture) : PrivacyRoo
     [Fact]
     public async Task AppOff_NoRoomListHoldsAPrivateRoom_AndItComesBackWhenTheAppIsOn()
     {
+        var member = await InviteWithKeys(EmployeeType.User);
         var room = await CreateRoomAsOwner();
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        var fileId = await UploadEncryptedFile(room.Id, "kept.docx");
         (await RoomTitles(SearchArea.PrivateRooms)).Should().Contain(room.Title);
 
         await SetApp(false);
@@ -105,6 +108,13 @@ public class PrivateRoomContentGatesTests(AspireAppFixture fixture) : PrivacyRoo
         await SetApp(true);
         await _filesClient.Authenticate(Owner);
         (await RoomTitles(SearchArea.PrivateRooms)).Should().Contain(room.Title);
+
+        // The room comes back whole: its file and its member are as they were before the app was off.
+        (await _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Id.Should().Be(fileId);
+        (await _roomsApi.GetRoomSecurityInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response
+            .Should().Contain(s => s.SharedToUser != null && s.SharedToUser.Id == member.Id);
+        await _filesClient.Authenticate(member);
+        (await _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Id.Should().Be(fileId);
     }
 
     [Fact]

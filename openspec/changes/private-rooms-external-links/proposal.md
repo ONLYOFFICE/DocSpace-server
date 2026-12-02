@@ -98,13 +98,16 @@ None.
   external link of a file" and "Primary external link of a folder or room". On an item of a private room, the room owner
   and room managers set and revoke its links, although nobody may share the item itself; a new `linkId` held by a user,
   a group or another link answers 400; the primary-link reads never create a link there. Ordinary items are unchanged.
-  The requirements of `private-rooms` added by this change state the private case; `files-settings` is updated when the
-  change is archived.
+  The requirements of `private-rooms` added by this change state the private case, and the `files-settings` delta adds
+  "Links of an item of a private room", which points the four operations there.
 - `private-rooms`, "Access keys of a room", "Missing file keys of a room" and "Issuing file keys". The answers gain
   entries for links, each marked as a link and named by the link id. A client that counts entries as members must skip
   them. Only rooms with a link are affected, and none exists today.
 - `private-rooms`, "Keys and file keys are not backed up". The sealed keys, proof hashes and wraps of links join the
   skipped stores. A restored portal keeps the links of private items as records that open nothing.
+- `private-rooms`, "Reading file keys and public keys of a file". `getEncryptionAccess` admits an anonymous request, so
+  that a visitor in a link session can call it. An anonymous request without such a session answers 403 instead of 401.
+  - Web client and SDKs: a caller that told a missing sign-in by 401 gets 403 on this route; the client signs in first.
 - `shared-links`, "Link settings by room type". For a private item the deny-download flag is refused instead of stored,
   the password is replaced by `passwordRequired`, and only the read access is offered. Ordinary items are not affected.
 - `shared-links`, "Deny-download on links combines with the VDR room setting". In a private Virtual Data Room with the
@@ -114,7 +117,7 @@ None.
 
 ## Deviations
 
-None of the rows of `openspec/deviations.md` is touched.
+PR4 (a restored private room cannot be opened) now covers the links of private items too: a restored link stays listed and opens nothing (scenario "Restored link"). No other row is touched.
 
 ## Out of scope
 

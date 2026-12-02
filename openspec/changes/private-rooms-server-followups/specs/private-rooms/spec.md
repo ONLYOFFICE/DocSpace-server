@@ -9,7 +9,7 @@ The old name says the keys play no part; after this change they decide who gets 
 
 ## MODIFIED Requirements
 
-Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `365d87fe60`:
+Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `f26adf1849`:
 
 > ### Requirement: Inviting requires a key
 >
@@ -20,6 +20,11 @@ Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `365d87fe60
 >
 > - **WHEN** a user without a key is invited, and then invited again after storing one
 > - **THEN** the first call is 403 and the second succeeds
+>
+> #### Scenario: Group or address without an account
+>
+> - **WHEN** a group, which an ordinary room accepts, or an e-mail address with no account is invited into a private room
+> - **THEN** the group is refused with a 4xx answer and nobody joins the room
 
 > ### Requirement: Leaving a private room revokes file keys
 >
@@ -132,6 +137,11 @@ A guest, who cannot hold a key, is always refused, though accepted in an ordinar
 
 - **WHEN** an owner who deleted their only key hands the room to a member who holds every file key
 - **THEN** `changeFileOwner` succeeds and the room has the new owner
+
+#### Scenario: Group or address without an account
+
+- **WHEN** a group, which an ordinary room accepts, or an e-mail address with no account is invited into a private room
+- **THEN** the group is refused with a 4xx answer and nobody joins the room
 
 ### Requirement: Leaving a private room revokes file keys
 

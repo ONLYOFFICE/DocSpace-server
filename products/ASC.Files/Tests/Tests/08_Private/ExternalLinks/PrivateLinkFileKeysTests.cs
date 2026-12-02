@@ -92,13 +92,16 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
         var room = await CreateRoomAsOwner();
         var working = await StoreFileLink(await UploadEncryptedFile(room.Id, "working.docx"), new LinkBody { PasswordRequired = false, ExpirationDate = InAWeek() });
         var expiringFile = await UploadEncryptedFile(room.Id, "expiring.docx");
-        var soon = DateTime.UtcNow.AddSeconds(20).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
-        var expiring = await StoreFileLink(expiringFile, new LinkBody { PasswordRequired = false, ExpirationDate = soon });
+        // The link has to be read once while it still works, so its lifetime covers one request on a busy stand; the
+        // read is checked to have ended before the expiration, so a slow stand fails here and not on the wrong assertion.
+        var expiresAt = DateTime.UtcNow.AddSeconds(45);
+        var expiring = await StoreFileLink(expiringFile, new LinkBody { PasswordRequired = false, ExpirationDate = expiresAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture) });
 
         var whileWorking = EntryOf(await RoomKeysJson(room.Id), expiring);
+        DateTime.UtcNow.Should().BeBefore(expiresAt, "the read while the link works has to end before it expires");
 
         // The link expires on the server's clock; read until it is gone or a deadline well past the expiration.
-        var deadline = DateTime.UtcNow.AddSeconds(60);
+        var deadline = expiresAt.AddSeconds(60);
         JsonElement keys;
         while (true)
         {

@@ -177,7 +177,7 @@ removal"; `file-sharing` "The Favorites section" (`addFavorites` answers `true` 
 ## Risks / Trade-offs
 
 - [Decision 5 revokes keys of a removal that later fails] -> the member stays and lacks keys until a member issues them
-  again; `getRoomMissingFileKeys` reports it. Recorded as deviation PR7, as the client asked (2026-11-23).
+  again; `getRoomMissingFileKeys` reports it. Recorded as deviation PR11, as the client asked (2026-11-23).
 - [Decision 10 hides private entries in every read while the app is off] -> a member who has an editor open loses it at
   the next request; this is what the app switch is for.
 - [Decision 9 turns ReadHistory off for encrypted files] -> the version history of an encrypted file is closed to its

@@ -1336,12 +1336,12 @@ public abstract class FilesController<T>(
     /// the call, encrypt the key for each recipient with the public key from `GET
     /// api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all other
     /// keys. Requires read access to the file and the right to create content in the room. Other callers get 403. The
-    /// call changes data. You can repeat it with the same body. If the file does not exist or is not in a private room,
-    /// the call also returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns
-    /// 404. A recipient may also be a working external link that covers the file. Take its id and public key from the
-    /// `isLink` entries of `GET api/2.0/privacyroom/{roomId}/access`. The call skips other recipients without read
-    /// access to the file, and links of other items or revoked links. It returns them in `skippedUserIds`. To read the
-    /// keys, use `GET api/2.0/files/{fileId}/access`.
+    /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also
+    /// returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns 404. A recipient
+    /// may also be a working external link that covers the file. Take its id and public key from the `isLink` entries
+    /// of `GET api/2.0/privacyroom/{roomId}/access`. The call skips other recipients without read access to the file,
+    /// and links of other items or revoked links. It returns them in `skippedUserIds`. To read the keys, use `GET
+    /// api/2.0/files/{fileId}/access`.
     /// </remarks>
     /// <summary>
     /// Set file encryption information

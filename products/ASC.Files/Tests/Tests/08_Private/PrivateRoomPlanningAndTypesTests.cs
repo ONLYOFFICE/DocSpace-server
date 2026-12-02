@@ -73,7 +73,7 @@ public class PrivateRoomPlanningAndTypesTests(AspireAppFixture fixture) : Privat
     /// <summary>
     /// A refused request must not leave a private room of that type behind. Public and Form filling rooms create an external
     /// link of their own, which a private room cannot have. The creation answered 403 after the room was saved, and the
-    /// room stayed (deviation PR9); the type is now checked first and the call answers 400 with nothing created.
+    /// room stayed (deviation PR7); the type is now checked first and the call answers 400 with nothing created.
     /// </summary>
     [Theory]
     [InlineData(RoomType.PublicRoom)]

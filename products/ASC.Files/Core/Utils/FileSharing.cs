@@ -726,17 +726,34 @@ public class FileSharingAceHelper(
             return;
         }
 
+        int deletedKeys;
         var fileDao = daoFactory.GetFileDao<T>();
-        var fileIds = await fileDao.GetFilesAsync(room.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true)
-            .Select(f => f.Id)
-            .ToListAsync();
+        if (room.Id is int internalRoomId && daoFactory.GetFileDao<int>() is FileDao internalFileDao)
+        {
+            // One statement for the whole room, without listing its files: an account leaving many rooms pays per room.
+            deletedKeys = await internalFileDao.DeleteFileKeysInRoomAsync(internalRoomId, userIds);
+        }
+        else
+        {
+            var fileIds = await fileDao.GetFilesAsync(room.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true)
+                .Select(f => f.Id)
+                .ToListAsync();
 
-        await fileDao.DeleteFileKeysAsync(fileIds, userIds);
+            deletedKeys = await fileDao.DeleteFileKeysAsync(fileIds, userIds);
+        }
 
         // Whoever leaves no longer manages the links either: the wraps of their secrets go, and the links stay.
         if (room is { SettingsPrivate: true, Id: int roomId })
         {
             await shareLinkKeyDao.DeleteSecretWrapsInRoomAsync(roomId, userIds);
+        }
+
+        // The record follows the file keys that were deleted, not the list read before: a member who held none gets no
+        // record, and of an API action and the Files worker revoking the keys of one account one after the other, only
+        // the first writes it. Two that run at the same moment may each delete part of the rows and both write it.
+        if (deletedKeys == 0)
+        {
+            return;
         }
 
         // the array overload records the revocation outside a request too (the Files worker revokes the keys of an account
@@ -826,14 +843,17 @@ public class FileSharingAceHelper(
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
             }
 
+            // The write loop takes the type of the user its entry names by id, also for an entry by address, whose id
+            // names no account as a rule; this pass does the same, so that whatever the loop refuses is refused before the
+            // revocation.
+            if (!FileSecurity.AvailableUserAccesses.TryGetValue(await userManager.GetUserTypeAsync(user ?? await userManager.GetUsersAsync(userId, false)), out var userAccesses)
+                || !userAccesses.Contains(w.Access))
+            {
+                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
+            }
+
             if (user != null)
             {
-                if (!FileSecurity.AvailableUserAccesses.TryGetValue(await userManager.GetUserTypeAsync(user), out var userAccesses)
-                    || !userAccesses.Contains(w.Access))
-                {
-                    throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
-                }
-
                 if (existedShare != null)
                 {
                     continue;
@@ -1114,7 +1134,9 @@ public class FileSharingAceHelper(
         }
         catch (Exception rollback)
         {
-            // The share record failure is what the caller has to see; a key row left behind opens nothing.
+            // The share record failure is what the caller has to see. A key row left behind for a new link opens nothing,
+            // since no share record names it; for a changed link it is the new key material under the old record, so the
+            // link opens only against the proof of the new secret until a repeated request writes the record again.
             logger.WarningPrivateLinkKeyRollbackFailed(linkId, rollback);
         }
     }
@@ -1301,9 +1323,11 @@ public class FileSharing(
         var canEditAccess = await fileSecurity.CanEditAccessAsync(entry);
         var canEditInternal = await fileSecurity.CanEditInternalAsync(entry);
         var canEditExpiration = await fileSecurity.CanEditExpirationAsync(entry);
-        await foreach (var record in fileSecurity.GetPureSharesAsync(entry, subjects))
+        var records = await fileSecurity.GetPureSharesAsync(entry, subjects).ToListAsync();
+        var linkMaterial = await GetPrivateLinkMaterialAsync(entry, records);
+        foreach (var record in records)
         {
-            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration);
+            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
         }
     }
 
@@ -1335,16 +1359,17 @@ public class FileSharing(
         offset = Math.Max(defaultAces.Count > 0 ? 0 : offset - allDefaultAces.Count, 0);
         count -= defaultAces.Count;
 
-        var records = fileSecurity.GetPureSharesAsync(entry, filterType, status, text, offset, count);
+        var records = await fileSecurity.GetPureSharesAsync(entry, filterType, status, text, offset, count).ToListAsync();
+        var linkMaterial = await GetPrivateLinkMaterialAsync(entry, records);
 
         foreach (var record in defaultAces)
         {
             yield return record;
         }
 
-        await foreach (var record in records)
+        foreach (var record in records)
         {
-            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration);
+            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
         }
     }
 
@@ -1466,7 +1491,9 @@ public class FileSharing(
             .GroupBy(r => r.Subject)
             .Select(g => g.OrderBy(r => r.Level)
                 .ThenBy(r => r.Level)
-                .ThenByDescending(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType)).FirstOrDefault());
+                .ThenByDescending(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType)).FirstOrDefault())
+            .ToList();
+        var linkMaterial = canReadLinks ? await GetPrivateLinkMaterialAsync(entry, records) : null;
 
         foreach (var r in records)
         {
@@ -1480,7 +1507,7 @@ public class FileSharing(
                 continue;
             }
 
-            var ace = await ToAceAsync(entry, r, canEditAccess, canEditInternal, canEditExpiration);
+            var ace = await ToAceAsync(entry, r, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
 
             if (ace.SubjectType == SubjectType.Group && ace.Id == Constants.LostGroupInfo.ID)
             {
@@ -1811,7 +1838,7 @@ public class FileSharing(
         return true;
     }
 
-    private async Task<AceWrapper> ToAceAsync<T>(FileEntry<T> entry, FileShareRecord<T> record, bool canEditAccess, bool canEditInternal, bool canEditExpiration)
+    private async Task<AceWrapper> ToAceAsync<T>(FileEntry<T> entry, FileShareRecord<T> record, bool canEditAccess, bool canEditInternal, bool canEditExpiration, PrivateLinkMaterial linkMaterial)
     {
         var w = new AceWrapper
         {
@@ -1887,19 +1914,53 @@ public class FileSharing(
         }
 
         // Only those who manage the room's links read them (FileSecurity), so the reader gets the wrap made for them.
-        if (room is { SettingsPrivate: true } && record.Options?.PasswordRequired != null &&
-            record.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink)
+        // The material of every link of the list was read in one batch before it (GetPrivateLinkMaterialAsync).
+        if (linkMaterial != null && linkMaterial.LinkIds.Contains(record.Subject))
         {
+            var wraps = linkMaterial.Wraps.GetValueOrDefault(record.Subject) ?? [];
             var currentId = authContext.CurrentAccount.ID;
-            var own = await shareLinkKeyDao.GetSecretWrapAsync(record.Subject, currentId);
-            w.OwnLinkSecretWrap = own?.ToSecretWrap();
-
-            var wrapped = await shareLinkKeyDao.GetSecretWrapUsersAsync(record.Subject);
-            w.ManagersWithoutLinkSecretWrap = [.. (await fileSharingHelper.GetLinkManagersAsync(room)).Where(id => !wrapped.Contains(id)).Order()];
+            w.OwnLinkSecretWrap = wraps.Find(r => r.UserId == currentId)?.ToSecretWrap();
+            w.ManagersWithoutLinkSecretWrap = [.. linkMaterial.Managers.Where(id => !wraps.Exists(r => r.UserId == id)).Order()];
+            w.LinkPublicKey = linkMaterial.PublicKeys.GetValueOrDefault(record.Subject);
         }
 
         return w;
     }
+
+    /// <summary>
+    /// The key material of the links of a private item among the records, read in one batch for the whole list: their
+    /// public keys, the wraps of their secrets, and who manages the room's links. Null when no record is such a link.
+    /// </summary>
+    private async Task<PrivateLinkMaterial> GetPrivateLinkMaterialAsync<T>(FileEntry<T> entry, IEnumerable<FileShareRecord<T>> records)
+    {
+        var linkIds = records
+            .Where(r => r is { Options.PasswordRequired: not null, SubjectType: SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
+            .Select(r => r.Subject)
+            .ToHashSet();
+
+        if (linkIds.Count == 0)
+        {
+            return null;
+        }
+
+        var room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(entry is Folder<T> folder ? folder.Id : entry.ParentId).FirstOrDefaultAsync(f => f.IsRoom);
+        if (room is not { SettingsPrivate: true })
+        {
+            return null;
+        }
+
+        return new PrivateLinkMaterial(
+            linkIds,
+            await shareLinkKeyDao.GetPublicKeysAsync(linkIds),
+            await shareLinkKeyDao.GetSecretWrapsOfLinksAsync(linkIds),
+            [.. await fileSharingHelper.GetLinkManagersAsync(room)]);
+    }
+
+    private sealed record PrivateLinkMaterial(
+        HashSet<Guid> LinkIds,
+        Dictionary<Guid, string> PublicKeys,
+        Dictionary<Guid, List<DbFilesShareLinkSecretWrap>> Wraps,
+        List<Guid> Managers);
 }
 
 public record AceProcessingResult<T>(bool Changed, string Warning, List<ProcessedItem<T>> ProcessedItems);

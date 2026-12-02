@@ -164,6 +164,89 @@ public class PrivateLinkGateTests(AspireAppFixture fixture) : PrivateLinkTestBas
         (await SendProof(link)).Should().Be(ExternalShareStatus.Ok);
     }
 
+    private async Task<int> RouteStatus(string route, int roomId, int fileId)
+    {
+        await _filesClient.Authenticate(Owner);
+        try
+        {
+            switch (route)
+            {
+                case "setEncryptionInfo":
+                    await WriteKeys(fileId, Owner.Id);
+                    return 200;
+                case "missingKeys":
+                    await GetMissing(roomId, Owner.Id);
+                    return 200;
+                case "upload":
+                    await _filesOperationsApi.CreateUploadSessionInFolderAsync(
+                        roomId, new SessionRequest($"{Guid.NewGuid()}.docx", 1024, encrypted: true), TestContext.Current.CancellationToken);
+                    return 200;
+                case "setLink":
+                    using (var response = await PutFileLink(fileId, new LinkBody()))
+                    {
+                        return (int)response.StatusCode;
+                    }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(route));
+            }
+        }
+        catch (ApiException exception)
+        {
+            return exception.ErrorCode;
+        }
+    }
+
+    /// <summary>While the app is off, the key and link routes of a private room refuse what they served a moment before.</summary>
+    [Theory]
+    [InlineData("setEncryptionInfo")]
+    [InlineData("missingKeys")]
+    [InlineData("upload")]
+    [InlineData("setLink")]
+    public async Task TheAppOff_RefusesTheKeyAndLinkRoutesOfAPrivateRoom(string route)
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "gated.docx");
+        (await RouteStatus(route, room.Id, fileId)).Should().Be(200);
+
+        await SetApp(false);
+        try
+        {
+            (await RouteStatus(route, room.Id, fileId)).Should().Be(403);
+        }
+        finally
+        {
+            await SetApp(true);
+        }
+    }
+
+    /// <summary>A signed stream address from the editor config, handed out while the app was on, serves nothing once it is off.</summary>
+    [Fact]
+    public async Task TheApp_ShutsAStreamAddressHandedOutBefore()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "streamed.docx");
+        var url = new Uri((await _filesApi.OpenEditFileAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Document.Url);
+
+        await _filesClient.Authenticate(null);
+        using (var before = await _filesClient.GetAsync(url.PathAndQuery, TestContext.Current.CancellationToken))
+        {
+            ((int)before.StatusCode).Should().Be(200);
+        }
+
+        await SetApp(false);
+        try
+        {
+            await _filesClient.Authenticate(null);
+            using var after = await _filesClient.GetAsync(url.PathAndQuery, TestContext.Current.CancellationToken);
+
+            ((int)after.StatusCode).Should().Be(404);
+        }
+        finally
+        {
+            await SetApp(true);
+        }
+    }
+
     [Fact]
     public async Task ThePrivateVdrRestriction_ShutsTheLinks_RefusesNewOnes_AndOpensThemAgain()
     {

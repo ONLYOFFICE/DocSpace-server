@@ -192,11 +192,15 @@ public class PrivateRoomGuestDemotionTests(AspireAppFixture fixture) : PrivacyRo
         (await WriteKeys(fileId, member.Id)).Should().BeEmpty();
         (await MemberIds(room.Id)).Should().Contain(member.Id);
 
+        const int roomRemoveUser = 5084;
+        (await AuditRecords(roomRemoveUser, member.Id)).Should().Be(0);
+
         await _peopleClient.Authenticate(Owner);
         await _profilesApi.UpdateMemberAsync(member.Id.ToString(), new UpdateMemberRequestDto(isUser: true), TestContext.Current.CancellationToken);
 
         (await _profilesApi.GetProfileByUserIdAsync(member.Id.ToString(), TestContext.Current.CancellationToken)).Response.IsVisitor.Should().BeTrue();
         (await MemberIds(room.Id)).Should().NotContain(member.Id);
+        (await PollUntil(() => AuditRecords(roomRemoveUser, member.Id), count => count > 0)).Should().Be(1, "leaving the room is recorded as the removal of a member");
         (await FileKeyRows(member.Id)).Should().Be(0);
         (await KeyPairRows(member.Id)).Should().Be(0);
     }

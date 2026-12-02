@@ -13,7 +13,7 @@ test, code or live evidence found — flagged).
 Nearly every permission suite of the Files tests creates a *Custom* room (`CreateCustomRoom`), so it is
 evidence for `room-role-permissions`, not for this spec; such rows below are marked "(Custom-room analogue)"
 and count as CODE-ONLY: the role check is the same `FileSecurity` path for every room type, the room type
-only selects the role set (`products/ASC.Files/Core/Core/Security/FileSecurity.cs:220-228`, VDR entry of
+only selects the role set (`products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses`, VDR entry of
 `AvailableRoomAccesses`: Room manager, Content creator, Editor, Viewer, Form Filler). The theory data
 `03_Rooms/RoomAccessData.cs:57-72, 150-152` (VDR access sets) exists but has no consumer. The message
 "The role is not available for this user type" (`FilesCommonResource.resx:331`) is never asserted. Where

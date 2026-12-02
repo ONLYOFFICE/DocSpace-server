@@ -59,6 +59,16 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
             .ToListAsync();
     }
 
+    /// <summary>The working external links set on the given rooms themselves, for a listing of rooms.</summary>
+    public async Task<List<ShareLinkInRoom>> GetWorkingLinksOnRoomsAsync(IEnumerable<int> roomIds)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.ShareLinksOnRoomsAsync(tenantManager.GetCurrentTenantId(), roomIds)
+            .Where(r => r.Options is not { IsExpired: true })
+            .ToListAsync();
+    }
+
     /// <summary>
     /// Stores the key material of a link, replacing what the link had. The public key of an existing link is checked by
     /// the caller before this call.
@@ -104,6 +114,24 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
         await filesDbContext.SaveChangesAsync();
     }
 
+    /// <summary>The public keys of the given links that hold key material, by link id.</summary>
+    public async Task<Dictionary<Guid, string>> GetPublicKeysAsync(IEnumerable<Guid> linkIds)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.ShareLinkKeysAsync(tenantManager.GetCurrentTenantId(), linkIds).ToDictionaryAsync(r => r.LinkId, r => r.PublicKey);
+    }
+
+    /// <summary>Every wrap of the secrets of the given links, grouped by link id.</summary>
+    public async Task<Dictionary<Guid, List<DbFilesShareLinkSecretWrap>>> GetSecretWrapsOfLinksAsync(IEnumerable<Guid> linkIds)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var wraps = await filesDbContext.ShareLinkSecretWrapsOfLinksAsync(tenantManager.GetCurrentTenantId(), linkIds).ToListAsync();
+
+        return wraps.GroupBy(r => r.LinkId).ToDictionary(g => g.Key, g => g.ToList());
+    }
+
     /// <summary>The wrap of a link's secret made for one user, or null.</summary>
     public async Task<DbFilesShareLinkSecretWrap> GetSecretWrapAsync(Guid linkId, Guid userId)
     {
@@ -122,9 +150,9 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
 
     /// <summary>
     /// Deletes the wraps of the secrets of every link of a private room, of its folders and files, made for the given
-    /// users: those who stop managing the room's links. The links themselves stay.
+    /// users: those who stop managing the room's links, and returns how many it deleted. The links themselves stay.
     /// </summary>
-    public async Task DeleteSecretWrapsInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    public async Task<int> DeleteSecretWrapsInRoomAsync(int roomId, IEnumerable<Guid> userIds)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -132,13 +160,16 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
         var linkIds = await filesDbContext.ShareLinksInRoomAsync(tenantId, roomId).Select(r => r.LinkId).ToListAsync();
         if (linkIds.Count == 0)
         {
-            return;
+            return 0;
         }
 
+        var deleted = 0;
         foreach (var userId in userIds)
         {
-            await filesDbContext.DeleteShareLinkSecretWrapsOfUserAsync(tenantId, linkIds, userId);
+            deleted += await filesDbContext.DeleteShareLinkSecretWrapsOfUserAsync(tenantId, linkIds, userId);
         }
+
+        return deleted;
     }
 
     /// <summary>

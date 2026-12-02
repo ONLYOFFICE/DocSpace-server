@@ -176,6 +176,41 @@ public class PrivateRoomRefusalEffectsTests(AspireAppFixture fixture) : PrivacyR
     }
 
     [Fact]
+    public async Task RefusedRoleByAddress_RevokesNobodysKeys()
+    {
+        // The same request with a role the account's user type cannot hold, given by the address of an account that holds
+        // keys: the refusal has to come from the check pass, before the revocation, not from the write loop after it.
+        var leaving = await InviteWithKeys(EmployeeType.User);
+        var byAddress = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "Encrypted.docx");
+        await InviteToRoom(room.Id, leaving, FileShare.Read);
+        (await WriteKeys(fileId, leaving.Id)).Should().BeEmpty();
+
+        const string keyRows = "SELECT COUNT(*) FROM files_file_keys WHERE user_id = @user;";
+        (await CountRows(keyRows, ("@user", leaving.Id.ToString()))).Should().Be(1);
+
+        await _filesClient.Authenticate(Owner);
+        var exception = await Assert.ThrowsAsync<ApiException>(() => _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations =
+                [
+                    new RoomInvitation { Email = byAddress.Email, Access = FileShare.RoomManager },
+                    new RoomInvitation { Id = leaving.Id, Access = FileShare.None }
+                ],
+                Notify = false
+            },
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        (await CountRows(keyRows, ("@user", leaving.Id.ToString()))).Should().Be(1, "a refused request revokes nobody's keys");
+        (await _roomsApi.GetRoomSecurityInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response
+            .Should().Contain(s => s.SharedToUser != null && s.SharedToUser.Id == leaving.Id);
+    }
+
+    [Fact]
     public async Task GroupRecordFromBeforeTheRule_IsRevoked()
     {
         // A group can no longer be invited, so its record is planted the way an older release stored it; the request

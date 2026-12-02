@@ -13,7 +13,7 @@ The old name says no link exists; after this change a link with key material doe
 
 ## MODIFIED Requirements
 
-Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `2029af1663`:
+Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `f26adf1849`:
 
 > ### Requirement: No links to a private room
 >
@@ -77,6 +77,13 @@ Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `2029af1663
 >
 > - **WHEN** nobody named can read the file
 > - **THEN** nothing is stored and `getFileHistory` has no entry for it
+>
+> #### Scenario: Caller who may not add content
+>
+> - **WHEN** a Read member, a removed member, a member of another private room, or anybody for a file of an archived private room
+>   calls `setEncryptionInfo`
+> - **THEN** the answer is 403 and no key is stored; a member raised to Content creator may issue keys, and lowered to Read again
+>   may not
 
 > ### Requirement: Keys and file keys are not backed up
 >
@@ -86,6 +93,28 @@ Current texts, quoted from `openspec/specs/private-rooms/spec.md` at `2029af1663
 >
 > - **WHEN** the backed-up tables are compared with the schema
 > - **THEN** both stores are on the list of intentionally skipped tables
+
+> ### Requirement: Reading file keys and public keys of a file
+>
+> `getEncryptionInfo` SHALL return the caller's own key pair and their own wrapped file keys only, and MUST answer 403 to a removed
+> member or a member of another private room. `getEncryptionAccess` (`files/file/{fileId}/publickeys`) SHALL list the public key of
+> every member who holds one, with `privateKeyEnc` in the caller's own entry only.
+>
+> #### Scenario: Refused public keys
+>
+> - **WHEN** `getEncryptionAccess` is called anonymously, by a caller who is not a member of the file's room, for an unknown file or
+>   for a file outside a private room
+> - **THEN** the answer is 401, 403, 404 or 415 respectively
+>
+> #### Scenario: Member reads
+>
+> - **WHEN** a Read member asks for the public keys of a file in their room
+> - **THEN** every member's public key is listed and only the caller's entry carries `privateKeyEnc`
+>
+> #### Scenario: Not a member
+>
+> - **WHEN** a user who is not a member of the room asks
+> - **THEN** the answer is 403 and carries no member's public key
 
 ### Requirement: Links of a private item need key material
 
@@ -188,6 +217,13 @@ call. A write that stores something is recorded in the file's history; one that 
 - **WHEN** nobody named can read the file
 - **THEN** nothing is stored and `getFileHistory` has no entry for it
 
+#### Scenario: Caller who may not add content
+
+- **WHEN** a Read member, a removed member, a member of another private room, or anybody for a file of an archived private room
+  calls `setEncryptionInfo`
+- **THEN** the answer is 403 and no key is stored; a member raised to Content creator may issue keys, and lowered to Read again
+  may not
+
 ### Requirement: Keys and file keys are not backed up
 
 A portal backup MUST NOT contain the personal key pairs, the wrapped file keys, nor the key material of links: their sealed
@@ -202,6 +238,29 @@ keys, proof hashes and the wraps of their secrets.
 
 - **WHEN** a portal with a link of a private item is restored from a backup
 - **THEN** the link opens nothing: a visitor's proof is answered as for an invalid link
+
+### Requirement: Reading file keys and public keys of a file
+
+`getEncryptionAccess` (`files/file/{fileId}/publickeys`) admits an anonymous request, for the visitor of a link in its link
+session. `getEncryptionInfo` SHALL return the caller's own key pair and their own wrapped file keys only, and MUST answer
+403 to a removed member or a member of another private room. `getEncryptionAccess` SHALL list the public key of every
+member who holds one, with `privateKeyEnc` in the caller's own entry only.
+
+#### Scenario: Refused public keys
+
+- **WHEN** `getEncryptionAccess` is called anonymously without a link session, by a caller who is not a member of the
+  file's room, for an unknown file or for a file outside a private room
+- **THEN** the answer is 403, 403, 404 or 415 respectively
+
+#### Scenario: Member reads
+
+- **WHEN** a Read member asks for the public keys of a file in their room
+- **THEN** every member's public key is listed and only the caller's entry carries `privateKeyEnc`
+
+#### Scenario: Not a member
+
+- **WHEN** a user who is not a member of the room asks
+- **THEN** the answer is 403 and carries no member's public key
 
 ## ADDED Requirements
 
@@ -363,10 +422,10 @@ request carrying `password` for such a link MUST be refused with 400.
 
 ### Requirement: A link of a private item is served against its proof
 
-`applyExternalSharePassword` called with `proof`, the base64 of 32 bytes, SHALL open the link session and answer
-`linkPrivateKeyEnc` only when SHA-256 of those 32 bytes equals `linkProofHash`. Without that session
+`applyExternalSharePassword` called with `proof` SHALL open the link session and answer `linkPrivateKeyEnc` only when
+SHA-256 of the 32 bytes it encodes equals `linkProofHash`. Without that session
 `getExternalShareData`, `getEncryptionAccess` and the file content MUST answer as for a link that requires a password,
-and `getExternalShareData` SHALL mark the link as private. Wrong proofs SHALL be counted and blocked as wrong passwords.
+except to a signed-in member reading a link of the room itself, and `getExternalShareData` SHALL mark the link as private. Wrong proofs SHALL be blocked as wrong passwords.
 
 #### Scenario: Valid proof
 
@@ -518,13 +577,14 @@ portal's policy.
 
 #### Scenario: Portal with extra domains
 
-- **WHEN** the portal's CSP settings list a domain and a visitor loads the page of a link of a private item
-- **THEN** the Content-Security-Policy of that answer does not list the domain
+- **WHEN** the portal's CSP settings list a domain and `GET security/csp` is read
+- **THEN** `privateLinkHeader` does not list the domain, while `header`, the policy of every other page, lists it
 
-#### Scenario: Other pages
+#### Scenario: The page itself
 
-- **WHEN** the same portal serves any other page
-- **THEN** its Content-Security-Policy lists the domain as before
+- **WHEN** a visitor loads the page of a link of a private item before the proxy serves it with `privateLinkHeader`
+  (task 3.9)
+- **THEN** the page gets the portal's policy
 
 ### Requirement: The secret of a link is wrapped for those who manage links
 

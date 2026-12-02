@@ -61,17 +61,20 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
+    private const int PrivateWebhookTargetPort = 18091;
+
     /// <summary>
     /// A target that answers every request with 200, for a subscription whose journal is read from the database: the
     /// subscription is saved only when its address answers the HEAD probe. It listens on the loopback alias the
-    /// integration-test blacklist leaves open (<c>Constants.WebhookReceiverHost</c>), on a port of its own, so it
-    /// does not collide with the receiver of the Web.Api suite when both suites run at once.
+    /// integration-test blacklist leaves open (<c>Constants.WebhookReceiverHost</c>), on the port this run draws for it
+    /// (<c>HostPorts.Of</c>), so neither the receiver of the Web.Api suite nor another run of this suite takes it. A run
+    /// in the docker mode takes the fixed port 18091, as it takes every other one, and runs alone.
     /// </summary>
     private static readonly Lazy<WireMock.Server.WireMockServer> _webhookTarget = new(() =>
     {
         var server = WireMock.Server.WireMockServer.Start(new WireMock.Settings.WireMockServerSettings
         {
-            Urls = [$"http://{ASC.AppHost.Configuration.Constants.WebhookReceiverHost}:18091"]
+            Urls = [$"http://{ASC.AppHost.Configuration.Constants.WebhookReceiverHost}:{ASC.AppHost.Configuration.HostPorts.Of(PrivateWebhookTargetPort)}"]
         });
 
         server.Given(WireMock.RequestBuilders.Request.Create().UsingAnyMethod())

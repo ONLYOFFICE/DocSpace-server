@@ -283,8 +283,8 @@ public class FilesSettingsDto
     public bool ExternalShare { get; set; }
 
     /// <summary>
-    /// Whether external links of items in private rooms may be created and opened in this portal. Set portal-wide by an
-    /// administrator, separately from `externalShare`; while it is false, the links stored before stay and open nothing.
+    /// Whether external links of items in private rooms may be created and opened in this portal. Set portal-wide by a
+    /// DocSpace admin, separately from `externalShare`; while it is false, the links stored before stay and open nothing.
     /// </summary>
     /// <example>true</example>
     public bool PrivateRoomLinks { get; set; }

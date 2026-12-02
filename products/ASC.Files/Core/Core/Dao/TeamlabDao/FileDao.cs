@@ -2649,12 +2649,21 @@ internal class FileDao(
             .ToListAsync();
     }
 
-    public async Task DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public async Task<int> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+        return await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+    }
+
+    /// <summary>Removes the keys the users hold for the files of a room, at any depth, and returns how many it removed.</summary>
+    public async Task<int> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, userIds);
     }
 
     public async Task DeleteFileKeysAsync(Guid userId)

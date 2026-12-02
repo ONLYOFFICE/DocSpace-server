@@ -33,7 +33,7 @@ Revision 2026-11-20 (`ecb2d0849a`): an AI project's member role is Content creat
 Room manager access is lowered to Content creator for a User, and Read is refused with 403
 (`AiProjectRolesTests.cs:46-60`). The AI-project guest check of FS is now at `:285-291`.
 
-Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs:255-261`, 403 asserted by
+Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`, 403 asserted by
 `AiProjectInvitationLinkTests.cs:44-63`) and offers Content creator only; the scenario "Joining an AI project
 through its link" is removed.
 
@@ -130,7 +130,7 @@ through its link" is removed.
 | Room manager role for User / Guest → 403, not added | RoomSharePermissionsTests.cs:218-237 | TEST-CONFIRMED [run: PASS] |
 | Room admin inviting a foreign guest → empty result — referenced from `room-role-permissions` | RoomSharePermissionsTests.cs:143-161 | TEST-CONFIRMED [run: PASS] |
 | Guest to an AI agent as Room manager / Content creator → 403 | FS:278-283; release notes v3.6 | CODE-ONLY |
-| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs:255-261` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
+| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
 | Invisible subjects and notification: subject the caller cannot see is dropped | VRC `SetRoomSecurity` wrappers filter (`CanUserViewAnotherUserAsync`); yaml `setRoomSecurity` | CODE-ONLY |
 | Group as subject | FS:154-167 (subject type resolved to Group), 460-466 (group members); `products/ASC.People/Tests/Tests/BaseTest.cs:183-197` helper "user or a group"; release notes v2.5; an AI project refuses a group with any access (403): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:65 | CODE-ONLY (the AI project refusal: TEST-CONFIRMED, not run yet) |
 | `notify` emails existing accounts that gained access, with `message` | FS:449-479 (`SendEmailRoomInviteExistingUserAsync`); yaml `RoomInvitationRequest.notify/message` | CODE-ONLY |
@@ -186,7 +186,7 @@ The AI-project test above is the only integration test that sends an `email` ent
 | Missing `linkType` → invitation link | RoomLinkCreateTests.cs:201-214 | TEST-CONFIRMED [run: PASS] |
 | Missing access → no link | RoomLinkCreateTests.cs:218-231 | TEST-CONFIRMED [run: PASS] |
 | Custom / Public / Collaboration / VDR lifecycle | RoomLinkCreateTests.cs:297-324 | TEST-CONFIRMED [run: PASS] |
-| AI project: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiHub/AiProjectInvitationLinkTests.cs:44-63; `FileSecurity.cs:255-261` (no `InvitationLink` entry for the AI project); FS:196-200 | TEST-CONFIRMED [run: PASS] |
+| AI project: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiHub/AiProjectInvitationLinkTests.cs:44-63; `FileSecurity.cs::AvailableRoomAccesses` (no `InvitationLink` entry for the AI project); FS:196-200 | TEST-CONFIRMED [run: PASS] |
 | Form filling room: invitation link with FillForms / ContentCreator created (200), second one 403 "exceed 1", Read 403 "role not available" | live run 2026-10-04 (scratchpad live-roles/report.md, scenario 13); the test RoomLinkCreateTests.cs:387-404 sends access Read only, so its 403 is the role check, not a ban on invitation links | TEST-CONFIRMED [run: PASS] (Read half) / LIVE-RUN (FillForms half) |
 | Not the primary link | FT/03_Rooms/Links/RoomLinkPrimaryTests.cs:118-134 | TEST-CONFIRMED [run: PASS] |
 

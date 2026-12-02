@@ -35,8 +35,12 @@
 ## 2. Keys of a file and reassignment
 
 - [x] 2.1 List the room owner and only a member creator in `getEncryptionAccess` (decision 6); tests for "Who receives the
-  keys of a file" (new owner, creator removed, groups absent), next to `EncryptionInfoAccessTests.cs:44,59,77`.
+  keys of a file" (new owner, creator removed), next to `EncryptionInfoAccessTests.cs`. Groups absent: task 2.1a.
   - Run 2026-11-20: `T/PrivateRoomFileKeysTests.cs:252`, `:267` (new owner listed, creator who left not listed, owner listed) pass. Groups are dropped as before; no test of its own.
+- [x] 2.1a A test that a group record planted on a private room the way an older release stored it lists no member of the
+  group in `getEncryptionAccess`.
+  - 2026-12-01: `T/PrivateRoomPublicKeysTests.cs::AGroupRecordFromBeforeTheRule_ListsNoMemberOfTheGroup` plants the record by
+    SQL, as `PrivateRoomRefusalEffectsTests::GroupRecordFromBeforeTheRule_IsRevoked` does, beside a direct member.
 - [x] 2.2 Split private rooms off in `ReassignRoomsAsync` and report the kept ones in `keptPrivateRoomIds` of the removal progress, with its
   OpenAPI property text (decision 7, `.claude/rules/openapi-dto-docs.md`);
   check whether `ReassignProgressItem` moves rooms too and apply the same rule if it does.
@@ -124,6 +128,8 @@
   touch.
   - 2026-11-20: PR2 moved to "Closed by v4.1.0" as FIXED `a77956ac1c`, with the two Favorites tests of
     `T/PrivateRoomContentGatesTests.cs` (run 2026-11-20, green).
+  - 2026-12-01: the PR2 row of `openspec/specs/private-rooms/verification.md` records the fix and names both tests; the
+    note below, written before the register row, no longer holds for it.
   - 2026-11-20: the moved citations of `openspec/specs/private-rooms/verification.md` are updated, and the rows whose cited tests now assert the new behaviour say so. PR2 is not marked fixed yet: the register records a fix with its commit.
 - [x] 7.2 Re-check the touched specs with `openspec validate --specs --no-interactive` and run
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`; no operation of
@@ -195,5 +201,5 @@
     `T/PrivacyRoomKeyAuditTests.cs` covers the three key routes. prove-red.sh --patch: RED as expected, 1 of 3 failed
     without the change (the other two are the ownership cases of the class).
 - [x] 11.3 Record the case left by client item 1.8 (the access record fails after the file keys were revoked, so the
-  member stays in the room without keys) as deviation PR7 in `openspec/deviations.md`.
-  - 2026-11-23: row PR7 under "Access and integrity".
+  member stays in the room without keys) as deviation PR11 in `openspec/deviations.md`.
+  - 2026-11-23: row PR7 under "Access and integrity"; renumbered PR11 on 2026-12-01, since the base had published PR7 and PR8 for other rows.

@@ -74,8 +74,8 @@ public class TaskProgressResponseDto
 
     /// <summary>
     /// The IDs of the private rooms that a data deletion or transfer left with the account it took the data from. An
-    /// empty list means that every room moved; null means that the job has not handed the rooms over yet, or hands
-    /// over no rooms.
+    /// empty list means that every room moved. The field is absent while the job has not handed the rooms over yet, and
+    /// for a job that hands over no rooms.
     /// </summary>
     /// <example>[1567, 1590]</example>
     public List<int> KeptPrivateRoomIds { get; set; }

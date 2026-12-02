@@ -33,7 +33,7 @@ it is merged yet. This change takes the items that belong to the server's own co
 - **BREAKING** Disabling a user (`updateMember`, `updateUserStatus`, `deleteProfile`) deletes their file keys, with an audit
   record; disabling the owner of a private room is refused with 403 until the room has another owner. An account disabled
   any other way (an LDAP synchronization) loses its file keys too, shortly after, through the Files worker.
-- **BREAKING** A user made a guest (`startUserTypeUpdate`) leaves every private room: their own private rooms go to the
+- **BREAKING** A user made a guest (`startUserTypeUpdate`, or `updateMember` with `isUser`) leaves every private room: their own private rooms go to the
   recipient, their file keys and key pair are deleted, and the audit trail records the deleted keys. If the recipient
   cannot open a room they would get, the call answers 403 before anything changes. The refusals about owned private
   rooms carry an `error.type` of their own.
@@ -98,6 +98,9 @@ room, and the new rules for private rooms are added to `private-rooms`.
   - Web client: it already hides these actions for encrypted files; the client change drops its own checks after this.
 - `private-rooms`, "The section follows the app". With the app off, room lists, room creation and direct reads of private
   entries change from served to refused; turning the app on serves everything as before. Nothing is deleted.
+- `people-and-groups`, "Starting a data removal". A private room of the removed user goes to the Owner only when the Owner
+  holds an encryption key and nobody nearer does; otherwise it follows "A deleted user's private room goes to someone
+  holding a key". Ordinary rooms still pass to the Owner.
 - `people-and-groups`, "Disabling and re-enabling accounts" (no text change). Disabling a member now deletes their file keys,
   and disabling the owner of a private room answers 403, with a message naming the rooms. A re-enabled user keeps rooms and key pair, but gets file keys only
   when a member issues them again.
@@ -116,7 +119,7 @@ room, and the new rules for private rooms are added to `private-rooms`.
 
 - PR2 ("A private room or its subfolder can be added to Favorites") is fixed by this change.
 - PR6 (titles in letters in the default culture) is kept: translators add the resources.
-- PR7 (a member left in a private room without file keys when the access record fails after the revocation) is added
+- PR11 (a member left in a private room without file keys when the access record fails after the revocation) is added
   by this change, at the client's request of 2026-11-23: the order of decision 5 chooses that state over a former
   member who keeps keys.
 

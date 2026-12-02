@@ -258,8 +258,7 @@ public class FileShareDtoHelper(
     GroupSummaryDtoHelper groupSummaryDtoHelper,
     UserManager userManager,
     EmployeeFullDtoHelper employeeWrapperFullHelper,
-    ApiDateTimeHelper apiDateTimeHelper,
-    ShareLinkKeyDao shareLinkKeyDao)
+    ApiDateTimeHelper apiDateTimeHelper)
 {
     public async Task<FileShareDto> Get(AceWrapper aceWrapper)
     {
@@ -313,7 +312,7 @@ public class FileShareDtoHelper(
                 if (aceWrapper.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink &&
                     aceWrapper.FileShareOptions?.PasswordRequired != null)
                 {
-                    result.SharedLink.LinkPublicKey = (await shareLinkKeyDao.GetAsync(aceWrapper.Id))?.PublicKey;
+                    result.SharedLink.LinkPublicKey = aceWrapper.LinkPublicKey;
                     result.SharedLink.LinkSecretWrap = aceWrapper.OwnLinkSecretWrap?.Map();
                     result.SharedLink.ManagersWithoutLinkSecretWrap = aceWrapper.ManagersWithoutLinkSecretWrap;
                 }

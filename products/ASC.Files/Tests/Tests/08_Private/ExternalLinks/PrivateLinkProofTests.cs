@@ -104,13 +104,16 @@ public class PrivateLinkProofTests(AspireAppFixture fixture) : PrivateLinkTestBa
     {
         await _filesClient.Authenticate(null);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/2.0/files/{folderId}");
-        request.Headers.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, token);
-        request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies));
+        try
+        {
+            await CallOnLink(token, cookies, () => _foldersApi.GetFolderByFolderIdAsync(folderId, cancellationToken: TestContext.Current.CancellationToken));
 
-        using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
-
-        return response.StatusCode;
+            return HttpStatusCode.OK;
+        }
+        catch (ApiException exception)
+        {
+            return (HttpStatusCode)exception.ErrorCode;
+        }
     }
 
     private async Task<(int FolderId, string Token, Proof Proof, string SealedKey)> FolderLinkWithProof(Proof? proof = null)
@@ -228,7 +231,10 @@ public class PrivateLinkProofTests(AspireAppFixture fixture) : PrivateLinkTestBa
         vdr.LinkPrivateKeyEnc.Should().BeNull();
     }
 
-    /// <summary>Reads the keys of a file anonymously on a link token, with the cookies of a session.</summary>
+    /// <summary>
+    /// Reads the keys of a file anonymously on a link token, with the cookies of a session. Raw JSON: the published SDK's
+    /// <c>EncryptionKeyDto</c> has no <c>isLink</c> and <c>fileKeyEnc</c> yet (task 7.3 of the change regenerates it).
+    /// </summary>
     private async Task<(HttpStatusCode Status, JsonElement Keys)> VisitorKeys(int fileId, string token, IEnumerable<string> cookies)
     {
         await _filesClient.Authenticate(null);
@@ -333,6 +339,7 @@ public class PrivateLinkProofTests(AspireAppFixture fixture) : PrivateLinkTestBa
 
         await _filesClient.Authenticate(visitor);
         var session = await OpenLinkSession(token, proof);
+        // Raw JSON for the same reason as VisitorKeys: the published SDK's model has no link fields yet.
         using var request = new HttpRequestMessage(HttpMethod.Get, $"api/2.0/files/file/{fileId}/publickeys");
         request.Headers.TryAddWithoutValidation(HttpRequestExtensions.RequestTokenHeader, token);
         request.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", session));

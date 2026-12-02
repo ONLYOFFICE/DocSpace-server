@@ -65,17 +65,53 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
 
     private async Task<Visit> VisitAsNonMember() => await VisitFolderLink(await InviteContact(EmployeeType.RoomAdmin));
 
-    private async Task<(HttpStatusCode Status, JsonElement Answer, string Text)> Send(Visit visit, HttpMethod method, string path, object? body = null, bool withSession = true)
+    /// <summary>
+    /// Calls the API through the SDK as the visitor, on the link token and, unless told otherwise, with the cookie of the
+    /// link session, and returns the status code: 200 for an answer, the code of the refusal otherwise.
+    /// </summary>
+    private async Task<(HttpStatusCode Status, T? Answer, string Text)> OnLink<T>(Visit visit, Func<Task<T>> call, bool withSession = true)
     {
         await _filesClient.Authenticate(visit.Visitor);
-        using var response = await SendOnLink(method, path, visit.Token, withSession ? visit.Session : [], body);
-        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var answer = response.StatusCode == HttpStatusCode.OK && text.Length > 0
-            ? JsonSerializer.Deserialize<JsonElement>(text).GetProperty("response").Clone()
-            : default;
 
-        return (response.StatusCode, answer, text);
+        try
+        {
+            return (HttpStatusCode.OK, await CallOnLink(visit.Token, withSession ? visit.Session : [], call), "");
+        }
+        catch (ApiException exception)
+        {
+            return ((HttpStatusCode)exception.ErrorCode, default, exception.ErrorContent!.ToString()!);
+        }
     }
+
+    private Task<(HttpStatusCode Status, ConfigurationDto? Answer, string Text)> OpenEdit(Visit visit, bool edit = false, bool withSession = true) =>
+        OnLink(visit, async () => (await _filesApi.OpenEditFileAsync(visit.FileId, edit: edit ? true : null, cancellationToken: TestContext.Current.CancellationToken)).Response, withSession);
+
+    private Task<(HttpStatusCode Status, ChunkedUploadSessionDto? Answer, string Text)> StartUpload(Visit visit) =>
+        OnLink(visit, async () => (await _filesOperationsApi.CreateUploadSessionInFolderAsync(
+            visit.FolderId, new SessionRequest($"{Guid.NewGuid()}.docx", 1024, encrypted: true), TestContext.Current.CancellationToken)).Response);
+
+    private Task<(HttpStatusCode Status, FolderDto? Answer, string Text)> CreateFolder(Visit visit) =>
+        OnLink(visit, async () => (await _foldersApi.CreateFolderAsync(visit.FolderId, new CreateFolder("Visitor folder"), TestContext.Current.CancellationToken)).Response);
+
+    private Task<(HttpStatusCode Status, FileDto? Answer, string Text)> Rename(Visit visit) =>
+        OnLink(visit, async () => (await _filesApi.UpdateFileAsync(visit.FileId, new UpdateFileRequest(title: "renamed.docx"), TestContext.Current.CancellationToken)).Response);
+
+    private Task<(HttpStatusCode Status, List<FileOperationDto>? Answer, string Text)> Delete(Visit visit) =>
+        OnLink(visit, async () => (await _filesOperationsApi.DeleteBatchItemsAsync(
+            new DeleteBatchRequestDto(fileIds: [new DeleteBatchRequestDtoAllOfFileIds(visit.FileId)], immediately: true), TestContext.Current.CancellationToken)).Response);
+
+    private Task<(HttpStatusCode Status, List<FileOperationDto>? Answer, string Text)> Move(Visit visit) =>
+        OnLink(visit, async () => (await _filesOperationsApi.MoveBatchItemsAsync(new BatchRequestDto
+        {
+            FileIds = [new(visit.FileId)],
+            FolderIds = [],
+            DestFolderId = new(visit.RoomId),
+            ConflictResolveType = FileConflictResolveType.Skip
+        }, TestContext.Current.CancellationToken)).Response);
+
+    private Task<(HttpStatusCode Status, FileShareDto? Answer, string Text)> SetOwnLink(Visit visit) =>
+        OnLink(visit, async () => (await _filesApi.SetFileExternalLinkAsync(
+            visit.FileId, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response);
 
     private async Task<FileDto> FileAsOwner(int fileId)
     {
@@ -84,23 +120,19 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
         return (await _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
     }
 
-    private static string ModeOf(JsonElement config) => config.GetProperty("editorConfig").GetProperty("mode").GetString()!;
-
-    private static object UploadBody => new { fileName = $"{Guid.NewGuid()}.docx", fileSize = 1024, encrypted = true };
-
     [Fact]
     public async Task Visitor_OpensTheDocumentForViewing_OnThePublicAddress()
     {
         var visit = await VisitFolderLink();
 
-        var (status, config, _) = await Send(visit, HttpMethod.Get, $"api/2.0/files/file/{visit.FileId}/openedit");
+        var (status, config, _) = await OpenEdit(visit);
         await _filesClient.Authenticate(Owner);
         var ownerUrl = (await _filesApi.OpenEditFileAsync(visit.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Document.Url;
 
         status.Should().Be(HttpStatusCode.OK);
-        ModeOf(config).Should().Be("view");
-        config.GetProperty("document").GetProperty("permissions").GetProperty("edit").GetBoolean().Should().BeFalse();
-        new Uri(config.GetProperty("document").GetProperty("url").GetString()!).Authority
+        config!.EditorConfig.Mode.Should().Be("view");
+        config.Document.Permissions.Edit.Should().BeFalse();
+        new Uri(config.Document.Url).Authority
             .Should().Be(new Uri(ownerUrl).Authority, "the browser downloads the ciphertext from the address a member gets");
     }
 
@@ -109,10 +141,10 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitFolderLink();
 
-        var (status, config, _) = await Send(visit, HttpMethod.Get, $"api/2.0/files/file/{visit.FileId}/openedit?edit=true");
+        var (status, config, _) = await OpenEdit(visit, edit: true);
 
         status.Should().Be(HttpStatusCode.OK);
-        ModeOf(config).Should().Be("view");
+        config!.EditorConfig.Mode.Should().Be("view");
     }
 
     [Fact]
@@ -120,11 +152,11 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitFolderLink();
 
-        var upload = await Send(visit, HttpMethod.Post, $"api/2.0/files/{visit.FolderId}/upload/create_session", UploadBody);
-        var folder = await Send(visit, HttpMethod.Post, $"api/2.0/files/folder/{visit.FolderId}", new { title = "Visitor folder" });
-        var rename = await Send(visit, HttpMethod.Put, $"api/2.0/files/file/{visit.FileId}", new { title = "renamed.docx" });
-        var delete = await Send(visit, HttpMethod.Put, "api/2.0/files/fileops/delete", new { fileIds = new[] { visit.FileId }, immediately = true });
-        var link = await Send(visit, HttpMethod.Put, $"api/2.0/files/file/{visit.FileId}/links", new LinkBody());
+        var upload = await StartUpload(visit);
+        var folder = await CreateFolder(visit);
+        var rename = await Rename(visit);
+        var delete = await Delete(visit);
+        var link = await SetOwnLink(visit);
 
         // Only the rename is open without signing in, and the file security refuses it; the others need an account.
         new[] { upload.Status, folder.Status, rename.Status, delete.Status, link.Status }
@@ -137,10 +169,10 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, config, _) = await Send(visit, HttpMethod.Get, $"api/2.0/files/file/{visit.FileId}/openedit?edit=true");
+        var (status, config, _) = await OpenEdit(visit, edit: true);
 
         status.Should().Be(HttpStatusCode.OK);
-        ModeOf(config).Should().Be("view");
+        config!.EditorConfig.Mode.Should().Be("view");
     }
 
     [Fact]
@@ -148,7 +180,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Get, $"api/2.0/files/file/{visit.FileId}/openedit", withSession: false);
+        var (status, _, _) = await OpenEdit(visit, withSession: false);
 
         status.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -158,7 +190,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Post, $"api/2.0/files/{visit.FolderId}/upload/create_session", UploadBody);
+        var (status, _, _) = await StartUpload(visit);
 
         status.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -168,7 +200,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Post, $"api/2.0/files/folder/{visit.FolderId}", new { title = "Visitor folder" });
+        var (status, _, _) = await CreateFolder(visit);
 
         status.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -178,7 +210,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Put, $"api/2.0/files/file/{visit.FileId}", new { title = "renamed.docx" });
+        var (status, _, _) = await Rename(visit);
 
         status.Should().Be(HttpStatusCode.Forbidden);
         (await FileAsOwner(visit.FileId)).Title.Should().Be(visit.Title);
@@ -189,7 +221,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, text) = await Send(visit, HttpMethod.Put, $"api/2.0/files/file/{visit.FileId}/links", new LinkBody());
+        var (status, _, text) = await SetOwnLink(visit);
 
         status.Should().Be(HttpStatusCode.Forbidden, text);
         await _filesClient.Authenticate(Owner);
@@ -201,8 +233,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Put, "api/2.0/files/fileops/delete",
-            new { fileIds = new[] { visit.FileId }, immediately = true });
+        var (status, _, _) = await Delete(visit);
 
         await AssertRefusedOperation(status, visit);
     }
@@ -212,8 +243,7 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
     {
         var visit = await VisitAsNonMember();
 
-        var (status, _, _) = await Send(visit, HttpMethod.Put, "api/2.0/files/fileops/move",
-            new { fileIds = new[] { visit.FileId }, destFolderId = visit.RoomId, conflictResolveType = 0 });
+        var (status, _, _) = await Move(visit);
 
         await AssertRefusedOperation(status, visit);
     }
@@ -227,13 +257,12 @@ public class PrivateLinkReadOnlyTests(AspireAppFixture fixture) : PrivateLinkTes
         if (status == HttpStatusCode.OK)
         {
             var finished = await PollUntil(
-                async () => (await Send(visit, HttpMethod.Get, "api/2.0/files/fileops")).Answer,
-                ops => ops.ValueKind == JsonValueKind.Array && ops.EnumerateArray().All(o => o.GetProperty("finished").GetBoolean()),
+                async () => (await OnLink(visit, async () => (await _filesOperationsApi.GetOperationStatusesAsync(cancellationToken: TestContext.Current.CancellationToken)).Response)).Answer ?? [],
+                ops => ops.TrueForAll(o => o.Finished),
                 TimeSpan.FromSeconds(30));
 
-            finished.ValueKind.Should().Be(JsonValueKind.Array);
-            finished.EnumerateArray().Should().NotBeEmpty()
-                .And.OnlyContain(o => !string.IsNullOrEmpty(o.GetProperty("error").GetString()), "the operation is refused");
+            finished.Should().NotBeEmpty()
+                .And.OnlyContain(o => !string.IsNullOrEmpty(o.Error), "the operation is refused");
         }
         else
         {

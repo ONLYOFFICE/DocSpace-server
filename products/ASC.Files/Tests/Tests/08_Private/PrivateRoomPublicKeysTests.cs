@@ -254,4 +254,41 @@ public class PrivateRoomPublicKeysTests(AspireAppFixture fixture) : PrivateRoomC
 
         exception.ErrorCode.Should().Be(415);
     }
+
+    [Fact]
+    public async Task AGroupRecordFromBeforeTheRule_ListsNoMemberOfTheGroup()
+    {
+        // A group can no longer be invited, so its record is planted the way an older release stored it. A member of the
+        // room is listed beside it, so the absence below is the group's and not an empty answer.
+        var (direct, _) = await KeyedMemberWithKey(EmployeeType.User);
+        var (inGroup, _) = await KeyedMemberWithKey(EmployeeType.User);
+        var roomId = await OwnerRoom();
+        var file = await UploadBytes(roomId);
+        await InviteToRoom(roomId, direct, FileShare.Read);
+
+        await _peopleClient.Authenticate(Owner);
+        var group = (await _groupApi.AddGroupAsync(
+            new GroupRequestDto(groupManager: Owner.Id, groupName: Guid.NewGuid().ToString("N")[..10], members: [inGroup.Id]),
+            TestContext.Current.CancellationToken)).Response;
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                "INSERT INTO files_security (tenant_id, entry_id, internal_entry_id, entry_type, subject, subject_type, owner, security, timestamp) " +
+                "VALUES (@tenant, @room, @internal, 1, @group, 2, @owner, 2, UTC_TIMESTAMP());";
+            command.Parameters.AddWithValue("@tenant", TenantId);
+            command.Parameters.AddWithValue("@room", roomId.ToString(CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("@internal", roomId);
+            command.Parameters.AddWithValue("@group", group.Id.ToString());
+            command.Parameters.AddWithValue("@owner", Owner.Id.ToString());
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await _filesClient.Authenticate(Owner);
+        var userIds = (await PublicKeys(file.Id)).Select(e => e.UserId).ToList();
+
+        userIds.Should().Contain(direct.Id);
+        userIds.Should().NotContain(inGroup.Id);
+    }
 }

@@ -97,10 +97,10 @@ public class VirtualRoomsInternalController(
     /// agent limit instead. A logo that does not fit into the storage quota also returns 402. The call returns 403 if
     /// `quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms, the AI agent quota
     /// decides. It also returns 403 for a public room while the portal forbids external sharing. A private room also
-    /// returns 403 if the caller has no encryption keys, or while the end-to-end encrypted rooms app is off. A
-    /// Knowledge room returns 403 while vectorization is turned off. An AI project returns 403 while the portal has no
-    /// AI service and no AI provider. It also returns 403 while AI features are turned off. If `logo.tmpFile` names no
-    /// uploaded picture, or one already used, the call returns 404.
+    /// returns 403 if the caller has no encryption keys. It also returns 403 while the end-to-end encrypted rooms app
+    /// is off. A Knowledge room returns 403 while vectorization is turned off. An AI project returns 403 while the
+    /// portal has no AI service and no AI provider. It also returns 403 while AI features are turned off. If
+    /// `logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.
     /// </remarks>
     /// <summary>Create a room</summary>
     /// <path>api/2.0/files/rooms</path>
@@ -996,8 +996,8 @@ public abstract class VirtualRoomsController<T>(
     /// includes the request token that must go with the address. The call also returns 403 if the room type takes no
     /// external links. An admin rule that allows external links only in public rooms also returns 403. If the link was
     /// revoked, the call returns 404 and creates no new link. If the room does not exist, the call also returns 404. If
-    /// a string `id` points to a storage account that is not connected, the call returns 400. A private room never gets
-    /// a primary link: there the call returns 403.
+    /// a string `id` points to a storage account that is not connected, the call returns 400. For a private room, the
+    /// call returns 403 and creates no link.
     /// </remarks>
     /// <summary>Get the room primary external link</summary>
     /// <path>api/2.0/files/rooms/{id}/link</path>

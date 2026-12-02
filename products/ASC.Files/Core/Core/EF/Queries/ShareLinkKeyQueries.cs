@@ -56,6 +56,13 @@ public partial class FilesDbContext
         return ShareLinkKeyQueries.ShareLinksInRoomAsync(this, tenantId, roomId);
     }
 
+    /// <summary>The external links with key material set on the given rooms themselves, with the options of each link.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<ShareLinkInRoom> ShareLinksOnRoomsAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return ShareLinkKeyQueries.ShareLinksOnRoomsAsync(this, tenantId, roomIds);
+    }
+
     [PreCompileQuery]
     public Task<int> DeleteShareLinkKeyAsync(int tenantId, Guid linkId)
     {
@@ -66,6 +73,13 @@ public partial class FilesDbContext
     public IAsyncEnumerable<DbFilesShareLinkSecretWrap> ShareLinkSecretWrapsOfUserAsync(int tenantId, IEnumerable<Guid> linkIds, Guid userId)
     {
         return ShareLinkKeyQueries.ShareLinkSecretWrapsOfUserAsync(this, tenantId, linkIds, userId);
+    }
+
+    /// <summary>Every wrap of the secrets of the given links, for whichever user each was made.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesShareLinkSecretWrap> ShareLinkSecretWrapsOfLinksAsync(int tenantId, IEnumerable<Guid> linkIds)
+    {
+        return ShareLinkKeyQueries.ShareLinkSecretWrapsOfLinksAsync(this, tenantId, linkIds);
     }
 
     [PreCompileQuery]
@@ -149,6 +163,24 @@ static file class ShareLinkKeyQueries
                     PublicKey = k.PublicKey
                 });
 
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<ShareLinkInRoom>> ShareLinksOnRoomsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                from s in ctx.Security.AsNoTracking()
+                join k in ctx.ShareLinkKeys.AsNoTracking() on new { s.TenantId, LinkId = s.Subject } equals new { k.TenantId, k.LinkId }
+                where s.TenantId == tenantId &&
+                      (s.SubjectType == SubjectType.ExternalLink || s.SubjectType == SubjectType.PrimaryExternalLink) &&
+                      s.EntryType == FileEntryType.Folder &&
+                      roomIds.Contains(s.InternalEntryId)
+                select new ShareLinkInRoom
+                {
+                    LinkId = s.Subject,
+                    EntryId = s.InternalEntryId,
+                    EntryType = s.EntryType,
+                    Options = s.Options,
+                    PublicKey = k.PublicKey
+                });
+
     public static readonly Func<FilesDbContext, int, Guid, Task<int>> DeleteShareLinkKeyAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid linkId) =>
@@ -162,6 +194,13 @@ static file class ShareLinkKeyQueries
                 ctx.ShareLinkSecretWraps
                     .AsNoTracking()
                     .Where(r => r.TenantId == tenantId && r.UserId == userId && linkIds.Contains(r.LinkId)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IAsyncEnumerable<DbFilesShareLinkSecretWrap>> ShareLinkSecretWrapsOfLinksAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> linkIds) =>
+                ctx.ShareLinkSecretWraps
+                    .AsNoTracking()
+                    .Where(r => r.TenantId == tenantId && linkIds.Contains(r.LinkId)));
 
     public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<Guid>> ShareLinkSecretWrapUsersAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

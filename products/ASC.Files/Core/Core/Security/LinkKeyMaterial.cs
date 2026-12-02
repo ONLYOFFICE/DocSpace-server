@@ -170,9 +170,11 @@ public record LinkKeyMaterial(string PublicKey, string PrivateKeyEnc, string Pro
 public record LinkSecretWrap(Guid UserId, Guid PublicKeyId, string Wrap);
 
 /// <summary>The stored key material and secret wraps of a link, read back as the values the sharing code works with.</summary>
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class LinkKeyMaterialMapper
 {
+    /// <summary>The key material of a link without its secret wraps, which are stored and read apart.</summary>
+    [MapperIgnoreTarget(nameof(LinkKeyMaterial.SecretWraps))]
     public static partial LinkKeyMaterial ToKeyMaterial(this DbFilesShareLinkKey source);
 
     public static partial LinkSecretWrap ToSecretWrap(this DbFilesShareLinkSecretWrap source);

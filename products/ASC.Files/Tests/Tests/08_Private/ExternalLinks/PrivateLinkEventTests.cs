@@ -35,10 +35,11 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 
 /// <summary>
-/// What a link of a private item announces goes to members only: a DocSpace admin outside the room, subscribed to every
-/// webhook, gets no delivery about the link being set, opened, read through or revoked. The journal of the
-/// subscription is read once it holds the delivery of an action the admin takes afterwards, so a delivery about the
-/// link, written earlier, would be there too.
+/// What a private item announces goes to members only: a DocSpace admin outside the room, subscribed to every webhook,
+/// gets no delivery about the upload of the file, which raises a webhook, nor about its link being set, opened, read
+/// through or revoked, which raise none today; the link id is checked so that a webhook added for links later is
+/// covered. The journal of the subscription is read once it holds the delivery of an action the admin takes afterwards,
+/// so a delivery about the file, written earlier, would be there too.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -57,7 +58,7 @@ public class PrivateLinkEventTests(AspireAppFixture fixture) : PrivateLinkTestBa
     }
 
     [Fact]
-    public async Task ADocSpaceAdminOutsideTheRoom_GetsNoWebhookAboutTheLink()
+    public async Task ADocSpaceAdminOutsideTheRoom_GetsNoWebhookAboutTheFileOrItsLink()
     {
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         var configId = await SubscribeToWebhook(WebhookTrigger.All, admin);
@@ -79,10 +80,8 @@ public class PrivateLinkEventTests(AspireAppFixture fixture) : PrivateLinkTestBa
 
         await _filesClient.Authenticate(null);
         var session = await OpenLinkSession(token, proof);
-        using (var read = await SendOnLink(HttpMethod.Get, $"api/2.0/files/file/{file.Id}", token, session))
-        {
-            ((int)read.StatusCode).Should().Be(200);
-        }
+        (await CallOnLink(token, session, async () => (await _filesApi.GetFileInfoAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response))
+            .Id.Should().Be(file.Id);
 
         await _filesClient.Authenticate(Owner);
         await RevokeFileLink(file.Id, linkId);

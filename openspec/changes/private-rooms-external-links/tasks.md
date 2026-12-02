@@ -205,7 +205,8 @@ fields, they call the operations through `RawApiClient`.
 ## 5. Managing the links of a private room
 
 - [x] 5.1 Store and return `linkSecretWraps` (own wrap only, managers without a wrap in `getRoomLinks`) and delete a
-  user's wraps in the same transaction that removes or lowers their access (design decision 7); tests for "The secret of a
+  user's wraps before the write that removes or lowers their access, in the same request (design decision 7; not one
+  transaction, deviation PR11); tests for "The secret of a
   link is wrapped for those who manage links": own wrap only; wrap for an Editor or a non-member 400; removed and demoted
   manager loses wraps while links work; a new manager is reported without a wrap.
   - 2026-11-24: `linkSecretWraps` (`userId`, `publicKeyId`, `wrap`) on the file, folder and room link bodies travels in
@@ -319,8 +320,11 @@ fields, they call the operations through `RawApiClient`.
     primary-link creations through the raw link helpers, `applyExternalSharePassword`, `getExternalShareData`,
     `getEncryptionAccess`, `openEditFile`, `getUserKeysForRoom`, `getRoomMissingFileKeys`, `setEncryptionInfo`,
     `getRoomLinks`, `getFilesSettings` and `PUT files/settings/external/private`).
-- [x] 8.2 Run `dotnet test ASC.Tests.slnx` through the `run-tests` skill; verify the `08_Private` and `04_Security` suites
+- [ ] 8.2 Run `dotnet test ASC.Tests.slnx` through the `run-tests` skill; verify the `08_Private` and `04_Security` suites
   pass.
+  - 2026-12-01: left open. The solution is not run in one go here: each suite starts its own stack, so the suites run
+    one by one, and no run of every suite followed the last fix batch. `08_Private` after that batch: 697 of 699, the
+    two red ones being deviation PR8 and the race of two identical requests (`PrivateRoomMemberChangesTests`).
   - 2026-11-24: the solution does not build as a whole: `ASC.Core.Common.Tests` (`BillingClientTests`,
     `PaymentServiceContractTests`) does not compile against the answer type `d6a0764875` of `release/v4.1.0` brought in;
     the branch does not touch them. The other suites run one by one: `08_Private` and `04_Security` have no failure
