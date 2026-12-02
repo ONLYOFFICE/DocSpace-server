@@ -189,6 +189,9 @@ export async function assertThreadCreatable(
 
 type ThreadMessageInput = Omit<ThreadMessageLike, "id" | "createdAt">;
 
+// The title the engine gives a thread whose generated title came back empty.
+const UNTITLED_THREAD = "New chat";
+
 // A message the storage keeps verbatim: an object with a known role and
 // something to store (`invalidMessageError`). Its parts are the widget's
 // and are stored as they came.
@@ -247,6 +250,19 @@ export const threadsController = {
       });
       return;
     }
+    // A first message that is sent must be a message: the engine reads its
+    // role and content for the title, and anything else died there as a 500
+    // (Bug 82826). Checked before anything is primed.
+    const creating = !getString(body, "threadId");
+    const firstMessage = body["firstMessage"];
+    const hasFirstMessage = firstMessage !== undefined && firstMessage !== null;
+    if (creating && hasFirstMessage) {
+      const messageError = invalidMessageError(firstMessage);
+      if (messageError) {
+        res.status(400).json({ error: `firstMessage: ${messageError}` });
+        return;
+      }
+    }
     await assertEntityAccessible(getString(body, "entityId"));
     // Creating generates the title through the provider. For an `onlyoffice`
     // gateway profile that call needs the caller's forwarded auth headers,
@@ -271,7 +287,7 @@ export const threadsController = {
     // title included), whatever profile was sent (Bug 82915). Opening a
     // thread that exists is left to the storage, which answers the caller's
     // own threads.
-    if (!getString(body, "threadId")) {
+    if (creating) {
       const pinned = await assertThreadCreatable(getString(body, "entityId"), profile.id);
       if (pinned) {
         if (pinned !== profile.id) {
@@ -279,6 +295,18 @@ export const threadsController = {
         }
         profileId = pinned;
       }
+    }
+    // Without a first message there is nothing to title the thread from: it
+    // is created empty under the engine's own fallback title, as the engine
+    // names a thread whose title came back empty (deviation A23, Bug 82826).
+    if (creating && !hasFirstMessage) {
+      const created = await engine.create({
+        title: UNTITLED_THREAD,
+        entityId: getString(body, "entityId"),
+        ...(profileId === undefined ? {} : { profileId }),
+      });
+      res.json({ threadId: created.threadId, title: UNTITLED_THREAD, priorMessages: [] });
+      return;
     }
     const result = await engine.openOrCreate({
       ...(body as OpenOrCreateInput),

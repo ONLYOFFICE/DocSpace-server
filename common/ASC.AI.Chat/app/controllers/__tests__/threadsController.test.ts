@@ -33,7 +33,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const engine = { touch: vi.fn(), openOrCreate: vi.fn(), create: vi.fn() };
+const engine = { touch: vi.fn(), openOrCreate: vi.fn(), create: vi.fn(), regenerateTitle: vi.fn() };
 vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@onlyoffice/ai-chat/core")>();
   return {
@@ -42,6 +42,7 @@ vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => {
       touch = engine.touch;
       openOrCreate = engine.openOrCreate;
       create = engine.create;
+      regenerateTitle = engine.regenerateTitle;
     },
     AssignmentsEngine: class {
       tryResolveForAction = vi.fn();
@@ -89,6 +90,7 @@ const run = async (name: keyof typeof threadsController, body: unknown) => {
 };
 
 const profile = { id: "p1", name: "Chatty" };
+const FIRST = { role: "user", content: [{ type: "text", text: "hi" }] };
 
 beforeEach(() => {
   engine.touch.mockReset().mockResolvedValue(undefined);
@@ -115,7 +117,7 @@ describe("threadsController.touch", () => {
 });
 
 describe("threadsController.openOrCreate in an AI project", () => {
-  const body = { profile: { id: "p1" }, entityId: "12", firstMessage: "hi" };
+  const body = { profile: { id: "p1" }, entityId: "12", firstMessage: FIRST };
 
   it("refuses to create a thread for a caller who may not chat in it", async () => {
     readAiProjectChatContext.mockResolvedValue({ canChat: false });
@@ -148,7 +150,9 @@ describe("threadsController.openOrCreate in an AI project", () => {
   });
 
   it("creates one outside a project as before", async () => {
-    expect((await run("openOrCreate", { profile: { id: "p1" } })).body).toEqual({
+    expect(
+      (await run("openOrCreate", { profile: { id: "p1" }, firstMessage: FIRST })).body,
+    ).toEqual({
       thread: { id: "t1" },
     });
   });
@@ -161,7 +165,7 @@ describe("threadsController.openOrCreate creating from the first message (Bug 82
       markedBeforeRead = markForwardHeadersToProvider.mock.calls.length > 0;
       return profile;
     });
-    await run("openOrCreate", { profile: { id: "p1" }, firstMessage: "hi" });
+    await run("openOrCreate", { profile: { id: "p1" }, firstMessage: FIRST });
     expect(markedBeforeRead).toBe(true);
   });
 });
@@ -197,10 +201,62 @@ describe("a thread in an AI project runs on the project's model (Bug 82915)", ()
       profile: { id: "p1" },
       profileId: "p1",
       entityId: "12",
-      firstMessage: "hi",
+      firstMessage: FIRST,
     });
     expect(engine.openOrCreate).toHaveBeenCalledWith(
       expect.objectContaining({ profile: projectProfile, profileId: "p-project" }),
     );
+  });
+});
+
+describe("threadsController.openOrCreate without a usable first message (Bug 82826, deviation A23)", () => {
+  it("creates an empty thread under the fallback title when no firstMessage is sent", async () => {
+    engine.create.mockResolvedValue({ threadId: "t-new" });
+    const outcome = await run("openOrCreate", { profile: { id: "p1" }, profileId: "p1" });
+    expect(outcome.body).toEqual({ threadId: "t-new", title: "New chat", priorMessages: [] });
+    expect(engine.create).toHaveBeenCalledWith({ title: "New chat", profileId: "p1" });
+    expect(engine.openOrCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores the project's model on the empty thread inside an AI project", async () => {
+    readAiProjectChatContext.mockResolvedValue({
+      canChat: true,
+      profileAvailable: true,
+      effectiveProfileId: "p-project",
+    });
+    readById.mockImplementation(async (id: string) => ({ id, name: id }));
+    await run("openOrCreate", { profile: { id: "p1" }, profileId: "p1", entityId: "12" });
+    expect(engine.create).toHaveBeenCalledWith({
+      title: "New chat",
+      entityId: "12",
+      profileId: "p-project",
+    });
+  });
+
+  it.each([
+    ["a string", "hi"],
+    ["a message with no role", { content: [] }],
+  ])(
+    "answers 400 for a firstMessage that is %s and creates nothing",
+    async (_what, firstMessage) => {
+      const outcome = await run("openOrCreate", { profile: { id: "p1" }, firstMessage });
+      expect(outcome.status).toBe(400);
+      expect(engine.create).not.toHaveBeenCalled();
+      expect(engine.openOrCreate).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("threadsController.regenerateTitle (Bug 82828, the cause of Bug 82826)", () => {
+  it("marks the forwarded headers before the profile is resolved, so the title call is authorized", async () => {
+    engine.regenerateTitle.mockResolvedValue("Quarterly report");
+    let markedBeforeRead = false;
+    readById.mockImplementation(async () => {
+      markedBeforeRead = markForwardHeadersToProvider.mock.calls.length > 0;
+      return profile;
+    });
+    const outcome = await run("regenerateTitle", ["t1", { id: "p1" }]);
+    expect(outcome.body).toEqual({ title: "Quarterly report" });
+    expect(markedBeforeRead).toBe(true);
   });
 });
