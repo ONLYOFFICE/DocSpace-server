@@ -16,6 +16,9 @@ require 'docspace-api-sdk'
 {{#vendorExtensions.x-snippet-bearer}}
   config.access_token = 'YOUR_API_KEY'
 {{/vendorExtensions.x-snippet-bearer}}
+{{#vendorExtensions.x-snippet-api-key}}
+  {{{.}}}
+{{/vendorExtensions.x-snippet-api-key}}
 end
 
 api = {{moduleName}}::{{x-folder}}::{{x-classname}}.new

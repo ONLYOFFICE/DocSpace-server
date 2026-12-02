@@ -77,9 +77,9 @@ internal sealed class WebhookExamples
 
     private static readonly Regex _variable = new(@"\{\{(.*?)\}\}", RegexOptions.Compiled);
 
-    private static readonly Regex _field = new(@"^\{\{!\s*field\s+(\S+?)\s*:\s*(.+?)\s*\}\}$", RegexOptions.Compiled);
+    private static readonly Regex _field = new(@"^\{\{!\s*field\s+(\S+?)\s*:\s*([^\s}].*?)\s*\}\}$", RegexOptions.Compiled);
 
-    private static readonly Regex _body = new(@"^\{\{!\s*body\s+(\S+?)\s*:\s*(.+?)\s*\}\}$", RegexOptions.Compiled);
+    private static readonly Regex _body = new(@"^\{\{!\s*body\s+(\S+?)\s*:\s*([^\s}].*?)\s*\}\}$", RegexOptions.Compiled);
 
     private static readonly Regex _sorted = new(@"^\{\{!\s*(/?)sorted\s*\}\}$", RegexOptions.Compiled);
 
@@ -259,14 +259,14 @@ internal sealed class WebhookExamples
     /// for a property the contract gives no example of.
     /// </summary>
     /// <remarks>
-    /// The list is split on every comma, so a value holds no comma. A value of <c>null</c> counts as no value: the
-    /// contract's example is taken.
+    /// The list is split on the commas between its items: a comma inside a JSON string, array or object of a value
+    /// belongs to the value. A value of <c>null</c> counts as no value: the contract's example is taken.
     /// </remarks>
     private static List<BodyProperty> ParseBody(string list, ExampleTabs.Tab tab, string path)
     {
         var properties = new List<BodyProperty>();
 
-        foreach (var item in list.Split(',', StringSplitOptions.TrimEntries))
+        foreach (var item in SplitItems(list))
         {
             var separator = item.IndexOf('=');
             var name = (separator < 0 ? item : item[..separator]).Trim();
@@ -294,6 +294,57 @@ internal sealed class WebhookExamples
         }
 
         return properties;
+    }
+
+    /// <summary>
+    /// The items of a <c>{{! body ... }}</c> list, trimmed: split on each comma outside a JSON string, array or object.
+    /// </summary>
+    internal static List<string> SplitItems(string list)
+    {
+        var items = new List<string>();
+        var start = 0;
+        var depth = 0;
+        var inString = false;
+
+        for (var i = 0; i < list.Length; i++)
+        {
+            var c = list[i];
+
+            if (inString)
+            {
+                if (c == '\\')
+                {
+                    i++;
+                }
+                else if (c == '"')
+                {
+                    inString = false;
+                }
+
+                continue;
+            }
+
+            switch (c)
+            {
+                case '"':
+                    inString = true;
+                    break;
+                case '[' or '{':
+                    depth++;
+                    break;
+                case ']' or '}':
+                    depth--;
+                    break;
+                case ',' when depth == 0:
+                    items.Add(list[start..i].Trim());
+                    start = i + 1;
+                    break;
+            }
+        }
+
+        items.Add(list[start..].Trim());
+
+        return items;
     }
 
     /// <summary>

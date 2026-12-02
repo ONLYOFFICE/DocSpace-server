@@ -528,13 +528,15 @@ public class MyGoClientCodegen extends GoClientCodegen {
     }
 
     /**
-     * Builds what the call snippet of one operation needs beyond the template, as Go: the arguments of
-     * the method, the setters of the request, the request body and the standard packages the snippet
-     * imports.
+     * Builds what the call snippet of one operation needs beyond the template, as Go: the credential the
+     * call carries, the arguments of the method, the setters of the request, the request body and the
+     * standard packages the snippet imports.
      * <p>
      * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required properties only, with the values the document states for them. Optional parameters are
-     * left out of the call, because the request leaves them unset.
+     * required properties only, with the values the document states for them; a model built from an
+     * object the document states as its example takes the properties that example names as well (see
+     * construct). An optional parameter is left out of the call, because the request leaves it unset;
+     * the request body and an optional file are passed all the same.
      */
     private static final class Snippets {
 
@@ -543,6 +545,20 @@ public class MyGoClientCodegen extends GoClientCodegen {
         static final String CALL = "x-snippet-call";
         static final String OPENS_FILE = "x-snippet-opens-file";
         static final String VARIABLES = "x-snippet-variables";
+
+        /** The name of the file the template opens, as a Go string (see {@link CallSnippets#fileName}). */
+        static final String FILE_NAME = "x-snippet-file-name";
+
+        /** Whether the context carries the access token, which the SDK sends as a bearer token. */
+        static final String BEARER = "x-snippet-bearer";
+
+        /**
+         * The Cookie header the configuration adds to every request, as a Go string, for an operation
+         * authorized by an API key in a cookie only, such as the x-signature of the OAuth client
+         * operations: the SDK sends an API key of the context in a header or a query only, never in a
+         * cookie, so the snippet sends the cookie itself.
+         */
+        static final String COOKIE = "x-snippet-cookie";
 
         /** Beyond this length the arguments of the body's constructor are put one per line. */
         private static final int LINE_LENGTH = 60;
@@ -716,6 +732,13 @@ public class MyGoClientCodegen extends GoClientCodegen {
             operation.vendorExtensions.put(OPENS_FILE, opensFile);
             if (opensFile) {
                 imports.add("os");
+                operation.vendorExtensions.put(FILE_NAME, CallSnippets.quote(CallSnippets.fileName(operation)));
+            }
+
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            operation.vendorExtensions.put(BEARER, credential.isBearer());
+            if (credential.isCookie()) {
+                operation.vendorExtensions.put(COOKIE, CallSnippets.quote(credential.cookie + "=" + credential.cookieValue()));
             }
             operation.vendorExtensions.put(IMPORTS, new ArrayList<>(imports));
         }
@@ -727,12 +750,13 @@ public class MyGoClientCodegen extends GoClientCodegen {
 
         /**
          * The request body. A model gets its required properties only, whatever the document states
-         * for the body as a whole; an array or a scalar takes the example the document states for it.
+         * for the body as a whole; an array or a scalar takes the example the document states for it, and
+         * a model among its items is built from the item's example (see construct).
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
             if (model != null && !model.isEnum) {
-                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, where, 0, true);
+                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, null, where, 0, true);
             }
 
             // A body that is an enum schema reaches the SDK as a string: the value of a member, chosen
@@ -753,22 +777,110 @@ public class MyGoClientCodegen extends GoClientCodegen {
          * The model built by its constructor, which takes every required property, in the order the
          * model declares them. The constructor returns a pointer, so the value is that pointer
          * dereferenced.
+         * <p>
+         * Built from an example that is an object, the required properties take the example's values,
+         * and a model the example names other properties of is a struct literal instead, with the
+         * required properties and those (see structLiteral; a model that embeds a parent struct keeps its
+         * constructor, and the other properties are left out). A required property the example leaves
+         * out takes the example its property states.
          */
-        private String construct(CodegenModel model, String where, int depth, boolean top) {
+        private String construct(CodegenModel model, Object example, String where, int depth, boolean top) {
             if (depth >= MAX_DEPTH) {
                 return "*" + sdk + ".New" + model.classname + "WithDefaults()";
+            }
+
+            Map<?, ?> stated = example instanceof Map ? (Map<?, ?>) example : null;
+            if (stated != null && namesOptional(model, stated)) {
+                return structLiteral(model, stated, where, depth);
             }
 
             List<String> arguments = new ArrayList<>();
             if (model.requiredVars != null) {
                 for (CodegenProperty property : model.requiredVars) {
-                    Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                    arguments.add(value(Shape.of(property), example, property.baseName,
-                            where + "." + property.baseName, depth + 1));
+                    arguments.add(field(model, property, stated, where, depth));
                 }
             }
 
             return "*" + sdk + ".New" + model.classname + "(" + (top ? list(arguments) : String.join(", ", arguments)) + ")";
+        }
+
+        /**
+         * Whether an example names a property of the model that is not required. A model that embeds a
+         * parent struct is left to its constructor: its own properties are not all of its fields.
+         */
+        private static boolean namesOptional(CodegenModel model, Map<?, ?> stated) {
+            if (model.vars == null || model.parentModel != null) {
+                return false;
+            }
+
+            for (CodegenProperty property : model.vars) {
+                if (!property.required && stated.containsKey(property.baseName)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * The model as a struct literal with its required properties and the ones the example names, in
+         * the order the model declares them. The struct holds an optional property behind a pointer unless
+         * it is nullable, an array, a free-form object or a file (as model_simple.mustache declares it); a
+         * pointer the example sets to null is left out, which is nil.
+         */
+        private String structLiteral(CodegenModel model, Map<?, ?> stated, String where, int depth) {
+            List<String> fields = new ArrayList<>();
+            for (CodegenProperty property : model.vars) {
+                boolean named = stated.containsKey(property.baseName);
+                if (!property.required && !named) {
+                    continue;
+                }
+
+                boolean byPointer = !property.required && !property.isNullable && !property.isArray
+                        && !property.isFreeFormObject && !property.isFile;
+                if (byPointer && named && stated.get(property.baseName) == null) {
+                    continue;
+                }
+
+                String value = field(model, property, stated, where, depth);
+                fields.add(property.name + ": " + (byPointer ? pointer(property.dataType, value) : value));
+            }
+
+            return qualify(model.classname) + "{" + String.join(", ", fields) + "}";
+        }
+
+        /**
+         * The value of a property of a model: the example's value when the example names the property, the
+         * one its property states otherwise. A null the example states is the Go null of the property's
+         * type where it has one (see nil); a property with none takes the value a missing example gives.
+         */
+        private String field(CodegenModel model, CodegenProperty property, Map<?, ?> stated, String where, int depth) {
+            boolean named = stated != null && stated.containsKey(property.baseName);
+            Object example = CallSnippets.plain(named
+                    ? stated.get(property.baseName)
+                    : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+
+            Shape shape = Shape.of(property);
+            String nil = named && example == null ? nil(shape) : null;
+
+            return nil != null ? nil : value(shape, example, property.baseName, where + "." + property.baseName, depth + 1);
+        }
+
+        /**
+         * The Go null of a value of the shape: a nullable wrapper set to nil, or nil for a value of any
+         * type, a slice and a map; null for a type that has none.
+         */
+        private String nil(Shape shape) {
+            String underlying = nullable(shape);
+            if (underlying != null) {
+                return "*" + sdk + ".New" + shape.dataType + "(nil)";
+            }
+            if (shape.isArray || shape.isMap || isAny(shape.dataType)
+                    || (shape.dataType != null && shape.dataType.startsWith("map["))) {
+                return "nil";
+            }
+
+            return null;
         }
 
         /**
@@ -887,7 +999,7 @@ public class MyGoClientCodegen extends GoClientCodegen {
                         shape.complexType = type;
                         return enumValue(shape, example, where);
                     }
-                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth, false);
+                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth, false);
             }
         }
 
@@ -952,7 +1064,7 @@ public class MyGoClientCodegen extends GoClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth, false);
+                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth, false);
             }
 
             if (shape.isDateTime && "time.Time".equals(shape.dataType)) {
@@ -1001,8 +1113,10 @@ public class MyGoClientCodegen extends GoClientCodegen {
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
                     String key = String.valueOf(entry.getKey());
+                    Object stated = CallSnippets.plain(entry.getValue());
+                    String nil = stated == null ? nilEntry(valueType) : null;
                     entries.add(CallSnippets.quote(key) + ": "
-                            + entry(valueType, key, CallSnippets.plain(entry.getValue()), where, depth));
+                            + (nil != null ? nil : entry(valueType, key, stated, where, depth)));
                 }
             }
 
@@ -1015,6 +1129,21 @@ public class MyGoClientCodegen extends GoClientCodegen {
             }
 
             return qualify(shape.dataType) + "{" + String.join(", ", entries) + "}";
+        }
+
+        /**
+         * The value of a map entry the example sets to null: nil for a value the map holds by pointer, a
+         * slice or a map. A value of any type is left to entry, which declares it nil as well; for a type
+         * with no null this returns null, and the entry takes the value a missing example gives.
+         */
+        private static String nilEntry(String valueType) {
+            boolean byPointer = valueType.startsWith("*");
+            String type = byPointer ? valueType.substring(1) : valueType;
+            if (isAny(type)) {
+                return null;
+            }
+
+            return byPointer || type.startsWith("[]") || type.startsWith("map[") ? "nil" : null;
         }
 
         /**

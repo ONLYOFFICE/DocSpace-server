@@ -69,13 +69,14 @@ internal static class ExampleTabs
     private const string SnippetMarkerPrefix = "<!--snippet:";
     private const string SnippetsEndMarker = "<!--/snippets-->";
     private const string MarkerSuffix = "-->";
+    private const string CodeFence = "```";
 
     /// <summary>
     /// Reads the snippets of one tab, keyed by the operation id the document states.
     /// </summary>
     /// <remarks>
-    /// A marker with nothing under it is an operation the language has no example for, and the
-    /// tab is left off that page rather than shown empty. A file that stops before its end marker
+    /// A marker with nothing under it is skipped, so the tab is left off that page rather than shown
+    /// empty; none of the snippet templates writes one today. A file that stops before its end marker
     /// was cut short, and the snippet it stopped in could be cut short with it.
     /// </remarks>
     public static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> ReadSnippetsAsync(
@@ -168,6 +169,7 @@ internal static class ExampleTabs
     /// <summary>
     /// Replaces the example marker on one page: with a section of <paramref name="examples"/>, in
     /// their order, or with nothing when there are none. Returns whether the page got a section.
+    /// An example that is not one fenced code block fails the run (see <see cref="IsOneCodeBlock"/>).
     /// </summary>
     /// <param name="path">The page.</param>
     /// <param name="name">What the page documents, for the error when its marker is missing or doubled.</param>
@@ -183,6 +185,15 @@ internal static class ExampleTabs
     {
         var lines = new List<string>(await File.ReadAllLinesAsync(path, cancellationToken));
         var marker = FindMarker(lines, name, path);
+
+        foreach (var example in examples)
+        {
+            if (!IsOneCodeBlock(example.Lines))
+            {
+                throw new Exception(
+                    $"The {example.Tab.Label} example of '{name}' is not one code block: it has to open with {CodeFence} and a language, close with {CodeFence} alone, and hold no line that starts with {CodeFence} between them: {path}");
+            }
+        }
 
         lines.RemoveAt(marker);
 
@@ -218,6 +229,36 @@ internal static class ExampleTabs
         {
             throw new Exception($"'{originalOperationId}' has two examples in {path}");
         }
+    }
+
+    /// <summary>
+    /// Whether a snippet is a single fenced code block: an opening fence with a language, a closing
+    /// fence alone, and no line between them that starts with a fence.
+    /// </summary>
+    /// <remarks>
+    /// The snippet goes onto an MDX page as it is. A fence inside it would close the block early, and
+    /// whatever follows - a value taken from the document, say - would be read as MDX, where a
+    /// <c>&lt;</c> or a <c>{</c> starts a component or an expression and breaks the build of the site.
+    /// </remarks>
+    internal static bool IsOneCodeBlock(IReadOnlyList<string> snippet)
+    {
+        if (snippet.Count < 2
+            || !snippet[0].StartsWith(CodeFence, StringComparison.Ordinal)
+            || snippet[0].Length == CodeFence.Length
+            || snippet[^1] != CodeFence)
+        {
+            return false;
+        }
+
+        for (var i = 1; i < snippet.Count - 1; i++)
+        {
+            if (snippet[i].TrimStart().StartsWith(CodeFence, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -544,18 +544,26 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
     }
 
     /**
-     * Builds what the call snippet of one operation needs beyond the template, as Python: the keyword
-     * arguments of the call, the request body and the imports.
+     * Builds what the call snippet of one operation needs beyond the template, as Python: the credential
+     * the configuration sets, the keyword arguments of the call, the request body and the imports.
      * <p>
      * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required fields only, with the values the document states for them. Optional parameters are left
-     * out of the call, because the methods of the SDK default them to None.
+     * required fields only, with the values the document states for them; a model built from an object
+     * the document states as its example takes the fields that example names as well (see construct).
+     * An optional parameter is left out of the call, because the methods of the SDK default it to None;
+     * the request body and an optional file are passed all the same.
      */
     private static final class Snippets {
 
         static final String ARGUMENTS = "x-snippet-arguments";
         static final String BODY = "x-snippet-body";
         static final String IMPORTS = "x-snippet-imports";
+
+        /**
+         * The argument of the configuration that sets the operation's credential (see
+         * {@link CallSnippets#credential}); absent for an operation that states none.
+         */
+        static final String CREDENTIAL = "x-snippet-credential";
 
         /** Beyond this length the arguments are put one per line. */
         private static final int LINE_LENGTH = 60;
@@ -564,9 +572,6 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         private static final int IMPORT_LENGTH = 79;
 
         private static final int MAX_DEPTH = 4;
-
-        /** The SDK takes a file by its path and reads it itself. */
-        private static final String FILE = "\"file.docx\"";
 
         private static final String NIL_UUID = "UUID(\"00000000-0000-0000-0000-000000000000\")";
 
@@ -585,6 +590,12 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         private final Set<String> modelNames = new TreeSet<>();
         private boolean usesUuid;
 
+        /**
+         * The file the current operation uploads, as the path the SDK takes and reads itself (see
+         * {@link CallSnippets#fileName}).
+         */
+        private String file;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String sdk) {
             this.openAPI = openAPI;
             this.sdk = sdk;
@@ -599,6 +610,7 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
             datetimes.clear();
             modelNames.clear();
             usesUuid = false;
+            file = CallSnippets.quote(CallSnippets.fileName(operation));
 
             List<String> arguments = new ArrayList<>();
             String body = null;
@@ -628,6 +640,30 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
                 operation.vendorExtensions.put(BODY, body);
             }
             operation.vendorExtensions.put(IMPORTS, imports(apiImport));
+
+            String credential = credential(operation);
+            if (credential != null) {
+                operation.vendorExtensions.put(CREDENTIAL, credential);
+            }
+        }
+
+        /**
+         * The argument of the configuration that sets the credential the operation states: the access
+         * token, which the SDK sends as a bearer token; or the key of an API key scheme in a cookie, such as
+         * the x-signature of the OAuth client operations, which the SDK sends as that cookie for the
+         * operations of the scheme only; null for an operation that states no credential.
+         */
+        private static String credential(CodegenOperation operation) {
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
+                return "access_token=\"YOUR_API_KEY\",";
+            }
+            if (credential.isCookie()) {
+                return "api_key={" + CallSnippets.quote(credential.scheme) + ": "
+                        + CallSnippets.quote(credential.cookieValue()) + "},";
+            }
+
+            return null;
         }
 
         /**
@@ -670,12 +706,13 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole; an array or a scalar takes the example the document states for it, and a
+         * model among its items is built from the item's example (see construct).
          */
         private String body(Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
             if (model != null && !model.isEnum) {
-                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, where, 0);
+                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, null, where, 0);
             }
 
             // A body parameter carries no item description, only the Python type.
@@ -685,10 +722,13 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         }
 
         /**
-         * The model with its required fields as keyword arguments. A model composed with allOf is a
-         * subclass of its parent in pydantic, so the parent's required fields are among its own.
+         * The model with its required fields as keyword arguments. Built from an example that is an object,
+         * it takes every field that example names as well, with the example's values; a field the example
+         * sets to null is None. A required field the example leaves out takes the example its property
+         * states. A model composed with allOf is a subclass of its parent in pydantic, so the parent's
+         * fields are among its own.
          */
-        private String construct(CodegenModel model, String where, int depth) {
+        private String construct(CodegenModel model, Object example, String where, int depth) {
             modelNames.add(model.classname);
 
             // A model can contain itself; past this depth it is built without its fields, unvalidated.
@@ -696,18 +736,23 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
                 return model.classname + ".model_construct()";
             }
 
+            Map<?, ?> stated = example instanceof Map ? (Map<?, ?>) example : null;
             List<String> arguments = new ArrayList<>();
             Set<String> seen = new HashSet<>();
             List<CodegenProperty> properties = model.allVars != null && !model.allVars.isEmpty() ? model.allVars : model.vars;
             if (properties != null) {
                 for (CodegenProperty property : properties) {
-                    if (!property.required || !seen.add(property.name)) {
+                    boolean named = stated != null && stated.containsKey(property.baseName);
+                    if ((!property.required && !named) || !seen.add(property.name)) {
                         continue;
                     }
 
-                    Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                    arguments.add(property.name + "=" + value(Shape.of(property), example, property.baseName,
-                            where + "." + property.baseName, depth + 1));
+                    Object value = CallSnippets.plain(named
+                            ? stated.get(property.baseName)
+                            : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                    arguments.add(property.name + "=" + (named && value == null
+                            ? "None"
+                            : value(Shape.of(property), value, property.baseName, where + "." + property.baseName, depth + 1)));
                 }
             }
 
@@ -825,17 +870,17 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
                         shape.complexType = type;
                         return enumValue(shape, example, where);
                     }
-                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth);
+                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth);
             }
         }
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isArray && shape.items != null && (shape.items.isFile || shape.items.isBinary)) {
-                return "[" + FILE + "]";
+                return "[" + file + "]";
             }
 
             if (shape.isFile) {
-                return FILE;
+                return file;
             }
 
             String enumValue = enumValue(shape, example, where);
@@ -875,7 +920,7 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth);
+                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth);
             }
 
             String text = example == null ? null : SpecExamples.text(example);
@@ -909,15 +954,17 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         }
 
         /**
-         * A dictionary with the entries of the example; one the document requires entries in and gives
-         * no example for gets one standing in for them, which the log notes.
+         * A dictionary with the entries of the example, an entry the example sets to null as None; one the
+         * document requires entries in and gives no example for gets one standing in for them, which the
+         * log notes.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object stated = CallSnippets.plain(entry.getValue());
                     entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ": "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (stated == null ? "None" : entry(shape, stated, name, where, depth)));
                 }
             }
 

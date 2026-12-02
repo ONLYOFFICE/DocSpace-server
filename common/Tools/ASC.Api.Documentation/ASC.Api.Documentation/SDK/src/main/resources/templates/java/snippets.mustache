@@ -16,6 +16,10 @@ public class Example {
         HttpBearerAuth bearer = (HttpBearerAuth) apiClient.getAuthentication("{{{.}}}");
         bearer.setBearerToken("YOUR_API_KEY");
 {{/vendorExtensions.x-snippet-bearer}}
+{{#vendorExtensions.x-snippet-cookie}}
+
+        apiClient.addDefaultCookie({{{.}}});
+{{/vendorExtensions.x-snippet-cookie}}
 
         {{x-classname}} api = new {{x-classname}}(apiClient);
 {{#vendorExtensions.x-snippet-body}}

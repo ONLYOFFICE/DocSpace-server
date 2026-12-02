@@ -545,11 +545,13 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
     /**
      * Builds what the call snippet of one operation needs beyond the template, as TypeScript: the
      * imports, the request parameters of the call, the request body and the type it is declared with,
-     * and whether the configuration carries the token.
+     * and the credential the configuration carries.
      * <p>
-     * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model is an object
-     * literal with its required fields only, with the values the document states for them. Every method
-     * takes its parameters as one object, and an optional parameter or field is left out of it.
+     * A model is an object literal with its required fields, with the values the document states for
+     * them, and, where the value is built from an example that is an object, with every field that
+     * example names too, with the example's values; any other optional field is left out. Every method
+     * takes its parameters as one object: a required parameter, a file and the body are in it, any
+     * other optional parameter is left out.
      */
     private static final class Snippets {
 
@@ -558,6 +560,9 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
         static final String BODY = "x-snippet-body";
         static final String BODY_TYPE = "x-snippet-body-type";
         static final String BEARER = "x-snippet-bearer";
+
+        /** The Cookie header, as a string literal, for an operation that takes only a cookie credential. */
+        static final String COOKIE = "x-snippet-cookie";
 
         /** Beyond this length a statement is put a field per line: about what a code block of the page shows. */
         private static final int STATEMENT_LENGTH = 90;
@@ -592,6 +597,9 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
         /** Whether the snippet being built reads a file. */
         private boolean readsFile;
 
+        /** The name of the file the snippet being built uploads (see CallSnippets.fileName). */
+        private String fileName;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String packageName) {
             this.openAPI = openAPI;
             this.models = CallSnippets.models(allModels);
@@ -605,6 +613,7 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
         void attach(CodegenOperation operation, String apiClass) {
             names = new TreeSet<>();
             readsFile = false;
+            fileName = CallSnippets.fileName(operation);
 
             List<String> arguments = new ArrayList<>();
             String body = null;
@@ -643,8 +652,16 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                     + operation.nickname + "();";
             operation.vendorExtensions.put(ARGUMENTS, object(arguments, statement.length()));
 
-            if (bearer(operation)) {
+            // The credential the operation states (see CallSnippets.credential). The SDK sends the access
+            // token for a bearer scheme or OAuth 2.0. An API key in a cookie it does not send: the method
+            // only notes that the scheme is required. So the cookie goes as a header of the configuration's
+            // base options, which every method puts into its request. An operation that states no security
+            // gets neither.
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
                 operation.vendorExtensions.put(BEARER, true);
+            } else if (credential.isCookie()) {
+                operation.vendorExtensions.put(COOKIE, CallSnippets.quote(credential.cookie + "=" + credential.cookieValue()));
             }
 
             names.add("Configuration");
@@ -664,22 +681,6 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
             }
 
             return readsFile ? line + "\nimport { readFileSync } from \"node:fs\";" : line;
-        }
-
-        /**
-         * Whether the operation states a scheme the SDK sends the access token for: a bearer scheme or
-         * OAuth 2.0. An operation that states neither does not send it, so its configuration has none.
-         */
-        private static boolean bearer(CodegenOperation operation) {
-            if (operation.authMethods != null) {
-                for (CodegenSecurity security : operation.authMethods) {
-                    if (Boolean.TRUE.equals(security.isBasicBearer) || Boolean.TRUE.equals(security.isOAuth)) {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         /** Notes the models and enums a type names, for the import. */
@@ -760,7 +761,8 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, so that it is the body the cURL tab sends; an array or a scalar takes the
+         * example the document states for it, and a model inside one is built from its item's example.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = bodyModel(shape);
@@ -778,15 +780,15 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 return value(shape, example, "body", where, 0);
             }
 
-            return construct(model, where, 0);
+            return construct(model, null, where, 0);
         }
 
         /**
-         * A model as an object literal with its required fields; past the depth a model with required
-         * fields is built to, an empty one asserted to its type, and the place is left to the reader.
+         * A model as an object literal with its fields (see fields); past the depth a model with fields
+         * to set is built to, an empty one asserted to its type, and the place is left to the reader.
          */
-        private String construct(CodegenModel model, String where, int depth) {
-            List<String> fields = fields(model, where, depth);
+        private String construct(CodegenModel model, Object example, String where, int depth) {
+            List<String> fields = fields(model, example, where, depth);
 
             if (fields == null) {
                 placeholders.add(where);
@@ -798,19 +800,25 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
         }
 
         /**
-         * The model's required fields, as `key: value`; null past the depth a model with required
-         * fields is built to. A model composed with allOf has the fields of its parent among its own.
+         * The model's fields, as `key: value`: the required ones, and, when the value is built from an
+         * example that is an object, every field that example names. A field the example names takes the
+         * example's value; null is null where the field's type takes it (see takesNull), and otherwise
+         * counts as no example. Any other field takes the example its property states. Null past the
+         * depth a model with fields to set is built to. A model composed with allOf has the fields of its
+         * parent among its own.
          */
-        private List<String> fields(CodegenModel model, String where, int depth) {
+        private List<String> fields(CodegenModel model, Object example, String where, int depth) {
             List<String> fields = new ArrayList<>();
 
             if (model.allVars == null) {
                 return fields;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : model.allVars) {
-                if (!property.required || !seen.add(property.baseName)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.baseName)) {
                     continue;
                 }
 
@@ -818,12 +826,25 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                     return null;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                fields.add(key(property.baseName) + ": " + value(Shape.of(property, model.classname), example,
-                        property.baseName, where + "." + property.baseName, depth + 1));
+                Object given = CallSnippets.plain(stated
+                        ? named.get(property.baseName)
+                        : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                Shape shape = Shape.of(property, model.classname);
+                fields.add(key(property.baseName) + ": " + (stated && given == null && takesNull(shape) ? "null"
+                        : value(shape, given, property.baseName, where + "." + property.baseName, depth + 1)));
             }
 
             return fields;
+        }
+
+        /** Whether a value of the shape takes null: a nullable one, or a value of any type. */
+        private static boolean takesNull(Shape shape) {
+            return shape.nullable || shape.isAnyType || takesNull(shape.dataType);
+        }
+
+        /** Whether a value of the type takes null: one united with null, or any. */
+        private static boolean takesNull(String type) {
+            return type != null && (type.endsWith(" | null") || "any".equals(type));
         }
 
         /** A property name as the key of an object literal, quoted when it is not an identifier. */
@@ -853,7 +874,10 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(value(shape.item(), CallSnippets.plain(item), name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null && takesNull(shape.item())
+                                ? "null"
+                                : value(shape.item(), plain, name, where, depth + 1));
                     }
                 }
 
@@ -878,7 +902,7 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
             if (model != null) {
                 return CallSnippets.isComposed(model)
                         ? composed(model, example, name, where, depth)
-                        : construct(model, where, depth);
+                        : construct(model, example, where, depth);
             }
 
             // A free-form object, or a value of any type: the example as it stands. Without one, an
@@ -903,15 +927,17 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
         }
 
         /**
-         * A dictionary with the entries of the example; one the document requires entries in and gives
-         * no example for gets one standing in for them, which the log notes.
+         * A dictionary with the entries of the example, an entry the example states as null as null
+         * where the dictionary's values take it; one the document requires entries in and gives no
+         * example for gets one standing in for them, which the log notes.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object plain = CallSnippets.plain(entry.getValue());
                     entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ": "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (plain == null && entryTakesNull(shape) ? "null" : entry(shape, plain, name, where, depth)));
                 }
             }
 
@@ -933,6 +959,11 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
             }
 
             return typed(valueType(plainType(shape.dataType)), example, name, where, depth + 1);
+        }
+
+        /** Whether the values of a dictionary take null (see takesNull). */
+        private static boolean entryTakesNull(Shape shape) {
+            return shape.items != null ? takesNull(shape.item()) : takesNull(valueType(plainType(shape.dataType)));
         }
 
         /**
@@ -1003,7 +1034,8 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(typed(itemType, CallSnippets.plain(item), name, where, depth + 1));
+                        Object given = CallSnippets.plain(item);
+                        items.add(given == null && takesNull(itemType) ? "null" : typed(itemType, given, name, where, depth + 1));
                     }
                 }
 
@@ -1019,8 +1051,9 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 List<String> entries = new ArrayList<>();
                 if (example instanceof Map) {
                     for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                        Object given = CallSnippets.plain(entry.getValue());
                         entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ": "
-                                + typed(valueType, CallSnippets.plain(entry.getValue()), name, where, depth + 1));
+                                + (given == null && takesNull(valueType) ? "null" : typed(valueType, given, name, where, depth + 1)));
                     }
                 }
                 return entries.isEmpty() ? "{}" : "{ " + String.join(", ", entries) + " }";
@@ -1040,13 +1073,17 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 return enumMember(model.classname, model.allowableValues, example, where);
             }
 
-            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, where, depth);
+            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, example, where, depth);
         }
 
-        /** A file, read from Node's file system into the File the SDK takes. */
+        /**
+         * A file, read from Node's file system into the File the SDK takes, named for what the operation
+         * takes (see CallSnippets.fileName).
+         */
         private String file() {
             readsFile = true;
-            return "new File([readFileSync(\"file.docx\")], \"file.docx\")";
+            String file = CallSnippets.quote(fileName);
+            return "new File([readFileSync(" + file + ")], " + file + ")";
         }
 
         /**
@@ -1284,6 +1321,9 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
             boolean isUuid;
             boolean isFile;
             boolean isFileList;
+
+            /** Whether the type of a property admits null. */
+            boolean nullable;
             Integer minItems;
             Integer minProperties;
             Map<String, Object> allowableValues;
@@ -1337,6 +1377,7 @@ public class MyTypeScriptAxiosClientCodegen extends TypeScriptAxiosClientCodegen
                 shape.isUuid = property.isUuid;
                 shape.isFile = property.isFile || property.isBinary;
                 shape.isFileList = property.isArray && property.items != null && (property.items.isFile || property.items.isBinary);
+                shape.nullable = property.isNullable;
                 shape.minItems = property.minItems;
                 shape.minProperties = property.getMinProperties();
                 shape.allowableValues = property.allowableValues;

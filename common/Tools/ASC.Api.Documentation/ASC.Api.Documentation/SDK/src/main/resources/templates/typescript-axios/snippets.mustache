@@ -14,8 +14,16 @@ async function main() {
         accessToken: "YOUR_API_KEY",
     });
 {{/vendorExtensions.x-snippet-bearer}}
+{{#vendorExtensions.x-snippet-cookie}}
+    const config = new Configuration({
+        basePath: "{{{snippetsServerUrl}}}",
+        baseOptions: { headers: { Cookie: {{{.}}} } },
+    });
+{{/vendorExtensions.x-snippet-cookie}}
 {{^vendorExtensions.x-snippet-bearer}}
+{{^vendorExtensions.x-snippet-cookie}}
     const config = new Configuration({ basePath: "{{{snippetsServerUrl}}}" });
+{{/vendorExtensions.x-snippet-cookie}}
 {{/vendorExtensions.x-snippet-bearer}}
 
     const api = new {{x-classname}}(config);

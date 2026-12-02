@@ -23,6 +23,7 @@ import io.swagger.v3.oas.models.media.Schema;
 import org.openapitools.codegen.CodegenConfig;
 import org.openapitools.codegen.CodegenModel;
 import org.openapitools.codegen.CodegenOperation;
+import org.openapitools.codegen.CodegenSecurity;
 import org.openapitools.codegen.SupportingFile;
 import org.openapitools.codegen.model.ModelMap;
 import org.openapitools.codegen.model.OperationsMap;
@@ -36,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * What the snippet mode of every language's generator shares: switching a run from the SDK to the
@@ -265,6 +267,85 @@ final class CallSnippets {
 
         return null;
     }
+
+    /**
+     * The credential a call snippet sets, the same in every tab, the cURL and JavaScript ones included:
+     * the one the operation's security states. An operation that accepts a bearer token or OAuth 2.0
+     * gets the access token; one that accepts only an API key in a cookie, such as the x-signature of
+     * the OAuth client operations, gets that cookie; one that states no security gets none. An API key
+     * in a header is not chosen: no operation of the document accepts only that.
+     */
+    static final class Credential {
+        static final Credential NONE = new Credential(null, null);
+
+        /** The name of the cookie, or null for the bearer token and for none. */
+        final String cookie;
+
+        /** The name of the security scheme in the document. */
+        final String scheme;
+
+        private Credential(String cookie, String scheme) {
+            this.cookie = cookie;
+            this.scheme = scheme;
+        }
+
+        boolean isBearer() {
+            return scheme != null && cookie == null;
+        }
+
+        boolean isCookie() {
+            return cookie != null;
+        }
+
+        /** The stand-in value of the cookie: x-signature gives YOUR_X_SIGNATURE, as in the cURL tab. */
+        String cookieValue() {
+            return "YOUR_" + cookie.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_");
+        }
+    }
+
+    static Credential credential(CodegenOperation operation) {
+        if (operation.authMethods == null) {
+            return Credential.NONE;
+        }
+
+        for (CodegenSecurity security : operation.authMethods) {
+            if (Boolean.TRUE.equals(security.isBasicBearer) || Boolean.TRUE.equals(security.isOAuth)) {
+                return new Credential(null, security.name);
+            }
+        }
+
+        for (CodegenSecurity security : operation.authMethods) {
+            if (Boolean.TRUE.equals(security.isApiKey) && Boolean.TRUE.equals(security.isKeyInCookie)
+                    && security.keyParamName != null) {
+                return new Credential(security.keyParamName, security.name);
+            }
+        }
+
+        return Credential.NONE;
+    }
+
+    /**
+     * The name of the file a snippet uploads. The server checks what some uploads are: a room logo or a
+     * user photo has to be an image, a license a license file; any other upload takes a document. The
+     * kind is read from the summary and the description of the operation, since the document states no
+     * media type for the parts of a form.
+     */
+    static String fileName(CodegenOperation operation) {
+        String text = ((operation.summary == null ? "" : operation.summary) + " "
+                + (operation.notes == null ? "" : operation.notes)).toLowerCase(Locale.ROOT);
+
+        if (text.contains("license")) {
+            return "license.lic";
+        }
+        if (IMAGE.matcher(text).find()) {
+            return "image.png";
+        }
+
+        return "file.docx";
+    }
+
+    private static final Pattern IMAGE =
+            Pattern.compile("\\b(image|logo|photo|avatar|png|jpe?g)\\b");
 
     /**
      * The stand-in for a string the document states no example for, named after what it stands in

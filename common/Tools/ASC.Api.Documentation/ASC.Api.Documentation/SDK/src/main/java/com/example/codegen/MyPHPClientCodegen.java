@@ -350,11 +350,12 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
 
     /**
      * Builds what the call snippet of one operation needs beyond the template, as PHP: the named
-     * arguments of the call, the request body, the imports, and whether the operation takes the token.
+     * arguments of the call, the request body, the imports, and the credential the operation takes.
      * <p>
-     * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required fields only, through its setters, with the values the document states for them. Every
-     * optional parameter of a call has a default in the SDK, so it is left out.
+     * A model is built through its setters: with its required fields, with the values the document
+     * states for them, and, where the value is built from an example that is an object, with every
+     * field that example names too, with the example's values. An optional parameter of a call has a
+     * default in the SDK and is left out, but for a file and the body, which are always passed.
      */
     private static final class Snippets {
 
@@ -363,6 +364,9 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
         static final String IMPORTS = "x-snippet-imports";
         static final String BEARER = "x-snippet-bearer";
 
+        /** The Cookie header, as a PHP string literal, for an operation that takes only a cookie credential. */
+        static final String COOKIE = "x-snippet-cookie";
+
         /** Beyond this length the arguments are put one per line, and so are the setters of the body. */
         private static final int LINE_LENGTH = 60;
 
@@ -370,8 +374,6 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
 
         /** An argument or a setter on a line of its own, inside a statement of the script. */
         private static final String INDENT = "\n    ";
-
-        private static final String FILE = "new SplFileObject(\"file.docx\")";
 
         private static final String NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
@@ -397,6 +399,9 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
         /** Values the document states no example for, as "operationId: name", for the run's log. */
         private final List<String> placeholders = new ArrayList<>();
 
+        /** The name of the file the snippet being built uploads (see CallSnippets.fileName). */
+        private String fileName;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String invokerPackage, String modelPackage) {
             this.openAPI = openAPI;
             this.invokerPackage = invokerPackage;
@@ -409,6 +414,8 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
         }
 
         void attach(CodegenOperation operation, String apiImport) {
+            fileName = CallSnippets.fileName(operation);
+
             List<String> arguments = new ArrayList<>();
             String body = null;
 
@@ -438,39 +445,33 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 operation.vendorExtensions.put(BODY, body);
             }
 
-            if (takesToken(operation)) {
+            // The credential the operation states (see CallSnippets.credential). The configuration's
+            // access token goes with a call that states a bearer scheme or OAuth 2.0. An API key in a
+            // cookie it does not send: the generated method reads the key and sends nothing with it, so
+            // the cookie goes as a header of the Guzzle client the API class is built with. An operation
+            // that states no security gets neither.
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
                 operation.vendorExtensions.put(BEARER, true);
+            } else if (credential.isCookie()) {
+                operation.vendorExtensions.put(COOKIE, quote(credential.cookie + "=" + credential.cookieValue()));
             }
 
-            operation.vendorExtensions.put(IMPORTS, imports(apiImport, call, body));
+            operation.vendorExtensions.put(IMPORTS, imports(apiImport, credential.isCookie(), call, body));
         }
 
         /**
-         * Whether the operation goes with the token. The configuration holds it for every call, and each
-         * call sends it only when one of its schemes is a bearer one, so an operation without such a
-         * scheme is shown without it.
+         * The imports: the API class, the configuration, the Guzzle client where the snippet builds one,
+         * and the models the snippet names, as the SDK's sample has them. What the snippet names is read
+         * from its code; the classes of PHP itself need no import in a script outside any namespace.
          */
-        private static boolean takesToken(CodegenOperation operation) {
-            if (operation.authMethods != null) {
-                for (CodegenSecurity security : operation.authMethods) {
-                    if (Boolean.TRUE.equals(security.isBasicBearer) || Boolean.TRUE.equals(security.isOAuth)) {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        /**
-         * The imports: the API class, the configuration and the models the snippet names, as the SDK's
-         * sample has them. What the snippet names is read from its code; the classes of PHP itself need
-         * no import in a script outside any namespace.
-         */
-        private String imports(String apiImport, String... code) {
+        private String imports(String apiImport, boolean client, String... code) {
             Set<String> names = new TreeSet<>();
             names.add(apiImport);
             names.add(invokerPackage + "\\Configuration");
+            if (client) {
+                names.add("GuzzleHttp\\Client");
+            }
 
             for (String part : code) {
                 if (part == null) {
@@ -495,7 +496,8 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, so that it is the body the cURL tab sends; an array or a scalar takes the
+         * example the document states for it, and a model inside one is built from its item's example.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
@@ -513,7 +515,7 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 return value(shape, example, "body", where, 0);
             }
 
-            List<String> setters = setters(model, where, 0);
+            List<String> setters = setters(model, null, where, 0);
             if (setters.isEmpty()) {
                 return "new " + model.classname + "()";
             }
@@ -524,8 +526,8 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                     : "(new " + model.classname + "())" + INDENT + "->" + String.join(INDENT + "->", setters);
         }
 
-        private String construct(CodegenModel model, String where, int depth) {
-            List<String> setters = setters(model, where, depth);
+        private String construct(CodegenModel model, Object example, String where, int depth) {
+            List<String> setters = setters(model, example, where, depth);
 
             // A model can contain itself; past this depth it is not built, and the place is left to the reader.
             if (setters == null) {
@@ -539,18 +541,23 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
         }
 
         /**
-         * The model's required fields, as calls of their setters; null past the depth a model with
-         * required fields is built to. A model composed with allOf has the setters of its parent too.
+         * The model's fields, as calls of their setters: the required ones, and, when the value is built
+         * from an example that is an object, every field that example names. A field the example names
+         * takes the example's value, null as null; any other the example its property states. Null past
+         * the depth a model with fields to set is built to. A model composed with allOf has the setters
+         * of its parent too.
          */
-        private List<String> setters(CodegenModel model, String where, int depth) {
+        private List<String> setters(CodegenModel model, Object example, String where, int depth) {
             List<String> setters = new ArrayList<>();
             if (model.allVars == null) {
                 return setters;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : model.allVars) {
-                if (!property.required || !seen.add(property.name)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.name)) {
                     continue;
                 }
 
@@ -558,9 +565,12 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                     return null;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                setters.add(property.setter + "(" + value(Shape.of(property, model.classname), example,
-                        property.baseName, where + "." + property.baseName, depth + 1) + ")");
+                Object given = CallSnippets.plain(stated
+                        ? named.get(property.baseName)
+                        : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                setters.add(property.setter + "(" + (stated && given == null ? "null"
+                        : value(Shape.of(property, model.classname), given, property.baseName,
+                                where + "." + property.baseName, depth + 1)) + ")");
             }
 
             return setters;
@@ -568,11 +578,11 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isFileList) {
-                return "[" + FILE + "]";
+                return "[" + file() + "]";
             }
 
             if (shape.isFile) {
-                return FILE;
+                return file();
             }
 
             String enumValue = enumValue(shape, example, where);
@@ -588,7 +598,8 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(value(shape.item(), item, name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null ? "null" : value(shape.item(), plain, name, where, depth + 1));
                     }
                 }
 
@@ -615,24 +626,25 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, where, depth);
+                return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, example, where, depth);
             }
 
             return scalar(shape.dataType, shape.isUuid, example, name, where);
         }
 
         /**
-         * A map, as the PHP array the SDK takes it as, with the entries of the example; one the document
-         * requires entries in and gives no example for gets one standing in for them. The setter counts
-         * the entries of such a map, so it has to be an array; an empty map is the empty object, which an
-         * empty array would not make.
+         * A map, as the PHP array the SDK takes it as, with the entries of the example, an entry the
+         * example states as null as null; one the document requires entries in and gives no example for
+         * gets one standing in for them. The setter counts the entries of such a map, so it has to be an
+         * array; an empty map is the empty object, which an empty array would not make.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map && shape.items != null) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object plain = CallSnippets.plain(entry.getValue());
                     entries.add(quote(String.valueOf(entry.getKey())) + " => "
-                            + value(shape.item(), CallSnippets.plain(entry.getValue()), name, where, depth + 1));
+                            + (plain == null ? "null" : value(shape.item(), plain, name, where, depth + 1)));
                 }
             }
 
@@ -706,7 +718,8 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(typed(itemType, item, name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null ? "null" : typed(itemType, plain, name, where, depth + 1));
                     }
                 }
 
@@ -730,7 +743,7 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 return enumConstant(model, example, where);
             }
 
-            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, where, depth);
+            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, example, where, depth);
         }
 
         /**
@@ -895,7 +908,7 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 case "\\DateTime":
                     return dateTime(text, where);
                 case "\\SplFileObject":
-                    return FILE;
+                    return file();
                 case "mixed":
                 case "object":
                     if (example != null) {
@@ -927,6 +940,11 @@ public class MyPHPClientCodegen extends PhpClientCodegen {
                 default:
                     return "null";
             }
+        }
+
+        /** The file the snippet uploads, named for what the operation takes (see CallSnippets.fileName). */
+        private String file() {
+            return "new SplFileObject(" + quote(fileName) + ")";
         }
 
         private static String placeholder(String type, String name) {

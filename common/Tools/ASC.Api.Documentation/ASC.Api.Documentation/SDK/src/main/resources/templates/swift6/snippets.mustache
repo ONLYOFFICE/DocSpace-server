@@ -10,15 +10,15 @@ import Foundation
 {{/vendorExtensions.x-snippet-foundation}}
 import {{projectName}}
 
-{{#vendorExtensions.x-snippet-bearer}}
+{{#vendorExtensions.x-snippet-header}}
 let config = {{projectName}}APIConfiguration(
     basePath: "{{{snippetsServerUrl}}}",
-    customHeaders: ["Authorization": "Bearer YOUR_API_KEY"]
+    customHeaders: [{{{.}}}]
 )
-{{/vendorExtensions.x-snippet-bearer}}
-{{^vendorExtensions.x-snippet-bearer}}
+{{/vendorExtensions.x-snippet-header}}
+{{^vendorExtensions.x-snippet-header}}
 let config = {{projectName}}APIConfiguration(basePath: "{{{snippetsServerUrl}}}")
-{{/vendorExtensions.x-snippet-bearer}}
+{{/vendorExtensions.x-snippet-header}}
 {{#vendorExtensions.x-snippet-body}}
 
 let body{{#vendorExtensions.x-snippet-body-type}}: {{{.}}}{{/vendorExtensions.x-snippet-body-type}} = {{{.}}}

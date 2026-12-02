@@ -20,12 +20,20 @@ func main() {
 	cfg.Servers = {{packageName}}.ServerConfigurations{
 		{URL: "{{{snippetsServerUrl}}}"},
 	}
+{{#vendorExtensions.x-snippet-cookie}}
+	cfg.AddDefaultHeader("Cookie", {{{.}}})
+{{/vendorExtensions.x-snippet-cookie}}
 
 	client := {{packageName}}.NewAPIClient(cfg)
+{{#vendorExtensions.x-snippet-bearer}}
 	ctx := context.WithValue(context.Background(), {{packageName}}.ContextAccessToken, "YOUR_API_KEY")
+{{/vendorExtensions.x-snippet-bearer}}
+{{^vendorExtensions.x-snippet-bearer}}
+	ctx := context.Background()
+{{/vendorExtensions.x-snippet-bearer}}
 {{#vendorExtensions.x-snippet-opens-file}}
 
-	file, err := os.Open("file.docx")
+	file, err := os.Open({{{vendorExtensions.x-snippet-file-name}}})
 	if err != nil {
 		log.Fatal(err)
 	}

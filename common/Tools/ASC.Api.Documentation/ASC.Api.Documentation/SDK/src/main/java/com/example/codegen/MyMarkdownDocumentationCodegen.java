@@ -722,9 +722,11 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
     /**
      * Builds the call over HTTP of one operation: the request as it goes over the wire, written as a
      * cURL command for a POSIX shell or as a JavaScript fetch call for Node. What the call carries
-     * follows the call snippets of the languages (see {@link MyCSharpClientCodegen}): the required
-     * parameters, the files and the minimal body - a model with its required fields only, with the
-     * values the document states for them. Both forms are written from the same request, so the two
+     * follows the call snippets of the languages (see {@link MyCSharpClientCodegen}): the credential
+     * the operation states (see {@link CallSnippets#credential}), the required parameters, the files and
+     * the minimal body - a model with its required fields only, with the values the document states for
+     * them; a model built from an object the document states as its example takes the fields that
+     * example names as well (see construct). Both forms are written from the same request, so the two
      * tabs send the same thing.
      * <p>
      * The call is assembled here rather than in the template: every part of it depends on the
@@ -754,17 +756,12 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
         private static final String DATE_TIME = "2025-01-01T00:00:00Z";
         private static final String DATE = "2025-01-01";
 
-        private static final String FILE = "file.docx";
-
         private static final Pattern UUID_TEXT =
                 Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
         /** What a path segment and a query value may carry unencoded beyond the unreserved characters (RFC 3986). */
         private static final String PATH_SAFE = ":@";
         private static final String QUERY_SAFE = ":@/";
-
-        /** Stands for a file: in a form it is uploaded, in a JSON body it is the name of one. */
-        private static final Object FILE_VALUE = new Object();
 
         /** What enumValue returns for a type that is no enum. */
         private static final Object NOT_ENUM = new Object();
@@ -776,6 +773,12 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
 
         /** Values the document states no example for, as "operationId: name", for the run's log. */
         private final List<String> placeholders = new ArrayList<>();
+
+        /**
+         * The name of the file the current operation uploads (see {@link CallSnippets#fileName}): in a form
+         * the file is uploaded, in a JSON body it is the name of one.
+         */
+        private String fileName;
 
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String serverUrl, boolean fetch) {
             this.openAPI = openAPI;
@@ -799,10 +802,13 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
             request.method = operation.httpMethod.toUpperCase(Locale.ROOT);
             request.streams = streams(operation);
             request.multipart = Boolean.TRUE.equals(operation.isMultipart);
+            fileName = CallSnippets.fileName(operation);
 
-            Field credential = credential(operation);
-            if (credential != null) {
-                request.fields.add(credential);
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
+                request.fields.add(new Field(Field.HEADER, "Authorization", "Bearer YOUR_API_KEY"));
+            } else if (credential.isCookie()) {
+                request.fields.add(new Field(Field.COOKIE, credential.cookie, credential.cookieValue()));
             }
 
             String path = operation.path;
@@ -822,7 +828,7 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
                 }
 
                 if (parameter.isFormParam && (shape.isFile || shape.isFileList)) {
-                    request.form.add(new Field(Field.FILE, parameter.baseName, FILE));
+                    request.form.add(new Field(Field.FILE, parameter.baseName, fileName));
                     continue;
                 }
 
@@ -957,37 +963,6 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
             return target + ".append(" + jsonString(name) + ", " + jsonString(value) + ");";
         }
 
-        /**
-         * The credentials the operation states, the way the document has them sent: the access token for
-         * a bearer scheme or OAuth 2.0, which every other tab sends too, or else a key in a cookie or a
-         * header. An operation that states none sends nothing.
-         */
-        private static Field credential(CodegenOperation operation) {
-            if (operation.authMethods == null) {
-                return null;
-            }
-
-            for (CodegenSecurity security : operation.authMethods) {
-                if (Boolean.TRUE.equals(security.isBasicBearer) || Boolean.TRUE.equals(security.isOAuth)) {
-                    return new Field(Field.HEADER, "Authorization", "Bearer YOUR_API_KEY");
-                }
-            }
-
-            for (CodegenSecurity security : operation.authMethods) {
-                if (Boolean.TRUE.equals(security.isApiKey) && security.keyParamName != null) {
-                    String key = "YOUR_" + security.keyParamName.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "_");
-                    if (Boolean.TRUE.equals(security.isKeyInCookie)) {
-                        return new Field(Field.COOKIE, security.keyParamName, key);
-                    }
-                    if (Boolean.TRUE.equals(security.isKeyInHeader)) {
-                        return new Field(Field.HEADER, security.keyParamName, key);
-                    }
-                }
-            }
-
-            return null;
-        }
-
         /** Whether the operation answers with a stream of events or of JSON lines. */
         private static boolean streams(CodegenOperation operation) {
             if (operation.produces != null) {
@@ -1032,7 +1007,8 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for the
-         * body as a whole; an array or a scalar takes the example the document states for it.
+         * body as a whole; an array or a scalar takes the example the document states for it, and a model
+         * among its items is built from the item's example (see construct).
          */
         private Object body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
@@ -1050,22 +1026,26 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
                 return value(shape, example, "body", where, 0);
             }
 
-            return construct(model, where, 0);
+            return construct(model, null, where, 0);
         }
 
         /**
-         * A model as an object with its required fields; past the depth a model with required fields is
-         * built to, an empty one, and the place is left to the reader.
+         * A model as an object with its required fields. Built from an example that is an object, it takes
+         * every field that example names as well, with the example's values; a field the example sets to
+         * null is null. A required field the example leaves out takes the example its property states.
+         * Past the depth a model with fields is built to, an empty one, and the place is left to the reader.
          */
-        private Object construct(CodegenModel model, String where, int depth) {
+        private Object construct(CodegenModel model, Object example, String where, int depth) {
             Map<String, Object> fields = new LinkedHashMap<>();
+            Map<?, ?> stated = example instanceof Map ? (Map<?, ?>) example : null;
 
             if (model.allVars == null) {
                 return fields;
             }
 
             for (CodegenProperty property : model.allVars) {
-                if (!property.required || fields.containsKey(property.baseName)) {
+                boolean named = stated != null && stated.containsKey(property.baseName);
+                if ((!property.required && !named) || fields.containsKey(property.baseName)) {
                     continue;
                 }
 
@@ -1074,9 +1054,12 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
                     return new LinkedHashMap<String, Object>();
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                fields.put(property.baseName, value(Shape.of(property), example, property.baseName,
-                        where + "." + property.baseName, depth + 1));
+                Object value = CallSnippets.plain(named
+                        ? stated.get(property.baseName)
+                        : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                fields.put(property.baseName, named && value == null
+                        ? null
+                        : value(Shape.of(property), value, property.baseName, where + "." + property.baseName, depth + 1));
             }
 
             return fields;
@@ -1084,11 +1067,11 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
 
         private Object value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isFileList) {
-                return Collections.singletonList(FILE_VALUE);
+                return Collections.singletonList(fileName);
             }
 
             if (shape.isFile) {
-                return FILE_VALUE;
+                return fileName;
             }
 
             Object enumValue = enumValue(shape, example, where);
@@ -1125,7 +1108,7 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
             if (model != null) {
                 return CallSnippets.isComposed(model)
                         ? composed(model, example, name, where, depth)
-                        : construct(model, where, depth);
+                        : construct(model, example, where, depth);
             }
 
             // A free-form object, or a value of any type: the example as it stands. Without one, an empty
@@ -1148,14 +1131,16 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
         }
 
         /**
-         * A dictionary with the entries of the example; one the document requires entries in and gives no
-         * example for gets one standing in for them, which the log notes.
+         * A dictionary with the entries of the example, an entry the example sets to null as null; one the
+         * document requires entries in and gives no example for gets one standing in for them, which the
+         * log notes.
          */
         private Object map(Shape shape, Object example, String name, String where, int depth) {
             Map<String, Object> entries = new LinkedHashMap<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
-                    entries.put(String.valueOf(entry.getKey()), entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                    Object stated = CallSnippets.plain(entry.getValue());
+                    entries.put(String.valueOf(entry.getKey()), stated == null ? null : entry(shape, stated, name, where, depth));
                 }
             }
 
@@ -1418,9 +1403,6 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
 
         /** A value as it is written into a path, a query, a header or a form field. */
         private static String text(Object value) {
-            if (value == FILE_VALUE) {
-                return FILE;
-            }
             if (value instanceof String) {
                 return (String) value;
             }
@@ -1441,9 +1423,6 @@ public class MyMarkdownDocumentationCodegen extends MarkdownDocumentationCodegen
         private static String json(Object value, String indent) {
             if (value == null) {
                 return "null";
-            }
-            if (value == FILE_VALUE) {
-                return jsonString(FILE);
             }
             if (value instanceof String) {
                 return jsonString((String) value);

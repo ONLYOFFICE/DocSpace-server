@@ -13,8 +13,8 @@ using {{packageName}}.{{modelPackage}};
 
 var config = new Configuration
 {
-    BasePath = "{{{snippetsServerUrl}}}",
-    AccessToken = "YOUR_API_KEY"
+    BasePath = "{{{snippetsServerUrl}}}"{{#vendorExtensions.x-snippet-credential}},
+    {{{.}}}{{/vendorExtensions.x-snippet-credential}}
 };
 
 var api = new {{x-classname}}(config);

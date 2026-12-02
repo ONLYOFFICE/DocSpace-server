@@ -433,13 +433,15 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
     /**
      * Builds what the call snippet of one operation needs beyond the template, as Swift: the labelled
      * arguments of the call, the request body and the type it is declared with, whether Foundation is
-     * imported, and whether the configuration carries the token.
+     * imported, and the header of the configuration that carries the operation's credential.
      * <p>
-     * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required fields only, as labelled arguments of its initializer in the order it declares them,
-     * with the values the document states for them. Every optional parameter of a call and every
-     * optional field of a model has a default in the SDK, so it is left out. A oneOf or anyOf is an
-     * enum of the SDK with a case for each variant, and takes the case of the variant its example fits.
+     * A model is built with labelled arguments of its initializer in the order it declares them: its
+     * required fields, with the values the document states for them, and, where the value is built
+     * from an example that is an object, every field that example names too, with the example's
+     * values; any other optional field has a default in the SDK and is left out. An optional parameter
+     * of a call has a default too and is left out, but for a file, the body and the first part of a
+     * form whose every part is optional (see firstPart). A oneOf or anyOf is an enum of the SDK with a
+     * case for each variant, and takes the case of the variant its example fits.
      */
     private static final class Snippets {
 
@@ -447,7 +449,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         static final String BODY = "x-snippet-body";
         static final String BODY_TYPE = "x-snippet-body-type";
         static final String FOUNDATION = "x-snippet-foundation";
-        static final String BEARER = "x-snippet-bearer";
+
+        /** The entry of the configuration's custom headers that carries the credential, as Swift writes it. */
+        static final String HEADER = "x-snippet-header";
 
         /** Beyond this length the arguments of the body's initializer are put one per line. */
         private static final int LINE_LENGTH = 60;
@@ -489,6 +493,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         /** Values the document states no example for, as "operationId: name", for the run's log. */
         private final List<String> placeholders = new ArrayList<>();
 
+        /** The name of the file the snippet being built uploads (see CallSnippets.fileName). */
+        private String fileName;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, UnaryOperator<String> caseName) {
             this.openAPI = openAPI;
             this.models = CallSnippets.models(allModels);
@@ -500,6 +507,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         }
 
         void attach(CodegenOperation operation, String apiClass) {
+            fileName = CallSnippets.fileName(operation);
+
             List<String> arguments = new ArrayList<>();
             String body = null;
             String bodyType = null;
@@ -550,8 +559,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 }
             }
 
-            if (bearer(operation)) {
-                operation.vendorExtensions.put(BEARER, true);
+            String header = header(operation);
+            if (header != null) {
+                operation.vendorExtensions.put(HEADER, header);
             }
 
             if (foundation(call, body, bodyType)) {
@@ -579,20 +589,23 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         }
 
         /**
-         * Whether the operation states a bearer scheme. The SDK has no authorization of its own: the
-         * token goes as a header of the configuration, with every request made with it, so an
-         * operation that takes no token gets a configuration without one.
+         * The custom header that carries the credential the operation states (see
+         * CallSnippets.credential), or null for an operation that states no security. The SDK has no
+         * authorization of its own: the configuration's custom headers go with every request made with
+         * it. So the access token goes as the Authorization header, and an API key in a cookie, such as
+         * the x-signature of the OAuth client operations, as the Cookie header.
          */
-        private static boolean bearer(CodegenOperation operation) {
-            if (operation.authMethods != null) {
-                for (CodegenSecurity security : operation.authMethods) {
-                    if (Boolean.TRUE.equals(security.isBasicBearer)) {
-                        return true;
-                    }
-                }
+        private static String header(CodegenOperation operation) {
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
+                return CallSnippets.quote("Authorization") + ": " + CallSnippets.quote("Bearer YOUR_API_KEY");
+            }
+            if (credential.isCookie()) {
+                return CallSnippets.quote("Cookie") + ": "
+                        + CallSnippets.quote(credential.cookie + "=" + credential.cookieValue());
             }
 
-            return false;
+            return null;
         }
 
         /** Whether the snippet names a type of Foundation, read from its code. */
@@ -621,7 +634,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, so that it is the body the cURL tab sends; an array or a scalar takes the
+         * example the document states for it, and a model inside one is built from its item's example.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = bodyModel(shape);
@@ -640,7 +654,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 return value(shape, example, "body", where, 0);
             }
 
-            List<String> fields = fields(model, where, 0);
+            List<String> fields = fields(model, null, where, 0);
             String line = model.classname + "(" + String.join(", ", fields) + ")";
 
             return fields.isEmpty() || line.length() <= LINE_LENGTH
@@ -648,8 +662,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                     : model.classname + "(" + ARGUMENT + String.join("," + ARGUMENT, fields) + STATEMENT + ")";
         }
 
-        private String construct(CodegenModel model, String where, int depth) {
-            List<String> fields = fields(model, where, depth);
+        private String construct(CodegenModel model, Object example, String where, int depth) {
+            List<String> fields = fields(model, example, where, depth);
 
             // A model can contain itself; past this depth it is not built, and the place is left to the
             // reader.
@@ -662,20 +676,25 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         }
 
         /**
-         * The model's required fields, as labelled arguments of its initializer in the order it declares
-         * them; null past the depth a model with required fields is built to. A model composed with allOf
-         * is one struct with the fields of its parent among its own.
+         * The model's fields, as labelled arguments of its initializer in the order it declares them: the
+         * required ones, and, when the value is built from an example that is an object, every field that
+         * example names. A field the example names takes the example's value; null is nil where the
+         * field's type takes nil (see takesNil), and otherwise counts as no example. Any other field takes
+         * the example its property states. Null past the depth a model with fields to set is built to. A
+         * model composed with allOf is one struct with the fields of its parent among its own.
          */
-        private List<String> fields(CodegenModel model, String where, int depth) {
+        private List<String> fields(CodegenModel model, Object example, String where, int depth) {
             List<String> fields = new ArrayList<>();
 
             if (model.allVars == null || model.allVars.isEmpty()) {
                 return fields;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : model.allVars) {
-                if (!property.required || !seen.add(property.name)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.name)) {
                     continue;
                 }
 
@@ -683,12 +702,27 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                     return null;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                fields.add(property.name + ": " + value(Shape.of(property, model.classname), example,
-                        property.baseName, where + "." + property.baseName, depth + 1));
+                Object given = CallSnippets.plain(stated
+                        ? named.get(property.baseName)
+                        : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                Shape shape = Shape.of(property, model.classname);
+                // An optional field is an optional argument of the initializer, which takes nil.
+                shape.optional |= !property.required;
+                fields.add(property.name + ": " + (stated && given == null && takesNil(shape) ? "nil"
+                        : value(shape, given, property.baseName, where + "." + property.baseName, depth + 1)));
             }
 
             return fields;
+        }
+
+        /** Whether a value of the shape takes nil: an optional, or a JSON value, which reads nil as null. */
+        private static boolean takesNil(Shape shape) {
+            return shape.optional || takesNil(shape.dataType);
+        }
+
+        /** Whether a value of the type takes nil: an optional, or a JSON value, which reads nil as null. */
+        private static boolean takesNil(String type) {
+            return type != null && (type.endsWith("?") || "JSONValue".equals(type));
         }
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
@@ -713,7 +747,10 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(value(shape.item(), CallSnippets.plain(item), name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null && takesNil(shape.item())
+                                ? "nil"
+                                : value(shape.item(), plain, name, where, depth + 1));
                     }
                 }
 
@@ -741,22 +778,24 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return isOneOf(model) ? oneOf(model, example, name, where, depth) : construct(model, where, depth);
+                return isOneOf(model) ? oneOf(model, example, name, where, depth) : construct(model, example, where, depth);
             }
 
             return scalar(shape.dataType, shape.isDate, example, name, where);
         }
 
         /**
-         * A dictionary with the entries of the example; one the document requires entries in and gives
-         * no example for gets one standing in for them, which the log notes.
+         * A dictionary with the entries of the example, an entry the example states as null as nil where
+         * the dictionary's values take nil; one the document requires entries in and gives no example for
+         * gets one standing in for them, which the log notes.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object plain = CallSnippets.plain(entry.getValue());
                     entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ": "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (plain == null && entryTakesNil(shape) ? "nil" : entry(shape, plain, name, where, depth)));
                 }
             }
 
@@ -780,6 +819,11 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             return typed(valueType(plainType(shape.dataType)), example, name, where, depth + 1);
         }
 
+        /** Whether the values of a dictionary take nil (see takesNil). */
+        private static boolean entryTakesNil(Shape shape) {
+            return shape.items != null ? takesNil(shape.item()) : takesNil(valueType(plainType(shape.dataType)));
+        }
+
         /** A value of a type the generator names by its Swift spelling only: [Int], [String: Int], Set<String>. */
         private String typed(String type, Object example, String name, String where, int depth) {
             String plainType = plainType(type);
@@ -788,8 +832,10 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 List<String> entries = new ArrayList<>();
                 if (example instanceof Map) {
                     for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                        Object plain = CallSnippets.plain(entry.getValue());
                         entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ": "
-                                + typed(valueType(plainType), CallSnippets.plain(entry.getValue()), name, where, depth + 1));
+                                + (plain == null && takesNil(valueType(plainType)) ? "nil"
+                                        : typed(valueType(plainType), plain, name, where, depth + 1)));
                     }
                 }
                 return entries.isEmpty() ? EMPTY_OBJECT : "[" + String.join(", ", entries) + "]";
@@ -801,7 +847,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(typed(itemType, CallSnippets.plain(item), name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null && takesNil(itemType) ? "nil" : typed(itemType, plain, name, where, depth + 1));
                     }
                 }
 
@@ -823,7 +870,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 return enumValue(shape, example, where);
             }
 
-            return isOneOf(model) ? oneOf(model, example, name, where, depth) : construct(model, where, depth);
+            return isOneOf(model) ? oneOf(model, example, name, where, depth) : construct(model, example, where, depth);
         }
 
         /** Whether the SDK makes the model an enum of its variants: a oneOf, or an anyOf with no fields of its own. */
@@ -922,9 +969,12 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             }
         }
 
-        /** A file, read by the SDK from the path it is given. */
-        private static String file() {
-            return "URL(fileURLWithPath: \"file.docx\")";
+        /**
+         * A file, read by the SDK from the path it is given, named for what the operation takes (see
+         * CallSnippets.fileName).
+         */
+        private String file() {
+            return "URL(fileURLWithPath: " + CallSnippets.quote(fileName) + ")";
         }
 
         /**
@@ -1178,6 +1228,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             boolean isDate;
             boolean isFile;
             boolean isFileList;
+
+            /** Whether the SDK types the value as an optional, which takes nil. */
+            boolean optional;
             Integer minItems;
             Integer minProperties;
             Map<String, Object> allowableValues;
@@ -1217,6 +1270,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
                 shape.isDate = property.isDate;
                 shape.isFile = property.isFile || property.isBinary;
                 shape.isFileList = property.isArray && property.items != null && (property.items.isFile || property.items.isBinary);
+                shape.optional = property.isNullable;
                 shape.minItems = property.minItems;
                 shape.minProperties = property.getMinProperties();
                 shape.allowableValues = property.allowableValues;

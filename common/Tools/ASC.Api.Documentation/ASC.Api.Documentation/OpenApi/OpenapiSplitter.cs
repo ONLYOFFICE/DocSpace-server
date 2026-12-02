@@ -458,8 +458,10 @@ internal static class OpenapiSplitter
     /// </summary>
     /// <remarks>
     /// openapi-generator writes an operation once for every tag it states, so a second tag would
-    /// put the operation on the section's pages twice, and the call examples take the API class of
-    /// the first tag as well.
+    /// put the operation on the section's pages twice. The call examples are rendered from the
+    /// joined document, which this method does not touch; they take the API class of the first tag
+    /// too, because the snippet mode of each generator keeps an operation in that API only
+    /// (<c>CallSnippets.attach</c> in the SDK generator).
     /// </remarks>
     private static void KeepFirstTag(JsonNode operation)
     {

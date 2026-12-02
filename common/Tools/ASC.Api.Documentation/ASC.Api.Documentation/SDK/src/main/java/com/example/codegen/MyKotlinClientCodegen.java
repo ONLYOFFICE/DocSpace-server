@@ -144,7 +144,7 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
      */
     private void attachSnippets(OperationsMap objs, List<ModelMap> allModels) {
         if (snippets == null) {
-            snippets = new Snippets(openAPI, allModels, packageName + ".infrastructure", modelPackage);
+            snippets = new Snippets(openAPI, allModels, packageName + ".infrastructure", packageName + ".auth", modelPackage);
         }
 
         // The interface of every section lives in a package of its own, as the SDK's sample imports it.
@@ -552,12 +552,15 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
 
     /**
      * Builds what the call snippet of one operation needs beyond the template, as Kotlin: the named
-     * arguments of the call, the request body, the imports, and the bearer scheme the client is given.
+     * arguments of the call, the request body, the imports, and the credential the client is given:
+     * the bearer scheme it is created with, or the cookie of an API key it is given afterwards.
      * <p>
      * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
      * required fields only, as named arguments of its constructor, with the values the document states
-     * for them. Every optional parameter of a call and every optional field of a model has a default in
-     * the SDK, so it is left out.
+     * for them, whatever the document states for the body as a whole. A model value inside it, or an
+     * item of an array body, that is built from an object example also gets every field that example
+     * names, with the example's values. Every other optional parameter of a call and optional field of
+     * a model has a default in the SDK, so it is left out.
      */
     private static final class Snippets {
 
@@ -565,6 +568,7 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
         static final String BODY = "x-snippet-body";
         static final String IMPORTS = "x-snippet-imports";
         static final String BEARER = "x-snippet-bearer";
+        static final String COOKIE = "x-snippet-cookie";
 
         /** Beyond this length the arguments are put one per line, and so are those of the body's constructor. */
         private static final int LINE_LENGTH = 60;
@@ -598,15 +602,21 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
 
         private final OpenAPI openAPI;
         private final String infrastructurePackage;
+        private final String authPackage;
         private final String modelPackage;
         private final Map<String, CodegenModel> models;
 
         /** Values the document states no example for, as "operationId: name", for the run's log. */
         private final List<String> placeholders = new ArrayList<>();
 
-        Snippets(OpenAPI openAPI, List<ModelMap> allModels, String infrastructurePackage, String modelPackage) {
+        /** The name of the file the uploads of the operation being built send (see CallSnippets.fileName). */
+        private String fileName;
+
+        Snippets(OpenAPI openAPI, List<ModelMap> allModels, String infrastructurePackage, String authPackage,
+                 String modelPackage) {
             this.openAPI = openAPI;
             this.infrastructurePackage = infrastructurePackage;
+            this.authPackage = authPackage;
             this.modelPackage = modelPackage;
             this.models = CallSnippets.models(allModels);
         }
@@ -619,6 +629,7 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
             List<String> arguments = new ArrayList<>();
             String body = null;
             String firstPart = firstPart(operation);
+            fileName = CallSnippets.fileName(operation);
 
             for (CodegenParameter parameter : operation.allParams) {
                 String where = operation.operationIdOriginal + ": " + parameter.baseName;
@@ -654,12 +665,18 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
                 operation.vendorExtensions.put(BODY, body);
             }
 
-            String bearer = bearer(operation);
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            String bearer = credential.isBearer() ? bearer(operation) : null;
             if (bearer != null) {
                 operation.vendorExtensions.put(BEARER, bearer);
             }
+            if (credential.isCookie()) {
+                operation.vendorExtensions.put(COOKIE, ".addAuthorization(" + quote(credential.scheme)
+                        + ", ApiKeyAuth(location = \"cookie\", paramName = " + quote(credential.cookie)
+                        + ", apiKey = " + quote(credential.cookieValue()) + "))");
+            }
 
-            operation.vendorExtensions.put(IMPORTS, imports(apiImport, call, body));
+            operation.vendorExtensions.put(IMPORTS, imports(apiImport, credential.isCookie(), call, body));
         }
 
         /**
@@ -685,6 +702,10 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
          * The bearer scheme of the operation, which the client is created with; null when it states
          * none. Every authorization of the client goes with every request it makes, so an operation
          * that takes no token gets a client without one.
+         * <p>
+         * An API key in a cookie is added to the client as an authorization of its own, an ApiKeyAuth
+         * that holds the key: the client's constructors take a bearer token, a password or OAuth
+         * credentials, and the ApiKeyAuth they create for an API key scheme has no way to be given one.
          */
         private static String bearer(CodegenOperation operation) {
             if (operation.authMethods != null) {
@@ -703,10 +724,13 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
          * the coroutine runner and the classes of the JDK and OkHttp the snippet names. What the snippet
          * names is read from its code.
          */
-        private String imports(String apiImport, String... code) {
+        private String imports(String apiImport, boolean apiKey, String... code) {
             Set<String> own = new TreeSet<>();
             own.add(apiImport);
             own.add(infrastructurePackage + ".ApiClient");
+            if (apiKey) {
+                own.add(authPackage + ".ApiKeyAuth");
+            }
 
             Set<String> other = new TreeSet<>();
             other.add("kotlinx.coroutines.runBlocking");
@@ -767,7 +791,8 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, as every other tab sends it; an array or a scalar takes the example the
+         * document states for it.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
@@ -795,7 +820,7 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
                 return value(shape, example, "body", where, 0);
             }
 
-            List<String> fields = fields(model, where, 0);
+            List<String> fields = fields(model, null, where, 0);
             String line = model.classname + "(" + String.join(", ", fields) + ")";
 
             return fields.isEmpty() || line.length() <= LINE_LENGTH
@@ -803,8 +828,8 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
                     : model.classname + "(" + ARGUMENT + String.join("," + ARGUMENT, fields) + STATEMENT + ")";
         }
 
-        private String construct(CodegenModel model, String where, int depth) {
-            List<String> fields = fields(model, where, depth);
+        private String construct(CodegenModel model, Object example, String where, int depth) {
+            List<String> fields = fields(model, example, where, depth);
 
             // A model can contain itself; past this depth it is not built. Its required fields have no
             // default to fall back on, so the place is left to the reader.
@@ -817,11 +842,15 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
         }
 
         /**
-         * The model's required fields, as named arguments of its constructor; null past the depth a
-         * model with required fields is built to. A model composed with allOf is one class with the
-         * fields of its parent among its own.
+         * The model's required fields and, when the value is built from an example that is an object,
+         * every field that example names, with the example's value, as named arguments of its
+         * constructor; null past the depth a model with required fields is built to. A field the example
+         * names with null gets null where its type takes one, and otherwise the value it would have
+         * without that example. A field the example does not name takes the example the document states
+         * for the field itself. A model composed with allOf is one class with the fields of its parent
+         * among its own.
          */
-        private List<String> fields(CodegenModel model, String where, int depth) {
+        private List<String> fields(CodegenModel model, Object example, String where, int depth) {
             List<String> fields = new ArrayList<>();
 
             if (model.vars == null || model.vars.isEmpty()) {
@@ -835,18 +864,35 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
                 return fields;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : model.vars) {
-                if (!property.required || !seen.add(property.name)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.name)) {
                     continue;
                 }
 
                 if (depth >= MAX_DEPTH) {
-                    return null;
+                    // Past this depth only the required fields count: an optional one has its default.
+                    if (property.required) {
+                        return null;
+                    }
+                    continue;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                fields.add(property.name + " = " + value(Shape.of(property, model.classname), example,
+                Object statedValue = stated ? CallSnippets.plain(named.get(property.baseName)) : null;
+                if (stated && statedValue == null) {
+                    // A required field is of a type without null, unless the document makes it nullable.
+                    if (!property.required || property.isNullable) {
+                        fields.add(property.name + " = null");
+                        continue;
+                    }
+                }
+
+                Object propertyExample = statedValue != null
+                        ? statedValue
+                        : CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                fields.add(property.name + " = " + value(Shape.of(property, model.classname), propertyExample,
                         property.baseName, where + "." + property.baseName, depth + 1));
             }
 
@@ -891,7 +937,7 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
                 return enumValue(shape, example, where);
             }
 
-            return construct(model, where, depth);
+            return construct(model, example, where, depth);
         }
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
@@ -944,23 +990,28 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return construct(model, where, depth);
+                return construct(model, example, where, depth);
             }
 
             return scalar(shape.dataType, example, name, where);
         }
 
         /**
-         * A map with the entries of the example; one the document requires entries in and gives no
-         * example for gets one standing in for them, which the log notes. An empty one is written with
-         * its types when nothing around it gives them.
+         * A map with the entries of the example, an entry the example states as null with null where the
+         * map's values take one; one the document requires entries in and gives no example for gets one
+         * standing in for them, which the log notes. An empty one is written with its types when nothing
+         * around it gives them.
          */
         private String map(Shape shape, Object example, String name, String where, int depth, boolean typed) {
+            String types = typeArguments(shape.dataType);
+            boolean nullValues = types.substring(types.indexOf(',') + 1).trim().endsWith("?");
+
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object value = CallSnippets.plain(entry.getValue());
                     entries.add(quote(String.valueOf(entry.getKey())) + " to "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (value == null && nullValues ? "null" : entry(shape, value, name, where, depth)));
                 }
             }
 
@@ -1002,9 +1053,10 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
             return (set ? "setOf(" : "listOf(") + String.join(", ", items) + ")";
         }
 
-        /** A multipart part with a file, under the name of the form field it fills. */
-        private static String part(String name) {
-            return "MultipartBody.Part.createFormData(" + quote(name) + ", \"file.docx\", File(\"file.docx\").asRequestBody())";
+        /** A multipart part with the file of the operation, under the name of the form field it fills. */
+        private String part(String name) {
+            return "MultipartBody.Part.createFormData(" + quote(name) + ", " + quote(fileName) + ", File("
+                    + quote(fileName) + ").asRequestBody())";
         }
 
         /**

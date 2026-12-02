@@ -393,12 +393,15 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
 
     /**
      * Builds what the call snippet of one operation needs beyond the template, as Java: the arguments
-     * of the call, the request body and its type, the imports, and the bearer scheme the token goes to.
+     * of the call, the request body and its type, the imports, and the credential the client is given:
+     * the bearer scheme the token goes to, or the cookie of an API key.
      * <p>
      * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required fields only, through its fluent setters, with the values the document states for them.
-     * Java has neither default nor named arguments, so every parameter takes its place in the call, an
-     * optional one as null.
+     * required fields only, through its fluent setters, with the values the document states for them,
+     * whatever the document states for the body as a whole. A model value inside it, or an item of an
+     * array body, that is built from an object example also gets every field that example names, with
+     * the example's values. Java has neither default nor named arguments, so every parameter takes its
+     * place in the call, an optional one as null.
      */
     private static final class Snippets {
 
@@ -408,6 +411,7 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
         static final String BODY_PUTS = "x-snippet-body-puts";
         static final String IMPORTS = "x-snippet-imports";
         static final String BEARER = "x-snippet-bearer";
+        static final String COOKIE = "x-snippet-cookie";
 
         /** Beyond this length the arguments are put one per line, and so are the setters of the body. */
         private static final int LINE_LENGTH = 60;
@@ -419,8 +423,6 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
 
         /** Where the parenthesis of arguments put one per line closes: back at the statement. */
         private static final String STATEMENT = "\n        ";
-
-        private static final String FILE = "new File(\"file.docx\")";
 
         private static final String NIL_UUID = "new UUID(0L, 0L)";
 
@@ -446,6 +448,9 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
         /** The statements that fill a body that is a map, after it is declared; null when there are none. */
         private String bodyPuts;
 
+        /** The file the uploads of the operation being built send (see CallSnippets.fileName). */
+        private String file;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String invokerPackage, String modelPackage) {
             this.openAPI = openAPI;
             this.invokerPackage = invokerPackage;
@@ -463,6 +468,7 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
             String body = null;
             String bodyType = null;
             bodyPuts = null;
+            file = "new File(" + CallSnippets.quote(CallSnippets.fileName(operation)) + ")";
 
             for (CodegenParameter parameter : operation.allParams) {
                 String where = operation.operationIdOriginal + ": " + parameter.baseName;
@@ -497,9 +503,14 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
                 operation.vendorExtensions.put(BODY_PUTS, bodyPuts);
             }
 
-            String bearer = bearer(operation);
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            String bearer = credential.isBearer() ? bearer(operation) : null;
             if (bearer != null) {
                 operation.vendorExtensions.put(BEARER, bearer);
+            }
+            if (credential.isCookie()) {
+                operation.vendorExtensions.put(COOKIE,
+                        CallSnippets.quote(credential.cookie) + ", " + CallSnippets.quote(credential.cookieValue()));
             }
 
             operation.vendorExtensions.put(IMPORTS,
@@ -507,8 +518,14 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
         }
 
         /**
-         * The scheme the token goes to. The client has two bearer schemes, and its setBearerToken fills
-         * only the first one it finds, so the snippet names the one the operation states.
+         * The bearer scheme the token goes to. The client's setBearerToken would fill every bearer scheme
+         * it has; the snippet sets the token on the one the operation states instead, through
+         * getAuthentication, so that it shows which scheme carries it.
+         * <p>
+         * An API key in a cookie is given to the client as a default cookie (see the template), which
+         * every client sends as a cookie. getAuthentication("x-signature").setApiKey would send the key
+         * in the query string with the SDK published before ApiClient.mustache declared a cookie key
+         * as one in a cookie; the snippet works with that SDK as well.
          */
         private static String bearer(CodegenOperation operation) {
             if (operation.authMethods != null) {
@@ -595,7 +612,8 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, as every other tab sends it; an array or a scalar takes the example the
+         * document states for it.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             // A map is declared empty and filled by a put per entry, as Java 8 has no literal for it.
@@ -627,7 +645,7 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
             }
 
             String construction = "new " + model.classname + "()";
-            List<String> setters = setters(model, where, 0);
+            List<String> setters = setters(model, null, where, 0);
             String line = construction + String.join("", setters);
 
             return setters.isEmpty() || line.length() <= LINE_LENGTH
@@ -635,15 +653,18 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
                     : construction + CONTINUATION + String.join(CONTINUATION, setters);
         }
 
-        private String construct(CodegenModel model, String where, int depth) {
-            return "new " + model.classname + "()" + String.join("", setters(model, where, depth));
+        private String construct(CodegenModel model, Object example, String where, int depth) {
+            return "new " + model.classname + "()" + String.join("", setters(model, example, where, depth));
         }
 
         /**
-         * The fluent setters of the model's required fields. A model composed with allOf is one class
-         * with the fields of its parent among its own.
+         * The fluent setters of the model's required fields and, when the value is built from an example
+         * that is an object, of every field that example names, with the example's value; a field it
+         * names with null is set to null. A field the example does not name takes the example the
+         * document states for the field itself. A model composed with allOf is one class with the fields
+         * of its parent among its own.
          */
-        private List<String> setters(CodegenModel model, String where, int depth) {
+        private List<String> setters(CodegenModel model, Object example, String where, int depth) {
             List<String> setters = new ArrayList<>();
             List<CodegenProperty> properties = model.readWriteVars != null ? model.readWriteVars : model.vars;
 
@@ -661,18 +682,27 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
                 return setters;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : properties) {
-                if (!property.required || !seen.add(property.name)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.name)) {
                     continue;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                Object propertyExample = stated
+                        ? CallSnippets.plain(named.get(property.baseName))
+                        : CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                if (stated && propertyExample == null) {
+                    setters.add("." + property.name + "(null)");
+                    continue;
+                }
+
                 Shape shape = Shape.of(property, model.classname);
 
                 // A map is filled through the model's own put of an entry, one per entry.
                 List<String> entries = shape.isMap
-                        ? entries(shape, example, property.baseName, where + "." + property.baseName, depth + 1)
+                        ? entries(shape, propertyExample, property.baseName, where + "." + property.baseName, depth + 1)
                         : Collections.<String>emptyList();
                 if (!entries.isEmpty()) {
                     for (String entry : entries) {
@@ -681,7 +711,7 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
                     continue;
                 }
 
-                setters.add("." + property.name + "(" + value(shape, example,
+                setters.add("." + property.name + "(" + value(shape, propertyExample,
                         property.baseName, where + "." + property.baseName, depth + 1) + ")");
             }
 
@@ -689,16 +719,17 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
         }
 
         /**
-         * The entries of a map, as the arguments of its put: those of the example, or, for a map the
-         * document requires entries in and gives no example for, one standing in for them, which the
-         * log notes.
+         * The entries of a map, as the arguments of its put: those of the example, an entry it states
+         * as null with null, or, for a map the document requires entries in and gives no example for,
+         * one standing in for them, which the log notes.
          */
         private List<String> entries(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object value = CallSnippets.plain(entry.getValue());
                     entries.add(CallSnippets.quote(String.valueOf(entry.getKey())) + ", "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (value == null ? "null" : entry(shape, value, name, where, depth)));
                 }
             }
 
@@ -759,16 +790,16 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
                 return enumValue(shape, example, where);
             }
 
-            return construct(model, where, depth);
+            return construct(model, example, where, depth);
         }
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isArray && shape.items != null && (shape.items.isFile || shape.items.isBinary)) {
-                return "Arrays.asList(" + FILE + ")";
+                return "Arrays.asList(" + file + ")";
             }
 
             if (shape.isFile) {
-                return FILE;
+                return file;
             }
 
             String enumValue = enumValue(shape, example, where);
@@ -813,7 +844,7 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return construct(model, where, depth);
+                return construct(model, example, where, depth);
             }
 
             return scalar(shape.dataType, example, name, where);

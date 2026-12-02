@@ -17,7 +17,13 @@ $config->setHost("{{{snippetsServerUrl}}}");
 $config->setAccessToken("YOUR_API_KEY");
 {{/vendorExtensions.x-snippet-bearer}}
 
+{{#vendorExtensions.x-snippet-cookie}}
+$client = new Client(["headers" => ["Cookie" => {{{.}}}]]);
+$api = new {{x-classname}}($client, $config);
+{{/vendorExtensions.x-snippet-cookie}}
+{{^vendorExtensions.x-snippet-cookie}}
 $api = new {{x-classname}}(null, $config);
+{{/vendorExtensions.x-snippet-cookie}}
 {{#vendorExtensions.x-snippet-body}}
 
 $body = {{{.}}};

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,7 +20,6 @@ import org.openapitools.codegen.CodegenModel;
 import org.openapitools.codegen.CodegenOperation;
 import org.openapitools.codegen.CodegenParameter;
 import org.openapitools.codegen.CodegenProperty;
-import org.openapitools.codegen.CodegenSecurity;
 import org.openapitools.codegen.SupportingFile;
 import org.openapitools.codegen.languages.RubyClientCodegen;
 import org.openapitools.codegen.model.ApiInfoMap;
@@ -461,18 +461,22 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
 
     /**
      * Builds what the call snippet of one operation needs beyond the template, as Ruby: the arguments
-     * of the call, the request body, and whether the operation takes the token.
+     * of the call, the request body, and the credential the operation takes.
      * <p>
-     * The body is the minimal one, as for C# (see {@link MyCSharpClientCodegen}): a model gets its
-     * required fields only, as the attributes it is built with, with the values the document states for
-     * them. A required parameter is an argument of the method, in its place; an optional one goes into
-     * the hash of options the method ends with, and only a body or a file is shown there.
+     * A model is built with the attributes of its required fields, with the values the document states
+     * for them, and, where the value is built from an example that is an object, with every field that
+     * example names too, with the example's values. A required parameter is an argument of the method,
+     * in its place; an optional one goes into the hash of options the method ends with, and only a body
+     * or a file is shown there.
      */
     private static final class Snippets {
 
         static final String ARGUMENTS = "x-snippet-arguments";
         static final String BODY = "x-snippet-body";
         static final String BEARER = "x-snippet-bearer";
+
+        /** The line of the configuration that sets the API key of an operation that takes only a cookie credential. */
+        static final String API_KEY = "x-snippet-api-key";
 
         /** Beyond this length the arguments are put one per line, and so are the attributes of the body. */
         private static final int LINE_LENGTH = 60;
@@ -481,8 +485,6 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
 
         /** An argument or an attribute on a line of its own, inside a statement of the script. */
         private static final String INDENT = "\n  ";
-
-        private static final String FILE = "File.new('file.docx')";
 
         private static final String NIL_UUID = "00000000-0000-0000-0000-000000000000";
 
@@ -502,6 +504,9 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
         /** Values the document states no example for, as "operationId: name", for the run's log. */
         private final List<String> placeholders = new ArrayList<>();
 
+        /** The name of the file the snippet being built uploads (see CallSnippets.fileName). */
+        private String fileName;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, String moduleName) {
             this.openAPI = openAPI;
             this.moduleName = moduleName;
@@ -513,6 +518,8 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
         }
 
         void attach(CodegenOperation operation) {
+            fileName = CallSnippets.fileName(operation);
+
             List<String> arguments = new ArrayList<>();
             List<String> options = new ArrayList<>();
             String body = null;
@@ -549,31 +556,23 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 operation.vendorExtensions.put(BODY, body);
             }
 
-            if (takesToken(operation)) {
+            // The credential the operation states (see CallSnippets.credential). The configuration holds
+            // both for every call, and each call sends only those of its own schemes: the access token for
+            // a bearer scheme or OAuth 2.0, an API key in a cookie as the Cookie header. An operation that
+            // states no security gets neither.
+            CallSnippets.Credential credential = CallSnippets.credential(operation);
+            if (credential.isBearer()) {
                 operation.vendorExtensions.put(BEARER, true);
+            } else if (credential.isCookie()) {
+                operation.vendorExtensions.put(API_KEY,
+                        "config.api_key[" + quote(credential.cookie) + "] = " + quote(credential.cookieValue()));
             }
-        }
-
-        /**
-         * Whether the operation goes with the token. The configuration holds it for every call, and each
-         * call sends it only when one of its schemes is a bearer one, so an operation without such a
-         * scheme is shown without it.
-         */
-        private static boolean takesToken(CodegenOperation operation) {
-            if (operation.authMethods != null) {
-                for (CodegenSecurity security : operation.authMethods) {
-                    if (Boolean.TRUE.equals(security.isBasicBearer) || Boolean.TRUE.equals(security.isOAuth)) {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         /**
          * The request body. A model gets its required fields only, whatever the document states for
-         * the body as a whole; an array or a scalar takes the example the document states for it.
+         * the body as a whole, so that it is the body the cURL tab sends; an array or a scalar takes the
+         * example the document states for it, and a model inside one is built from its item's example.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
@@ -591,7 +590,7 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
             }
 
             String type = moduleName + "::" + model.classname;
-            List<String> attributes = attributes(model, where, 0);
+            List<String> attributes = attributes(model, null, where, 0);
             if (attributes.isEmpty()) {
                 return type + ".new";
             }
@@ -602,9 +601,9 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                     : type + ".new(" + INDENT + String.join("," + INDENT, attributes) + "\n)";
         }
 
-        private String construct(CodegenModel model, String where, int depth) {
+        private String construct(CodegenModel model, Object example, String where, int depth) {
             String type = moduleName + "::" + model.classname;
-            List<String> attributes = attributes(model, where, depth);
+            List<String> attributes = attributes(model, example, where, depth);
 
             // A model can contain itself; past this depth it is not built, and the place is left to the reader.
             if (attributes == null) {
@@ -616,18 +615,23 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
         }
 
         /**
-         * The model's required fields, as the attributes it is built with; null past the depth a model
-         * with required fields is built to. A model composed with allOf has the fields of its parent too.
+         * The model's fields, as the attributes it is built with: the required ones, and, when the value
+         * is built from an example that is an object, every field that example names. A field the example
+         * names takes the example's value, null as nil; any other the example its property states. Null
+         * past the depth a model with fields to set is built to. A model composed with allOf has the
+         * fields of its parent too.
          */
-        private List<String> attributes(CodegenModel model, String where, int depth) {
+        private List<String> attributes(CodegenModel model, Object example, String where, int depth) {
             List<String> attributes = new ArrayList<>();
             if (model.allVars == null) {
                 return attributes;
             }
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             Set<String> seen = new HashSet<>();
             for (CodegenProperty property : model.allVars) {
-                if (!property.required || !seen.add(property.name)) {
+                boolean stated = named.containsKey(property.baseName);
+                if ((!property.required && !stated) || !seen.add(property.name)) {
                     continue;
                 }
 
@@ -635,9 +639,11 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                     return null;
                 }
 
-                Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                attributes.add(key(property.name) + value(Shape.of(property), example,
-                        property.baseName, where + "." + property.baseName, depth + 1));
+                Object given = CallSnippets.plain(stated
+                        ? named.get(property.baseName)
+                        : SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                attributes.add(key(property.name) + (stated && given == null ? "nil"
+                        : value(Shape.of(property), given, property.baseName, where + "." + property.baseName, depth + 1)));
             }
 
             return attributes;
@@ -645,11 +651,11 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isFileList) {
-                return "[" + FILE + "]";
+                return "[" + file() + "]";
             }
 
             if (shape.isFile) {
-                return FILE;
+                return file();
             }
 
             String enumValue = enumValue(shape, example, where);
@@ -665,7 +671,8 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(value(Shape.of(shape.items), CallSnippets.plain(item), name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null ? "nil" : value(Shape.of(shape.items), plain, name, where, depth + 1));
                     }
                 }
 
@@ -692,22 +699,24 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, where, depth);
+                return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, example, where, depth);
             }
 
             return scalar(shape.dataType, shape.isUuid, example, name, where);
         }
 
         /**
-         * A map, as the hash the SDK takes it as, with the entries of the example; one the document
-         * requires entries in and gives no example for gets one standing in for them.
+         * A map, as the hash the SDK takes it as, with the entries of the example, an entry the example
+         * states as null as nil; one the document requires entries in and gives no example for gets one
+         * standing in for them.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map && shape.items != null) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object plain = CallSnippets.plain(entry.getValue());
                     entries.add(quote(String.valueOf(entry.getKey())) + " => "
-                            + value(Shape.of(shape.items), CallSnippets.plain(entry.getValue()), name, where, depth + 1));
+                            + (plain == null ? "nil" : value(Shape.of(shape.items), plain, name, where, depth + 1)));
                 }
             }
 
@@ -787,7 +796,8 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 List<String> items = new ArrayList<>();
                 if (example instanceof List) {
                     for (Object item : (List<?>) example) {
-                        items.add(typed(itemType, CallSnippets.plain(item), name, where, depth + 1));
+                        Object plain = CallSnippets.plain(item);
+                        items.add(plain == null ? "nil" : typed(itemType, plain, name, where, depth + 1));
                     }
                 }
 
@@ -811,7 +821,7 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 return enumMember(model, example, where);
             }
 
-            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, where, depth);
+            return CallSnippets.isComposed(model) ? composed(model, example, name, where, depth) : construct(model, example, where, depth);
         }
 
         /**
@@ -919,7 +929,7 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 case "Date":
                     return date(text, where);
                 case "File":
-                    return FILE;
+                    return file();
                 case "Object":
                     if (example != null) {
                         return mixed(example);
@@ -950,6 +960,11 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
                 default:
                     return "nil";
             }
+        }
+
+        /** The file the snippet uploads, named for what the operation takes (see CallSnippets.fileName). */
+        private String file() {
+            return "File.new(" + quote(fileName) + ")";
         }
 
         private static String placeholder(String type, String name) {

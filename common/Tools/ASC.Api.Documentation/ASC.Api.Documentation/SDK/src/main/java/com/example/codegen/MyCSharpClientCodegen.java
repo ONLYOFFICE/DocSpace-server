@@ -577,24 +577,29 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
 
     /**
      * Builds what the call snippet of one operation needs beyond the template: the arguments of the
-     * call and the request body, as C# expressions.
+     * call, the request body and the credential of the configuration, as C# expressions.
      * <p>
      * The body is the minimal one: a model gets its required properties only, with the values the
-     * document states for them. Optional parameters are left out of the call, because the methods of
-     * the SDK default them.
+     * document states for them, whatever the document states for the body as a whole. A model value
+     * inside it, or an item of an array body, that is built from an object example also gets every
+     * property that example names, with the example's values. Optional parameters are left out of the
+     * call, because the methods of the SDK default them.
      */
     private static final class Snippets {
 
         static final String ARGUMENTS = "x-snippet-arguments";
         static final String BODY = "x-snippet-body";
         static final String USES_MODEL = "x-snippet-uses-model";
+        static final String CREDENTIAL = "x-snippet-credential";
 
         /** Beyond this length the arguments are put one per line. */
         private static final int LINE_LENGTH = 60;
 
         private static final int MAX_DEPTH = 4;
 
-        private static final String FILE = "new FileParameter(\"file.docx\", File.OpenRead(\"file.docx\"))";
+        /** The C# types that are value types in the SDK: a null of one does not compile. */
+        private static final Set<String> VALUE_TYPES = new HashSet<>(Arrays.asList(
+                "int", "long", "short", "byte", "double", "float", "decimal", "bool", "Guid", "DateTime", "DateOnly"));
 
         private static final Pattern UUID_TEXT =
                 Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
@@ -608,6 +613,9 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
 
         private boolean usesModel;
 
+        /** The file the uploads of the operation being built send (see CallSnippets.fileName). */
+        private String file;
+
         Snippets(OpenAPI openAPI, List<ModelMap> allModels, UnaryOperator<String> constructorParameter) {
             this.openAPI = openAPI;
             this.constructorParameter = constructorParameter;
@@ -620,6 +628,8 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
 
         void attach(CodegenOperation operation) {
             usesModel = false;
+            String fileName = CallSnippets.quote(CallSnippets.fileName(operation));
+            file = "new FileParameter(" + fileName + ", File.OpenRead(" + fileName + "))";
 
             List<String> arguments = new ArrayList<>();
             String body = null;
@@ -649,16 +659,44 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
                 operation.vendorExtensions.put(BODY, body);
             }
             operation.vendorExtensions.put(USES_MODEL, usesModel);
+
+            String credential = credential(CallSnippets.credential(operation));
+            if (credential != null) {
+                operation.vendorExtensions.put(CREDENTIAL, credential);
+            }
+        }
+
+        /**
+         * The property of the configuration that carries the operation's credential, or null for an
+         * operation that states none. The SDK sends AccessToken only to an operation whose security names
+         * a bearer or OAuth 2.0 scheme. An API key in a cookie goes as a Cookie header of DefaultHeaders,
+         * which the client adds to every request. The SDK's own way, ApiKey, makes the API class add a
+         * cookie without a domain to the request's cookies (Api/OAuth20/ClientManagementApi.cs); the SDK
+         * published before ApiClient.mustache added it for the request's URI hands it to the cookie
+         * container as it is, which refuses it with an ArgumentException before anything is sent. The
+         * snippet works with that SDK as well.
+         */
+        private static String credential(CallSnippets.Credential credential) {
+            if (credential.isBearer()) {
+                return "AccessToken = \"YOUR_API_KEY\"";
+            }
+            if (credential.isCookie()) {
+                return "DefaultHeaders = new Dictionary<string, string> { [\"Cookie\"] = "
+                        + CallSnippets.quote(credential.cookie + "=" + credential.cookieValue()) + " }";
+            }
+
+            return null;
         }
 
         /**
          * The request body. A model gets its required properties only, whatever the document states
-         * for the body as a whole; an array or a scalar takes the example the document states for it.
+         * for the body as a whole, as every other tab sends it; an array or a scalar takes the example
+         * the document states for it.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
             if (model != null && !model.isEnum) {
-                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, where, 0);
+                return CallSnippets.isComposed(model) ? composed(model, null, where, 0) : construct(model, null, where, 0);
             }
 
             // A body that is an enum schema reaches the SDK as a string: the value of a member, chosen
@@ -679,13 +717,19 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
          * The model with its required properties set: the constructor of a generated model checks its
          * required reference-typed properties for null, so an object initializer cannot be used.
          * <p>
+         * When the value is built from an example that is an object, the model also gets every property
+         * that example names, with the example's value; a property it names with null gets null where
+         * the SDK takes one, and otherwise the value it would have without that example. A property the
+         * example does not name takes the example the document states for the property itself.
+         * <p>
          * A model composed with allOf is the exception: its constructor takes only the properties it
          * declares itself and leaves the parent's to an initializer, because it calls the parameterless
          * constructor of the parent.
          */
-        private String construct(CodegenModel model, String where, int depth) {
+        private String construct(CodegenModel model, Object example, String where, int depth) {
             usesModel = true;
 
+            Map<?, ?> named = example instanceof Map ? (Map<?, ?>) example : Collections.emptyMap();
             List<String> arguments = new ArrayList<>();
             List<String> initializers = new ArrayList<>();
 
@@ -693,13 +737,27 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
                 List<String> own = ownProperties(model);
 
                 for (CodegenProperty property : model.readWriteVars) {
-                    if (!property.required) {
+                    boolean stated = named.containsKey(property.baseName);
+                    if (!property.required && !stated) {
                         continue;
                     }
 
-                    Object example = CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
-                    String value = value(Shape.of(property, model.classname), example, property.baseName,
-                            where + "." + property.baseName, depth + 1);
+                    Object statedValue = stated ? CallSnippets.plain(named.get(property.baseName)) : null;
+                    boolean takesNull = (!property.required || property.isNullable) && acceptsNull(property.dataType);
+                    String value;
+
+                    if (stated && statedValue == null && takesNull) {
+                        value = "null";
+                    } else if (stated && statedValue == null && !property.required) {
+                        // A null the SDK cannot take: the property is left to its default.
+                        continue;
+                    } else {
+                        Object propertyExample = statedValue != null
+                                ? statedValue
+                                : CallSnippets.plain(SpecExamples.inheritedProperty(openAPI, model.name, property.baseName));
+                        value = value(Shape.of(property, model.classname), propertyExample, property.baseName,
+                                where + "." + property.baseName, depth + 1);
+                    }
 
                     if (own == null || own.contains(property.baseName)) {
                         arguments.add(constructorParameter.apply(property.name) + ": " + value);
@@ -836,7 +894,7 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
                         shape.complexType = type;
                         return enumValue(shape, example, where);
                     }
-                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth);
+                    return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth);
             }
         }
 
@@ -848,11 +906,11 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
 
         private String value(Shape shape, Object example, String name, String where, int depth) {
             if (shape.isArray && shape.items != null && (shape.items.isFile || shape.items.isBinary)) {
-                return "new List<FileParameter> { " + FILE + " }";
+                return "new List<FileParameter> { " + file + " }";
             }
 
             if (shape.isFile) {
-                return FILE;
+                return file;
             }
 
             String enumValue = enumValue(shape, example, where);
@@ -901,7 +959,7 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
 
             CodegenModel model = model(shape);
             if (model != null) {
-                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, where, depth);
+                return CallSnippets.isComposed(model) ? composed(model, example, where, depth) : construct(model, example, where, depth);
             }
 
             if (example == null) {
@@ -939,15 +997,17 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
         }
 
         /**
-         * A dictionary with the entries of the example; one the document requires entries in and gives
-         * no example for gets one standing in for them, which the log notes.
+         * A dictionary with the entries of the example, an entry the example states as null with null
+         * where the value type takes one; one the document requires entries in and gives no example
+         * for gets one standing in for them, which the log notes.
          */
         private String map(Shape shape, Object example, String name, String where, int depth) {
             List<String> entries = new ArrayList<>();
             if (example instanceof Map) {
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) example).entrySet()) {
+                    Object value = CallSnippets.plain(entry.getValue());
                     entries.add("[" + CallSnippets.quote(String.valueOf(entry.getKey())) + "] = "
-                            + entry(shape, CallSnippets.plain(entry.getValue()), name, where, depth));
+                            + (value == null && acceptsNull(valueType(shape)) ? "null" : entry(shape, value, name, where, depth)));
                 }
             }
 
@@ -971,8 +1031,7 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
          * a value of any type is the literal of what the example holds.
          */
         private String entry(Shape shape, Object example, String name, String where, int depth) {
-            String type = shape.type();
-            String valueType = type.substring(type.indexOf(',') + 1, type.length() - 1).trim();
+            String valueType = valueType(shape);
 
             if ("Object".equalsIgnoreCase(stripNullable(valueType))) {
                 return literal(example);
@@ -981,6 +1040,25 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
             return shape.items != null
                     ? value(Shape.of(shape.items, shape.owner), example, name, where, depth + 1)
                     : typed(valueType, example, where, depth + 1);
+        }
+
+        /** The type of the values of a dictionary, as its C# type names it: object in Dictionary&lt;string, object&gt;. */
+        private static String valueType(Shape shape) {
+            String type = shape.type();
+            return type.substring(type.indexOf(',') + 1, type.length() - 1).trim();
+        }
+
+        /**
+         * Whether a C# type takes null: a nullable value type and any reference type do, a value type and
+         * an enum of the SDK do not.
+         */
+        private boolean acceptsNull(String type) {
+            if (type == null || type.endsWith("?")) {
+                return true;
+            }
+
+            CodegenModel model = models.get(type);
+            return !VALUE_TYPES.contains(type) && (model == null || !model.isEnum);
         }
 
         /** An example of a value of any type, as the C# literal of what it holds. */

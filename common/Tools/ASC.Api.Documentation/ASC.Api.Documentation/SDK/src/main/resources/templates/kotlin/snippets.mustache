@@ -16,7 +16,8 @@ fun main() = runBlocking {
     )
 {{/vendorExtensions.x-snippet-bearer}}
 {{^vendorExtensions.x-snippet-bearer}}
-    val apiClient = ApiClient(baseUrl = "{{{snippetsServerUrl}}}")
+    val apiClient = ApiClient(baseUrl = "{{{snippetsServerUrl}}}"){{#vendorExtensions.x-snippet-cookie}}
+        {{{.}}}{{/vendorExtensions.x-snippet-cookie}}
 {{/vendorExtensions.x-snippet-bearer}}
 
     val api = apiClient.createService({{x-classname}}::class.java)

@@ -9,7 +9,9 @@
 
 configuration = Configuration(
     host="{{{snippetsServerUrl}}}",
-    access_token="YOUR_API_KEY",
+{{#vendorExtensions.x-snippet-credential}}
+    {{{.}}}
+{{/vendorExtensions.x-snippet-credential}}
 )
 
 with ApiClient(configuration) as api_client:
