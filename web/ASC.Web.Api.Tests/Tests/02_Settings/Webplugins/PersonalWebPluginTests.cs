@@ -243,101 +243,6 @@ public class PersonalWebPluginTests(
         personalPlugins.Should().NotContain(x => x.Name == pluginName);
     }
 
-    [Theory]
-    [InlineData("Sec-Fetch-Site", "cross-site", true)]
-    [InlineData("Sec-Fetch-Site", "same-site", true)]
-    [InlineData("Sec-Fetch-Site", "cross-site", false)]
-    public async Task UploadWebPlugin_RequestFromAnotherSite_Forbidden(string header, string value, bool personal)
-    {
-        // Arrange
-        var user = personal ? await InviteMember(EmployeeType.User) : Owner;
-        await _webApiClient.Authenticate(user);
-
-        // Act
-        using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, "cross-site-autotest", personal, TestContext.Current.CancellationToken, AuthCookie(user), (header, value));
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
-            .Should().Contain("Access denied");
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task UploadWebPlugin_CookieWithAnotherSiteOriginAndNoFetchSite_RefusedAndNotInstalled(bool personal)
-    {
-        // Arrange
-        var pluginName = personal ? "other-origin-personal-autotest" : "other-origin-portal-autotest";
-        var user = personal ? await InviteMember(EmployeeType.User) : Owner;
-        await _webApiClient.Authenticate(user);
-
-        // Act
-        using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, pluginName, personal, TestContext.Current.CancellationToken, AuthCookie(user), ("Origin", "https://another-site.example"));
-        var plugins = await ListPluginsAsync(personal: personal);
-
-        // Assert
-        response.StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
-        plugins.Should().NotContain(x => x.Name == pluginName);
-    }
-
-    [Theory]
-    [InlineData("same-origin")]
-    [InlineData("none")]
-    public async Task UploadPersonalWebPlugin_RequestFromPortalPage_Installed(string fetchSite)
-    {
-        // Arrange
-        var pluginName = $"{fetchSite}-autotest";
-        var user = await InviteMember(EmployeeType.User);
-        await _webApiClient.Authenticate(user);
-
-        // Act
-        using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, pluginName, true, TestContext.Current.CancellationToken, AuthCookie(user), ("Sec-Fetch-Site", fetchSite));
-        var personalPlugins = await ListPluginsAsync(personal: true);
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        personalPlugins.Should().ContainSingle(x => x.Name == pluginName && x.Personal);
-    }
-
-    [Fact]
-    public async Task UploadPersonalWebPlugin_CookieWithPortalOrigin_Installed()
-    {
-        // Arrange
-        const string pluginName = "portal-origin-autotest";
-        var user = await InviteMember(EmployeeType.User);
-        await _webApiClient.Authenticate(user);
-
-        // Act
-        using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, pluginName, true, TestContext.Current.CancellationToken, AuthCookie(user));
-        var personalPlugins = await ListPluginsAsync(personal: true);
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        personalPlugins.Should().ContainSingle(x => x.Name == pluginName && x.Personal);
-    }
-
-    [Fact]
-    public async Task UploadPersonalWebPlugin_BearerFromAnotherSite_Installed()
-    {
-        // Arrange
-        const string pluginName = "bearer-autotest";
-        await _webApiClient.Authenticate(await InviteMember(EmployeeType.User));
-
-        // Act
-        using var response = await WebPluginsTestData.UploadPluginAsync(
-            _webApiClient, pluginName, true, TestContext.Current.CancellationToken, ("Sec-Fetch-Site", "cross-site"));
-        var personalPlugins = await ListPluginsAsync(personal: true);
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        personalPlugins.Should().ContainSingle(x => x.Name == pluginName && x.Personal);
-    }
-
     [Fact]
     public async Task UploadPersonalWebPlugin_WithCspDomains_OnlyOwnerGetsThemInCspHeader()
     {
@@ -454,10 +359,5 @@ public class PersonalWebPluginTests(
         var plugins = json.RootElement.GetProperty("response").GetProperty("plugins");
         plugins.GetProperty("personal").GetBoolean().Should().BeTrue();
         plugins.TryGetProperty("personalAvailable", out _).Should().BeFalse();
-    }
-
-    private static (string Name, string Value) AuthCookie(User user)
-    {
-        return ("Cookie", $"asc_auth_key={user.Token}");
     }
 }

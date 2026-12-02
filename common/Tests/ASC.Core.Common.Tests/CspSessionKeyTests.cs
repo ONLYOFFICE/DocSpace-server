@@ -95,10 +95,11 @@ public class CspSessionKeyTests
     }
 
     [Fact]
-    public void PersonalHeaderDuration_IsShorterThanItsGeneration()
+    public void PersonalDurations_ADayForTheHeaderTwoForItsGeneration()
     {
-        // Assert: a header written under generation 0 expires before a generation that replaced it does
-        CspSettingsHelper.PersonalHeaderDuration.Should().BeLessThan(CspSettingsHelper.PersonalGenerationDuration);
+        // Assert
+        CspSettingsHelper.PersonalHeaderDuration.Should().Be(TimeSpan.FromDays(1));
+        CspSettingsHelper.PersonalGenerationDuration.Should().Be(TimeSpan.FromDays(2));
     }
 
     [Fact]
@@ -199,5 +200,76 @@ public class CspSessionKeyTests
 
         // Assert
         keys.Should().BeEquivalentTo("csp:mapped.example.com", "csp:portal.onlyoffice.io", "csp:alias.example.com");
+    }
+
+    private static readonly DateTimeOffset _now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+
+    private static string Stamped(string host, TimeSpan ago)
+    {
+        return $"csp:{host}|{(_now - ago).ToUnixTimeSeconds()}";
+    }
+
+    private static string StampedHosts(int count)
+    {
+        return string.Join(';', Enumerable.Range(1, count).Select(i => Stamped($"h{i}", TimeSpan.FromMinutes(i))));
+    }
+
+    [Fact]
+    public void RememberHostKey_ListOf64_EvictsTheOldestAndNamesIt()
+    {
+        // Act
+        var (value, evicted) = CspSettingsHelper.RememberHostKey(StampedHosts(64), "csp:new", _now);
+
+        // Assert
+        var keys = CspSettingsHelper.GetHostKeys(value);
+        keys.Should().HaveCount(64).And.Contain("csp:new").And.Contain("csp:h63").And.NotContain("csp:h64");
+        evicted.Should().Be("csp:h64");
+    }
+
+    [Fact]
+    public void RememberHostKey_ListOf63_AddsWithoutEviction()
+    {
+        // Act
+        var (value, evicted) = CspSettingsHelper.RememberHostKey(StampedHosts(63), "csp:new", _now);
+
+        // Assert
+        CspSettingsHelper.GetHostKeys(value).Should().HaveCount(64);
+        evicted.Should().BeNull();
+    }
+
+    [Fact]
+    public void RememberHostKey_HostWhoseLastHeaderExpired_IsDropped()
+    {
+        // Arrange
+        var stored = Stamped("old", TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1)) + ";" + Stamped("live", TimeSpan.FromDays(1) - TimeSpan.FromMinutes(1));
+
+        // Act
+        var keys = CspSettingsHelper.GetHostKeys(CspSettingsHelper.RememberHostKey(stored, "csp:new", _now).Value);
+
+        // Assert
+        keys.Should().BeEquivalentTo("csp:live", "csp:new");
+    }
+
+    [Fact]
+    public void RememberHostKey_KnownHost_RefreshesOnlyItsOwnStamp()
+    {
+        // Arrange
+        var stored = Stamped("a", TimeSpan.FromHours(2)) + ";" + Stamped("b", TimeSpan.FromHours(3));
+
+        // Act
+        var (value, _) = CspSettingsHelper.RememberHostKey(stored, "csp:a", _now);
+
+        // Assert
+        value.Should().Be($"{Stamped("b", TimeSpan.FromHours(3))};csp:a|{_now.ToUnixTimeSeconds()}");
+    }
+
+    [Fact]
+    public void RememberHostKey_ListWrittenBeforeTheStamps_KeepsItsHosts()
+    {
+        // Act
+        var keys = CspSettingsHelper.GetHostKeys(CspSettingsHelper.RememberHostKey("csp:a;csp:b", "csp:c", _now).Value);
+
+        // Assert
+        keys.Should().BeEquivalentTo("csp:a", "csp:b", "csp:c");
     }
 }

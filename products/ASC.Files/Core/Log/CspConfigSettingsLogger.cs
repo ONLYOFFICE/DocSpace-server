@@ -43,4 +43,7 @@ internal static partial class CspConfigSettingsLogger
 
     [LoggerMessage(LogLevel.Warning, "Failed to read or write the mark that limits a repeated warning, the warning is logged anyway")]
     public static partial void WarningLogMarkNotUsed(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The hosts of personal CSP headers are at their limit of {max}, {hostKey} was dropped: a new generation does not reach the headers on it, which expire within a day")]
+    public static partial void WarningPersonalHostKeyEvicted(this ILogger logger, string hostKey, int max);
 }

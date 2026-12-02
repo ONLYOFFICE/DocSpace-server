@@ -59,9 +59,9 @@ switched off or deleted, and the member's account itself.
 While `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`) is on, a personal upload, a re-upload
 included, answers 403 to a caller who is neither the owner nor a DocSpace admin, the way `createApiKey` refuses
 a new key: a personal plugin runs the member's own code in the portal pages. As with API keys, what exists
-stays but cannot be changed: the member's personal plugins are still listed and loaded, and the member can
-switch them off, keeping the settings, and delete them, but cannot switch one on again or change its settings,
-as an API key cannot be changed under the limit either. So the limit takes away no plugin a member relies on,
+stays: the member's personal plugins are still listed and loaded, and the member can switch them off, keeping
+the settings, and delete them, but cannot switch one on again or change its settings. An API key goes further:
+under the limit the member can list and delete it but not change it at all, not even switch it off. So the limit takes away no plugin a member relies on,
 though a plugin that saves its own settings cannot save them while the limit lasts; an administrator who wants one gone uses
 `setMemberWebPlugin` or `deleteMemberWebPlugin`. The check is part of the personal upload demand, which the
 controller runs before it reads the form and the manager runs again, so no upload path skips it. Portal uploads
@@ -174,9 +174,10 @@ its own session's.
 - On a miss the proxy asks `getCspSettings`, which adds the caller's personal domains to `header`, skips 304, and
   caches the header it answers for the session, so the next page of that session needs no API call.
 - The generation, a random value per host key at `csp:{host}:personal`, replaces dropping entries one by one. A
-  change that can alter a member header starts a new one on every host of the portal (its domains, its alias and
-  the request host): a personal upload, switch or deletion that changes the domains of the caller's header, a
-  portal plugin upload or deletion (it can shadow a personal one), an administrator's
+  change that can alter a member header starts a new one on every host of the portal (its domains, its alias, the
+  request host, and the hosts a member header was written under in the last day, at most 64, the oldest evicted
+  with a warning): a personal upload, switch or deletion that changes the domains of the caller's header, a
+  portal plugin upload, deletion or refresh that reloaded it (it can shadow a personal one), an administrator's
   switch or deletion of a member's plugin with domains, and a save of the portal policy, which every member header
   repeats. A personal change that moves no domain starts none, so it costs the other members nothing.
   A personal call that cannot read the caller's domains before or after its change counts them as changed and

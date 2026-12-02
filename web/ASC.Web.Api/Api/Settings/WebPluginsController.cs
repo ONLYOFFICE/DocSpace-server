@@ -67,6 +67,7 @@ public class WebPluginsController(
     /// portal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come
     /// from a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the
     /// session cookie.
+    /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
     /// </remarks>
     /// <summary>Add a web plugin</summary>
     /// <path>api/2.0/settings/webplugins</path>
@@ -74,6 +75,7 @@ public class WebPluginsController(
     [SwaggerResponse(200, "The installed web plugin, enabled, with the `url` its script is served from", typeof(WebPluginDto))]
     [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another portal or installation-wide plugin, or another personal plugin of the caller for a personal upload, uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
+    [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [HttpPost("")]
     public async Task<WebPluginDto> AddWebPluginFromFile(WebPluginFromFileRequestDto inDto)
     {
@@ -220,6 +222,7 @@ public class WebPluginsController(
     /// returns 403 but saves the new state. A personal plugin keeps its state for the caller alone. The call returns
     /// 400 if the body has no `settings` or `settings` is too long. If no plugin has this name, the call returns 404. To install a plugin, use
     /// `POST api/2.0/settings/webplugins`.
+    /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
     /// </remarks>
     /// <summary>Update a web plugin</summary>
     /// <path>api/2.0/settings/webplugins/{name}</path>
@@ -228,6 +231,7 @@ public class WebPluginsController(
     [SwaggerResponse(400, "The request body cannot be read or has no `settings`, or `settings` is longer than 4096 characters")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and a caller who is not a DocSpace admin sends `enabled` true or other settings; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for")]
+    [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [HttpPut("{name}")]
     public async Task UpdateWebPlugin(WebPluginRequestsDto inDto)
     {
@@ -262,8 +266,9 @@ public class WebPluginsController(
     /// off web plugins, the call also returns 403. The call compares the version it serves with the `version` of the
     /// manifest in storage. The server reloads the plugin list if they differ or the plugin appeared or disappeared.
     /// For an installation-wide plugin, it reloads the list of every portal. The call changes data only then, so you
-    /// can repeat it. It does not change the stored state, the settings, or the Content Security Policy. The call does
-    /// not check personal plugins. The call returns the plugin as the portal serves it after the check. If no plugin
+    /// can repeat it. It does not change the stored state, the settings, or the portal Content Security Policy. After a
+    /// reload, the members of this portal get their personal policy computed anew. The call does not check personal
+    /// plugins. The call returns the plugin as the portal serves it after the check. If no plugin
     /// has this name after the check, the call returns 404. To install a new version, use
     /// `POST api/2.0/settings/webplugins`.
     /// </remarks>
@@ -280,7 +285,12 @@ public class WebPluginsController(
 
         var tenant = tenantManager.GetCurrentTenant();
 
-        var webPlugin = await webPluginManager.RefreshWebPluginAsync(tenant.Id, inDto.Name);
+        var (webPlugin, refreshed) = await webPluginManager.RefreshWebPluginAsync(tenant.Id, inDto.Name);
+
+        if (refreshed)
+        {
+            await ResetPersonalCspAsync();
+        }
 
         var outDto = await mapper.ToDtoManual(webPlugin);
 
@@ -300,6 +310,7 @@ public class WebPluginsController(
     /// Security Policy. Uploading the package again with `POST api/2.0/settings/webplugins` restores the plugin without
     /// its old settings. If no plugin has this name or its files are missing, the call returns 404. A repeated call
     /// also returns 404.
+    /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
     /// </remarks>
     /// <summary>Delete a web plugin</summary>
     /// <path>api/2.0/settings/webplugins/{name}</path>
@@ -307,6 +318,7 @@ public class WebPluginsController(
     [SwaggerResponse(200, "The web plugin and the files of its package are removed")]
     [SwaggerResponse(403, "Web plugins are switched off; for a portal plugin plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation; for a personal plugin the caller is a guest or personal plugins are switched off for the installation")]
     [SwaggerResponse(404, "No web plugin with this manifest name is installed at the level asked for, or the files of its package are missing from storage")]
+    [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [HttpDelete("{name}")]
     public async Task DeleteWebPlugin(WebPluginNameRequestDto inDto)
     {

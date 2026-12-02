@@ -249,8 +249,13 @@ public class CspSettingsHelper(
 
     private void InProxyLevel(FusionCacheEntryOptions options)
     {
-        options.SetSkipMemoryCache(hybridCache.HasDistributedCache);
-        options.SetSkipBackplaneNotifications(hybridCache.HasDistributedCache);
+        InProxyLevel(options, hybridCache.HasDistributedCache);
+    }
+
+    public static void InProxyLevel(FusionCacheEntryOptions options, bool hasDistributedCache)
+    {
+        options.SetSkipMemoryCache(hasDistributedCache);
+        options.SetSkipBackplaneNotifications(hasDistributedCache);
         options.ReThrowDistributedCacheExceptions = true;
     }
 
@@ -280,26 +285,59 @@ public class CspSettingsHelper(
 
     private async Task<HashSet<string>> GetPersonalHostKeysAsync(int tenantId)
     {
-        var value = (await hybridCache.TryGetAsync<string>(GetPersonalHostsCacheKey(tenantId), InProxyLevel)).GetValueOrDefault();
-
-        return string.IsNullOrEmpty(value) ? [] : [.. value.Split(';', StringSplitOptions.RemoveEmptyEntries)];
+        return GetHostKeys((await hybridCache.TryGetAsync<string>(GetPersonalHostsCacheKey(tenantId), InProxyLevel)).GetValueOrDefault());
     }
 
     private async Task RememberPersonalHostKeyAsync(int tenantId, string hostKey)
     {
         await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetPersonalCspHostsKey(tenantId)))
         {
-            var hostKeys = await GetPersonalHostKeysAsync(tenantId);
+            var key = GetPersonalHostsCacheKey(tenantId);
+            var (value, evicted) = RememberHostKey((await hybridCache.TryGetAsync<string>(key, InProxyLevel)).GetValueOrDefault(), hostKey, DateTimeOffset.UtcNow);
 
-            if (!hostKeys.Contains(hostKey) && hostKeys.Count >= MaxPersonalHostKeys)
+            if (evicted != null && await TakeLogTurnAsync("personal-host-evicted"))
             {
-                return;
+                logger.WarningPersonalHostKeyEvicted(evicted, MaxPersonalHostKeys);
             }
 
-            hostKeys.Add(hostKey);
-
-            await hybridCache.SetAsync(GetPersonalHostsCacheKey(tenantId), string.Join(';', hostKeys), options => InProxyLevel(options.SetDuration(PersonalGenerationDuration)));
+            await hybridCache.SetAsync(key, value, options => InProxyLevel(options.SetDuration(PersonalGenerationDuration)));
         }
+    }
+
+    public static (string Value, string Evicted) RememberHostKey(string stored, string hostKey, DateTimeOffset now)
+    {
+        var entries = (stored ?? string.Empty)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(entry => ParseHostEntry(entry, now))
+            .Where(entry => entry.HostKey != hostKey && now - entry.Written < PersonalHeaderDuration)
+            .OrderBy(entry => entry.Written)
+            .ToList();
+
+        string evicted = null;
+
+        if (entries.Count >= MaxPersonalHostKeys)
+        {
+            evicted = entries[0].HostKey;
+            entries.RemoveRange(0, entries.Count - MaxPersonalHostKeys + 1);
+        }
+
+        entries.Add((hostKey, now));
+
+        return (string.Join(';', entries.Select(entry => $"{entry.HostKey}|{entry.Written.ToUnixTimeSeconds()}")), evicted);
+    }
+
+    public static HashSet<string> GetHostKeys(string stored)
+    {
+        return string.IsNullOrEmpty(stored) ? [] : [.. stored.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(entry => entry.Split('|')[0])];
+    }
+
+    private static (string HostKey, DateTimeOffset Written) ParseHostEntry(string entry, DateTimeOffset now)
+    {
+        var parts = entry.Split('|');
+
+        return parts.Length == 2 && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
+            ? (parts[0], DateTimeOffset.FromUnixTimeSeconds(seconds))
+            : (parts[0], now);
     }
 
     public static string GetPersonalHostsCacheKey(int tenantId)

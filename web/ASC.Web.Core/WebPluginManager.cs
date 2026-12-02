@@ -249,6 +249,17 @@ public class WebPluginManager(
         EnsureStateSaved(personal ? await settingsManager.SaveForCurrentUserAsync(webPluginSettings) : await settingsManager.SaveAsync(webPluginSettings));
     }
 
+    public static WebPluginSettings CopyForChange(WebPluginSettings webPluginSettings)
+    {
+        return new WebPluginSettings
+        {
+            EnabledPlugins = webPluginSettings?.EnabledPlugins == null
+                ? null
+                : new Dictionary<string, WebPluginState>(webPluginSettings.EnabledPlugins, webPluginSettings.EnabledPlugins.Comparer),
+            LastModified = webPluginSettings?.LastModified ?? default
+        };
+    }
+
     private async Task SaveMemberWebPluginSettingsAsync(WebPluginSettings webPluginSettings, Guid owner)
     {
         EnsureStateSaved(await settingsManager.SaveAsync(webPluginSettings, owner));
@@ -344,7 +355,18 @@ public class WebPluginManager(
             return await action();
         }
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(lockKey))
+        IDistributedLockHandle ownerLock;
+
+        try
+        {
+            ownerLock = await distributedLockProvider.TryAcquireFairLockAsync(lockKey);
+        }
+        catch (DistributedLockException)
+        {
+            throw new WebPluginOwnerBusyException();
+        }
+
+        await using (ownerLock)
         {
             _heldOwnerLock.Value = lockKey;
 
@@ -738,7 +760,7 @@ public class WebPluginManager(
     {
         var webPlugin = await GetMemberWebPluginByNameAsync(tenantId, owner, name);
 
-        var webPluginSettings = await settingsManager.LoadAsync<WebPluginSettings>(owner);
+        var webPluginSettings = CopyForChange(await settingsManager.LoadAsync<WebPluginSettings>(owner));
 
         var enabledPlugins = webPluginSettings.EnabledPlugins ?? [];
 
@@ -789,7 +811,7 @@ public class WebPluginManager(
             throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
         }
 
-        var webPluginSettings = await settingsManager.LoadAsync<WebPluginSettings>(owner);
+        var webPluginSettings = CopyForChange(await settingsManager.LoadAsync<WebPluginSettings>(owner));
 
         if (webPluginSettings.EnabledPlugins?.Remove(webPlugin.Name) == true)
         {
@@ -872,7 +894,14 @@ public class WebPluginManager(
                     webPlugin.Enabled = false;
                     webPlugin.Settings = null;
 
-                    await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
+                    try
+                    {
+                        await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
+                    }
+                    catch (WebPluginOwnerBusyException busy)
+                    {
+                        log.ErrorWithException(webPlugin.Name, busy);
+                    }
                 }
             }
         }
@@ -970,7 +999,7 @@ public class WebPluginManager(
 
     // For plugin files replaced in the storage bypassing the upload: the cached list is reset only when the version
     // in the cache differs from the manifest in the storage, so the call cannot be used to flush the cache at will
-    public async Task<WebPlugin> RefreshWebPluginAsync(int tenantId, string name)
+    public async Task<(WebPlugin WebPlugin, bool Refreshed)> RefreshWebPluginAsync(int tenantId, string name)
     {
         DemandWebPlugins();
 
@@ -1000,7 +1029,7 @@ public class WebPluginManager(
             await SendWebPluginChangeAsync(webPlugin, webPlugin.Enabled);
         }
 
-        return webPlugin;
+        return (webPlugin, refreshed);
     }
 
     private async Task<bool> IsCachedWebPluginOutdatedAsync(int tenantId, string name)
@@ -1087,7 +1116,7 @@ public class WebPluginManager(
 
     private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings, bool notify = true)
     {
-        var webPluginSettings = await LoadWebPluginSettingsAsync(webPlugin.Personal);
+        var webPluginSettings = CopyForChange(await LoadWebPluginSettingsAsync(webPlugin.Personal));
 
         var enabledPlugins = webPluginSettings?.EnabledPlugins ?? [];
 
@@ -1420,4 +1449,7 @@ public class WebPluginManager(
     }
 
     private sealed class WebPluginRefusedException(string message) : ArgumentException(message);
+
+    private sealed class WebPluginOwnerBusyException()
+        : CustomHttpException(HttpStatusCode.Conflict, "Another change of these personal web plugins is in progress");
 }

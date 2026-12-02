@@ -535,6 +535,7 @@ module.exports = (io) => {
   function changeMyType({ tenantId, user, admin, hasPersonalFolder } = {}) {
     var room = `${tenantId}-change-my-type-${user.id}`;
     filesIO.to(room).emit("s:change-my-type",  {id: user.id, data: user, admin: admin, hasPersonalFolder: hasPersonalFolder});
+    filesIO.in(room).disconnectSockets();
   }
 
   function addUser({ tenantId, user } = {}) {

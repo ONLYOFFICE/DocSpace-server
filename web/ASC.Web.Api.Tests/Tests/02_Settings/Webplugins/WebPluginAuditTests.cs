@@ -35,7 +35,9 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
 /// <summary>
 /// The audit trail entries of the plugin operations, read through GET /api/2.0/security/audit/events/filter.
-/// Audit events are written after the request returns, so the read is polled.
+/// Audit events are written after the request returns, so the read is polled. The calls on the plugins of members
+/// and the read of their entries are raw HTTP: the pinned SDK package has none of the <c>personalwebplugins</c>
+/// operations, and its <c>MessageAction</c> does not know the actions 6130 and 6131 yet.
 /// </summary>
 [Trait("Category", "Settings")]
 public class WebPluginAuditTests(

@@ -172,6 +172,7 @@ public class PersonalWebPluginDevToolsTests(
             switchOn.Status.Should().Be(403, switchOn.Body);
             switchOn.Body.Should().Contain("Access denied");
             newSettings.Status.Should().Be(403, newSettings.Body);
+            newSettings.Body.Should().Contain("Access denied");
             plugin.Enabled.Should().BeFalse();
             plugin.Settings.Should().Be(settings);
         }

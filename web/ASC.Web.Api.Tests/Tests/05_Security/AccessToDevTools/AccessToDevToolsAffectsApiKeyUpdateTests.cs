@@ -64,19 +64,34 @@ public class AccessToDevToolsAffectsApiKeyUpdateTests(
         return (member, created.Response.Id);
     }
 
+    public static TheoryData<EmployeeType, string> MemberChanges => new()
+    {
+        { EmployeeType.RoomAdmin, "rename" },
+        { EmployeeType.RoomAdmin, "rescope" },
+        { EmployeeType.RoomAdmin, "switchOff" },
+        { EmployeeType.User, "rename" },
+        { EmployeeType.User, "rescope" },
+        { EmployeeType.User, "switchOff" }
+    };
+
     [Theory]
-    [InlineData(EmployeeType.RoomAdmin)]
-    [InlineData(EmployeeType.User)]
-    public async Task UpdateApiKey_OwnKeyWhileLimited_ForbiddenAndKeyUnchangedButDeletable(EmployeeType memberType)
+    [MemberData(nameof(MemberChanges))]
+    public async Task UpdateApiKey_OwnKeyWhileLimited_ForbiddenAndKeyUnchangedButDeletable(EmployeeType memberType, string change)
     {
         // Arrange
         var (member, keyId) = await CreateKeyBeforeTheLimitAsync(memberType);
         await _peopleClient.Authenticate(member);
         var apiKeysApi = CreateApiKeysApi();
+        var request = change switch
+        {
+            "rename" => new UpdateApiKeyRequest(name: "Autotest Widened Key"),
+            "rescope" => new UpdateApiKeyRequest(permissions: ["*"]),
+            _ => new UpdateApiKeyRequest(isActive: false)
+        };
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await apiKeysApi.UpdateApiKeyAsync(keyId, new UpdateApiKeyRequest("Autotest Widened Key", ["*"], true), Ct));
+            async () => await apiKeysApi.UpdateApiKeyAsync(keyId, request, Ct));
         var key = (await apiKeysApi.GetApiKeysAsync(Ct)).Response.Single(k => k.Id == keyId);
         var deleted = await apiKeysApi.DeleteApiKeyWithHttpInfoAsync(keyId, Ct);
         var keysAfterDelete = (await apiKeysApi.GetApiKeysAsync(Ct)).Response;
@@ -86,6 +101,7 @@ public class AccessToDevToolsAffectsApiKeyUpdateTests(
         exception.ErrorContent!.ToString().Should().Contain("Access denied");
         key.Name.Should().Be(KeyName);
         key.Permissions.Should().Equal("files:read");
+        key.IsActive.Should().BeTrue();
         deleted.StatusCode.Should().Be(HttpStatusCode.OK);
         keysAfterDelete.Should().NotContain(k => k.Id == keyId);
     }

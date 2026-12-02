@@ -96,10 +96,12 @@ public class PersonalWebPluginsController(
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call also returns 403
     /// while the installation turns off web plugins. It works on the plugins of every member, the owner included. The
     /// call changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.
-    /// The call ignores the case of the name. It keeps the settings the member
-    /// saved, and the member can switch the plugin again. The call returns 400 if `userId` is not a valid GUID or the body cannot be
-    /// read. It returns 404 if the member has no plugin with this name. To remove the plugin, use
+    /// The call ignores the case of the name. It keeps the settings the member saved. The member can switch the
+    /// plugin on again. A member who is not a DocSpace admin cannot while the portal limits developer tools to
+    /// administrators. Nor can a guest, or anyone while the installation turns off personal plugins. The call returns 400 if `userId` is not a valid GUID or the body
+    /// cannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use
     /// `DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
+    /// The call returns 409 while another change of the member's personal plugins is still running.
     /// </remarks>
     /// <summary>Switch a member's web plugin</summary>
     /// <path>api/2.0/settings/personalwebplugins/plugins/{userId}/{name}</path>
@@ -108,6 +110,7 @@ public class PersonalWebPluginsController(
     [SwaggerResponse(400, "The member identifier is not a valid GUID, or the request body cannot be read")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or the installation turns off web plugins")]
     [SwaggerResponse(404, "The member has no personal web plugin with this manifest name")]
+    [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [HttpPut("plugins/{userId}/{name}")]
     public async Task<MemberWebPluginDto> SetMemberWebPlugin(SetMemberWebPluginRequestDto inDto)
     {
@@ -150,6 +153,7 @@ public class PersonalWebPluginsController(
     /// the case of the name. The call cannot be undone. It also deletes the state and the settings the member stored for the plugin. The call returns 400 if
     /// `userId` is not a valid GUID. It returns 404 if the member has no plugin with this name. A repeated call
     /// returns 404 too.
+    /// The call returns 409 while another change of the member's personal plugins is still running.
     /// </remarks>
     /// <summary>Delete a member's web plugin</summary>
     /// <path>api/2.0/settings/personalwebplugins/plugins/{userId}/{name}</path>
@@ -158,6 +162,7 @@ public class PersonalWebPluginsController(
     [SwaggerResponse(400, "The member identifier is not a valid GUID")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or the installation turns off web plugins")]
     [SwaggerResponse(404, "The member has no personal web plugin with this manifest name")]
+    [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [HttpDelete("plugins/{userId}/{name}")]
     public async Task DeleteMemberWebPlugin(DeleteMemberWebPluginRequestDto inDto)
     {

@@ -94,4 +94,34 @@ public class PersonalWebPluginOwnersTests
         webPlugin.CreateBy.Should().Be(uploader);
         webPlugin.Personal.Should().BeFalse();
     }
+
+    [Fact]
+    public void CopyForChange_CopyChanged_LeavesTheLoadedSettingsAsTheyWere()
+    {
+        // Arrange
+        var loaded = new WebPluginSettings
+        {
+            EnabledPlugins = new Dictionary<string, WebPluginState> { ["kept"] = new(true, "settings") }
+        };
+
+        // Act
+        var copy = WebPluginManager.CopyForChange(loaded);
+        copy.EnabledPlugins.Remove("kept");
+        copy.EnabledPlugins["added"] = new WebPluginState(true, null);
+
+        // Assert
+        loaded.EnabledPlugins.Keys.Should().Equal("kept");
+        copy.EnabledPlugins.Keys.Should().Equal("added");
+    }
+
+    [Fact]
+    public void CopyForChange_NothingLoaded_GivesSettingsWithoutStates()
+    {
+        // Act
+        var copy = WebPluginManager.CopyForChange(null);
+
+        // Assert
+        copy.Should().NotBeNull();
+        copy.EnabledPlugins.Should().BeNull();
+    }
 }

@@ -51,7 +51,8 @@ public class CspDto
     /// portal's own sources and the integrations it has switched on. It is therefore wider than `domains` alone,
     /// and is filled in even while that list is empty. In the answer of `GET api/2.0/security/csp` to a signed-in
     /// member with the `asc_personal_csp` cookie it also holds the domains of the member's enabled personal plugins,
-    /// unless a portal plugin hides them or the header would pass its size limit.
+    /// unless a portal or installation-wide plugin hides them or the header would pass its size limit. A guest gets
+    /// none of them, and nobody does while the installation turns off personal plugins.
     /// </summary>
     /// <example>default-src 'self'; script-src 'self' https://example.com</example>
     public required string Header { get; set; }
