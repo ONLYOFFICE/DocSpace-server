@@ -110,6 +110,19 @@ public class MembersWebPluginsPageTests(
         response.StatusCode.Should().Be(expected);
     }
 
+    [Fact]
+    public async Task GetMembersWebPlugins_NegativeStartIndex_BadRequest()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        using var response = await _webApiClient.GetAsync("api/2.0/settings/personalwebplugins/plugins?startIndex=-1", Ct);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private async Task<(List<string> Names, long Total)> ReadPageAsync(string query = "")
     {
         var (page, total) = await ReadPageWithMembersAsync(query);

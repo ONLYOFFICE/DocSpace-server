@@ -176,7 +176,7 @@ its own session's.
 - The generation, a random value per host key at `csp:{host}:personal`, replaces dropping entries one by one. A
   change that can alter a member header starts a new one on every host of the portal (its domains, its alias, the
   request host, and the hosts a member header was written under in the last day, at most 64, the oldest evicted
-  with a warning): a personal upload, switch or deletion that changes the domains of the caller's header, a
+  with a warning about once an hour per portal): a personal upload, switch or deletion that changes the domains of the caller's header, a
   portal plugin upload, deletion or refresh that reloaded it (it can shadow a personal one), an administrator's
   switch or deletion of a member's plugin with domains, and a save of the portal policy, which every member header
   repeats. A personal change that moves no domain starts none, so it costs the other members nothing.

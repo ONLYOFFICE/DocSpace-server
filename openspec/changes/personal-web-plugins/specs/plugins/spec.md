@@ -361,8 +361,8 @@ cookie, `logout` included, SHALL delete it too.
 The calls that set `asc_personal_csp`, and `getCspSettings` (unless 304) for a caller with it and personal
 domains, SHALL cache for the proxy, for a day, the header `getCspSettings` gives, under a key of the session
 cookie and the member-header generation, if the request has one session cookie and no `Authorization`. The calls
-of "New generation" SHALL start a new generation on every host of the portal; any other change of a member's
-domains SHALL reach their cached header within a day.
+of "New generation" SHALL start one on each host a member header was written under in the last day; any other
+domain change SHALL reach the cached header within a day.
 
 #### Scenario: Unchanged header
 
@@ -389,10 +389,15 @@ domains SHALL reach their cached header within a day.
 - **WHEN** `getCspSettings` cannot read the personal domains of a member whose request carries `asc_personal_csp`
 - **THEN** it answers as to a caller without personal domains, the portal's `header` or 304 to a matching `If-Modified-Since`, and caches nothing for the session
 
+#### Scenario: More hosts than the list keeps
+
+- **WHEN** member headers of a portal were written under more than 64 hosts within a day
+- **THEN** the host written longest ago leaves the list, with a warning about once an hour per portal, and a new generation reaches the headers on it only when they expire, within a day
+
 #### Scenario: New generation
 
-- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin, switches a member's personal plugin with domains, saves the portal's domains with `configureCsp`, or a server re-saves the portal header after a configuration change, on any host of the portal
-- **THEN** the proxy finds no member header cached before on any host of the portal, and takes each member's policy from `getCspSettings`, which caches it under the new generation
+- **WHEN** a member uploads, switches or deletes a personal plugin so that the domains of their header change, the owner uploads or deletes a portal plugin or refreshes one so that it is reloaded, switches a member's personal plugin with domains, saves the portal's domains with `configureCsp`, or a server re-saves the portal header after a configuration change, on any host of the portal
+- **THEN** the proxy finds no member header cached before on any of those hosts, and takes each member's policy from `getCspSettings`, which caches it under the new generation
 
 #### Scenario: Personal change that moves no domain
 

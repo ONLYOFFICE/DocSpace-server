@@ -424,7 +424,7 @@ public class WebPluginsController(
                 return;
             }
 
-            await WritePersonalCspAsync(sessionKey, domainsUnderKey, CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domains));
+            await WritePersonalCspAsync(sessionKey, domainsUnderKey, CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domainsUnderKey));
         }
         catch (Exception e) when (e is not CspHeaderTooLargeException)
         {

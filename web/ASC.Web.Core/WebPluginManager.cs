@@ -361,8 +361,10 @@ public class WebPluginManager(
         {
             ownerLock = await distributedLockProvider.TryAcquireFairLockAsync(lockKey);
         }
-        catch (DistributedLockException)
+        catch (DistributedLockException e)
         {
+            log.WarningOwnerLockNotTaken(lockKey, e);
+
             throw new WebPluginOwnerBusyException();
         }
 
@@ -677,16 +679,21 @@ public class WebPluginManager(
             webPlugins.AddRange(await GetWebPluginsFromCacheAsync(tenantId, owner));
         }
 
-        var page = webPlugins
+        var page = PageMemberWebPlugins(webPlugins, startIndex, count);
+
+        var settingsOfOwners = await settingsManager.LoadForUsersAsync<WebPluginSettings>(page.Select(x => x.CreateBy));
+
+        return (page.Select(x => ToMemberWebPlugin(x, settingsOfOwners[x.CreateBy])).ToList(), webPlugins.Count);
+    }
+
+    public static List<WebPlugin> PageMemberWebPlugins(IEnumerable<WebPlugin> webPlugins, int startIndex, int count)
+    {
+        return webPlugins
             .OrderBy(x => x.Name, StringComparer.Ordinal)
             .ThenBy(x => x.CreateBy)
             .Skip(startIndex)
             .Take(count)
             .ToList();
-
-        var settingsOfOwners = await settingsManager.LoadForUsersAsync<WebPluginSettings>(page.Select(x => x.CreateBy));
-
-        return (page.Select(x => ToMemberWebPlugin(x, settingsOfOwners[x.CreateBy])).ToList(), webPlugins.Count);
     }
 
     private async Task<List<Guid>> GetPersonalPluginOwnersFromCacheAsync(int tenantId)
@@ -878,6 +885,8 @@ public class WebPluginManager(
             return;
         }
 
+        var ownerBusy = false;
+
         foreach (var webPlugin in webPlugins)
         {
             if (enabledPlugins.TryGetValue(webPlugin.Name, out var webPluginState))
@@ -894,12 +903,19 @@ public class WebPluginManager(
                     webPlugin.Enabled = false;
                     webPlugin.Settings = null;
 
+                    if (ownerBusy)
+                    {
+                        continue;
+                    }
+
                     try
                     {
                         await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
                     }
                     catch (WebPluginOwnerBusyException busy)
                     {
+                        ownerBusy = true;
+
                         log.ErrorWithException(webPlugin.Name, busy);
                     }
                 }

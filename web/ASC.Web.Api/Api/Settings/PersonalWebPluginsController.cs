@@ -59,7 +59,7 @@ public class PersonalWebPluginsController(
     /// come without the `settings` field. The `enabled` field is the state stored for the member. A plugin hidden by a
     /// portal plugin keeps that state but does not run. The list is ordered by `name`, then by the member's ID. The
     /// call pages with `startIndex` and `count`, up to 100 plugins a page. The response gives the number of all the
-    /// members' plugins in `total`. If `count` is out of its range, the call returns 400. After a portal restore,
+    /// members' plugins in `total`. If `count` or `startIndex` is out of its range, the call returns 400. After a portal restore,
     /// the list can miss the restored plugins for up to an hour. An upload of a new personal
     /// plugin is refused once its member holds 10 by default. To switch a plugin off for its member, use
     /// `PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
@@ -69,7 +69,7 @@ public class PersonalWebPluginsController(
     /// <collection>list</collection>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "One page of the personal web plugins of all members, each with its member in `createBy`, with the total count reported beside them", typeof(IEnumerable<MemberWebPluginDto>))]
-    [SwaggerResponse(400, "The `count` is outside its allowed range")]
+    [SwaggerResponse(400, "The `count` or `startIndex` is outside its allowed range")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or the installation turns off web plugins")]
     [HttpGet("plugins")]
     public async Task<IEnumerable<MemberWebPluginDto>> GetMembersWebPlugins(GetMembersWebPluginsRequestDto inDto)

@@ -58,11 +58,11 @@ public class CspSettingsHelper(
     private const int MaxPersonalHostKeys = 64;
     private const string BlobScheme = "blob:";
 
-    public async Task<bool> TakeLogTurnAsync(string condition)
+    public async Task<bool> TakeLogTurnAsync(string condition, bool perMember = true)
     {
         try
         {
-            var key = GetLogMarkCacheKey(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID, condition);
+            var key = GetLogMarkCacheKey(tenantManager.GetCurrentTenantId(), perMember ? authContext.CurrentAccount.ID : Guid.Empty, condition);
 
             if ((await hybridCache.TryGetAsync<bool>(key)).HasValue)
             {
@@ -295,7 +295,7 @@ public class CspSettingsHelper(
             var key = GetPersonalHostsCacheKey(tenantId);
             var (value, evicted) = RememberHostKey((await hybridCache.TryGetAsync<string>(key, InProxyLevel)).GetValueOrDefault(), hostKey, DateTimeOffset.UtcNow);
 
-            if (evicted != null && await TakeLogTurnAsync("personal-host-evicted"))
+            if (evicted != null && await TakeLogTurnAsync("personal-host-evicted", perMember: false))
             {
                 logger.WarningPersonalHostKeyEvicted(evicted, MaxPersonalHostKeys);
             }

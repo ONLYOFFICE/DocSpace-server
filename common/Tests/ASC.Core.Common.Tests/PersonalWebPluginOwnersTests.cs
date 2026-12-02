@@ -115,6 +115,27 @@ public class PersonalWebPluginOwnersTests
     }
 
     [Fact]
+    public void PageMemberWebPlugins_OwnersListedInReverse_OrdersByNameThenMemberIdAndCutsThePage()
+    {
+        // Arrange
+        var lower = new Guid("00000000-0000-0000-0000-000000000001");
+        var higher = new Guid("00000000-0000-0000-0000-000000000002");
+        WebPlugin[] listed =
+        [
+            new() { Name = "c", CreateBy = higher },
+            new() { Name = "b", CreateBy = higher },
+            new() { Name = "a", CreateBy = higher },
+            new() { Name = "b", CreateBy = lower }
+        ];
+
+        // Act
+        var page = WebPluginManager.PageMemberWebPlugins(listed, 1, 2);
+
+        // Assert
+        page.Select(x => (x.Name, x.CreateBy)).Should().Equal(("b", lower), ("b", higher));
+    }
+
+    [Fact]
     public void CopyForChange_NothingLoaded_GivesSettingsWithoutStates()
     {
         // Act

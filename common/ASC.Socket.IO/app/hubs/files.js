@@ -173,6 +173,7 @@ module.exports = (io) => {
     const isRefusedRoomPart = (part) => isPrivateRoomPart(part) || (session.anonymous && isModuleRoomPart(part));
     const isMembersPluginsRoom = (part) => typeof part === "string" && /^(\d+-)?members-webplugins$/.test(part);
     const isAdminRoomName = (room) => typeof room === "string" && /^(\d+-)?(backup|members-webplugins)$/.test(room);
+    const mayJoinAdminRoomName = (room) => (isAdmin() || isOwner()) && room.startsWith(`${tenantId()}-`);
 
     function changeSubscription(roomParts, individual, changeFunc) {
       if (!roomParts) return;
@@ -252,17 +253,13 @@ module.exports = (io) => {
 
       if (Array.isArray(roomParts)) 
       {
-        roomParts = roomParts.filter(rp=> !isMembersPluginsRoom(rp));
-        if(!isAdmin() && !isOwner())
-        {
-          roomParts = roomParts.filter(rp=> !isAdminRoomName(rp));
-        }
+        roomParts = roomParts.filter(rp=> !isMembersPluginsRoom(rp) && (!isAdminRoomName(rp) || mayJoinAdminRoomName(rp)));
         logger.info(`client ${socket.id} join rooms [${roomParts.join(",")}]`);
         socket.join(roomParts);
       } 
       else 
       {
-        if(isMembersPluginsRoom(roomParts) || (isAdminRoomName(roomParts) && !isAdmin() && !isOwner()))
+        if(isMembersPluginsRoom(roomParts) || (isAdminRoomName(roomParts) && !mayJoinAdminRoomName(roomParts)))
         {
             return;
         }
@@ -514,6 +511,7 @@ module.exports = (io) => {
   function logoutSession({ room, loginEventId, redirectUrl } = {}) {
     logger.info(`logout user ${room} session ${loginEventId}, redirectUrl ${redirectUrl}`);
     filesIO.to(room).emit("s:logout-session", { loginEventId, redirectUrl });
+    filesIO.in(room).disconnectSockets();
   }
 
   // The user's own setting of how documents open in a mobile browser changed (QuotaSocketManager): it goes to all of

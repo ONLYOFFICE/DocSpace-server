@@ -61,4 +61,7 @@ internal static partial class WebPluginManagerLogger
 
     [LoggerMessage(LogLevel.Warning, "Failed to clean up after a web plugin upload")]
     public static partial void WarningWebPluginUploadCleanupFailed(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The lock {lockKey} of a member's personal web plugins was not taken, the call is answered with 409")]
+    public static partial void WarningOwnerLockNotTaken(this ILogger logger, string lockKey, Exception exception);
 }
