@@ -169,6 +169,28 @@ public class GetWebPluginsRequestDto
 }
 
 /// <summary>
+/// Which page of the members' personal web plugins is listed.
+/// </summary>
+public class GetMembersWebPluginsRequestDto
+{
+    /// <summary>
+    /// How many plugins one page may hold. The maximum is also the default.
+    /// </summary>
+    /// <example>100</example>
+    [FromQuery(Name = "count")]
+    [Range(1, ApiContext.MaxCount)]
+    public int Count { get; set; } = ApiContext.DefaultCount;
+
+    /// <summary>
+    /// How many plugins to skip before the page begins, in the order of the list. Advance it by `count` to read the
+    /// next page.
+    /// </summary>
+    /// <example>0</example>
+    [FromQuery(Name = "startIndex")]
+    public int StartIndex { get; set; }
+}
+
+/// <summary>
 /// Which personal web plugin of a member an administrator addresses.
 /// </summary>
 public abstract class MemberWebPluginRequestDto

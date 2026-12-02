@@ -159,6 +159,11 @@ public class WebPluginManager(
         return owner.HasValue ? $"{StorageModuleName}:{tenantId}:{owner}" : $"{StorageModuleName}:{tenantId}";
     }
 
+    private static string GetOwnersCacheKey(int tenantId)
+    {
+        return $"{StorageModuleName}:{tenantId}:owners";
+    }
+
     private static string GetBasePath(Guid? owner)
     {
         return owner?.ToString() ?? string.Empty;
@@ -263,13 +268,18 @@ public class WebPluginManager(
         return !string.IsNullOrEmpty(name) && Regex.IsMatch(name, @"^[a-z0-9_.-]+$") && !name.StartsWith('.');
     }
 
-    // The cache holds the plugin manifests read from the storage, not the enabled state and the settings of a portal,
-    // so it is reset when the storage changes and otherwise expires after an hour
-    private ValueTask ResetWebPluginsCacheAsync(int tenantId, Guid? owner = null)
+    // The cache holds the plugin manifests read from the storage and the members holding personal plugins, not the
+    // enabled state and the settings of a portal, so it is reset when the storage changes and otherwise expires after an hour
+    private async ValueTask ResetWebPluginsCacheAsync(int tenantId, Guid? owner = null)
     {
-        return owner.HasValue
-            ? _cache.RemoveAndNotifyAsync(GetCacheKey(tenantId, owner))
-            : _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetWebPluginsTag(tenantId));
+        if (!owner.HasValue)
+        {
+            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetWebPluginsTag(tenantId));
+            return;
+        }
+
+        await _cache.RemoveAndNotifyAsync(GetCacheKey(tenantId, owner));
+        await _cache.RemoveAndNotifyAsync(GetOwnersCacheKey(tenantId));
     }
 
     private static async Task<string> GetPluginUrlTemplateAsync(IDataStore storage, string basePath)
@@ -629,31 +639,45 @@ public class WebPluginManager(
         return !wildcard || uri.Host.Split('.').Length >= 2;
     }
 
-    public async Task<List<WebPlugin>> GetMembersWebPluginsAsync(int tenantId)
+    public async Task<(List<WebPlugin> WebPlugins, int Total)> GetMembersWebPluginsAsync(int tenantId, int startIndex, int count)
     {
         DemandWebPlugins();
 
         if (!webPluginConfigSettings.PersonalStorage)
         {
-            return [];
+            return ([], 0);
         }
-
-        var storage = await GetPluginStorageAsync(tenantId, true);
-
-        var configFiles = await storage.ListFilesRelativeAsync(string.Empty, string.Empty, ConfigFileName, true).ToArrayAsync();
-
-        var owners = GetPersonalPluginOwners(configFiles);
-
-        var settingsOfOwners = await settingsManager.LoadForUsersAsync<WebPluginSettings>(owners);
 
         var webPlugins = new List<WebPlugin>();
 
-        foreach (var owner in owners)
+        foreach (var owner in await GetPersonalPluginOwnersFromCacheAsync(tenantId))
         {
-            webPlugins.AddRange(await GetMemberWebPluginsAsync(tenantId, owner, settingsOfOwners[owner]));
+            webPlugins.AddRange(await GetWebPluginsFromCacheAsync(tenantId, owner));
         }
 
-        return webPlugins;
+        var page = webPlugins
+            .OrderBy(x => x.Name, StringComparer.Ordinal)
+            .ThenBy(x => x.CreateBy)
+            .Skip(startIndex)
+            .Take(count)
+            .ToList();
+
+        var settingsOfOwners = await settingsManager.LoadForUsersAsync<WebPluginSettings>(page.Select(x => x.CreateBy));
+
+        return (page.Select(x => ToMemberWebPlugin(x, settingsOfOwners[x.CreateBy])).ToList(), webPlugins.Count);
+    }
+
+    private async Task<List<Guid>> GetPersonalPluginOwnersFromCacheAsync(int tenantId)
+    {
+        return await _cache.GetOrSetAsync<List<Guid>>(GetOwnersCacheKey(tenantId), async (ctx, token) =>
+        {
+            var storage = await GetPluginStorageAsync(tenantId, true);
+
+            var configFiles = await storage.ListFilesRelativeAsync(string.Empty, string.Empty, ConfigFileName, true).ToArrayAsync(token);
+
+            return ctx.Modified(GetPersonalPluginOwners(configFiles));
+
+        }, opt => opt.Duration = TimeSpan.FromHours(1));
     }
 
     public static List<Guid> GetPersonalPluginOwners(IEnumerable<string> configFiles)
@@ -667,32 +691,34 @@ public class WebPluginManager(
             .ToList();
     }
 
-    private async Task<List<WebPlugin>> GetMemberWebPluginsAsync(int tenantId, Guid owner, WebPluginSettings ownerSettings = null)
+    private async Task<List<WebPlugin>> GetMemberWebPluginsAsync(int tenantId, Guid owner)
     {
         if (!webPluginConfigSettings.PersonalStorage)
         {
             return [];
         }
 
-        var webPlugins = (await GetWebPluginsFromCacheAsync(tenantId, owner))
-            .Select(x => x.Clone())
-            .ToList();
+        var webPlugins = await GetWebPluginsFromCacheAsync(tenantId, owner);
 
         if (webPlugins.Count == 0)
         {
-            return webPlugins;
+            return [];
         }
 
-        var enabledPlugins = (ownerSettings ?? await settingsManager.LoadAsync<WebPluginSettings>(owner))?.EnabledPlugins ?? [];
+        var ownerSettings = await settingsManager.LoadAsync<WebPluginSettings>(owner);
 
-        foreach (var webPlugin in webPlugins)
-        {
-            webPlugin.Personal = true;
-            webPlugin.Enabled = enabledPlugins.TryGetValue(webPlugin.Name, out var state) && state.Enabled;
-            webPlugin.Settings = null;
-        }
+        return webPlugins.Select(x => ToMemberWebPlugin(x, ownerSettings)).ToList();
+    }
 
-        return webPlugins;
+    private static WebPlugin ToMemberWebPlugin(WebPlugin cachedWebPlugin, WebPluginSettings ownerSettings)
+    {
+        var webPlugin = cachedWebPlugin.Clone();
+
+        webPlugin.Personal = true;
+        webPlugin.Enabled = ownerSettings?.EnabledPlugins?.TryGetValue(webPlugin.Name, out var state) == true && state.Enabled;
+        webPlugin.Settings = null;
+
+        return webPlugin;
     }
 
     private async Task<WebPlugin> GetMemberWebPluginByNameAsync(int tenantId, Guid owner, string name)

@@ -100,6 +100,34 @@ Switching SHALL keep the member's settings, deleting SHALL drop the files and th
 - **WHEN** a User or a Room admin calls `getMembersWebPlugins`, `setMemberWebPlugin` or `deleteMemberWebPlugin`
 - **THEN** the system answers 403 "Access denied" and the member's plugin stays on with its settings
 
+### Requirement: Pages of the plugins of members
+
+`getMembersWebPlugins` SHALL order the list by `name`, then by the member's id, and SHALL page it with
+`startIndex` and `count` (1 to 100, 100 by default; 400 otherwise), giving the number of all the members' plugins
+in `total`.
+
+#### Scenario: Owner reads one page of the plugins of members
+
+- **WHEN** one User holds the personal plugins `page-c` and `page-b`, another User `page-a` and `page-b`, and the owner calls `getMembersWebPlugins` with `startIndex` 1 and `count` 2
+- **THEN** the page holds the two `page-b` plugins, the one of the lower member id first, and `total` is 4
+
+#### Scenario: Page size out of range
+
+- **WHEN** the owner calls `getMembersWebPlugins` with `count` 0, 1, 100 or 101
+- **THEN** the system answers 400 for 0 and 101, and 200 for 1 and 100
+
+### Requirement: Freshness of the plugins of members
+
+A member's upload or delete of a personal plugin SHALL show in the next `getMembersWebPlugins` read after it on
+the same server. The members holding plugins MAY stay as they were for up to an hour after a portal restore, for
+a read that was listing the storage while the change ran, and on another server until the cache backplane
+delivers the reset.
+
+#### Scenario: List read before a member's upload and delete
+
+- **WHEN** the owner reads the list, a User uploads a personal plugin, the owner reads it again, the User deletes the plugin and the owner reads it once more
+- **THEN** the second read holds the plugin with `total` 1, and the first and the third hold nothing with `total` 0
+
 ### Requirement: Personal plugins
 
 With `personal=true`, a member other than a guest SHALL upload, list, read, switch and delete their own

@@ -123,9 +123,17 @@ Alternatives:
 
 ### The personal plugins of members for an administrator
 
-`getMembersWebPlugins` lists the `config.json` files of the `personalwebplugins` module once per call, takes the
-member from the first segment of each path (object storage has no folders to list), and reads each member's
-plugins through the per-member manifest cache. Each entry carries the member whose folder holds it as
+`getMembersWebPlugins` finds the members holding personal plugins by listing the `config.json` files of the
+`personalwebplugins` module and taking the member from the first segment of each path (object storage has no
+folders to list). The members found stay in the memory cache for an hour, under a key of the portal, and every
+personal upload and delete drops that entry together with the member's manifest cache, so a listing of the
+storage is not repeated on every call. A restore writes the storage without this reset, so the members it brings
+reach the list when the entry expires. A read that is listing the storage while a member's first upload runs
+stores the members from before it until the entry expires, since the reset does not stop a fill in progress; the
+per-member manifest cache had the same window. Another server drops its entry when the backplane delivers the
+reset. Each member's plugins come from the per-member manifest cache; the list is ordered by `name`, then by the
+member's id, cut to the page of `startIndex` and `count`, and only the settings rows
+of the members on the page are read; `total` counts the plugins of all the members. Each entry carries the member whose folder holds it as
 `createBy`, whatever the manifest says, so a restore that gives the member a new id or a deleted member keeps an
 address `setMemberWebPlugin` and `deleteMemberWebPlugin` accept. It carries the member's `enabled`, and never the
 member's `settings`, which may hold the member's own keys. `setMemberWebPlugin` writes the member's settings row, keeping
