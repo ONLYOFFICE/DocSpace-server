@@ -119,6 +119,16 @@ module.exports = (files) => {
     res.end();
   });
 
+  router.post("/change-personal-web-plugin", (req, res) => {
+    files.changePersonalWebPlugin(req.body);
+    res.end();
+  });
+
+  router.post("/change-members-web-plugin", (req, res) => {
+    files.changeMembersWebPlugin(req.body);
+    res.end();
+  });
+
   router.post("/change-app-enabled", (req, res) => {
     files.changeAppEnabled(req.body);
     res.end();

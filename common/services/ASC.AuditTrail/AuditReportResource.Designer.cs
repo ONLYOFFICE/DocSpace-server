@@ -2345,7 +2345,25 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PasswordStrengthSettingsUpdated", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} deleted.
+        /// </summary>
+        public static string PersonalWebPluginDeleted {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginDeleted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} updated.
+        /// </summary>
+        public static string PersonalWebPluginUpdated {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginUpdated", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Platform.
         /// </summary>

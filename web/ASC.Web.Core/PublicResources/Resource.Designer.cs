@@ -3121,6 +3121,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The cspDomains value lists an invalid address or is too long.
+        /// </summary>
+        public static string ErrorWebPluginCspDomains {
+            get {
+                return ResourceManager.GetString("ErrorWebPluginCspDomains", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Plugin already exist.
         /// </summary>
         public static string ErrorWebPluginExist {
@@ -3153,6 +3162,15 @@ namespace ASC.Web.Core.PublicResources {
         public static string ErrorWebPluginForbiddenSystem {
             get {
                 return ResourceManager.GetString("ErrorWebPluginForbiddenSystem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A plugin with the same name or pluginName is already installed for the whole portal.
+        /// </summary>
+        public static string ErrorWebPluginInstalledForPortal {
+            get {
+                return ResourceManager.GetString("ErrorWebPluginInstalledForPortal", resourceCulture);
             }
         }
         
