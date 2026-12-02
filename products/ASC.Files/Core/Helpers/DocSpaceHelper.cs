@@ -111,6 +111,16 @@ public static class DocSpaceHelper
             };
         }
 
+        public MessageAction RoomCopiedAction()
+        {
+            return folderType switch
+            {
+                FolderType.InstructionsRoom => MessageAction.SkillSetCopied,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCopied,
+                _ => MessageAction.RoomCopied
+            };
+        }
+
         /// <summary>
         /// The webhook of a new room: an AI agent and an AI project raise agent.created, an Instructions room
         /// skillSet.created, a Knowledge room knowledgeBase.created, every other room room.created. The updated and
@@ -150,12 +160,17 @@ public static class DocSpaceHelper
         }
 
         /// <summary>
-        /// The webhook of a duplicated room: a room of AI Chat (<see cref="IsAiChatRoom"/>) has no copied event, so its
-        /// duplicate raises the created event of its kind; every other room raises room.copied.
+        /// The webhook of a duplicated room: an Instructions room raises skillSet.copied, a Knowledge room
+        /// knowledgeBase.copied, every other room room.copied. An AI agent and an AI project cannot be duplicated.
         /// </summary>
         public WebhookTrigger RoomCopiedWebhook()
         {
-            return folderType.IsAiChatRoom() ? folderType.RoomCreatedWebhook() : WebhookTrigger.RoomCopied;
+            return folderType switch
+            {
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCopied,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCopied,
+                _ => WebhookTrigger.RoomCopied
+            };
         }
 
         /// <summary>

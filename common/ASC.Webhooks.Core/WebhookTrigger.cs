@@ -266,6 +266,11 @@ public enum WebhookTrigger : long
     [Order(82)]
     SkillSetDeleted = 1L << 38,
 
+    [Description("skillSet.copied")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin)]
+    [Order(83)]
+    SkillSetCopied = 1L << 42,
+
     #endregion
 
 
@@ -285,6 +290,11 @@ public enum WebhookTrigger : long
     [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User)]
     [Order(92)]
     KnowledgeBaseDeleted = 1L << 41,
+
+    [Description("knowledgeBase.copied")]
+    [AvailableFor(EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin)]
+    [Order(93)]
+    KnowledgeBaseCopied = 1L << 43,
 
     #endregion
 

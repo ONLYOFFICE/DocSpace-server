@@ -116,7 +116,7 @@ and knowledge bases; an AI project and the entries inside it have no history.
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
 - **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
-- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated` and `SkillSetRenamed` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated` and `KnowledgeBaseRenamed` (a Knowledge room)
+- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated`, `SkillSetRenamed` and `SkillSetCopied` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated`, `KnowledgeBaseRenamed` and `KnowledgeBaseCopied` (a Knowledge room)
 
 #### Scenario: Room creation, rename, archive and restore
 
@@ -379,8 +379,8 @@ documents or Trash) outside rooms. No product or "General" prefix is written.
 
 #### Scenario: AI Chat entries
 
-- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, or a file is uploaded to an Instructions room
-- **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted` ("AI agent created", "Skill set created", "Knowledge base created" …), in the AI Chat location (`location` `Agents`), never `RoomCreated`
+- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, an Instructions or a Knowledge room is duplicated, or a file is uploaded to an Instructions room
+- **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted`, and for a duplicate `SkillSetCopied` or `KnowledgeBaseCopied` ("AI agent created", "Skill set created", "Skill set copied: <title of the copy>" …), in the AI Chat location (`location` `Agents`), never `RoomCreated` or `RoomCopied`
 - **AND** their `context` is `AI Chat: <title>` — for a rename the title before it, for the file the title of the Instructions room
 
 ### Requirement: Reading the audit trail

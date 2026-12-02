@@ -88,6 +88,32 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
     }
 
     [Fact]
+    public async Task Duplicate_OfASkillSet_IsAuditedAsSkillSetCopiedUnderAiChat()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        var title = $"audit-copy-{Guid.NewGuid():N}";
+        var roomId = (await CreateSectionRoomAsync(RoomType.InstructionsRoom, title)).Id;
+
+        // Act
+        var result = await _filesOperationsApi.DuplicateBatchItemsAsync(
+            new DuplicateRequestDto(folderIds: [new DuplicateRequestDtoAllOfFolderIds(roomId)], fileIds: []) { ReturnSingleOperation = true },
+            TestContext.Current.CancellationToken);
+        await WaitLongOperation(result.Response.FirstOrDefault()?.Id);
+
+        // Assert
+        var copiedPrefix = $"Skill set copied: {title}";
+        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action.StartsWith(copiedPrefix, StringComparison.Ordinal)));
+
+        var copiedEvent = events.Single(e => e.Action.StartsWith(copiedPrefix, StringComparison.Ordinal));
+        copiedEvent.Context.Should().StartWith($"AI Chat: {title}");
+        copiedEvent.Location.Should().Be(LocationType.Agents);
+
+        events.Should().NotContain(e => e.Action.StartsWith($"Room copied: {title}", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task FileUploadedToASkillSet_HasTheAiChatContext()
     {
         // Arrange

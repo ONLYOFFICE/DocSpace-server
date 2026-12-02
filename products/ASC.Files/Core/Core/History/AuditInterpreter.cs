@@ -54,6 +54,7 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
     private static readonly FileCustomFilterInterpreter _fileCustomFilterInterpreter = new();
     private static readonly RoomCreateInterpreter _roomCreateInterpreter = new();
     private static readonly RoomRenamedInterpreter _roomRenamedInterpreter = new();
+    private static readonly RoomCopiedInterpreter _roomCopiedInterpreter = new();
 
     private static readonly FrozenDictionary<int, ActionInterpreter> _interpreters = new Dictionary<int, ActionInterpreter>
     {
@@ -88,7 +89,9 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.RoomUpdateAccessForGroup, new RoomGroupAccessUpdatedInterpreter() },
         { (int)MessageAction.RoomGroupRemove, new RoomRemovedGroupInterpreter() },
         { (int)MessageAction.RoomCreated, _roomCreateInterpreter },
-        { (int)MessageAction.RoomCopied, new RoomCopiedInterpreter() },
+        { (int)MessageAction.RoomCopied, _roomCopiedInterpreter },
+        { (int)MessageAction.SkillSetCopied, _roomCopiedInterpreter },
+        { (int)MessageAction.KnowledgeBaseCopied, _roomCopiedInterpreter },
         { (int)MessageAction.RoomRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.AddedRoomTags, _roomTagsInterpreter },
         { (int)MessageAction.DeletedRoomTags, _roomTagsInterpreter },

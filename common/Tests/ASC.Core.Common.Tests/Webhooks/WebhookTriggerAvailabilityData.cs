@@ -50,7 +50,9 @@ public static class WebhookTriggerAvailabilityData
         WebhookTrigger.RoomCopied,
         WebhookTrigger.AgentCreated,
         WebhookTrigger.SkillSetCreated,
+        WebhookTrigger.SkillSetCopied,
         WebhookTrigger.KnowledgeBaseCreated,
+        WebhookTrigger.KnowledgeBaseCopied,
     ];
 
     public static TheoryData<WebhookTrigger> AllRolesTriggers =>

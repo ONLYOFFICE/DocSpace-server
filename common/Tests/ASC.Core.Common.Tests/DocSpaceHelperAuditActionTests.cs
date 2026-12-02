@@ -34,9 +34,10 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The audit actions a room writes when it is created, renamed and deleted, and whether the audit trail shows it under
-/// AI Chat: an AI agent and an AI project write the agent actions, an Instructions room the skill set actions, a
-/// Knowledge room the knowledge base actions, every other room the room actions.
+/// The audit actions a room writes when it is created, renamed, deleted and duplicated, and whether the audit trail shows
+/// it under AI Chat: an AI agent and an AI project write the agent actions, an Instructions room the skill set actions, a
+/// Knowledge room the knowledge base actions, every other room the room actions. An AI agent and an AI project cannot
+/// be duplicated.
 /// </summary>
 public class DocSpaceHelperAuditActionTests
 {
@@ -64,6 +65,19 @@ public class DocSpaceHelperAuditActionTests
         roomType.RoomCreatedAction().Should().Be(created);
         roomType.RoomRenamedAction().Should().Be(renamed);
         roomType.RoomDeletedAction().Should().Be(deleted);
+    }
+
+    [Theory]
+    [InlineData(FolderType.InstructionsRoom, ASC.MessagingSystem.Core.MessageAction.SkillSetCopied)]
+    [InlineData(FolderType.KnowledgeRoom, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCopied)]
+    [InlineData(FolderType.CustomRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.EditingRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.FillingFormsRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.PublicRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.VirtualDataRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    public void RoomCopiedAction_IsTheCopiedActionOfTheRoomKind(FolderType roomType, ASC.MessagingSystem.Core.MessageAction copied)
+    {
+        roomType.RoomCopiedAction().Should().Be(copied);
     }
 
     [Theory]

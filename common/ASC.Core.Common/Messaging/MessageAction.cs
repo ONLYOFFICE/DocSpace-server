@@ -682,6 +682,12 @@ public enum MessageAction
     [Description("Knowledge base deleted")]
     KnowledgeBaseDeleted = 5171,
 
+    [Description("Skill set copied")]
+    SkillSetCopied = 5172,
+
+    [Description("Knowledge base copied")]
+    KnowledgeBaseCopied = 5173,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

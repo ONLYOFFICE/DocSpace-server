@@ -1885,8 +1885,6 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of an AI agent
-        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of an AI agent
         - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `AiRoom` or `AiProjectRoom`
         - `POST api/2.0/files/rooms/fromtemplate` (Create a room from the template), instead for a room built from an AI agent template
         - `POST api/2.0/files/rooms/thirdparty/{id}` (Create a third-party room), instead when `roomType` is `AiRoom`
@@ -2063,8 +2061,6 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a skill set
-        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a skill set
         - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `InstructionsRoom`
       tags:
         - skillSet
@@ -2221,6 +2217,58 @@ webhooks:
           description: >-
             Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
             on the schedule the description of this document gives.
+  skillSet.copied:
+    post:
+      operationId: skillSetCopied
+      summary: skillSet.copied
+      description: |
+        Sent on the `skillSet.copied` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a skill set
+        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a skill set
+      tags:
+        - skillSet
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
   knowledgeBase.created:
     post:
       operationId: knowledgeBaseCreated
@@ -2230,8 +2278,6 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a knowledge base
-        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a knowledge base
         - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `KnowledgeRoom`
       tags:
         - knowledgeBase
@@ -2388,6 +2434,58 @@ webhooks:
           description: >-
             Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
             on the schedule the description of this document gives.
+  knowledgeBase.copied:
+    post:
+      operationId: knowledgeBaseCopied
+      summary: knowledgeBase.copied
+      description: |
+        Sent on the `knowledgeBase.copied` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a knowledge base
+        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a knowledge base
+      tags:
+        - knowledgeBase
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
 x-docspace-trigger-payloads:
   description: >
     Machine-readable trigger -> payload schema map. Source of truth for the SDK dispatch layer. Generated
@@ -2432,9 +2530,11 @@ x-docspace-trigger-payloads:
     skillSet.created: RoomPayload
     skillSet.updated: RoomPayload
     skillSet.deleted: RoomPayload
+    skillSet.copied: RoomPayload
     knowledgeBase.created: RoomPayload
     knowledgeBase.updated: RoomPayload
     knowledgeBase.deleted: RoomPayload
+    knowledgeBase.copied: RoomPayload
     '*': null
 components:
   schemas:

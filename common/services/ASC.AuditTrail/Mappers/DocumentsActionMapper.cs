@@ -222,6 +222,7 @@ internal class AgentsActionMapper : ILocationActionMapper
                 EntryType.Room, new Dictionary<ActionType, MessageAction[]>
                 {
                     { ActionType.Create, [MessageAction.AgentCreated, MessageAction.SkillSetCreated, MessageAction.KnowledgeBaseCreated] },
+                    { ActionType.Copy, [MessageAction.SkillSetCopied, MessageAction.KnowledgeBaseCopied] },
                     { ActionType.Update, [
                         MessageAction.AgentRenamed,
                         MessageAction.SkillSetRenamed,

@@ -37,17 +37,20 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The webhooks a room raises when it is created, updated, deleted and duplicated: an AI agent and an AI project raise
 /// the agent events, an Instructions room the skill set events, a Knowledge room the knowledge base events, every other
-/// room the room events. A duplicate of a room of AI Chat raises the created event of its kind, of any other room
-/// room.copied.
+/// room the room events. An AI agent and an AI project cannot be duplicated, so they have no copied event.
 /// </summary>
 public class DocSpaceHelperWebhookTests
 {
+    public static TheoryData<FolderType, WebhookTrigger, WebhookTrigger, WebhookTrigger> AgentWebhooks => new()
+    {
+        { FolderType.AiRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted },
+        { FolderType.AiProjectRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted }
+    };
+
     public static TheoryData<FolderType, WebhookTrigger, WebhookTrigger, WebhookTrigger, WebhookTrigger> RoomWebhooks => new()
     {
-        { FolderType.AiRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted, WebhookTrigger.AgentCreated },
-        { FolderType.AiProjectRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted, WebhookTrigger.AgentCreated },
-        { FolderType.InstructionsRoom, WebhookTrigger.SkillSetCreated, WebhookTrigger.SkillSetUpdated, WebhookTrigger.SkillSetDeleted, WebhookTrigger.SkillSetCreated },
-        { FolderType.KnowledgeRoom, WebhookTrigger.KnowledgeBaseCreated, WebhookTrigger.KnowledgeBaseUpdated, WebhookTrigger.KnowledgeBaseDeleted, WebhookTrigger.KnowledgeBaseCreated },
+        { FolderType.InstructionsRoom, WebhookTrigger.SkillSetCreated, WebhookTrigger.SkillSetUpdated, WebhookTrigger.SkillSetDeleted, WebhookTrigger.SkillSetCopied },
+        { FolderType.KnowledgeRoom, WebhookTrigger.KnowledgeBaseCreated, WebhookTrigger.KnowledgeBaseUpdated, WebhookTrigger.KnowledgeBaseDeleted, WebhookTrigger.KnowledgeBaseCopied },
         { FolderType.CustomRoom, WebhookTrigger.RoomCreated, WebhookTrigger.RoomUpdated, WebhookTrigger.RoomDeleted, WebhookTrigger.RoomCopied },
         { FolderType.EditingRoom, WebhookTrigger.RoomCreated, WebhookTrigger.RoomUpdated, WebhookTrigger.RoomDeleted, WebhookTrigger.RoomCopied },
         { FolderType.FillingFormsRoom, WebhookTrigger.RoomCreated, WebhookTrigger.RoomUpdated, WebhookTrigger.RoomDeleted, WebhookTrigger.RoomCopied },
@@ -71,12 +74,27 @@ public class DocSpaceHelperWebhookTests
     }
 
     [Theory]
+    [MemberData(nameof(AgentWebhooks))]
+    public void AgentWebhooks_AreTheAgentEvents(
+        FolderType roomType,
+        WebhookTrigger created,
+        WebhookTrigger updated,
+        WebhookTrigger deleted)
+    {
+        roomType.RoomCreatedWebhook().Should().Be(created);
+        roomType.RoomUpdatedWebhook().Should().Be(updated);
+        roomType.RoomDeletedWebhook().Should().Be(deleted);
+    }
+
+    [Theory]
     [InlineData(WebhookTrigger.SkillSetCreated, "skillSet.created", "skillSet")]
     [InlineData(WebhookTrigger.SkillSetUpdated, "skillSet.updated", "skillSet")]
     [InlineData(WebhookTrigger.SkillSetDeleted, "skillSet.deleted", "skillSet")]
+    [InlineData(WebhookTrigger.SkillSetCopied, "skillSet.copied", "skillSet")]
     [InlineData(WebhookTrigger.KnowledgeBaseCreated, "knowledgeBase.created", "knowledgeBase")]
     [InlineData(WebhookTrigger.KnowledgeBaseUpdated, "knowledgeBase.updated", "knowledgeBase")]
     [InlineData(WebhookTrigger.KnowledgeBaseDeleted, "knowledgeBase.deleted", "knowledgeBase")]
+    [InlineData(WebhookTrigger.KnowledgeBaseCopied, "knowledgeBase.copied", "knowledgeBase")]
     public void AiChatWebhooks_HaveTheirOwnFamily(WebhookTrigger trigger, string name, string targetType)
     {
         trigger.ToCustomString().Should().Be(name);

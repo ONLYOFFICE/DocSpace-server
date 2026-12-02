@@ -1159,6 +1159,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Knowledge base copied: {0}.
+        /// </summary>
+        public static string KnowledgeBaseCopied {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseCopied", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Knowledge base created.
         /// </summary>
         public static string KnowledgeBaseCreated {
@@ -3156,6 +3165,15 @@ namespace ASC.AuditTrail {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set copied: {0}.
+        /// </summary>
+        public static string SkillSetCopied {
+            get {
+                return ResourceManager.GetString("SkillSetCopied", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Skill set created.
         /// </summary>

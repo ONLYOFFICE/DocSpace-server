@@ -36,7 +36,7 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webhooks;
 
 /// <summary>
 /// The webhooks of the AI Chat rooms: an AI project raises the agent.* events, an Instructions room the skillSet.*
-/// events, and neither raises a room.* event. A duplicate raises the created event of its kind, and linking or
+/// events, and neither raises a room.* event. A duplicate of an Instructions room raises skillSet.copied, and linking or
 /// unlinking the sources of a project and choosing its model raise agent.updated for the project. The pinned SDK enum
 /// has none of these bits, so a catch-all subscription stands in for them.
 /// </summary>
@@ -146,7 +146,7 @@ public class WebhookAiChatEventsTests(
     }
 
     [Fact]
-    public async Task InstructionsRoomDuplicated_CopyIsSkillSetCreated()
+    public async Task InstructionsRoomDuplicated_IsSkillSetCopied()
     {
         // Arrange
         var title = $"skills-{Guid.NewGuid():N}";
@@ -160,11 +160,12 @@ public class WebhookAiChatEventsTests(
 
         // Assert
         var copy = await WaitForEventPayloadAsync<RoomPayload>(
-            subscription.Id, "skillSet.created", p => p.Id.GetInt() != roomId && p.Title.StartsWith(title, StringComparison.Ordinal));
+            subscription.Id, "skillSet.copied", p => p.Id.GetInt() != roomId && p.Title.StartsWith(title, StringComparison.Ordinal));
 
-        copy.Should().NotBeNull("the copy of a skill set is a new skill set");
+        copy.Should().NotBeNull("the copy of a skill set raises skillSet.copied");
         copy!.Model.RoomType.Should().Be((int)RoomType.InstructionsRoom);
 
+        await ShouldNotRaiseAsync(subscription.Id, "skillSet.created", title);
         await ShouldNotRaiseAsync(subscription.Id, "room.copied", title);
     }
 
