@@ -257,7 +257,7 @@ public class FileSecurity(
                 FolderType.AiProjectRoom,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
-                        { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
+                    { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
                 }.ToFrozenDictionary()
             }
         }.ToFrozenDictionary();

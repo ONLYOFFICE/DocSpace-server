@@ -726,12 +726,12 @@ public class FileSharingAceHelper(
             return;
         }
 
-        int deletedKeys;
+        List<Guid> holders;
         var fileDao = daoFactory.GetFileDao<T>();
         if (room.Id is int internalRoomId && daoFactory.GetFileDao<int>() is FileDao internalFileDao)
         {
             // One statement for the whole room, without listing its files: an account leaving many rooms pays per room.
-            deletedKeys = await internalFileDao.DeleteFileKeysInRoomAsync(internalRoomId, userIds);
+            holders = await internalFileDao.DeleteFileKeysInRoomAsync(internalRoomId, userIds);
         }
         else
         {
@@ -739,7 +739,7 @@ public class FileSharingAceHelper(
                 .Select(f => f.Id)
                 .ToListAsync();
 
-            deletedKeys = await fileDao.DeleteFileKeysAsync(fileIds, userIds);
+            holders = await fileDao.DeleteFileKeysAsync(fileIds, userIds);
         }
 
         // Whoever leaves no longer manages the links either: the wraps of their secrets go, and the links stay.
@@ -748,17 +748,18 @@ public class FileSharingAceHelper(
             await shareLinkKeyDao.DeleteSecretWrapsInRoomAsync(roomId, userIds);
         }
 
-        // The record follows the file keys that were deleted, not the list read before: a member who held none gets no
-        // record, and of an API action and the Files worker revoking the keys of one account one after the other, only
-        // the first writes it. Two that run at the same moment may each delete part of the rows and both write it.
-        if (deletedKeys == 0)
+        // The record names the members who held a file key when the deletion looked, not the list read before: a member
+        // who held none is not named, also next to one who held some, and of an API action and the Files worker revoking
+        // the keys of one account one after the other, only the first names it. Two that run at the same moment may
+        // both find the rows and both name the account.
+        if (holders.Count == 0)
         {
             return;
         }
 
         // the array overload records the revocation outside a request too (the Files worker revokes the keys of an account
         // disabled by a directory synchronization); the two-string one drops the record when there is no request
-        await filesMessageService.SendAsync(MessageAction.RoomFileKeysRevoked, room, [room.Title, string.Join(", ", userIds)]);
+        await filesMessageService.SendAsync(MessageAction.RoomFileKeysRevoked, room, [room.Title, string.Join(", ", holders)]);
     }
 
     /// <summary>
@@ -768,6 +769,15 @@ public class FileSharingAceHelper(
     /// owner, also the previous one during a change of owner, is never asked. A group is refused, because file keys
     /// are issued per user; revoking a group stays possible.
     /// </summary>
+    private static void ThrowIfRoomRoleNotAvailable<T>(Folder<T> room, SubjectType subjectType, FileShare access)
+    {
+        if (!FileSecurity.AvailableRoomAccesses.TryGetValue(room.FolderType, out var subjectAccesses)
+            || !subjectAccesses.TryGetValue(subjectType, out var roomAccesses) || !roomAccesses.Contains(access))
+        {
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
+        }
+    }
+
     private async Task<List<Guid>> ValidatePrivateRoomMembersAsync<T>(
         List<AceWrapper> aceWrappers,
         Folder<T> room,
@@ -786,6 +796,8 @@ public class FileSharingAceHelper(
             var existedShare = shares.Get(w.Id);
             if (existedShare is { IsLink: true })
             {
+                // The write loop checks an entry whose stored record is a link by the link's kind.
+                ThrowIfRoomRoleNotAvailable(room, existedShare.SubjectType, w.Access);
                 continue;
             }
 
@@ -803,7 +815,34 @@ public class FileSharingAceHelper(
                     throw new InvalidOperationException(FilesCommonResource.ErrorMessage_GroupInPrivateRoom);
                 }
 
+                ThrowIfRoomRoleNotAvailable(room, SubjectType.Group, w.Access);
                 continue;
+            }
+
+            var userId = w.Id;
+            UserInfo user = null;
+
+            if (string.IsNullOrEmpty(w.Email))
+            {
+                // The loop skips a disabled or deleted user before any check when the entry gives access or the user has
+                // no record, so nothing is asked of them here either.
+                user = await userManager.GetUsersAsync(userId, false);
+                if ((user.Status == EmployeeStatus.Terminated || user.Removed) && (w.Access != FileShare.None || existedShare == null))
+                {
+                    continue;
+                }
+            }
+
+            // The role checks of the write loop are made here too, for every entry the loop checks (the owner's own entry
+            // and a removal included), before the revocation that follows this pass: a request that the loop refuses
+            // revokes nobody's keys. The loop takes the type of the user its entry names by id, also for an entry by
+            // address, whose id names no account as a rule; this pass does the same.
+            ThrowIfRoomRoleNotAvailable(room, existedShare?.SubjectType ?? SubjectType.User, w.Access);
+
+            if (!FileSecurity.AvailableUserAccesses.TryGetValue(await userManager.GetUserTypeAsync(user ?? await userManager.GetUsersAsync(userId, false)), out var userAccesses)
+                || !userAccesses.Contains(w.Access))
+            {
+                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
             }
 
             if (w.Id == room.CreateBy)
@@ -820,36 +859,6 @@ public class FileSharingAceHelper(
                 }
 
                 continue;
-            }
-
-            var userId = w.Id;
-            UserInfo user = null;
-
-            if (string.IsNullOrEmpty(w.Email))
-            {
-                // The loop skips a disabled or deleted user before any check, so nothing is asked of them here either.
-                user = await userManager.GetUsersAsync(userId, false);
-                if (user.Status == EmployeeStatus.Terminated || user.Removed)
-                {
-                    continue;
-                }
-            }
-
-            // The role checks of the write loop are made here too, in its order, before the revocation that follows
-            // this pass: a request that refuses a role revokes nobody's keys.
-            if (!FileSecurity.AvailableRoomAccesses.TryGetValue(room.FolderType, out var subjectAccesses)
-                || !subjectAccesses.TryGetValue(SubjectType.User, out var roomAccesses) || !roomAccesses.Contains(w.Access))
-            {
-                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
-            }
-
-            // The write loop takes the type of the user its entry names by id, also for an entry by address, whose id
-            // names no account as a rule; this pass does the same, so that whatever the loop refuses is refused before the
-            // revocation.
-            if (!FileSecurity.AvailableUserAccesses.TryGetValue(await userManager.GetUserTypeAsync(user ?? await userManager.GetUsersAsync(userId, false)), out var userAccesses)
-                || !userAccesses.Contains(w.Access))
-            {
-                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
             }
 
             if (user != null)
@@ -1929,7 +1938,8 @@ public class FileSharing(
 
     /// <summary>
     /// The key material of the links of a private item among the records, read in one batch for the whole list: their
-    /// public keys, the wraps of their secrets, and who manages the room's links. Null when no record is such a link.
+    /// public keys, the wraps of their secrets, and who manages the room's links. Null when no record is such a link, and
+    /// for a caller who may not read the links of the item, whichever list asked for it.
     /// </summary>
     private async Task<PrivateLinkMaterial> GetPrivateLinkMaterialAsync<T>(FileEntry<T> entry, IEnumerable<FileShareRecord<T>> records)
     {
@@ -1938,7 +1948,7 @@ public class FileSharing(
             .Select(r => r.Subject)
             .ToHashSet();
 
-        if (linkIds.Count == 0)
+        if (linkIds.Count == 0 || !await fileSecurity.CanReadLinksAsync(entry))
         {
             return null;
         }

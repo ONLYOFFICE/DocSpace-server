@@ -82,7 +82,7 @@ public class PrivateRoomEncryptedFileRoutesTests(AspireAppFixture fixture) : Pri
         // A custom filter exists for spreadsheets only; every other route takes a document.
         var extension = route == "customFilter" ? ".xlsx" : ".docx";
         var ordinary = await CreateFile("ordinary" + extension, ordinaryRoom.Id);
-        (await StatusOf(route, ordinary.Id)).Should().NotBe(403, "the route is open to the owner for an ordinary file");
+        (await StatusOf(route, ordinary.Id)).Should().BeNull("the route answers the owner for an ordinary file");
 
         var room = await CreatePrivateRoom("Autotest Privacy Room", RoomType.CustomRoom);
         var fileId = await UploadEncryptedFile(room.Id, "encrypted" + extension);

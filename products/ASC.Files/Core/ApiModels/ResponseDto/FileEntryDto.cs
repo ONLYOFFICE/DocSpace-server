@@ -453,12 +453,14 @@ public class FileEntryDtoHelper(
             .Select(r => r.EntryId)
             .ToHashSet();
 
-        var managedRooms = rooms.Where(r => r.CreateBy == currentId || managed.Contains(r.Id.ToString())).ToList();
-        var links = managedRooms.Count > 0 ? await shareLinkKeyDao.GetWorkingLinksOnRoomsAsync(managedRooms.Select(r => r.Id)) : [];
+        var managedRoomIds = rooms.Where(r => r.CreateBy == currentId || managed.Contains(r.Id.ToString())).Select(r => r.Id).ToHashSet();
+        var linksPerRoom = managedRoomIds.Count > 0
+            ? (await shareLinkKeyDao.GetWorkingLinksOnRoomsAsync(managedRoomIds)).CountBy(l => l.EntryId).ToDictionary()
+            : [];
 
         foreach (var room in rooms)
         {
-            _privateRoomOwnLinksCounts[room.Id] = managedRooms.Contains(room) ? links.Count(l => l.EntryId == room.Id) : null;
+            _privateRoomOwnLinksCounts[room.Id] = managedRoomIds.Contains(room.Id) ? linksPerRoom.GetValueOrDefault(room.Id) : null;
         }
     }
 

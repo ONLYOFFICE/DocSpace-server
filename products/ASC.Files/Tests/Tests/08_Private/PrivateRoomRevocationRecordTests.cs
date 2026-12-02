@@ -71,4 +71,34 @@ public class PrivateRoomRevocationRecordTests(AspireAppFixture fixture) : Privac
         (await PollUntil(() => AuditRecords(RoomFileKeysRevoked, withKeys.Id), count => count > 0)).Should().Be(1);
         (await AuditRecords(RoomFileKeysRevoked, withoutKeys.Id)).Should().Be(0, "nothing was revoked from a member who held no key");
     }
+
+    [Fact]
+    public async Task TwoMembersWhoLeaveInOneRequest_TheRecordNamesOnlyTheOneWithKeys()
+    {
+        var withKeys = await InviteWithKeys(EmployeeType.User);
+        var withoutKeys = await InviteWithKeys(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        var room = await CreatePrivateRoom("Autotest Privacy Room", RoomType.CustomRoom);
+        var fileId = await UploadEncryptedFile(room.Id, "Encrypted.docx");
+        await InviteToRoom(room.Id, withKeys, FileShare.Read);
+        await InviteToRoom(room.Id, withoutKeys, FileShare.Read);
+        (await WriteKeys(fileId, withKeys.Id)).Should().BeEmpty();
+
+        await _filesClient.Authenticate(Owner);
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations =
+                [
+                    new RoomInvitation { Id = withoutKeys.Id, Access = FileShare.None },
+                    new RoomInvitation { Id = withKeys.Id, Access = FileShare.None }
+                ],
+                Notify = false
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        (await PollUntil(() => AuditRecords(RoomFileKeysRevoked, withKeys.Id), count => count > 0)).Should().Be(1);
+        (await AuditRecords(RoomFileKeysRevoked, withoutKeys.Id)).Should().Be(0, "the record names only who held a key");
+    }
 }

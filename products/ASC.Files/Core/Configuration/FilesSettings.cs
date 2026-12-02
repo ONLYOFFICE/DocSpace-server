@@ -362,9 +362,15 @@ public class FilesSettingsHelper(
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var settings = await Load();
+        // A copy, so a save the store refuses never reaches the instance the settings cache keeps; the refusal is the
+        // caller's error, and nothing is recorded or announced for it.
+        var settings = (await settingsManager.LoadAsync<FilesSettings>()).CopyToChange();
         settings.DisablePrivateRoomLinksSetting = !enable;
-        await Save(settings);
+
+        if (!await settingsManager.SaveAsync(settings))
+        {
+            throw new Exception("The private room links setting could not be saved.");
+        }
 
         messageService.SendHeadersMessage(MessageAction.DocumentsExternalShareSettingsUpdated);
 

@@ -205,6 +205,42 @@ public class PrivateRoomGuestDemotionTests(AspireAppFixture fixture) : PrivacyRo
         (await KeyPairRows(member.Id)).Should().Be(0);
     }
 
+    /// <summary>
+    /// The same call sent again for the account that is a guest by now finds nothing to do: it answers, the account stays a
+    /// guest, and the exit is not recorded a second time. The second record is looked for after a later action of the
+    /// same room has been recorded, so a record still on its way would be seen.
+    /// </summary>
+    [Fact]
+    public async Task MemberMadeGuestThroughUpdateMember_Twice_LeavesOnce()
+    {
+        var member = await InviteWithKeys(EmployeeType.User);
+        var other = await InviteWithKeys(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        await SetFakeKeys(publicKeyPrefix: "owner");
+        var room = await CreatePrivateRoom("Autotest Privacy Room", RoomType.CustomRoom);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        await InviteToRoom(room.Id, other, FileShare.Read);
+
+        const int roomRemoveUser = 5084;
+
+        await _peopleClient.Authenticate(Owner);
+        await _profilesApi.UpdateMemberAsync(member.Id.ToString(), new UpdateMemberRequestDto(isUser: true), TestContext.Current.CancellationToken);
+        (await PollUntil(() => AuditRecords(roomRemoveUser, member.Id), count => count > 0)).Should().Be(1);
+
+        await _profilesApi.UpdateMemberAsync(member.Id.ToString(), new UpdateMemberRequestDto(isUser: true), TestContext.Current.CancellationToken);
+
+        await _filesClient.Authenticate(Owner);
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest { Invitations = [new RoomInvitation { Id = other.Id, Access = FileShare.None }], Notify = false },
+            cancellationToken: TestContext.Current.CancellationToken);
+        (await PollUntil(() => AuditRecords(roomRemoveUser, other.Id), count => count > 0)).Should().Be(1);
+
+        (await AuditRecords(roomRemoveUser, member.Id)).Should().Be(1, "the second call left no room");
+        (await _profilesApi.GetProfileByUserIdAsync(member.Id.ToString(), TestContext.Current.CancellationToken)).Response.IsVisitor.Should().BeTrue();
+        (await KeyPairRows(member.Id)).Should().Be(0);
+    }
+
     [Fact]
     public async Task OwnerOfAPrivateRoomMadeGuestThroughUpdateMember_IsRefused_AndKeepsEverything()
     {

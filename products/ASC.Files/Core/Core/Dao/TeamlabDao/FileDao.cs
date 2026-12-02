@@ -2644,21 +2644,36 @@ internal class FileDao(
             .ToListAsync();
     }
 
-    public async Task<int> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public async Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+        var holders = await filesDbContext.FileKeyHoldersAsync(tenantId, fileIds, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, holders);
+        }
+
+        return holders;
     }
 
-    /// <summary>Removes the keys the users hold for the files of a room, at any depth, and returns how many it removed.</summary>
-    public async Task<int> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    /// <summary>
+    /// Removes the keys the users hold for the files of a room, at any depth, and returns the users who held one when it
+    /// looked: a removal that runs at the same moment may have taken a holder's rows first.
+    /// </summary>
+    public async Task<List<Guid>> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, userIds);
+        var holders = await filesDbContext.FileKeyHoldersInRoomAsync(tenantId, roomId, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, holders);
+        }
+
+        return holders;
     }
 
     public async Task DeleteFileKeysAsync(Guid userId)

@@ -41,11 +41,11 @@ fields, they call the operations through `RawApiClient`.
   `setRoomLink`, `setFileExternalLink`, `setFolderPrimaryExternalLink`, `createFilePrimaryExternalLink` and
   `createFolderPrimaryExternalLink`, with the OpenAPI texts (`.claude/rules/openapi-endpoint-docs.md`,
   `.claude/rules/openapi-dto-docs.md`).
-- [x] 2.2 Replace the refusal in `FileSharingAceHelper.SetAceObjectAsync` (`FileSharing.cs:107-113`): validate every link
+- [x] 2.2 Replace the refusal in `FileSharingAceHelper.SetAceObjectAsync` (`FileSharing.cs::SetAceObjectAsync`): validate every link
   ace of the request (read access only, no `denyDownload`, no `password`, the `passwordRequired` rule, the sizes) before the
   first write, and write the key material before the share record, putting it back if the record fails (design
   decisions 1 and 5).
-- [x] 2.3 Update `T/PrivateRoomContentBoundaryTests.cs:90-137` and `:139-175` (cited by "No links to a private room", renamed to "Links of a private item need key material"):
+- [x] 2.3 Update `T/PrivateRoomContentBoundaryTests.cs::SetRoomLink_WithoutKeyMaterial_IsRefused, SetFolderLink_WithoutKeyMaterial_IsRefused, SetFileLink_WithoutKeyMaterial_IsRefused` and `:139-175` (cited by "No links to a private room", renamed to "Links of a private item need key material"):
   invitation link and external link without key material still 403 on the room, a folder and a file; revocation still
   passes; verify they pass.
   - 2026-11-17: written, not run yet: the Aspire fixture does not start in a git worktree; run from the main checkout.
@@ -71,9 +71,9 @@ fields, they call the operations through `RawApiClient`.
   - 2026-11-17: written, not run yet: the Aspire fixture does not start in a git worktree; run from the main checkout.
   - 2026-11-17: pass in the main checkout (`_08_Privacy` 300/300), after the guard fix noted under 2.3.
 - [x] 2.7 Update the `shared-links` tests that cite "Link settings by room type" and "Deny-download on links combines with
-  the VDR room setting" (`04_Security/LinkSettingsByRoomTypeTests.cs`, `RoomLinkUpdateTests.cs:193-214`,
-  `RoomLinkReadTests.cs:96-115`, `FolderLinkPrimarySetTests.cs:295-312`, `FileLinkSetTests.cs:116-130`,
-  `04_Security/VdrDenyDownloadRolesTests.cs:55-85`) only where needed, and add the private-item rows of the matrix and the
+  the VDR room setting" (`04_Security/LinkSettingsByRoomTypeTests.cs`, `RoomLinkUpdateTests.cs::SetRoomLink_DenyDownloadTogglesFromTrueToFalse`,
+  `RoomLinkReadTests.cs::GetRoomLinks_ExternalLinkDenyDownloadTrue_IsReflected`, `FolderLinkPrimarySetTests.cs::SetPrimaryLink_ReadWriteAccess_Returns403, SetPrimaryLink_MultipleFieldsUpdatedAtOnce`, `FileLinkSetTests.cs::SetFileExternalLink_DenyDownloadTrue_IsReflected`,
+  `04_Security/VdrDenyDownloadRolesTests.cs::VdrDenyDownloadOn_Owner_KeepsDownloadRight, VdrDenyDownloadOn_Member_DownloadRightMatchesEditingRight`) only where needed, and add the private-item rows of the matrix and the
   private VDR scenario; verify the whole `shared-links` set passes unchanged for ordinary items.
   - 2026-11-17: the private row is `T/ExternalLinks/PrivateLinkSettingsMatrixTests.cs` ("who has access" as sent in
     private Custom and Collaboration rooms, forced to DocSpace users in a private VDR, lifetime on a room and a folder
@@ -187,17 +187,17 @@ fields, they call the operations through `RawApiClient`.
     covers only, also when named in `userIds`. prove-red.sh --patch: RED as expected, 5 of 6 failed without the change
     (the sixth guards against accepting too much and passes either way). `_08_Privacy` 376 of 377 with the one failure
     a fixed 2 s expiry under load, rewritten to poll; the class 6 of 6 after it.
-- [x] 4.2 Update the tests cited by "Access keys of a room" (`T/RoomAccessKeysPermissionsTests.cs:110-168`, `:193-221`;
-  `T/RoomAccessKeysTests.cs:45-116`, `:169-180`; `T/PrivacyRoomIntegrationTests.cs:77-133`) so they still pass with
+- [x] 4.2 Update the tests cited by "Access keys of a room" (`T/RoomAccessKeysPermissionsTests.cs::GetUserKeysForRoom_MemberWithAccess_ReadsTheRoomsKeySet, GetUserKeysForRoom_RoomAdminInvitedAsRoomManager_ReadsTheRoomsKeySet, GetUserKeysForRoom_DocSpaceAdminWhoIsAMember_ReadsTheRoomsKeySet, GetUserKeysForRoom_EveryMemberReceivesOtherMembersPrivateKeyEnc`;
+  `T/RoomAccessKeysTests.cs::GetUserKeysForRoom_PrivateRoom_ReturnsAccessKeys, GetUserKeysForRoom_EveryKeyTheCallerHolds_IsReturned, GetUserKeysForRoom_RotatingOneOfSeveralKeys_OthersUntouched, GetUserKeysForRoom_DeletingOneOfSeveralKeys_DropsOnlyThatKey, GetUserKeysForRoom_ArchivedPrivateRoom_StillReturnsAccessKeys`; `T/PrivacyRoomIntegrationTests.cs::AddingThenRemovingAMember_UpdatesTheRoomsAccessKeySet, ReplacingTheActiveKey_UpdatesTheRoomsAccessKeys`) so they still pass with
   link entries possible, and add: a room with a link lists it with `isLink:true` and no `privateKeyEnc`; a revoked link is
   gone.
   - 2026-11-24: the cited tests pass unchanged (rooms without links); added in `T/ExternalLinks/PrivateLinkFileKeysTests.cs`
     (link listed and gone after revocation, expired link left out).
-- [x] 4.3 Update `T/PrivateRoomFileKeysTests.cs:261-305` (cited by "Missing file keys of a room") and add: a file uploaded
+- [x] 4.3 Update `T/PrivateRoomFileKeysTests.cs::Missing_NamesTheFileOfTheListedUser_UntilTheKeyIsWritten, Missing_WithoutUsers_CoversTheMembersOfTheRoom, Missing_PlainFile_IsNotReported, Missing_SomebodyOutsideThePortal_IsNotReported` (cited by "Missing file keys of a room") and add: a file uploaded
   under a folder link without a wrap names the link, and no file outside the folder.
   - 2026-11-24: the cited test passes unchanged; added in `T/ExternalLinks/PrivateLinkFileKeysTests.cs`, with a link named
     in `userIds`.
-- [x] 4.4 Update `T/PrivateRoomFileKeysTests.cs:381-422` (cited by "Issuing file keys") and add: a wrap for a link of
+- [x] 4.4 Update `T/PrivateRoomFileKeysTests.cs::WriteKeys_ARecipientWhoCannotRead_IsSkippedAndTheOthersAreStored, WriteKeys_EveryRecipientGone_StoresNothingAndRecordsNothing, WriteKeys_IsRecordedInTheFileHistory` (cited by "Issuing file keys") and add: a wrap for a link of
   the file, of a folder above and of the room is stored; a link of another item and a revoked link come back in
   `skippedUserIds`.
   - 2026-11-24: the cited test passes unchanged; added in `T/ExternalLinks/PrivateLinkFileKeysTests.cs`.
@@ -325,13 +325,17 @@ fields, they call the operations through `RawApiClient`.
   - 2026-12-01: left open. The solution is not run in one go here: each suite starts its own stack, so the suites run
     one by one, and no run of every suite followed the last fix batch. `08_Private` after that batch: 697 of 699, the
     two red ones being deviation PR8 and the race of two identical requests (`PrivateRoomMemberChangesTests`).
+  - 2026-12-02: after the batch of the re-check, `08_Private` 714 of 718: the same two, and two that ran out of their
+    30-second wait (`RoomCandidateKeysTests::ArchivedRoom_IsRefused`,
+    `PrivateRoomDownloadTests::APermanentlyDeletedFile_IsNoLongerServed`), which passed alone after the merge of the
+    base the same day. The whole solution was not run.
   - 2026-11-24: the solution does not build as a whole: `ASC.Core.Common.Tests` (`BillingClientTests`,
     `PaymentServiceContractTests`) does not compile against the answer type `d6a0764875` of `release/v4.1.0` brought in;
     the branch does not touch them. The other suites run one by one: `08_Private` and `04_Security` have no failure
     (Files 6065 of 6104, 33 failed, none of them in the two). The failures of the suites were not compared with a run of
     the base; the four that touch code near the branch were read: the plugin CSP size test is an open-defect test
     (`Category=Bug`, P2 of the plugins spec, red until that defect is fixed), the audit filter fails in
-    `AuditEventsRepository.cs:123` for modules the branch does not map, the socket contract on a missing
+    `AuditEventsRepository.cs::GetByFilterWithActionsAsync` for modules the branch does not map, the socket contract on a missing
     `delete-recent-folder` route, and the primary link of an ordinary custom room.
 
 ## 9. Hand-over check (2026-11-25)

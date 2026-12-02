@@ -33,10 +33,11 @@ it is merged yet. This change takes the items that belong to the server's own co
 - **BREAKING** Disabling a user (`updateMember`, `updateUserStatus`, `deleteProfile`) deletes their file keys, with an audit
   record; disabling the owner of a private room is refused with 403 until the room has another owner. An account disabled
   any other way (an LDAP synchronization) loses its file keys too, shortly after, through the Files worker.
-- **BREAKING** A user made a guest (`startUserTypeUpdate`, or `updateMember` with `isUser`) leaves every private room: their own private rooms go to the
-  recipient, their file keys and key pair are deleted, and the audit trail records the deleted keys. If the recipient
-  cannot open a room they would get, the call answers 403 before anything changes. The refusals about owned private
-  rooms carry an `error.type` of their own.
+- **BREAKING** A user made a guest (`startUserTypeUpdate`, or `updateMember` with `isUser`) leaves every private room:
+  their file keys and key pair are deleted, and the audit trail records the deleted keys. Through `startUserTypeUpdate`
+  their own private rooms go to the recipient; if the recipient cannot open a room they would get, the call answers 403
+  before anything changes. `updateMember` with `isUser` answers 403 to the owner of a private room before anything
+  changes. The refusals about owned private rooms carry an `error.type` of their own.
 - **BREAKING** A data migration takes the guests made before this change out of the private rooms and deletes their
   file keys and key pair, without audit records (private rooms have not been released, so the data is small).
 - **BREAKING** A DocSpace admin who is a member of a private room, in any role, may change its owner with

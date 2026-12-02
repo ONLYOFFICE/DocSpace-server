@@ -52,6 +52,18 @@ public class PrivateLinkContentTests(AspireAppFixture fixture) : PrivateLinkTest
         return (int)response.StatusCode;
     }
 
+    /// <summary>Uploads a file of an ordinary room, without the encrypted flag.</summary>
+    private async Task<int> UploadPlainFile(int folderId, string title)
+    {
+        var content = new byte[1024];
+        var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(
+            folderId, new SessionRequest(Guid.NewGuid() + Path.GetExtension(title), content.Length), TestContext.Current.CancellationToken)).Response;
+
+        await _filesOperationsApi.UploadAsyncSessionAsync(folderId, session.Id, 1, new FileParameter(new MemoryStream(content)), TestContext.Current.CancellationToken);
+
+        return (await _filesOperationsApi.FinalizeSessionAsync(folderId, session.Id, TestContext.Current.CancellationToken)).Response.Id;
+    }
+
     private async Task<string> TokenOf(HttpResponseMessage response)
     {
         ((int)response.StatusCode).Should().Be(200);
@@ -116,10 +128,16 @@ public class PrivateLinkContentTests(AspireAppFixture fixture) : PrivateLinkTest
     {
         var room = await CreateRoomAsOwner();
         var fileId = await UploadEncryptedFile(room.Id, "photo.png");
+        var ordinaryRoom = await CreateCustomRoom("Autotest Ordinary " + Guid.NewGuid().ToString("N")[..6]);
+        var ordinaryId = await UploadPlainFile(ordinaryRoom.Id, "photo.png");
+        (await ContentStatus(fileId, "download")).Should().Be(200, "the room's owner gets the picture");
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
 
         await _filesClient.Authenticate(admin);
 
+        // The same picture in an ordinary room the admin is no member of is served to them, so the refusal below is the
+        // private room's rule and not a route closed to the admin.
+        (await ContentStatus(ordinaryId, "download")).Should().Be(200);
         (await ContentStatus(fileId, "download")).Should().Be(403);
     }
 

@@ -134,10 +134,10 @@ All seven operations of `Rooms / Privacy room` are in requirements. These facts 
 
 ## Not verified
 
-- Settled by the change private-rooms-server-followups (2026-11-20, not yet synced into spec.md): a group is refused in a private room (T/PrivateRoomMembershipKeyTests.cs:159-176), and an old group record can still be revoked (T/PrivateRoomRefusalEffectsTests.cs:142).
+- Settled by the change private-rooms-server-followups (2026-11-20, not yet synced into spec.md): a group is refused in a private room (`T/PrivateRoomMembershipKeyTests.cs::Group_IsRefusedByARuleOfItsOwn`), and an old group record can still be revoked (`T/PrivateRoomRefusalEffectsTests.cs::GroupRecordFromBeforeTheRule_IsRevoked`).
 - `getUserKeysForRoom` with a subfolder id: the code has no room check there, unlike `candidates` and `missing` (`Helper:299` against `Helper:421`). No test.
 - `setEncryptionInfo` refusals (403 for missing rights and for a file outside a private room): read in the yaml only.
 
 ## Points for other specs
 
-- `room-types` says room groups take `Active` or `Forms` and that a private room can be grouped: the area `PrivateRooms` now exists, and a private room in an `Active` group answers 400 (T/PrivateRoomSectionTests.cs:244-265).
+- `room-types` says room groups take `Active` or `Forms` and that a private room can be grouped: the area `PrivateRooms` now exists, and a private room in an `Active` group answers 400 (`T/PrivateRoomSectionTests.cs::Group_TakesRoomsOfItsOwnSectionOnly`).

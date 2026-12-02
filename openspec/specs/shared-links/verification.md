@@ -30,7 +30,7 @@ Code behind the rows: the link limits are two tables in
 additional, Form filling room 1 primary; entries inside: My documents, Custom, Collaboration, VDR and AI
 rooms (agents) 6 additional, Public room 1 primary + 5 additional, Form filling room 1 primary; no row for
 the rooms of the AI rooms section), applied in
-`products/ASC.Files/Core/Utils/FileSharing.cs:368-393` under a per-entry lock, with the message "The maximum
+`products/ASC.Files/Core/Utils/FileSharing.cs::SetAceObjectAsync` under a per-entry lock, with the message "The maximum
 number of links may not exceed {0}" (`FilesCommonResource.resx:313`); the audience is forced in
 `FileSharing.cs::SetAceObjectAsync` (VDR → DocSpace users only, Public room → anyone); the primary link of a Public or
 Form filling room drops a requested expiration (`FileSharing.cs::SetAceObjectAsync`) and an expiration change on it is
@@ -75,7 +75,7 @@ and R10; the yaml line numbers were refreshed to submodule `5ea4dc6`. D11, D12, 
 | Collaboration room: file inside; up to 6 additional in both room types | `FileLinkLimitTests.cs:56-79` (cases `EditingRoom`, `VirtualDataRoom`: 6 accepted, the 7th 403 "…6") | TEST-CONFIRMED [run: PASS] |
 | Custom room: room link created; primary link minted on first GET (no auto-creation); primary + 5 additional, the 6th → 403; file / folder inside carry links | `RoomLinkCreateTests.cs:59-79, 331-361`; `RoomLinkPrimaryTests.cs:157-170`; `RoomLinkReadTests.cs:82-94, 246-258`; `RoomShareTests.cs:177-201`; `01_Files/Links/FileLinkPrimaryTests.cs:71-86`; `02_Folders/LinksPrimary/FolderLinkPrimaryGetTests.cs:70-86`; `02_Folders/Links/FolderLinkListTests.cs:244-260` | TEST-CONFIRMED [run: PASS] |
 | **Link count limits** | | |
-| 7th additional link on a file in My documents → 403 "…6" | `FileLinkLimitTests.cs:56-79` (also Custom, Collaboration, VDR); `FileSharing.cs:370-397` | TEST-CONFIRMED [run: PASS] |
+| 7th additional link on a file in My documents → 403 "…6" | `FileLinkLimitTests.cs:56-79` (also Custom, Collaboration, VDR); `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
 | 6th additional link on a Custom room → 403 | `RoomShareTests.cs:177-201` | TEST-CONFIRMED [run: PASS] |
 | 6th additional link on a Public room → 403 "…5" | `RoomLinkLimitTests.cs:46-69` (5 additional + 1 primary listed after the refusal) | TEST-CONFIRMED [run: PASS] |
 | Second primary link in a Public room or on a file inside → 403 "…1" | `FileSecurity.cs::_linkCountRoomSettingsAccesses, _linkCountRoomFileSettingsAccesses`; `deviations.md` D11 (live run: Public-room entries keep one primary link) | LIVE-CONFIRMED |
@@ -174,7 +174,7 @@ D-numbers are the ones of `openspec/deviations.md`; R-numbers are new.
 
 | # | Where | What the server does | Evidence | Status |
 |---|-------|----------------------|----------|--------|
-| D11 | Link count limits | Entries in My documents, Custom, Collaboration and VDR rooms accept up to 6 *primary* links in addition to 6 additional ones; rooms and Public-room entries keep one primary link. | `deviations.md` D11 (live run); `FileSharing.cs:371-376` (an entry without a primary-link limit inherits the additional-link limit) | STILL OPEN (2026-11-04: the fallback is as before) |
+| D11 | Link count limits | Entries in My documents, Custom, Collaboration and VDR rooms accept up to 6 *primary* links in addition to 6 additional ones; rooms and Public-room entries keep one primary link. | `deviations.md` D11 (live run); `FileSharing.cs::SetAceObjectAsync` (an entry without a primary-link limit inherits the additional-link limit) | STILL OPEN (2026-11-04: the fallback is as before) |
 | D12 | Link settings (FFR) | A primary link of a folder inside an FFR stores an expiration on create; later updates and the revocation are skipped unless the stored date is echoed. | `deviations.md` D12 (live run); `FileSharing.cs::SetAceObjectAsync` | STILL OPEN (2026-11-04: untouched) |
 | R6 | Entities that accept a link (FFR folder) | `getFolderPrimaryExternalLink` on a folder inside a Form filling room throws (the test asserts the exception without a status) although the limits table allows one primary link on it and the live run created one through the PUT. GET and PUT disagree. | `FolderShareTests.cs:363-374`; `FileSecurity.cs::_linkCountRoomFileSettingsAccesses`; D12 | STILL OPEN (2026-11-04: test and table unchanged) |
 | R7 | Roles that manage links | `getFilePrimaryExternalLink` answers 200 to a caller without access to the file instead of 403; `POST folder/{id}/link` answers 200 with an empty list to a Content creator, a Viewer, a non-member admin, a Guest, and on an archived room instead of 403. | `FileLinkPrimaryTests.cs:189-210` (bug 81572, red); `FolderLinkCreateTests.cs:271-421` (bug 81575, red) | NOT REPRODUCED in run 365d87fe60: the test of bug 81572 and all of `FolderLinkCreateTests` (bug 81575) pass; no fixing commit identified, the "currently answers 200" remarks are stale |
