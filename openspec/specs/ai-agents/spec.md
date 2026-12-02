@@ -990,8 +990,22 @@ neither the question nor an answer.
 
 #### Scenario: Project without a usable model
 
-- **WHEN** the owner sends into an AI project whose model is gone or cannot chat
+- **WHEN** the owner sends into an AI project that has no model configured, or whose model cannot chat
 - **THEN** the system answers 409 with `code` `projectModelUnavailable` before any stream
+
+#### Scenario: Project model no profile carries
+
+- **WHEN** the owner sends into an AI project whose model was restricted out of the catalogue after it was
+  chosen, and the portal's Chat binding the round falls back to names no usable profile either
+- **THEN** the system answers 400 `unknown profileId: <id>` with `code` `projectModelUnavailable` before
+  any stream, the same for `aiSend`, and the restricted model does not answer
+
+#### Scenario: Project model restricted, portal model usable
+
+- **WHEN** the owner sends into an AI project whose own model was restricted out of the catalogue while the
+  portal's Chat binding names a usable profile
+- **THEN** the round runs on the portal's model, since the Files service reports the restricted model as
+  no model, and the restricted model does not answer
 
 ### Requirement: The model of a chat
 

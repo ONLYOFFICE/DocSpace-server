@@ -663,49 +663,49 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, no AI " +
       "profile could be resolved for the requested action, or `threadId`, `entityId`, " +
-      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendWithStreamOpenAI: {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, " +
-      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiRegenerateStream: {
     "400":
-      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiApproveToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiDenyToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
 
   // Assignments - every write validates its action type first; reading all
@@ -713,9 +713,9 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiSend: {
     "400":
       "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or " +
-      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`).",
+      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendCustom: {
     "400":
