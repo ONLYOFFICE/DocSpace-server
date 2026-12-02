@@ -4,9 +4,9 @@
 {{! example always passes one. The on<Trigger> methods are extension functions of the generated }}
 {{! WebhookTriggers.kt, so the example imports the one of its page; each import names one class or function, }}
 {{! and they are sorted, as in the REST Kotlin tab. The frame is the one of that tab without runBlocking: handle }}
-{{! is not a suspend function. body, signature and eventId come from the reader's HTTP handler, as in the Go and }}
-{{! Java tabs. The properties of the models are nullable, so the field is read with safe calls. Two comments are }}
-{{! split, as in the Java tab. }}
+{{! is not a suspend function. body, signature and eventId come from the reader's HTTP handler, as in the Java }}
+{{! tab. The properties of the models are nullable, so the field is read with safe calls and printed with ?: "", }}
+{{! not as null; the elvis is in parentheses, since + binds tighter. Two comments are split, as in the Java tab. }}
 {{! field FileDelivery: delivery.payload?.title }}
 {{! field FolderDelivery: delivery.payload?.title }}
 {{! field RoomDelivery: delivery.payload?.title }}
@@ -25,7 +25,7 @@ fun main() {
     val router = WebhookRouter("YOUR_WEBHOOK_SECRET", InMemoryWebhookEventStore())
 
     router.on{{method}} { delivery: {{delivery}} ->
-        println("{{trigger}}: " + {{field}})
+        println("{{trigger}}: " + ({{field}} ?: ""))
     }
 
     // In your HTTP handler: the raw body and the x-docspace-signature-256

@@ -4,7 +4,7 @@
 {{! example always passes one. The on<Trigger> methods are generated into WebhookTriggers.swift. The frame is the }}
 {{! one of the REST Swift tab: the import of the module, then top-level code with try and await, as in main.swift. }}
 {{! The initializer throws on an empty secret and handle is async, hence try and await. body, signature and }}
-{{! eventId come from the reader's HTTP handler, as in the Go, Java and Kotlin tabs. The properties of the models }}
+{{! eventId come from the reader's HTTP handler, as in the Java and Kotlin tabs. The properties of the models }}
 {{! are optional, so the field is read with optional chaining and printed with ?? "", not as Optional(...). }}
 {{! Two comments are split, as in the Kotlin tab. }}
 {{! field FileDelivery: delivery.payload?.title }}

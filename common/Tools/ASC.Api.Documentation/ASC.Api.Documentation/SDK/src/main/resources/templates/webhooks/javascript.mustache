@@ -5,14 +5,16 @@
 {{! read the x-docspace-event-id header, which a router looks up before the signature: a router answers 200 to an id }}
 {{! processed before whatever the signature, this receiver checks the signature and the body. It answers 400 }}
 {{! for a body without payload whatever its trigger, where the routers answer 200 unhandled for * or a trigger }}
-{{! they do not know. }}
+{{! they do not know. Like the routers, it answers 500 when the handler throws and does not mark the event as }}
+{{! processed, so DocSpace retries it. The field is read with optional chaining and printed with ?? "", not as }}
+{{! undefined, as in the TypeScript tab. }}
 {{! DocSpace signs in uppercase hex and Node digests in lowercase, so the header is compared in lower case. }}
-{{! field FileDelivery: payload.title }}
-{{! field FolderDelivery: payload.title }}
-{{! field RoomDelivery: payload.title }}
-{{! field UserDelivery: payload.email }}
-{{! field GroupDelivery: payload.name }}
-{{! field FormSubmitDelivery: payload.submittedForm.title }}
+{{! field FileDelivery: payload.title ?? "" }}
+{{! field FolderDelivery: payload.title ?? "" }}
+{{! field RoomDelivery: payload.title ?? "" }}
+{{! field UserDelivery: payload.email ?? "" }}
+{{! field GroupDelivery: payload.name ?? "" }}
+{{! field FormSubmitDelivery: payload.submittedForm?.title ?? "" }}
 ```javascript
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -46,7 +48,11 @@ function handleWebhook(body, signature) {
   }
 
   if (event.trigger === "{{trigger}}") {
-    console.log("{{trigger}}:", {{field}});
+    try {
+      console.log("{{trigger}}:", {{field}});
+    } catch {
+      return 500;
+    }
   }
   if (id != null) {
     processed.add(id);
