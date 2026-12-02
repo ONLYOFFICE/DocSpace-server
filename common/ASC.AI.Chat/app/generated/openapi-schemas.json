@@ -1364,7 +1364,7 @@
         "assignments": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/components/schemas/AiProfile"
+            "$ref": "#/components/schemas/AiDocspaceProfile"
           },
           "description": "The bound profiles keyed by action type, as `GET api/2.0/ai/profiles/list` describes them. A binding whose profile no longer exists is left out."
         },
@@ -1384,6 +1384,148 @@
       ],
       "additionalProperties": false,
       "description": "The bindings with `expand=profile`: the bound profiles themselves, plus how many profiles the portal has, so a chat can start on this one read."
+    },
+    "AiDocspaceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byokProvider": {
+          "type": "string",
+          "description": "BYOK provider id when the profile runs on the portal's own provider key.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique profile identifier (UUID).",
+          "examples": [
+            "00000000-0000-0000-0000-000000000000"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "User-defined profile display name.",
+          "examples": [
+            "OpenAI GPT-4o"
+          ]
+        },
+        "providerType": {
+          "$ref": "#/components/schemas/AiProviderType",
+          "description": "The provider type of the profile. `external` sends every request through a transport the embedding application supplies while parsing the answers with the provider named in `basedOn`.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "basedOn": {
+          "$ref": "#/components/schemas/AiBuiltinProviderType",
+          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "baseUrl": {
+          "type": "string",
+          "description": "Base URL of the provider API.",
+          "examples": [
+            "https://api.openai.com/v1"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "API key or token. Optional for local providers.",
+          "examples": [
+            "sk-your-provider-api-key"
+          ]
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra HTTP headers sent with every request to this provider. Merged into the SDK client's default headers; an explicit `Authorization` here wins over the one derived from `key`. Honoured by the OpenAI-family providers.",
+          "examples": [
+            {
+              "X-Organization": "acme"
+            }
+          ]
+        },
+        "modelId": {
+          "type": "string",
+          "description": "Selected model ID within this provider.",
+          "examples": [
+            "gpt-4o"
+          ]
+        },
+        "reasoning": {
+          "type": "boolean",
+          "description": "Whether extended thinking is enabled for this profile's model.",
+          "examples": [
+            false
+          ]
+        },
+        "reasoningSupport": {
+          "$ref": "#/components/schemas/AiReasoningSupport",
+          "description": "What the model can do with extended thinking, as the provider's catalogue reported it when the profile was saved; the effort choices in the chat follow it. When absent, the abilities are taken from the model ID."
+        },
+        "contextWindow": {
+          "type": "number",
+          "description": "Size of the selected model's context window in tokens, as the provider's catalogue reported it at save time (see `Model.contextWindow`). The engine's history compaction measures the thread against it; when absent the id-based table answers, and when that has no row either, `CompactionOptions.defaultContextWindow`. Hosts persist it with the rest of the profile."
+        },
+        "capabilities": {
+          "type": "number",
+          "description": "Bitmask of capabilities supported by the selected model.",
+          "examples": [
+            7
+          ]
+        },
+        "canUseTool": {
+          "type": "boolean",
+          "description": "Result of the live tool-capability probe performed at create time and on changes to `modelId` / `providerType` / `baseUrl`. `undefined` means the probe has never run for this profile (legacy record).",
+          "examples": [
+            true
+          ]
+        },
+        "useResponsesApi": {
+          "type": "boolean",
+          "description": "Result of the live Responses-API probe (parallel to `canUseTool`). `true` means the model speaks `/v1/responses` and the OpenAI provider must route through `client.responses.create` — required for gpt-5+ reasoning models that reject `reasoning_effort` together with `tools` on `/v1/chat/completions`. Probed at create time and whenever `modelId` / `providerType` / `baseUrl` change. `undefined` means the probe never ran (legacy record) — readers treat that as `false`.",
+          "examples": [
+            false
+          ]
+        },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
+        },
+        "isCloudProvider": {
+          "type": "boolean",
+          "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace).",
+          "examples": [
+            true
+          ]
+        },
+        "useProxy": {
+          "type": "boolean",
+          "description": "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
+          "examples": [
+            false
+          ]
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation timestamp (ms since epoch). Used to sort the AI models list newest-first.",
+          "examples": [
+            1767225600000
+          ]
+        }
+      },
+      "required": [
+        "baseUrl",
+        "id",
+        "modelId",
+        "name",
+        "providerType"
+      ]
     },
     "AiAttachment": {
       "type": "object",
@@ -3713,6 +3855,10 @@
           "createdAt": {
             "type": "number",
             "description": "Creation timestamp (ms since epoch). Used to sort the AI models list newest-first."
+          },
+          "byokProvider": {
+            "type": "string",
+            "description": "BYOK provider id when the profile runs on the portal's own provider key."
           }
         },
         "required": [
@@ -3729,7 +3875,7 @@
       "response": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/AiProfile"
+          "$ref": "#/components/schemas/AiDocspaceProfile"
         }
       }
     },
