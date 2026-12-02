@@ -172,6 +172,12 @@ anonymous 401; malformed or empty id 400, unknown id 404. `aiProfilesGetById` SH
 nor the headers. Hosted, the catalogue SHALL be the gateway's model list without embedding and restricted
 models, served whole inside an AI project too.
 
+#### Scenario: BYOK model marked
+
+- **WHEN** a member calls `aiProfilesList` or `aiProfilesGetById` and a model runs on the portal's own
+  provider key
+- **THEN** that profile carries the provider as `byokProvider`, and a model on the gateway's key carries none
+
 #### Scenario: Guest cannot read the catalogue
 
 - **WHEN** a Guest calls `aiProfilesList` or `aiProfilesGetById` with a real id
@@ -744,6 +750,12 @@ message is appended.
 - **WHEN** the owner creates a thread without a `profileId`
 - **THEN** the thread has no model until a send brings one
 
+#### Scenario: Thread in an AI project on another model
+
+- **WHEN** a member creates a thread in an AI project, through `aiThreadsCreate` or `aiThreadsOpenOrCreate`,
+  naming a profile other than the project's model
+- **THEN** the thread is stored on the project's model and the title is generated on it
+
 ### Requirement: Where a thread may be started
 
 `entityId` of `aiThreadsCreate` SHALL be checked and, an AI project excepted, never used as a partition: omitted, null, empty or 0 is
@@ -869,6 +881,18 @@ a `threadId` it SHALL create a thread titled from `firstMessage`, storing the me
 
 - **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile and a `firstMessage` but no `threadId`
 - **THEN** a thread is created and listed, with nothing stored in it
+
+#### Scenario: Opened without a first message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile but neither a `threadId` nor a
+  `firstMessage`
+- **THEN** an empty thread titled `New chat` is created and listed
+
+#### Scenario: First message that is not a message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` without a `threadId` and with a `firstMessage` that is
+  not a message object with a known role
+- **THEN** the system answers 400 and creates nothing
 
 ### Requirement: Regenerating a thread title
 
@@ -1507,6 +1531,12 @@ chat completions, image generation, search and contents (others 404).
 
 - **WHEN** a Guest posts a completion or an image generation
 - **THEN** the system answers 403
+
+#### Scenario: Image body that is not a JSON object
+
+- **WHEN** the owner posts an image generation whose body is empty, malformed or not a JSON object, sent
+  with any `Content-Type`
+- **THEN** the system answers 400 and the provider is not called
 
 ### Requirement: Editor tools catalogue
 
