@@ -656,4 +656,43 @@ public class BaseTest(
             TestContext.Current.CancellationToken);
     }
 
+    /// <summary>What a GET of an address answered: the status, the body and the Content-Disposition header.</summary>
+    protected sealed record Fetched(int Status, byte[] Bytes, string Disposition)
+    {
+        /// <summary>The file name the Content-Disposition header gives, or null when it gives none.</summary>
+        public string? FileName => ContentDispositionHeaderValue.TryParse(Disposition, out var value)
+            ? value.FileNameStar ?? value.FileName?.Trim('"')
+            : null;
+    }
+
+    /// <summary>Fetches an address with the Files client as it is authenticated now, following redirects.</summary>
+    protected async Task<Fetched> Fetch(string url)
+    {
+        using var response = await _filesClient.GetAsync(url, TestContext.Current.CancellationToken);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+        return new Fetched((int)response.StatusCode, bytes, response.Content.Headers.ContentDisposition?.ToString() ?? "");
+    }
+
+    /// <summary>The file entries of a zip archive with their bytes, or null when the bytes are not a zip archive.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>?> ReadZipEntries(byte[] bytes)
+    {
+        if (bytes.Length <= 2 || bytes[0] != 'P' || bytes[1] != 'K')
+        {
+            return null;
+        }
+
+        using var archive = new ZipArchive(new MemoryStream(bytes));
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+        {
+            await using var stream = entry.Open();
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            entries.Add((entry.FullName, copy.ToArray()));
+        }
+
+        return entries;
+    }
 }

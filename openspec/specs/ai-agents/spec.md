@@ -534,10 +534,11 @@ Instructions room or an unknown id answers 404 on either route.
 ### Requirement: Sources of an AI project
 
 `getProjectSources` SHALL list the Instructions and Knowledge rooms linked to a project, sorted by title;
-`linkProjectSources` SHALL link active rooms of those two types that the caller manages and refuse the whole
+`linkProjectSources` SHALL link active rooms of those two types that the caller can read and refuse the whole
 call (400, linking nothing) for any other room id, an empty list, over 40 ids or more than 20 rooms of one
-kind; `unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes
-refuse a member of the project (403) and are audited.
+kind;
+`unlinkProjectSources` SHALL remove the listed links without checking rights on the rooms. Both writes refuse a
+member of the project (403) and are audited.
 
 #### Scenario: Over the limit
 
@@ -546,8 +547,9 @@ refuse a member of the project (403) and are audited.
 
 #### Scenario: Room not linkable
 
-- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or an Instructions room where they are only a Viewer
+- **WHEN** the owner of the project links an unknown room, a deleted one, a Custom room, another project or a room they cannot read
 - **THEN** the system answers 400 and nothing is linked
+
 
 #### Scenario: Deleted room
 
@@ -558,6 +560,22 @@ refuse a member of the project (403) and are audited.
 
 - **WHEN** the owner of the project links a room twice, or one already linked
 - **THEN** the room is linked once, and clients are told of the change
+
+### Requirement: Read access a link needs
+
+Any role in a room, a Viewer included, SHALL be enough for `linkProjectSources` to link it. Read access that the
+caller has only through a membership of another project SHALL NOT count: such a room is refused like a room the
+caller cannot read (400, linking nothing), so a link never passes a project's access on to another project.
+
+#### Scenario: Viewer links a room
+
+- **WHEN** the owner of the project links an Instructions room where they are only a Viewer
+- **THEN** the system answers 204 and the room is linked
+
+#### Scenario: Room read only through another project
+
+- **WHEN** a Content creator of one project, who has no role in its linked Instructions room, links that room to a project they own
+- **THEN** the system answers 400 and nothing is linked
 
 ### Requirement: Access through a project
 
@@ -1597,6 +1615,23 @@ background pass and be gone after it; a linked attachment SHALL stay.
 - **WHEN** the AI Tools service is off on a hosted portal
 - **THEN** the whole draft lifecycle still works
 
+### Requirement: Files of drafts dropped in a chat of an AI project
+
+`aiAttachmentsDelete` and `aiAttachmentsDeleteMany` SHALL also delete, at once and past the trash, the caller's
+file that a deleted draft brought into an AI project and no message names yet. A failure SHALL leave the draft
+deleted and the file to the background pass. A file in a thread's folder or anywhere else SHALL stay, and so
+SHALL a draft or a file of another user.
+
+#### Scenario: Draft dropped in a chat of an AI project
+
+- **WHEN** the owner uploads a file into the project, attaches it and deletes the attachment, before the background pass
+- **THEN** `getFileInfo` of the file answers 404
+
+#### Scenario: Draft of another user named in the delete
+
+- **WHEN** a member deletes their own draft and the owner's draft of a project file in one `aiAttachmentsDeleteMany`
+- **THEN** only the member's file is gone; the owner still reads their draft and `getFileInfo` of their file
+
 ### Requirement: Linking attachments to a message
 
 `aiAttachmentsLinkToMessage` SHALL bind the caller's drafts to a message of the caller's thread so they are
@@ -2114,7 +2149,7 @@ picture nor a document text can be read from. `moveBatchItems` into a project SH
 #### Scenario: Same file twice
 
 - **WHEN** the owner copies one file into the project twice, both times with the overwrite conflict type
-- **THEN** the project holds two copies with different ids and different titles
+- **THEN** the project holds two copies with different ids, both under the title of the source
 
 #### Scenario: Caller outside the project
 
@@ -2195,6 +2230,22 @@ that a message of another thread already holds.
 
 - **WHEN** the creator uploads a file into the project, attaches it, deletes the attachment and links it to a message of a project thread
 - **THEN** the link answers 204 and `getThreadAttachments` lists nothing with total 0
+
+### Requirement: Titles of attachments in a project
+
+A file uploaded or copied into an AI project SHALL keep its own title even when a file of the project already
+has it. Linking it to a message SHALL move it into the thread's attachments under that title, or under a
+numbered one (`name (1).ext`) when a file there already has it.
+
+#### Scenario: Same title uploaded twice
+
+- **WHEN** the owner uploads `notes.txt` into the project through two chunked sessions
+- **THEN** both files are titled `notes.txt` and have different ids
+
+#### Scenario: Same title sent in one thread
+
+- **WHEN** the creator uploads two files titled `notes.txt` into the project, attaches both and links them to messages of one thread
+- **THEN** `getThreadAttachments` lists `notes.txt` and `notes (1).txt`
 
 ### Requirement: Privacy of the contents of a project
 

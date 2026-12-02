@@ -2171,7 +2171,7 @@ public class FileSecurity(
             var cachedRecords = GetCachedRecords<T>();
             if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                  cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
-                cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetLinkIdAsync()), out value)) &&
+                cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value)) &&
                 value != null)
             {
                 ace = value.Clone();
@@ -3973,19 +3973,55 @@ public class FileSecurity(
         }
 
         var linkId = await externalShare.GetLinkIdAsync();
-        if (linkId != Guid.Empty)
-        {
-            result.Add(new(linkId, SubjectOrderType.CurrentLink));
-        }
 
+        var remembered = new List<Guid>();
         if (includeAvailableLinks)
         {
             await foreach (var tag in daoFactory.GetTagDao<T>().GetTagsAsync(userId, default, TagType.RecentByLink))
             {
-                if (Guid.TryParse(tag.Name, out var tagId) && linkId != tagId)
+                if (Guid.TryParse(tag.Name, out var tagId))
                 {
-                    result.Add(new(tagId, SubjectOrderType.RecentByLink));
+                    remembered.Add(tagId);
                 }
+            }
+        }
+
+        // ExternalShare keeps the answer per id for the request or operation, so later entries do not ask again
+        var shareKeyLinks = await externalShare.GetShareKeyLinkIdsAsync(remembered);
+
+        var shareKeyLinkId = await externalShare.GetShareKeyLinkIdAsync();
+        if (shareKeyLinkId != Guid.Empty)
+        {
+            shareKeyLinks.Add(shareKeyLinkId);
+        }
+
+        result.AddRange(SelectLinkSubjects(linkId, remembered, shareKeyLinks));
+
+        return result;
+    }
+
+    /// <summary>
+    /// The subjects a share key and the RecentByLink tags add after the account's own and its groups':
+    /// the key's id first, as the current link, then each remembered id once, in the order of the tags. An
+    /// id ranks the account only when <paramref name="shareKeyLinks"/> holds it, the ids that name a link a share key
+    /// may name (<see cref="ShareKeyLink"/>): a key or a tag whose id names a member's or a group's record would
+    /// otherwise give its holder that member's access.
+    /// </summary>
+    public static List<OrderedSubject> SelectLinkSubjects(Guid currentLinkId, IEnumerable<Guid> remembered, IReadOnlySet<Guid> shareKeyLinks)
+    {
+        var result = new List<OrderedSubject>();
+
+        if (currentLinkId != Guid.Empty && shareKeyLinks.Contains(currentLinkId))
+        {
+            result.Add(new(currentLinkId, SubjectOrderType.CurrentLink));
+        }
+
+        var seen = new HashSet<Guid> { currentLinkId };
+        foreach (var id in remembered)
+        {
+            if (id != Guid.Empty && shareKeyLinks.Contains(id) && seen.Add(id))
+            {
+                result.Add(new(id, SubjectOrderType.RecentByLink));
             }
         }
 

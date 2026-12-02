@@ -244,7 +244,12 @@ internal class FileDownloadOperation<T> : FileOperation<FileDownloadOperationDat
     public FileDownloadOperation(IServiceProvider serviceProvider, FileDownloadOperationData<T> fileDownloadOperationData)
         : base(serviceProvider, fileDownloadOperationData)
     {
-        _files = fileDownloadOperationData.FilesDownload?.ToDictionary(r => r.Id, r => (r.Ext, r.Password)) ?? new Dictionary<T, (string, string)>();
+        // FileDownloadOperationsManager.Publish refuses a target format that is not a bare extension (bug 85075); this
+        // second check covers job data that did not come through it, such as a message queued before the fix: such
+        // a format is dropped, and the file is packed as if no format had been requested
+        _files = fileDownloadOperationData.FilesDownload?.ToDictionary(
+            r => r.Id,
+            r => (FileUtility.IsAllowedTargetFormat(r.Ext) ? r.Ext : string.Empty, r.Password)) ?? new Dictionary<T, (string, string)>();
         _headers = fileDownloadOperationData.Headers.ToDictionary(x => x.Key, x => new StringValues(x.Value));
     }
 

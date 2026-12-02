@@ -93,6 +93,11 @@ public class FileShareRecord<T>
     /// </summary>
     public bool IsLink => SubjectType is SubjectType.InvitationLink or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink;
 
+    /// <summary>
+    /// Specifies if the record is a link a share key may name (<see cref="ShareKeyLink"/>).
+    /// </summary>
+    public bool IsShareKeyLink => ShareKeyLink.Is(SubjectType);
+
     public class ShareComparer(FolderType rootFolderType) : IComparer<FileShare>
     {
         private static readonly int[] _roomShareOrder =

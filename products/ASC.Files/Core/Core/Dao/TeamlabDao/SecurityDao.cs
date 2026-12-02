@@ -253,6 +253,28 @@ internal abstract class SecurityBaseDao<T>(
         }
     }
 
+    public async IAsyncEnumerable<FileShareRecord<T>> GetShareKeyLinksAsync(IEnumerable<Guid> linkIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.LinkSharesAsync(tenantId, linkIds, ShareKeyLink.Types))
+        {
+            yield return await ToFileShareRecordAsync(e);
+        }
+    }
+
+    public async IAsyncEnumerable<Guid> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var id in filesDbContext.LinkIdsAsync(tenantId, ids, ShareKeyLink.Types))
+        {
+            yield return id;
+        }
+    }
+
     public IAsyncEnumerable<FileShareRecord<T>> GetPureShareRecordsAsync(IEnumerable<FileEntry<T>> entries)
     {
         if (entries == null)

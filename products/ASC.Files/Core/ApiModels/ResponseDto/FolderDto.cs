@@ -393,7 +393,7 @@ public class FolderDtoHelper(
             result.Watermark = watermarkHelper.Get(folder.SettingsWatermark);
         }
 
-        if (folder.ShareRecord is { IsLink: true })
+        if (folder.ShareRecord is { IsShareKeyLink: true })
         {
             result.External = Equals(folder.ShareRecord.EntryId, folder.Id);
             result.PasswordProtected = !string.IsNullOrEmpty(folder.ShareRecord.Options?.Password) &&

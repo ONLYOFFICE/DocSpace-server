@@ -460,6 +460,15 @@ public class FileDownloadOperationsManager(
             throw new AuthenticationException();
         }
 
+        // the target format becomes part of the file name, and for a single file the name becomes the storage path
+        // of the result (bug 85075): only a bare extension is accepted, never a path. The check reads the items as
+        // GetIds returns them, because an id sent as an object carries its own `value` there
+        var (fileIntIds, fileStringIds) = FileOperationsManager.GetIds(files);
+        if (fileIntIds.Any(f => !FileUtility.IsAllowedTargetFormat(f.Ext)) || fileStringIds.Any(f => !FileUtility.IsAllowedTargetFormat(f.Ext)))
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_NotSupportedFormat, "fileConvertIds");
+        }
+
         await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(await GetUserIdAsync(), FileOperationType.Download, FilesCommonResource.ErrorMessage_ManyDownloads);
         if ((folders == null || folders.Count == 0) && (files == null || files.Count == 0))
         {
@@ -471,7 +480,6 @@ public class FileDownloadOperationsManager(
         var sessionSnapshot = await _externalShare.TakeSessionSnapshotAsync();
 
         var (folderIntIds, folderStringIds) = FileOperationsManager.GetIds(folders);
-        var (fileIntIds, fileStringIds) = FileOperationsManager.GetIds(files);
         if (folderIntIds.Count == 0 && folderStringIds.Count == 0 && fileIntIds.Count == 0 && fileStringIds.Count == 0)
         {
             return null;
