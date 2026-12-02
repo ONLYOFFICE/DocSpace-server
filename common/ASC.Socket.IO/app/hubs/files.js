@@ -502,6 +502,20 @@ module.exports = (io) => {
     filesIO.to(room).emit("s:logout-session", { loginEventId, redirectUrl });
   }
 
+  // The user's own setting of how documents open in a mobile browser changed (QuotaSocketManager): it goes to all of
+  // that user's connections, the calling tab included, in the private room only the server puts a connection into.
+  // It carries no mode: the client re-reads the files settings, so events that arrive out of order still end on the
+  // stored mode.
+  function changeDeepLinkHandlingMode({ tenantId, userId } = {}) {
+    if (!Number.isInteger(tenantId) || tenantId <= 0 || !guid.test(userId ?? "")) {
+      logger.warn(`change-deep-link-handling-mode skipped: tenantId=${tenantId}`);
+      return;
+    }
+
+    logger.info(`change deep link handling mode of user ${userId} in tenant ${tenantId}`);
+    filesIO.to(`${tenantId}-private-${userId}`).emit("s:change-deep-link-handling-mode");
+  }
+
   function backupProgress({ tenantId, dump, percentage } = {}) 
   {
     var room;
@@ -773,6 +787,7 @@ module.exports = (io) => {
     changeServiceLimits,
     updateHistory,
     logoutSession,
+    changeDeepLinkHandlingMode,
     changeMyType,
     addUser,
     updateUser,
