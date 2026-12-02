@@ -94,19 +94,15 @@ const config = { provider: "searxng", baseUrl: "https://search.test" };
 
 const paths = () => upstream.seen.map((r) => `${r.method} ${r.path}`);
 
-describe.each([
-  ["getActiveConfig", "aiWebSearchGetActiveConfig"],
-  ["isConfigured", "aiWebSearchIsConfigured"],
-] as const)("webSearchController.%s", (method, operationId) => {
+describe("webSearchController.isConfigured", () => {
+  const operationId = "aiWebSearchIsConfigured";
   const call = (query: Record<string, unknown>) =>
-    invoke(webSearchController[method], { method: "GET", query });
-  const engineCall = () =>
-    method === "getActiveConfig" ? engine.getActiveConfig : engine.isConfigured;
-  const answer = method === "getActiveConfig" ? { provider: "searxng" } : true;
+    invoke(webSearchController.isConfigured, { method: "GET", query });
+  const engineCall = () => engine.isConfigured;
+  const answer = true;
 
   beforeEach(() => {
     gateAnswers(200);
-    engine.getActiveConfig.mockResolvedValue({ provider: "searxng" });
     engine.isConfigured.mockResolvedValue(true);
   });
 
@@ -195,16 +191,143 @@ describe.each([
   });
 });
 
-describe("webSearchController.getActiveConfig", () => {
-  it("answers null when nothing is configured", async () => {
-    gateAnswers(200);
-    engine.getActiveConfig.mockResolvedValue(null);
+// The gate reads `internal/ai/web-search` bare; the answer is read again with `secureMode=true`,
+// on which the AI service keeps the key for a DocSpace admin only (WebSearchStorageController.ReadAsync).
+function configAnswers(answer: () => Response): void {
+  upstream.use(
+    http.get(`${aiServiceBaseUrl}/internal/ai/web-search`, ({ request }) =>
+      new URL(request.url).searchParams.get("secureMode") === "true"
+        ? answer()
+        : docspace({ provider: "exa", key: null, baseUrl: null }),
+    ),
+  );
+}
 
-    const reply = await invoke(webSearchController.getActiveConfig, { method: "GET" });
+describe("webSearchController.getActiveConfig", () => {
+  const operationId = "aiWebSearchGetActiveConfig";
+  const call = (query: Record<string, unknown>) =>
+    invoke(webSearchController.getActiveConfig, { method: "GET", query });
+  const clientRead = "GET /internal/ai/web-search?secureMode=true";
+
+  it.each([
+    ["a malformed entityId", { entityId: ["1", "2"] }],
+    ["an entityId of a room", { entityId: "17" }],
+  ])(
+    "answers 403 for %s when the caller may not use AI, before the query is read",
+    async (_what, query) => {
+      gateAnswers(403);
+
+      const reply = await call(query);
+
+      expect(reply.status).toBe(403);
+      expect(reply.body).toEqual({ error: "Forbidden" });
+      expect(responseViolations(operationId, 403, reply.body)).toEqual([]);
+      expect(paths()).toEqual(["GET /internal/ai/web-search"]);
+    },
+  );
+
+  it.each([
+    ["absent", {}],
+    ["empty", { entityId: "" }],
+    ["blank", { entityId: "  " }],
+    ["null", { entityId: null }],
+  ])(
+    "reads the config in secureMode when entityId is %s, without asking the Files API",
+    async (_what, query) => {
+      configAnswers(() =>
+        docspace({ provider: "searxng", key: null, baseUrl: "https://search.test" }),
+      );
+
+      const reply = await call(query);
+
+      expect(reply.status).toBe(200);
+      expect(reply.body).toEqual({ provider: "searxng", baseUrl: "https://search.test" });
+      expect(responseViolations(operationId, 200, reply.body)).toEqual([]);
+      expect(engine.getActiveConfig).not.toHaveBeenCalled();
+      expect(paths()).toEqual(["GET /internal/ai/web-search", clientRead]);
+    },
+  );
+
+  it("reads the config after the entry the caller can open", async () => {
+    configAnswers(() => docspace({ provider: "searxng", key: null, baseUrl: null }));
+    folderAnswers("17", 200);
+
+    const reply = await call({ entityId: "17" });
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ provider: "searxng" });
+    expect(paths()).toEqual([
+      "GET /internal/ai/web-search",
+      "GET /api/2.0/files/folder/17",
+      clientRead,
+    ]);
+  });
+
+  it("passes on the key the AI service keeps for a DocSpace admin, and only the listed fields", async () => {
+    configAnswers(() =>
+      docspace({ provider: "exa", key: "sk-ADMIN", baseUrl: null, headers: { X: "MARKER" } }),
+    );
+
+    const reply = await call({});
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ provider: "exa", key: "sk-ADMIN" });
+    expect(JSON.stringify(reply.body)).not.toContain("MARKER");
+  });
+
+  it.each([
+    ["a null answer", () => docspace(null)],
+    ["404", () => docspaceError(404)],
+  ])("answers null when nothing is configured (%s)", async (_what, answer) => {
+    configAnswers(answer);
+
+    const reply = await call({});
 
     expect(reply.status).toBe(200);
     expect(reply.body).toBeNull();
-    expect(responseViolations("aiWebSearchGetActiveConfig", 200, reply.body)).toEqual([]);
+    expect(responseViolations(operationId, 200, reply.body)).toEqual([]);
+  });
+
+  it.each([
+    ["repeated (an array)", ["1", "2"]],
+    ["a number", 17],
+  ])("answers 400 when entityId is %s", async (_what, entityId) => {
+    gateAnswers(200);
+
+    const reply = await call({ entityId });
+
+    expect(reply.status).toBe(400);
+    expect(reply.body).toEqual({ error: "entityId must be a string" });
+    expect(responseViolations(operationId, 400, reply.body)).toEqual([]);
+    expect(paths()).toEqual(["GET /internal/ai/web-search"]);
+  });
+
+  it.each([
+    [404, { error: 'Entity "17" not found' }],
+    [403, { error: 'Entity "17" is not accessible' }],
+    [500, { error: "Internal Server Error" }],
+  ])("answers %i when the Files API answers so for the entry", async (status, body) => {
+    gateAnswers(200);
+    folderAnswers("17", status);
+
+    const reply = await call({ entityId: "17" });
+
+    expect(reply.status).toBe(status);
+    expect(reply.body).toEqual(body);
+    expect(responseViolations(operationId, status, reply.body)).toEqual([]);
+    expect(paths()).toEqual(["GET /internal/ai/web-search", "GET /api/2.0/files/folder/17"]);
+  });
+
+  it.each([
+    ["500", () => docspaceError(500)],
+    ["an unreadable 200", () => docspace({ key: "k" })],
+  ])("answers 5xx when the read of the config gets %s", async (_what, answer) => {
+    configAnswers(answer);
+
+    const reply = await call({});
+
+    expect(reply.status).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(reply.body)).not.toContain("internal/ai");
   });
 });
 

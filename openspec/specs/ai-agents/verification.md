@@ -83,7 +83,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | List carries the key to an administrator (scenario) | `T/ProfileTests/ProfileAccessReadTests.cs:108` | TEST-CONFIRMED [run: PASS] |
 | Hosted catalogue: gateway list, no embedding, restricted leaves (scenario "Restricted model leaves") | `TS/profiles/profiles.spec.ts:1477,1513`; `AI/Server/Service/ProfileStorageService.cs` | TS-ONLY |
 | **Models offered by a stored profile's provider** | | |
-| Missing / malformed 400, unknown 404, every reading role, lists models | `T/ProfileTests/ProfileIdBoundaryTests.cs:85,93,113,128`; `ProfileAccessReadTests.cs:153` | TEST-CONFIRMED [run: PASS] |
+| Missing / malformed 400, unknown 404, every reading role, lists models | `T/ProfileTests/ProfileIdBoundaryTests.cs:85,93,113,128`; `ProfileAccessReadTests.cs::TestConnectionAndListModels_Member_GetTheSameVerdictsAsTheOwner` | TEST-CONFIRMED [run: PASS] |
 | Guest and AI off refused before the dial (scenario) | `T/ProfileTests/ProfileAccessGuestTests.cs:82`; `ProfileAiDisabledTests.cs:73` | TEST-CONFIRMED [run: PASS] |
 | Key rejected 400, no answer 502 | yaml `aiProfilesListModels`; `T/ProfileTests/ProfileProviderReachabilityTests.cs:45` (discovery sibling); `T/ProfileTests/ProfileListModelsFailureTests.cs:45,67` | TEST-CONFIRMED [run: FAIL-BUG] for the 400 (`ProfileListModelsFailureTests.cs:45`); for the 502 (`:67`): a provider that drops the connection is answered 200 with an empty list (A32). A refused connection on a saved profile stays CODE-ONLY |
 | **Managing profiles** | | |
@@ -99,7 +99,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Local types (scenario "Local provider"), every model named; Guest and AI off | `T/ProfileTests/ProfileProviderReachabilityTests.cs:60,72`; `ProfileProviderModelsTests.cs:104`; `ProfileAccessGuestTests.cs:103`; `ProfileAiDisabledTests.cs:90` | TEST-CONFIRMED [run: PASS] |
 | **Connection check of a stored profile** | | |
 | Bare id or wrapper; missing / malformed 400; unknown 404; flat verdict (scenario) | `T/ProfileTests/ProfileTestConnectionTests.cs:47,58,74,107,118,128` | TEST-CONFIRMED [run: PASS] |
-| Same verdict per role; Guest 403, malformed id before the role check | `T/ProfileTests/ProfileAccessReadTests.cs:153`; `ProfileAccessGuestTests.cs:69,119,136` | TEST-CONFIRMED [run: PASS] |
+| Same verdict per role; Guest 403, malformed id before the role check | `T/ProfileTests/ProfileAccessReadTests.cs::TestConnectionAndListModels_Member_GetTheSameVerdictsAsTheOwner`; `ProfileAccessGuestTests.cs:69,119,136` | TEST-CONFIRMED [run: PASS] |
 | **Model restrictions and prices of a hosted portal** | | |
 | Null entry 400 before the action (scenario "Null entry"); valid body reaches the 403 of the test portal | `Web/04_Portal/Payments/PaymentAiModelRestrictionsValidationTests.cs:55,73,89,107` | TEST-CONFIRMED [run: PASS] |
 | `getAiPrices`, `getRestrictedAiModels`, the rest of `setRestrictedAiModels` | `Payments` (three actions); yaml 53405-53546 at `baf28cf`, `getAiPrices` etc. at 5ea4dc6 | CODE-ONLY |
@@ -367,9 +367,9 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Probe; Guest and off dial nothing | `T/WebSearchTests/WebSearchTestConnectionTests.cs:70,89,102,152`; `WebSearchPermissionsTests.cs:167,181,200` | TEST-CONFIRMED [run: PASS] |
 | Private base URL (scenario), everywhere (scenario) | `T/WebSearchTests/WebSearchEgressGuardTests.cs:80,92,109`; `WebSearchBaseUrlFormatTests.cs:69` | TEST-CONFIRMED [run: PASS] |
 | **Web-search passthrough** | | |
-| Relay, query and key (scenario); roles; no provider (scenario) | `T/WebSearchTests/WebSearchPassthroughTests.cs:66,75,92,104,129,191`; `WebSearchPassthroughAccessTests.cs:54,80` | TEST-CONFIRMED [run: PASS] |
+| Relay, query and key (scenario); roles; no provider (scenario) | `T/WebSearchTests/WebSearchPassthroughTests.cs:66,75,92,104,129,191`; `WebSearchPassthroughAccessTests.cs::Routes_AreOpenToEveryRoleButGuest, AiDisabled_RefusesBothRoutesWith403_AndTheConfigSurvives` | TEST-CONFIRMED [run: PASS] |
 | Wrong shape 400; 4xx relayed; 5xx and unreachable 502 | `T/WebSearchTests/WebSearchPassthroughValidationTests.cs:84,101,117`; `WebSearchPassthroughTests.cs:149,164,178` | TEST-CONFIRMED [run: PASS] |
-| Attributed to a document (scenario) | `T/WebSearchTests/WebSearchPassthroughAccessTests.cs:99` | TEST-CONFIRMED [run: PASS] |
+| Attributed to a document (scenario) | `T/WebSearchTests/WebSearchPassthroughAccessTests.cs::Search_IsAttributedToADocumentItsCallerCanOpen_AndToNothingOtherwise` | TEST-CONFIRMED [run: PASS] |
 | **OpenAI-compatible passthrough** | | |
 | Relay; every optional field (scenario); stream; image on a text model | `TS/openai-passthrough/openai-passthrough.spec.ts:58,109,143` | TS-ONLY |
 | Guest (scenario), anonymous, AI off | `TS/openai-passthrough/openai-passthrough.permission.spec.ts:37,58`; `openai-passthrough.ai-disabled.spec.ts:15,46` | TS-ONLY |
