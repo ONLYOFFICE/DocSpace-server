@@ -738,8 +738,9 @@ describe("assignmentsController.getAllAssignments", () => {
 
     const reply = await invoke(handler, { method: "GET", query: { expand: "profile" } });
 
+    // The BYOK provider stays: the model lists mark the model with it (Bug 85479).
     expect(reply.body).toEqual({
-      assignments: { Chat: forClient("p1", 1) },
+      assignments: { Chat: { ...forClient("p1", 1), byokProvider: "openai" } },
       profilesTotal: 1,
       chatProfilesTotal: 1,
     });
