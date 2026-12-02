@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>ИИ-модель ИИ-агента {0} изменена на {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Скопирована база знаний: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>База знаний создана</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>База знаний переименована: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Скопирован набор навыков: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Набор навыков создан</value>

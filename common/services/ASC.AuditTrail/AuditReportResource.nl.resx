@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>AI-model van AI-agent {0} gewijzigd in {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Kennisbank gekopieerd: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Kennisbank aangemaakt</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Kennisbank hernoemd: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Vaardighedenset gekopieerd: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Vaardighedenset aangemaakt</value>

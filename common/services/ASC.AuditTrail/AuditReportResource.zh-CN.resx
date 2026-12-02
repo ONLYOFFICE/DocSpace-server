@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>AI 智能体 {0} 的 AI 模型已更改为 {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>已复制知识库：{0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>已创建知识库</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>已重命名知识库：{0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>已复制技能集：{0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>已创建技能集</value>

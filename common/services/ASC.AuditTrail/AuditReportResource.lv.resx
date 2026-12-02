@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>MI aģenta {0} AI modelis nomainīts uz {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Zināšanu bāze kopēta: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Zināšanu bāze izveidota</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Zināšanu bāze pārdēvēta: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Prasmju kopa kopēta: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Prasmju kopa izveidota</value>

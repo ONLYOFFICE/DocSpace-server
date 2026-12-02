@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>{0} AI agentinin AI modeli {1} olaraq dəyişdirildi</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Bilik bazası kopyalandı: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Bilik bazası yaradıldı</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Bilik bazasının adı dəyişdirildi: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Bacarıq dəsti kopyalandı: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Bacarıq dəsti yaradıldı</value>

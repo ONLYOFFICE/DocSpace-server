@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Modeli AI i agjentit IA {0} u ndryshua në {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Baza e njohurive u kopjua: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Baza e njohurive u krijua</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Baza e njohurive u riemërua: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Grupi i aftësive u kopjua: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Grupi i aftësive u krijua</value>

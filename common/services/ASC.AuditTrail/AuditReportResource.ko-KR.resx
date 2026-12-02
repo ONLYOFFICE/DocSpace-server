@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>AI 에이전트 {0}의 AI 모델이 {1}(으)로 변경되었습니다</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>복사된 지식 기반: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>지식 기반이 생성되었습니다</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>지식 기반 이름이 변경되었습니다: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>복사된 스킬 세트: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>스킬 세트가 생성되었습니다</value>

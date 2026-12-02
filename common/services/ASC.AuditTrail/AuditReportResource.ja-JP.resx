@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>AI エージェント {0} の AI モデルが {1} に変更されました</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>ナレッジベースをコピーしました: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>ナレッジベースが作成されました</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>ナレッジベース名が変更されました：{0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>スキルセットをコピーしました: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>スキルセットが作成されました</value>

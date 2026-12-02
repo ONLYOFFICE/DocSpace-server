@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>KI-Modell des KI-Agenten {0} geändert in {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Wissensdatenbank kopiert: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Wissensdatenbank erstellt</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Wissensdatenbank umbenannt: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skill-Set kopiert: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Skill-Set erstellt</value>

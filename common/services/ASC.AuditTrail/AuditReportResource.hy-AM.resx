@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>{0} ԱԲ-գործակալի ԱԲ մոդելը փոխվել է՝ {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Գիտելիքների բազան պատճենված է՝ {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Գիտելիքների բազան ստեղծվել է</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Գիտելիքների բազան վերանվանվել է՝ {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն պատճենված է՝ {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Հմտությունների հավաքածուն ստեղծվել է</value>

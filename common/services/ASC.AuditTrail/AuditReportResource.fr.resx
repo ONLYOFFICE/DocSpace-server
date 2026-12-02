@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Modèle IA de l'agent IA {0} remplacé par {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Base de connaissances copiée : {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Base de connaissances créée</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Base de connaissances renommée : {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Ensemble de compétences copié : {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Ensemble de compétences créé</value>

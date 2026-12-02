@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>AI-agentin {0} AI-malli vaihdettu: {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Tietämyskanta kopioitu: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Tietämyskanta luotu</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Tietämyskanta nimetty uudelleen: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Taitokokoelma kopioitu: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Taitokokoelma luotu</value>

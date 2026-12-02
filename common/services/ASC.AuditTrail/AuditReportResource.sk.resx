@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Model AI agenta AI {0} bol zmenený na {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Skopírovaná znalostná báza: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Znalostná báza bola vytvorená</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Znalostná báza bola premenovaná: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skopírovaná sada zručností: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Sada zručností bola vytvorená</value>

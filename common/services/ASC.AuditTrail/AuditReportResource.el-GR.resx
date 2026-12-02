@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Το μοντέλο AI του τεχνητού πράκτορα {0} άλλαξε σε {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Η βάση γνώσης αντιγράφηκε: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Δημιουργήθηκε βάση γνώσης</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Μετονομάστηκε βάση γνώσης: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Το σύνολο δεξιοτήτων αντιγράφηκε: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Δημιουργήθηκε σύνολο δεξιοτήτων</value>

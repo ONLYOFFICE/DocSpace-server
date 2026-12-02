@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Đã thay đổi mô hình AI của tác nhân AI {0} thành {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được sao chép: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Cơ sở kiến thức đã được tạo</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Cơ sở kiến thức đã được đổi tên: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Bộ kỹ năng đã được sao chép: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Bộ kỹ năng đã được tạo</value>

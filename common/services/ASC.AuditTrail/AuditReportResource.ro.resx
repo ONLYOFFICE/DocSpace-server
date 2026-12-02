@@ -1353,6 +1353,9 @@
   <data name="AiProjectProfileAssigned" xml:space="preserve">
     <value>Modelul AI al agentului IA {0} a fost schimbat în {1}</value>
   </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Baza de cunoștințe a fost copiată: {0}</value>
+  </data>
   <data name="KnowledgeBaseCreated" xml:space="preserve">
     <value>Baza de cunoștințe a fost creată</value>
   </data>
@@ -1361,6 +1364,9 @@
   </data>
   <data name="KnowledgeBaseRenamed" xml:space="preserve">
     <value>Baza de cunoștințe a fost redenumită: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Setul de abilități a fost copiat: {0}</value>
   </data>
   <data name="SkillSetCreated" xml:space="preserve">
     <value>Setul de abilități a fost creat</value>
