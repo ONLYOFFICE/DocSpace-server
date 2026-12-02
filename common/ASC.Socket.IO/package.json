@@ -27,7 +27,7 @@
     "winston-daily-rotate-file": "^4.7.1"
   },
   "engines": {
-    "node": ">=24.22.1",
+    "node": ">=26.14.0",
     "yarn": ">=4"
   },
   "packageManager": "yarn@4.1.0",

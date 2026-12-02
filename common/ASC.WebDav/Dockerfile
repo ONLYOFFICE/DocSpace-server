@@ -1,6 +1,9 @@
-FROM node:20-alpine
+FROM node:26.14.0-alpine
 
 WORKDIR /app
+
+# Node.js 25+ images ship neither yarn nor corepack; yarn 1.22.22 is the one the Node.js 24 images had
+RUN npm install -g yarn@1.22.22 && npm cache clean --force
 
 # Copy package.json and yarn.lock files
 COPY package.json yarn.lock ./

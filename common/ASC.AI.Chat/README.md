@@ -4,8 +4,8 @@ ASC New AI service — Express-based Node.js service for AI features integration
 
 ### Installation and usage
 
-Node.js 24.22.1 or newer and Yarn 4 (`engines` in `package.json`; the image is built from
-`node:24.22.1-alpine`).
+Node.js 26.14.0 or newer and Yarn 4 (`engines` in `package.json`; the image is built from
+`node:26.14.0-alpine`).
 
 ```bash
 $ yarn install
