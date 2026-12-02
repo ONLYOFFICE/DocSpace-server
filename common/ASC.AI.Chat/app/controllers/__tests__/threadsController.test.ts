@@ -33,7 +33,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const engine = { touch: vi.fn(), openOrCreate: vi.fn() };
+const engine = { touch: vi.fn(), openOrCreate: vi.fn(), create: vi.fn() };
 vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@onlyoffice/ai-chat/core")>();
   return {
@@ -41,6 +41,7 @@ vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => {
     ThreadsEngine: class {
       touch = engine.touch;
       openOrCreate = engine.openOrCreate;
+      create = engine.create;
     },
     AssignmentsEngine: class {
       tryResolveForAction = vi.fn();
@@ -62,7 +63,11 @@ vi.mock("../../storage/docspaceFilesApi.js", () => ({
   assertEntityAccessible,
   primeSourceMeta: vi.fn(async () => {}),
 }));
-vi.mock("../../requestContext.js", () => ({ getSourceMeta: vi.fn() }));
+const markForwardHeadersToProvider = vi.fn();
+vi.mock("../../requestContext.js", () => ({
+  getSourceMeta: vi.fn(),
+  markForwardHeadersToProvider,
+}));
 const readAiProjectChatContext = vi.fn();
 vi.mock("../../storage/aiProjectChatContext.js", () => ({ readAiProjectChatContext }));
 
@@ -88,6 +93,8 @@ const profile = { id: "p1", name: "Chatty" };
 beforeEach(() => {
   engine.touch.mockReset().mockResolvedValue(undefined);
   engine.openOrCreate.mockReset().mockResolvedValue({ thread: { id: "t1" } });
+  engine.create.mockReset().mockResolvedValue({ threadId: "t1" });
+  markForwardHeadersToProvider.mockReset();
   readById.mockReset().mockResolvedValue(profile);
   readAiProjectChatContext.mockReset().mockResolvedValue(undefined);
 });
@@ -144,5 +151,17 @@ describe("threadsController.openOrCreate in an AI project", () => {
     expect((await run("openOrCreate", { profile: { id: "p1" } })).body).toEqual({
       thread: { id: "t1" },
     });
+  });
+});
+
+describe("threadsController.openOrCreate creating from the first message (Bug 82826)", () => {
+  it("marks the forwarded headers before the profile is resolved, so the title call is authorized", async () => {
+    let markedBeforeRead = false;
+    readById.mockImplementation(async () => {
+      markedBeforeRead = markForwardHeadersToProvider.mock.calls.length > 0;
+      return profile;
+    });
+    await run("openOrCreate", { profile: { id: "p1" }, firstMessage: "hi" });
+    expect(markedBeforeRead).toBe(true);
   });
 });

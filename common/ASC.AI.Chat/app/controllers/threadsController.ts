@@ -50,7 +50,7 @@ import {
 } from "./_helpers.js";
 import { asString, parseInteger, isObject, getString } from "../narrow.js";
 import { assertEntityAccessible, primeSourceMeta } from "../storage/docspaceFilesApi.js";
-import { getSourceMeta } from "../requestContext.js";
+import { getSourceMeta, markForwardHeadersToProvider } from "../requestContext.js";
 import { readAiProjectChatContext } from "../storage/aiProjectChatContext.js";
 import { readStoredProfile, resolveStoredProfile } from "./storedProfile.js";
 import { clientFault } from "../httpErrors.js";
@@ -244,6 +244,12 @@ export const threadsController = {
       return;
     }
     await assertEntityAccessible(getString(body, "entityId"));
+    // Creating generates the title through the provider. For an `onlyoffice`
+    // gateway profile that call needs the caller's forwarded auth headers,
+    // which the profile picks up only when marked before it is resolved;
+    // without them the gateway refused the title request and the route
+    // answered 500 (Bug 82826). Mirrors the aiController round handlers.
+    markForwardHeadersToProvider();
     // The title generated on create must reach the provider with the same
     // source metadata a chat round sends. Resolved server-side into the
     // request context, where the engine's `resolveSource` reads it (mirrors
@@ -413,6 +419,11 @@ export const threadsController = {
       ? getString(args.entityMeta, "entityId")
       : undefined;
     await primeSourceMeta(entityIdHint);
+    // The title request goes to the provider: an `onlyoffice` gateway profile
+    // needs the caller's forwarded auth headers, marked before the profile is
+    // resolved below, or the gateway refuses it and the route answers 500
+    // (Bug 82828, the same cause as Bug 82826).
+    markForwardHeadersToProvider();
     // Only the id of the sent profile is trusted (see storedProfile.ts).
     const profile = await resolveStoredProfile(args.profile);
     const title = await engine.regenerateTitle(args.threadId, profile);
