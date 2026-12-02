@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Setări încărcare formate au fost actualizate</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Setările de deschidere a fișierelor pe mobil au fost actualizate</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Setările de afișare a extensiei fișierului au fost actualizate</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Setările pentru numele fișierelor noi au fost actualizate</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Setările acțiunilor rapide au fost actualizate</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Descărcare</value>
   </data>

@@ -250,7 +250,7 @@ public interface IFileDao<T>
         return deleted;
     }
 
-    IAsyncEnumerable<(T FileId, T ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds);
+    IAsyncEnumerable<(T FileId, T ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy);
 
     /// <summary>
     ///     Checks whether or not file
@@ -292,7 +292,7 @@ public interface IFileDao<T>
     Task<TTo> MoveFileAsync<TTo>(T fileId, TTo toFolderId, bool deleteLinks, string newTitle);
     Task<string> MoveFileAsync(T fileId, string toFolderId, bool deleteLinks = false);
     Task<int> MoveFileAsync(T fileId, int toFolderId, bool deleteLinks = false);
-    Task<T> MoveThreadFileAsync(T fileId, T toFolderId, Guid threadId);
+    Task<T> MoveThreadFileAsync(T fileId, T toFolderId, Guid threadId, string title);
 
     /// <summary>
     ///   Moves a batch of files into the given folder and returns the ids that were

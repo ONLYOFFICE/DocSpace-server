@@ -2192,7 +2192,7 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        linkId ??= await externalShare.GetLinkIdAsync();
+        linkId ??= await externalShare.GetShareKeyLinkIdAsync();
 
         var userId = authContext.CurrentAccount.ID;
         if (linkId != Guid.Empty && file.CreateBy != userId)

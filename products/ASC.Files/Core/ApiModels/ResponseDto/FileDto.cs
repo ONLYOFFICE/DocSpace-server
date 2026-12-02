@@ -739,7 +739,7 @@ public class FileDtoHelper(
 
         try
         {
-            var externalMediaAccess = file.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+            var externalMediaAccess = file.ShareRecord is { IsShareKeyLink: true };
 
             if (externalMediaAccess)
             {

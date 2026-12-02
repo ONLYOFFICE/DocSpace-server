@@ -31,11 +31,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-
 namespace ASC.Files.Core.Log;
 
 internal static partial class FilesSettingsHelperLogger
 {
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the links of private rooms were switched")]
     public static partial void WarningPrivateRoomLinksSocketFailed(this ILogger<FilesSettingsHelper> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not announce the deep link handling mode {handlingMode} of user {userId}")]
+    public static partial void WarningDeepLinkHandlingModeNotice(this ILogger logger, DeepLinkHandlingMode handlingMode, Guid userId, Exception exception);
 }

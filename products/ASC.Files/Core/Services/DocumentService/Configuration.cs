@@ -308,7 +308,7 @@ public class EditorConfiguration<T>(
             callbackUrl = externalShare.GetUrlWithFillingSessionId(callbackUrl, file.FormInfo.FillingSessionId);
         }
 
-        if (file.ShareRecord is not { IsLink: true } || string.IsNullOrEmpty(file.ShareRecord.Options?.Password))
+        if (file.ShareRecord is not { IsShareKeyLink: true } || string.IsNullOrEmpty(file.ShareRecord.Options?.Password))
         {
             return externalShare.GetUrlWithShare(callbackUrl);
         }
@@ -429,7 +429,7 @@ public class EditorConfiguration<T>(
 
         foreach (var file in files)
         {
-            var externalMediaAccess = file.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+            var externalMediaAccess = file.ShareRecord is { IsShareKeyLink: true };
             var requestToken = "";
             if (externalMediaAccess)
             {

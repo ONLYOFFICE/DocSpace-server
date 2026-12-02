@@ -42,7 +42,6 @@ vi.mock("../docspaceFilesApi.js", () => {
     DocspaceApiHttpError,
     filesApiGet: vi.fn(),
     filesApiRequest: vi.fn(),
-    resolveAiProjectEntityId: vi.fn(),
     envelopeResponse: (raw: { response: unknown }) => raw.response,
   };
 });
@@ -52,7 +51,7 @@ vi.mock("../roomSkills.js", () => {
   return { FileTooLargeError, readFileBytes: vi.fn() };
 });
 
-const { DocspaceApiHttpError, filesApiGet, filesApiRequest, resolveAiProjectEntityId } =
+const { DocspaceApiHttpError, filesApiGet, filesApiRequest } =
   await import("../docspaceFilesApi.js");
 const { FileTooLargeError, readFileBytes } = await import("../roomSkills.js");
 const {
@@ -60,7 +59,6 @@ const {
   copyManyIntoProject,
   MAX_CONCURRENT_COPIES,
   MAX_COPY_BYTES,
-  removeUnsentFromProject,
   uploadInChunks,
 } = await import("../projectAttachments.js");
 
@@ -199,56 +197,5 @@ describe("copyManyIntoProject", () => {
 
     vi.mocked(readFileBytes).mockResolvedValue(new Uint8Array([1]));
     expect(await copyManyIntoProject("12", ["44", "45", "46"])).toEqual(["77", "77", "77"]);
-  });
-});
-
-describe("removeUnsentFromProject", () => {
-  /** Files 11 and 12 lie in the project room 500, file 13 in a thread folder 501. */
-  function files(): void {
-    vi.mocked(filesApiGet).mockImplementation(async (path) => {
-      const folderId = { "file/11": 500, "file/12": 500, "file/13": 501 }[path];
-      return folderId === undefined ? {} : { folderId };
-    });
-    vi.mocked(resolveAiProjectEntityId).mockImplementation(async (id) =>
-      id === "500" ? "500" : undefined,
-    );
-    request.mockResolvedValue({ response: {} });
-  }
-
-  beforeEach(() => {
-    vi.mocked(resolveAiProjectEntityId).mockReset();
-  });
-
-  it("deletes, past the trash, a dropped attachment's file that still lies in the project room", async () => {
-    files();
-    await removeUnsentFromProject(["11"]);
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith(
-      "DELETE",
-      "file/11?returnSingleOperation=true",
-      { json: { deleteAfter: false, immediately: true } },
-    );
-  });
-
-  it("leaves a file a sent message keeps in its thread folder, and a file the user attached where it is", async () => {
-    files();
-    vi.mocked(filesApiGet).mockImplementation(async (path) =>
-      path === "file/13" ? { folderId: 501 } : { folderId: 900 },
-    );
-    await removeUnsentFromProject(["13", "14"]);
-    expect(request).not.toHaveBeenCalled();
-  });
-
-  it("asks once for a file named twice, and skips an id that is no file of the portal", async () => {
-    files();
-    await removeUnsentFromProject(["12", "12", "dropbox-abc"]);
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(filesApiGet)).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves the file where it is when the Files API refuses, without failing", async () => {
-    files();
-    request.mockRejectedValue(new DocspaceApiHttpError(403, "Forbidden", "u"));
-    await expect(removeUnsentFromProject(["11"])).resolves.toBeUndefined();
   });
 });

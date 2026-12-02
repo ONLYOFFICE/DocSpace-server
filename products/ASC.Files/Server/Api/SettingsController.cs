@@ -428,6 +428,32 @@ public class SettingsController(
     }
 
     /// <remarks>
+    /// Changes how the calling account opens documents in a mobile browser. Any signed-in user can call it. The call
+    /// changes data, and you can repeat it with the same body. An account that never set the value is asked each
+    /// time. The portal stores the value as sent and does not compare it with the portal mode. The app applies it only
+    /// while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. The call returns the stored mode.
+    /// To read it later, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If `handlingMode` is
+    /// missing or not a defined value, the call returns 400 and saves nothing. If the settings store refuses the save,
+    /// the call returns 500. The settings then still report the old mode. A repeated call tries the save again.
+    /// </remarks>
+    /// <summary>Set the deep link handling mode</summary>
+    /// <path>api/2.0/files/deepLinkHandlingMode</path>
+    [Tags("Files / Settings")]
+    [SwaggerResponse(200, "The mode stored for the caller after the call", typeof(DeepLinkHandlingMode))]
+    [SwaggerResponse(400, "The handling mode is missing or is not one of the supported deep link handling values")]
+    [SwaggerResponse(500, "The settings store refused the save; the mode stored before stays, and a repeated call tries the save again")]
+    [HttpPut("deepLinkHandlingMode")]
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(SetDeepLinkHandlingModeRequestDto inDto)
+    {
+        if (inDto.HandlingMode is not { } handlingMode || !Enum.IsDefined(handlingMode))
+        {
+            throw new ArgumentException(nameof(inDto.HandlingMode));
+        }
+
+        return await filesSettingsHelper.SetDeepLinkHandlingMode(handlingMode);
+    }
+
+    /// <remarks>
     /// Changes nothing and always returns `false`. The call is kept for compatibility and ignores the body. Any
     /// signed-in user can call it. You can repeat it. The call does not make an upload update a file with the same
     /// name. The parameters of the upload call decide what happens on a name clash. To add a version to a file, use

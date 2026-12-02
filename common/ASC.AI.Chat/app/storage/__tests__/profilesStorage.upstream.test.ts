@@ -687,7 +687,7 @@ describe("HttpProfilesStorage.readById", () => {
 });
 
 describe("HttpProfilesStorage.readByIdRaw", () => {
-  it("reads the profile for a client, with forClient, without the gateway override", async () => {
+  it("reads the profile for a client, in secureMode, without the gateway override", async () => {
     upstream.use(
       http.get(`${PROFILES}/:id`, () =>
         docspace(
@@ -701,7 +701,7 @@ describe("HttpProfilesStorage.readByIdRaw", () => {
       baseUrl: "https://public/ai",
     });
     await expect(new HttpProfilesStorage().readByIdRaw(ID)).resolves.toStrictEqual(expected);
-    expect(upstream.seen[0]?.path).toBe(`/internal/ai/profiles/${ID}?forClient=true`);
+    expect(upstream.seen[0]?.path).toBe(`/internal/ai/profiles/${ID}?secureMode=true`);
   });
 
   it("answers undefined and warns for a 404", async () => {
@@ -763,14 +763,14 @@ describe("HttpProfilesStorage.readByIdRaw", () => {
 });
 
 describe("HttpProfilesStorage.readAllForClient and readAll", () => {
-  it("reads the list for a client with forClient and keeps the profiles it can read", async () => {
+  it("reads the list for a client in secureMode and keeps the profiles it can read", async () => {
     upstream.use(
       http.get(PROFILES, () => docspace([profileDto({ key: null }), { id: "broken" }, null])),
     );
 
     const { key: _key, ...expected } = profileOf();
     await expect(new HttpProfilesStorage().readAllForClient()).resolves.toStrictEqual([expected]);
-    expect(upstream.seen[0]?.path).toBe("/internal/ai/profiles?forClient=true");
+    expect(upstream.seen[0]?.path).toBe("/internal/ai/profiles?secureMode=true");
   });
 
   it("reads the client list from the AI service even in a primed round", async () => {
@@ -783,7 +783,7 @@ describe("HttpProfilesStorage.readAllForClient and readAll", () => {
     expect(upstream.seen).toHaveLength(1);
   });
 
-  it("reads the full list without forClient", async () => {
+  it("reads the full list without secureMode", async () => {
     upstream.use(http.get(PROFILES, () => docspace([profileDto()])));
 
     await expect(new HttpProfilesStorage().readAll()).resolves.toStrictEqual([profileOf()]);

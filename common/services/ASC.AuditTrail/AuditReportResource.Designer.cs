@@ -871,11 +871,29 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Mobile file opening settings updated.
+        /// </summary>
+        public static string DocumentsDeepLinkSettingsUpdated {
+            get {
+                return ResourceManager.GetString("DocumentsDeepLinkSettingsUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Default template settings updated: {0}.
         /// </summary>
         public static string DocumentsDefaultTemplatesSettingsUpdated {
             get {
                 return ResourceManager.GetString("DocumentsDefaultTemplatesSettingsUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File extension display settings updated.
+        /// </summary>
+        public static string DocumentsDisplayFileExtensionUpdated {
+            get {
+                return ResourceManager.GetString("DocumentsDisplayFileExtensionUpdated", resourceCulture);
             }
         }
         
@@ -907,6 +925,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to New file name settings updated.
+        /// </summary>
+        public static string DocumentsKeepNewFileNameSettingsUpdated {
+            get {
+                return ResourceManager.GetString("DocumentsKeepNewFileNameSettingsUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Overwriting Settings Updated.
         /// </summary>
         public static string DocumentsOverwritingSettingsUpdated {
@@ -921,6 +948,15 @@ namespace ASC.AuditTrail {
         public static string DocumentsSettingsModule {
             get {
                 return ResourceManager.GetString("DocumentsSettingsModule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Quick actions settings updated.
+        /// </summary>
+        public static string DocumentsShowQuickActionsUpdated {
+            get {
+                return ResourceManager.GetString("DocumentsShowQuickActionsUpdated", resourceCulture);
             }
         }
         
