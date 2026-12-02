@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Einstellungen der Formate beim Hochladen wurden aktualisiert</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Einstellungen zum Öffnen von Dateien auf Mobilgeräten wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Einstellungen zur Anzeige der Dateierweiterung wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Einstellungen für den Namen neuer Dateien wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Einstellungen für Schnellaktionen wurden aktualisiert</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Herunterladen</value>
   </data>

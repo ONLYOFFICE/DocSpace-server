@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Nahrávanie aktualizovaného nastavenia formátov</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Nastavenia otvárania súborov na mobile boli aktualizované</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Nastavenia zobrazenia prípony súboru boli aktualizované</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Nastavenia názvu nového súboru boli aktualizované</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Nastavenia rýchlych akcií boli aktualizované</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Stiahnuť</value>
   </data>

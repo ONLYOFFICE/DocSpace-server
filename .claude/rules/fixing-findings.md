@@ -79,7 +79,12 @@ paths around it. Before a fix is handed back:
      3), the review ends there: its remarks and questions are fixed with the
      batch check, or written under Known limitations (point 11), and no further review round runs for
      them. A check that could not run or a product decision the author cannot take is handed back as
-     an open item that names who can close it, not left out.
+     an open item that names who can close it, not left out. After that point the branch is not sent
+     back for review because of its remarks: a fix that does not change what product code does gets the
+     batch check only, and a fix of a text deletes or narrows the wrong sentence instead of writing a
+     new explanation. A remark fix that changes the behaviour of product code or adds a new kind of state
+     goes to the §7 re-check of its diff like any other code (`review-branch` §7 "First decide whether
+     there is a round at all", point 11).
    - **After a batch that fixed a blocker** — a review round's, a self-review's or a hand-over check's —
      offer the §7 re-check with its fresh reviewer (`review-branch` §7). What it finds is fixed in one
      more batch with the batch check; one more §7 only when it found a blocker again. When the code a
