@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ASC.Files.Tests" />
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
   </ItemGroup>
   <ItemGroup>
 

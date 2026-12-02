@@ -706,6 +706,23 @@ fixes. The gate still compares the whole branch to its base. If the previous rev
 uncommitted changes, use its recorded tree as the diff baseline. If the reviewed state cannot be
 identified or the commit is no longer an ancestor, establish the boundary or run a full review.
 
+**First decide whether there is a round at all**, so text fixes do not start new rounds of text findings.
+
+- **Nothing changed** since the reviewed sha (the scan's "Changes since the previous review" is empty,
+  the tree is clean): answer in one line that nothing changed and the verdict stands. No agent, no report.
+- **The review has ended** (point 10) and the new commits only answer its remarks or questions
+  without changing what product code does (texts, specs, tests, a rename, a log message): no round.
+  Run the scan with `--gate` and read the batch diff yourself against the remarks it answers. Report
+  only a blocker or a rule violation; a remark about a text the batch wrote is one line for the
+  author, not a numbered item, and starts nothing. A batch that changes the behaviour of product code
+  or adds a new kind of state (a copy, a cache entry, a lock, a fallback, a retry) is a round, also
+  when it answers a remark: points 1-10 over its diff, with the fresh reviewer of point 3.
+- **A batch of texts only that removes or narrows statements** (no code, and no new number, absolute
+  word, window or statement about a library): no fresh reviewer and no matrix M12. Check that each
+  removed statement is gone and the gate passes.
+
+Everything else is a round: points 1-10 below.
+
 1. For **each** previous item, read the current code at its place and classify: **Fixed**
    (how, with `path:line`), **Partially fixed**, **Not fixed**, or **Withdrawn** with the evidence of
    point 5. Do not trust the commit message
@@ -772,7 +789,13 @@ identified or the commit is no longer an ancestor, establish the boundary or run
     violation left open or new, the review ends:
     say so in the report. The remaining remarks and questions are the author's to fix with the batch
     check or to write under Known limitations; no further re-check runs for them
-    (`fixing-findings.md` §6).
+    (`fixing-findings.md` §6). A later request to review the same branch again goes through "First
+    decide whether there is a round at all" above; say which case applies instead of starting a round.
+11. **When the reviewer is asked to fix.** The edit removes or narrows the wrong statement; it adds
+    none of its own (a reason, a window, a number, how a library behaves). A commit message the reviewer
+    proposes says what the diff changes and nothing more. The reviewer never commits, amends, resets or
+    pushes: it proposes the message and waits for the user's explicit word for that git command, asked
+    separately from the edit. An explanation the fix adds is a new statement for the next check to verify.
 
 ## 8. Report
 
