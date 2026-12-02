@@ -1590,4 +1590,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Das Webhook-Ziel ist kein vorhandener Benutzer oder keine vorhandene Gruppe</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

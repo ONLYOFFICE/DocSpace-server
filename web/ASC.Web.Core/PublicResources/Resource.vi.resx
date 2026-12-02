@@ -1590,4 +1590,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Đích của webhook không phải là người dùng hoặc nhóm hiện có</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

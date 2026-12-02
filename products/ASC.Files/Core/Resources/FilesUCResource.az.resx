@@ -148,7 +148,7 @@
     <value>Şəxsi</value>
   </data>
   <data name="PrivacyRoom" xml:space="preserve">
-    <value>Şəxsi Otaq</value>
+    <value>Şəxsi otaq</value>
   </data>
   <data name="ProjectFiles" xml:space="preserve">
     <value>Layihə sənədləri</value>
@@ -176,5 +176,8 @@
   </data>
   <data name="Forms" xml:space="preserve">
     <value>Formalar</value>
+  </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Şəxsi</value>
   </data>
 </root>

@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>该服务器已添加到代理中</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>所选模型在此提供商处不可用。请选择其他模型或提供商</value>
+  </data>
 </root>

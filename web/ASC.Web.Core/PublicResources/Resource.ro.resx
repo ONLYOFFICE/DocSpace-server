@@ -1590,4 +1590,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Ținta webhook-ului nu este un utilizator sau un grup existent</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

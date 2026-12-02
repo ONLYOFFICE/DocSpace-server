@@ -2059,4 +2059,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Aktion erforderlich: Automatisches Aufladen ist für Ihre ${LetterLogoText} Wallet nicht verfügbar</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privater Raum</value>
+  </data>
 </root>

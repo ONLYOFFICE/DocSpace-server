@@ -652,4 +652,10 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Numele abilității trebuie să aibă între 1 și 64 de caractere, să conțină doar litere mici, cifre și cratime simple și nu poate începe sau se termina cu o cratimă</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Serverul de documente conectat la acest portal nu poate funcționa cu fișiere criptate</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>O cameră privată nu poate fi creată pe un spațiu de stocare terț</value>
+  </data>
 </root>

@@ -1356,4 +1356,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Tika mēģināts atkārtoti piegādāt tīmekļa āķi: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Akcijas kods lietots: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Failu atslēgas izsniegtas “{0}” lietotājiem: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privāta telpa</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Failu atslēgas telpā “{0}” noņemtas lietotājiem: {1}</value>
+  </data>
 </root>

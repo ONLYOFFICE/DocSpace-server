@@ -1590,4 +1590,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Cíl webhooku není existující uživatel ani skupina</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

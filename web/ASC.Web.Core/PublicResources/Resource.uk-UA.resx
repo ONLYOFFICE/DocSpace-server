@@ -1407,9 +1407,6 @@
   <data name="ConsumersNextcloudDescription" xml:space="preserve">
     <value>Увійдіть до свого робочого простору за допомогою облікового запису Nextcloud</value>
   </data>
-  <data name="AccountingCustomerOperationAgent" xml:space="preserve">
-    <value>Агент</value>
-  </data>
   <data name="AccountingCustomerOperationServiceDesc_chat" xml:space="preserve">
     <value>Чат</value>
   </data>
@@ -1592,5 +1589,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Цільовий об'єкт вебхука не є наявним користувачем або групою</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

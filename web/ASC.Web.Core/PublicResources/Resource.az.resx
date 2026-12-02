@@ -1590,4 +1590,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook hədəfi mövcud istifadəçi və ya qrup deyil</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

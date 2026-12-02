@@ -652,4 +652,10 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Назив вештине мора да има од 1 до 64 знака, да садржи само мала слова, цифре и појединачне цртице и не сме да почиње или да се завршава цртицом</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Сервер докумената повезан са овим порталом не може да ради са шифрованим фајловима</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Приватна соба не може да се креира на спољном складишту</value>
+  </data>
 </root>
