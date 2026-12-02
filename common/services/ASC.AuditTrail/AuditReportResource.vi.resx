@@ -154,7 +154,7 @@
     <value>Agent đã được đổi tên: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Các Agent</value>
+    <value>Trò chuyện AI</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Nhà cung cấp AI đã được tạo: {0}</value>
@@ -1345,13 +1345,31 @@
     <value>Đã tắt ứng dụng: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Đã liên kết phòng với dự án AI {0}: [{1}]</value>
+    <value>Đã liên kết bộ kỹ năng và cơ sở kiến thức với tác nhân AI {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Đã hủy liên kết phòng khỏi dự án AI {0}: [{1}]</value>
+    <value>Đã hủy liên kết bộ kỹ năng và cơ sở kiến thức khỏi tác nhân AI {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Đã thay đổi mô hình AI của dự án AI {0} thành {1}</value>
+    <value>Đã thay đổi mô hình AI của tác nhân AI {0} thành {1}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được tạo</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được xóa</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được đổi tên: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Bộ kỹ năng đã được tạo</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Bộ kỹ năng đã được xóa</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Bộ kỹ năng đã được đổi tên: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Đã thử gửi lại webhook: {0}</value>

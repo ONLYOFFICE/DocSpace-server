@@ -154,7 +154,7 @@
     <value>Aģents pārdēvēts: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Aģenti</value>
+    <value>MI-Čats</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>MI nodrošinātājs izveidots: {0}</value>
@@ -1345,13 +1345,31 @@
     <value>Lietotne atspējota: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Telpas piesaistītas MI projektam {0}: [{1}]</value>
+    <value>Prasmju kopas un zināšanu bāzes piesaistītas MI aģentam {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Telpas atsaistītas no MI projekta {0}: [{1}]</value>
+    <value>Prasmju kopas un zināšanu bāzes atsaistītas no MI aģenta {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>MI projekta {0} AI modelis nomainīts uz {1}</value>
+    <value>MI aģenta {0} AI modelis nomainīts uz {1}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Zināšanu bāze izveidota</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Zināšanu bāze dzēsta</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Zināšanu bāze pārdēvēta: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Prasmju kopa izveidota</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Prasmju kopa dzēsta</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Prasmju kopa pārdēvēta: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Tika mēģināts atkārtoti piegādāt tīmekļa āķi: {0}</value>

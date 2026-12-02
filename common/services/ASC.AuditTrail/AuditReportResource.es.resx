@@ -154,7 +154,7 @@
     <value>Agente renombrado: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agentes</value>
+    <value>Chat con IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Proveedor de IA creado: {0}</value>
@@ -1345,13 +1345,31 @@
     <value>Aplicación desactivada: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Salas vinculadas al proyecto de IA {0}: [{1}]</value>
+    <value>Conjuntos de habilidades y bases de conocimientos vinculados al agente de IA {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Salas desvinculadas del proyecto de IA {0}: [{1}]</value>
+    <value>Conjuntos de habilidades y bases de conocimientos desvinculados del agente de IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modelo de IA del proyecto de IA {0} cambiado a {1}</value>
+    <value>Modelo de IA del agente de IA {0} cambiado a {1}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Base de conocimientos creada</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Base de conocimientos eliminada</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Base de conocimientos renombrada: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Conjunto de habilidades creado</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Conjunto de habilidades eliminado</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Conjunto de habilidades renombrado: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega del webhook reintentada: {0}</value>
