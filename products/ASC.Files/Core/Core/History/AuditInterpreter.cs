@@ -125,6 +125,8 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.RoomCoverChanged, _roomLogoChangedInterpreter },
         { (int)MessageAction.RoomIndexExportSaved, new RoomIndexExportSavedInterpreter() },
         { (int)MessageAction.RoomInviteResend, new RoomInviteResendInterpreter() },
+        { (int)MessageAction.AgentCreated, _roomCreateInterpreter },
+        { (int)MessageAction.AgentRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.SkillSetCreated, _roomCreateInterpreter },
         { (int)MessageAction.SkillSetRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.KnowledgeBaseCreated, _roomCreateInterpreter },

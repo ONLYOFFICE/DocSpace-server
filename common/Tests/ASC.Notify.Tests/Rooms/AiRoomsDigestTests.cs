@@ -66,6 +66,41 @@ public class AiRoomsDigestTests
         text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{title}</a> - <b>");
     }
 
+    /// <summary>
+    /// The created event of an AI project deleted before the digest was built is left out, for a DocSpace admin too,
+    /// while that of a deleted ordinary room is listed. The events are written by <see cref="FilesMessageService"/>,
+    /// which gives the digest the type of the room once the room itself is gone.
+    /// </summary>
+    [Fact]
+    public async Task CreatedEventOfDeletedAiProject_IsLeftOut()
+    {
+        using var scope = await OpenScopeAsync();
+
+        var actor = await CreateMemberAsync(scope);
+        var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
+        var room = NewFolder(scope, FolderType.CustomRoom, await globalFolder.GetFolderVirtualRooms(), actor.Id);
+        var project = NewFolder(scope, FolderType.AiProjectRoom, await globalFolder.GetFolderAiHubAsync(), actor.Id);
+
+        var securityContext = scope.Services.GetRequiredService<SecurityContext>();
+        await securityContext.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, actor.Id);
+
+        var filesMessageService = scope.Services.GetRequiredService<FilesMessageService>();
+        await filesMessageService.SendAsync(MessageAction.RoomCreated, room, MessageInitiator.System, room.Title);
+        await filesMessageService.SendAsync(MessageAction.AgentCreated, project, MessageInitiator.System, project.Title);
+
+        await securityContext.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, scope.Tenant.OwnerId);
+
+        var dates = await WaitForAuditEventsAsync(scope, [room.Id, project.Id]);
+        dates.Should().HaveCount(2);
+        dates.Select(d => d.Date).Distinct().Should().ContainSingle();
+
+        var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
+            .GetAuditEventsAsync(dates[0].Date.AddDays(1), scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
+
+        activities.Should().ContainSingle(a => a.RoomTitle == room.Title);
+        activities.Should().NotContain(a => a.RoomTitle == project.Title);
+    }
+
     [Theory]
     [InlineData(MessageAction.SkillSetRenamed, "renamed the skill set")]
     [InlineData(MessageAction.KnowledgeBaseRenamed, "renamed the knowledge base")]
@@ -105,6 +140,45 @@ public class AiRoomsDigestTests
         });
 
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>A room that is not stored, as one deleted after its created event was written.</summary>
+    private static Folder<int> NewFolder(LetterScope scope, FolderType type, int parentId, Guid createBy)
+    {
+        var id = NewId();
+
+        var folder = scope.Services.GetRequiredService<Folder<int>>();
+        folder.Id = id;
+        folder.ParentId = parentId;
+        folder.FolderType = type;
+        folder.Title = $"Digest {id}";
+        folder.CreateBy = createBy;
+
+        return folder;
+    }
+
+    /// <summary>The dates of the audit events of the targets, once each of them has one or the deadline has passed.</summary>
+    private static async Task<List<DateTime>> WaitForAuditEventsAsync(LetterScope scope, int[] targets)
+    {
+        var keys = targets.Select(t => t.ToString(CultureInfo.InvariantCulture)).ToList();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            await using var context = await scope.Services.GetRequiredService<IDbContextFactory<MessagesContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+
+            var dates = await context.AuditEvents
+                .Where(e => e.TenantId == scope.Tenant.Id && keys.Contains(e.Target))
+                .Select(e => e.Date)
+                .ToListAsync(TestContext.Current.CancellationToken);
+
+            if (dates.Count >= targets.Length || DateTime.UtcNow >= deadline)
+            {
+                return dates;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
     }
 
     private static async Task<LetterScope> OpenScopeAsync()

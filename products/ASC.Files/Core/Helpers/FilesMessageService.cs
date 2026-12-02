@@ -391,6 +391,11 @@ public class FilesMessageService(
             desc.PrivateTitles = GetPrivateTitles(entry, parents, oldTitle);
         }
 
+        if (entry is Folder<int> folderEntry)
+        {
+            desc.Type = (int)folderEntry.FolderType;
+        }
+
         if (!HistoryService.TrackedActions.Contains(action))
         {
             return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), null);
@@ -437,12 +442,6 @@ public class FilesMessageService(
         desc.ParentType = parentType.HasValue
             ? (int)parentType.Value
             : (int)parent.FolderType;
-
-        if (entry.FileEntryType == FileEntryType.Folder)
-        {
-            var f = entry as Folder<int>;
-            desc.Type = (int)f.FolderType;
-        }
 
         return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), references);
     }

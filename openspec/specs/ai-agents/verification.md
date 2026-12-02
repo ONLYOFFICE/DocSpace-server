@@ -522,6 +522,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | **Activity digests leave out AI projects** |  |  |
 | Activity digests (scenario): the decision by room type | `CoreTests/DocSpaceHelperAnnouncementTests.cs:59,74` | TEST-CONFIRMED |
 | Activity digests (scenario): the decision is applied to every digest event of a room | `products/ASC.Files/Core/Configuration/ProductEntryPoint.cs` (`GetAuditEventsAsync`, call of `ReportsActivityInDigest`) | CODE-ONLY |
+| Activity digests (scenario): the created event of a project deleted before the daily digest, written by `FilesMessageService`, is left out for a DocSpace admin, that of a deleted ordinary room is listed | `common/Tests/ASC.Notify.Tests/Rooms/AiRoomsDigestTests.cs::CreatedEventOfDeletedAiProject_IsLeftOut` | TEST-CONFIRMED |
 | **Deleting a thread of a project** |  |  |
 | Gone at once (scenario) | `T/ThreadDeletionTests/ThreadDeletionTests.cs:41,61` | TEST-CONFIRMED |
 | Files removed by the background pass; other thread of the project; project deleted afterwards (scenarios) | `T/ThreadDeletionTests/ThreadDeletionTests.cs:90,111,135` | TEST-CONFIRMED |

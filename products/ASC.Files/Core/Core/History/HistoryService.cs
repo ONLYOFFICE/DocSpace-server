@@ -112,6 +112,8 @@ public class HistoryService(
         MessageAction.FormPartiallyFilled,
         MessageAction.FormCompletelyFilled,
         MessageAction.FormStopped,
+        MessageAction.AgentCreated,
+        MessageAction.AgentRenamed,
         MessageAction.SkillSetCreated,
         MessageAction.SkillSetRenamed,
         MessageAction.KnowledgeBaseCreated,
