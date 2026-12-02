@@ -342,6 +342,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Janë përditësuar cilësimet e formateve të ngarkimit</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Cilësimet e hapjes së skedarëve në celular u përditësuan</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Cilësimet e shfaqjes së prapashtesës së skedarit u përditësuan</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Cilësimet e emrit të skedarëve të rinj u përditësuan</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Cilësimet e veprimeve të shpejta u përditësuan</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Shkarkoni</value>
   </data>

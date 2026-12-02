@@ -140,6 +140,20 @@ public class QuotaSocketManager(
         await MakeRequest("logout-session", new { room = $"{tenantId}-{userId}", loginEventId, redirectUrl });
     }
 
+    /// <summary>
+    /// The user changed how documents open in a mobile browser (<c>PUT api/2.0/files/deepLinkHandlingMode</c>). The
+    /// setting is the user's own, so the event goes to all of that user's connections, the calling tab included, in
+    /// the private room <c>{tenantId}-private-{userId}</c> that the socket service alone puts a connection into. The
+    /// event carries no mode: a client re-reads <c>GET api/2.0/files/settings</c>, so two changes whose events arrive
+    /// out of order still leave it on the stored mode.
+    /// </summary>
+    public async Task ChangeDeepLinkHandlingModeAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId }, tenantId);
+    }
+
     public async Task ChangeAiConfigAsync()
     {
         var room = GetQuotaRoom();

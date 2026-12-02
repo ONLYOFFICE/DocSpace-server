@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Վերբեռնման ձևաչափերի կարգավորումները թարմացվել են</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Բջջայինում ֆայլերի բացման կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Ֆայլի ընդլայնման ցուցադրման կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Նոր ֆայլի անվան կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Արագ գործողությունների կարգավորումները թարմացվել են</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Ներբեռնել</value>
   </data>

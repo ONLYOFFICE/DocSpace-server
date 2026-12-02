@@ -53,7 +53,7 @@ import type { JsonObject } from "../narrow.js";
 import { getOnlyofficeFileType } from "./onlyofficeFileType.js";
 import logger from "../log.js";
 import { uploadThreadArtifact } from "./threadFiles.js";
-import { copyManyIntoProject, removeUnsentFromProject } from "./projectAttachments.js";
+import { copyManyIntoProject } from "./projectAttachments.js";
 import type { AttachmentsStorage, Attachment } from "@onlyoffice/ai-chat/core";
 import { clientFault } from "../httpErrors.js";
 import { listAnswer, mapped, namesNoEntity, UpstreamShapeError } from "./upstreamShape.js";
@@ -882,7 +882,6 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
   }
 
   async delete(id: string): Promise<void> {
-    const entryIds = await this.entryIdsOf([id]);
     try {
       await aiService.delete(`${PATH}/${encodeURIComponent(id)}`);
     } catch (err) {
@@ -891,30 +890,13 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
       }
       throw err;
     }
-    await removeUnsentFromProject(entryIds);
   }
 
   async deleteMany(ids: string[]): Promise<void> {
     if (ids.length === 0) {
       return;
     }
-    const entryIds = await this.entryIdsOf(ids);
     await aiService.delete(PATH, { body: { ids } });
-    await removeUnsentFromProject(entryIds);
-  }
-
-  /**
-   * The DocSpace files the records name, read before they are deleted, for
-   * {@link removeUnsentFromProject}. A read the AI service fails fails the
-   * delete with it, before anything is deleted: the delete would meet the
-   * same service, and the caller retries the whole.
-   */
-  private async entryIdsOf(ids: string[]): Promise<string[]> {
-    const records = await this.readRecords(ids);
-    return records.flatMap((record) => {
-      const entryId = record?.path?.split("/", 1)[0];
-      return entryId ? [entryId] : [];
-    });
   }
 
   async deleteByMessage(messageId: string): Promise<void> {

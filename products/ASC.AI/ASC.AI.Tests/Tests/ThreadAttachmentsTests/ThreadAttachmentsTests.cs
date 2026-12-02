@@ -180,7 +180,7 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     }
 
     [Fact]
-    public async Task Copy_TheSameFileTwice_KeepsBothCopies()
+    public async Task Copy_TheSameFileTwice_KeepsBothCopiesUnderTheSourceTitle()
     {
         var projectId = await CreateProjectAsync();
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
@@ -189,7 +189,8 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
         var second = await CopyAsync(projectId, source.Id, FileConflictResolveType.Overwrite);
 
         second.Id.Should().NotBe(first.Id);
-        second.Title.Should().NotBe(first.Title);
+        first.Title.Should().Be("notes.txt");
+        second.Title.Should().Be("notes.txt");
     }
 
     [Fact]

@@ -164,6 +164,11 @@ module.exports = (files) => {
     res.end();
   });
 
+  router.post("/change-deep-link-handling-mode", (req, res) => {
+    files.changeDeepLinkHandlingMode(req.body);
+    res.end();
+  });
+
   router.post("/change-my-type", (req, res) => {
     files.changeMyType(req.body);
     res.end();

@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Έγινε ενημέρωση ρυθμίσεων μορφοτύπων μεταφόρτωσης</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις ανοίγματος αρχείων σε κινητές συσκευές ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις εμφάνισης επέκτασης αρχείου ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις ονόματος νέου αρχείου ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις γρήγορων ενεργειών ενημερώθηκαν</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Λήψη</value>
   </data>

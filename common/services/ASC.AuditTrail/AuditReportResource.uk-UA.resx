@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Параметри завантаження форматів оновлено</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Налаштування відкриття файлів на мобільних пристроях оновлено</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Налаштування відображення розширення файлів оновлено</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Налаштування назви нових файлів оновлено</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Налаштування швидких дій оновлено</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Завантажити</value>
   </data>
