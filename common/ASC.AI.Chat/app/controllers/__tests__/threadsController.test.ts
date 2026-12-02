@@ -165,3 +165,42 @@ describe("threadsController.openOrCreate creating from the first message (Bug 82
     expect(markedBeforeRead).toBe(true);
   });
 });
+
+describe("a thread in an AI project runs on the project's model (Bug 82915)", () => {
+  const project = { canChat: true, profileAvailable: true, effectiveProfileId: "p-project" };
+  const projectProfile = { id: "p-project", name: "Project model" };
+
+  beforeEach(() => {
+    readAiProjectChatContext.mockResolvedValue(project);
+    readById.mockImplementation(async (id: string) =>
+      id === "p-project" ? projectProfile : profile,
+    );
+  });
+
+  it("threads/create stores the project's model instead of the profileId sent", async () => {
+    await run("create", { title: "T", profileId: "p1", entityId: "12" });
+    expect(engine.create).toHaveBeenCalledWith({
+      title: "T",
+      profileId: "p-project",
+      entityId: "12",
+    });
+  });
+
+  it("threads/create keeps the caller's profile outside a project", async () => {
+    readAiProjectChatContext.mockResolvedValue(undefined);
+    await run("create", { title: "T", profileId: "p1" });
+    expect(engine.create).toHaveBeenCalledWith({ title: "T", profileId: "p1" });
+  });
+
+  it("open-or-create creates the thread and its title on the project's model", async () => {
+    await run("openOrCreate", {
+      profile: { id: "p1" },
+      profileId: "p1",
+      entityId: "12",
+      firstMessage: "hi",
+    });
+    expect(engine.openOrCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ profile: projectProfile, profileId: "p-project" }),
+    );
+  });
+});

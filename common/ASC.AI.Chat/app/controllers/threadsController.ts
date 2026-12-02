@@ -151,10 +151,14 @@ interface CreateBody {
 //  2. A live profile must be resolvable — an explicit `profileId` that exists,
 //     or the `Chat` assignment for the scope — otherwise there is no model to
 //     run the thread against, so reject with 404.
+// Answers the profile id the thread must be stored with: inside an AI project
+// it is the project's model, whatever the caller sent (Bug 82915 — a foreign
+// profileId is ignored, as the round would be pinned to the project model
+// anyway); `undefined` elsewhere, where the caller's profile stands.
 export async function assertThreadCreatable(
   entityId: string | undefined,
   profileId: string | undefined,
-): Promise<void> {
+): Promise<string | undefined> {
   await assertEntityAccessible(entityId);
   // Inside an AI project only its owner, Project managers and Members may
   // chat; the project's model is what the round will use.
@@ -164,7 +168,7 @@ export async function assertThreadCreatable(
       throw clientFault(403, "You cannot chat in this AI project");
     }
     if (project.profileAvailable && project.effectiveProfileId) {
-      return;
+      return project.effectiveProfileId;
     }
     throw clientFault(409, "The model of this AI project is not available");
   }
@@ -173,12 +177,12 @@ export async function assertThreadCreatable(
   // resolution instead of relaying an opaque error (Bug 83045). A lookup
   // that fails any other way is the service failing, and is passed on.
   if (profileId && (await readStoredProfile(profileId))) {
-    return;
+    return undefined;
   }
   // A chat slot whose profile is gone is no profile, not a server failure.
   const resolved = await resolveOrNull(ActionType.Chat, entityId);
   if (resolved?.profile) {
-    return;
+    return undefined;
   }
   throw clientFault(404, "no AI profile is available for this thread");
 }
@@ -221,8 +225,8 @@ interface UpdateMessageBody {
 export const threadsController = {
   create: asyncHandler<CreateBody>(async (req, res) => {
     await assertAiAccess();
-    await assertThreadCreatable(req.body?.entityId, req.body?.profileId);
-    const thread = await engine.create(req.body);
+    const pinned = await assertThreadCreatable(req.body?.entityId, req.body?.profileId);
+    const thread = await engine.create(pinned ? { ...req.body, profileId: pinned } : req.body);
     res.json(thread);
   }),
 
@@ -259,15 +263,28 @@ export const threadsController = {
     // entry.
     await primeSourceMeta(getString(body, "entityId"));
     // Only the id of the sent profile is trusted (see storedProfile.ts).
-    const profile = await resolveStoredProfile(body.profile);
+    let profile = await resolveStoredProfile(body.profile);
+    let profileId = getString(body, "profileId");
     // Without a threadId this creates a thread, so it is gated as
     // threads/create is: inside an AI project only those who may chat in it
-    // get one, and only while its model is available. Opening a thread that
-    // exists is left to the storage, which answers the caller's own threads.
+    // get one, only while its model is available, and on that model (the
+    // title included), whatever profile was sent (Bug 82915). Opening a
+    // thread that exists is left to the storage, which answers the caller's
+    // own threads.
     if (!getString(body, "threadId")) {
-      await assertThreadCreatable(getString(body, "entityId"), profile.id);
+      const pinned = await assertThreadCreatable(getString(body, "entityId"), profile.id);
+      if (pinned) {
+        if (pinned !== profile.id) {
+          profile = await resolveStoredProfile({ id: pinned });
+        }
+        profileId = pinned;
+      }
     }
-    const result = await engine.openOrCreate({ ...(body as OpenOrCreateInput), profile });
+    const result = await engine.openOrCreate({
+      ...(body as OpenOrCreateInput),
+      profile,
+      ...(profileId === undefined ? {} : { profileId }),
+    });
     res.json(result);
   }),
 
