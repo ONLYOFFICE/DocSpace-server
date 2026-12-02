@@ -104,7 +104,8 @@ Guest) SHALL receive it without a `profileUrl`.
 The system SHALL write a history entry for a fixed set of tracked actions and for no others; an audit
 event whose action is not tracked SHALL never appear in an entry history even when it references the
 entry. The entry is written by the initiator of the action. The tracked set covers files, folders, room
-lifecycle and settings, room links, room members, forms (see `form-filling-workflow`) and AI agents.
+lifecycle and settings, room links, room members, forms (see `form-filling-workflow`), AI agents, skill sets
+and knowledge bases; an AI project and the entries inside it have no history.
 
 #### Scenario: The complete tracked set
 
@@ -115,7 +116,7 @@ lifecycle and settings, room links, room members, forms (see `form-filling-workf
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
 - **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
-- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (also written for an AI project), the skill set actions `SkillSetCreated` and `SkillSetRenamed` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated` and `KnowledgeBaseRenamed` (a Knowledge room)
+- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated` and `SkillSetRenamed` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated` and `KnowledgeBaseRenamed` (a Knowledge room)
 
 #### Scenario: Room creation, rename, archive and restore
 

@@ -192,7 +192,7 @@ public class WebhookAiChatEventsTests(
     }
 
     [Fact]
-    public async Task UnlinkingSources_RaisesAgentUpdatedForTheProject()
+    public async Task UnlinkingSources_RaisesAgentUpdatedForTheProject_OnlyWhenARoomIsUnlinked()
     {
         // Arrange
         await PlantAiProfileAsync();
@@ -207,9 +207,14 @@ public class WebhookAiChatEventsTests(
         // Act
         await _filesClient.Authenticate(Owner);
         await _roomsAiApi.UnlinkProjectSourcesAsync(projectId, new UnlinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        var unlinked = await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1);
+
+        await _roomsAiApi.UnlinkProjectSourcesAsync(projectId, new UnlinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        await RaiseControlEventAsync(subscription.Id);
 
         // Assert
-        (await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1)).Should().Be(1, "unlinking a room changes the agent");
+        unlinked.Should().Be(1, "unlinking a room changes the agent");
+        (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "unlinking a room that is not linked changes nothing");
     }
 
     [Fact]

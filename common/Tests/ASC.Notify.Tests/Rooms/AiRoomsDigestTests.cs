@@ -35,9 +35,8 @@ namespace ASC.Notify.Tests.Rooms;
 
 /// <summary>
 /// The daily feed digest names a skill set (an Instructions room) and a knowledge base (a Knowledge room) as such and
-/// links them to the AI rooms section, not to Rooms. The created events are read from the audit trail the way
-/// <c>ProductEntryPoint.GetAuditEventsAsync</c> reads them; a rename is listed only for a member of a stored room, so
-/// its line is built from an activity directly.
+/// links them to the AI rooms section, not to Rooms. The events are read from the audit trail the way
+/// <c>ProductEntryPoint.GetAuditEventsAsync</c> reads them; a created event is listed for a DocSpace admin only.
 /// </summary>
 public class AiRoomsDigestTests
 {
@@ -64,6 +63,9 @@ public class AiRoomsDigestTests
 
         scope.Services.GetRequiredService<StudioWhatsNewNotify>().TryGetUserActivityText(activity, out var text).Should().BeTrue();
         text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{title}</a> - <b>");
+
+        var member = await CreateMemberAsync(scope);
+        (await DigestOfAsync(scope, member, scheduleDate)).Should().NotContain(a => a.RoomTitle == title);
     }
 
     /// <summary>
@@ -101,31 +103,78 @@ public class AiRoomsDigestTests
         activities.Should().NotContain(a => a.RoomTitle == project.Title);
     }
 
+    /// <summary>
+    /// A rename of a skill set or a knowledge base reaches a manager of the room with its text and the link to the AI
+    /// rooms section, and neither a member who may only read the room nor a member outside it. The room and its members
+    /// are stored, and each digest is read as the recipient, as <see cref="StudioWhatsNewNotify"/> reads it.
+    /// </summary>
     [Theory]
-    [InlineData(MessageAction.SkillSetRenamed, "renamed the skill set")]
-    [InlineData(MessageAction.KnowledgeBaseRenamed, "renamed the knowledge base")]
-    public async Task RenamedActivity_NamesTheKindOfTheRoom(MessageAction action, string verb)
+    [InlineData(MessageAction.SkillSetRenamed, FolderType.InstructionsRoom, "renamed the skill set")]
+    [InlineData(MessageAction.KnowledgeBaseRenamed, FolderType.KnowledgeRoom, "renamed the knowledge base")]
+    public async Task RenamedEvent_ReachesAManagerOfTheRoom_NotAReaderOrAnOutsider(MessageAction action, FolderType roomType, string verb)
     {
         using var scope = await OpenScopeAsync();
 
         var actor = await CreateMemberAsync(scope);
-        var activity = new ActivityInfo
-        {
-            UserId = actor.Id,
-            Action = action,
-            Date = DateTime.UtcNow,
-            RoomUri = "https://portal.test/ai-rooms/1/filter?folder=1",
-            RoomTitle = "New title",
-            RoomOldTitle = "Old title"
-        };
+        var manager = await CreateMemberAsync(scope);
+        var reader = await CreateMemberAsync(scope);
+        var outsider = await CreateMemberAsync(scope);
+
+        var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
+        var room = NewFolder(scope, roomType, await globalFolder.GetFolderAiHubAsync(), actor.Id);
+        room.Id = 0;
+        room.Id = await scope.Services.GetRequiredService<IDaoFactory>().GetFolderDao<int>().SaveFolderAsync(room);
+
+        await ShareAsync(scope, room, actor.Id, manager.Id, FileShare.RoomManager);
+        await ShareAsync(scope, room, actor.Id, reader.Id, FileShare.Read);
+
+        var oldTitle = room.Title;
+        var newTitle = $"Renamed {room.Id}";
+        var scheduleDate = DateTime.UtcNow.Date.AddDays(Random.Shared.Next(400, 4000));
+
+        await AddAuditEventAsync(scope, actor.Id, action, scheduleDate.AddDays(-1).AddHours(12), room.Id, newTitle, roomType, oldTitle);
+
+        var managerActivities = await DigestOfAsync(scope, manager, scheduleDate);
+        var readerActivities = await DigestOfAsync(scope, reader, scheduleDate);
+        var outsiderActivities = await DigestOfAsync(scope, outsider, scheduleDate);
+
+        var activity = managerActivities.Should().ContainSingle(a => a.RoomTitle == newTitle).Subject;
+        activity.RoomUri.Should().Contain($"/ai-rooms/{room.Id}/filter?folder={room.Id}");
 
         scope.Services.GetRequiredService<StudioWhatsNewNotify>().TryGetUserActivityText(activity, out var text).Should().BeTrue();
-        text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <b>Old title</b> > <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">New title</a> - <b>");
+        text.Should().StartWith($"<b>{DisplayName(scope, actor)}</b> {verb}: <b>{oldTitle}</b> > <a href=\"{activity.RoomUri}\" style=\"color:#FF6F3D;\">{newTitle}</a> - <b>");
+
+        readerActivities.Should().NotContain(a => a.RoomTitle == newTitle);
+        outsiderActivities.Should().NotContain(a => a.RoomTitle == newTitle);
     }
 
-    private static async Task AddAuditEventAsync(LetterScope scope, Guid userId, MessageAction action, DateTime date, int roomId, string title, FolderType roomType)
+    private static async Task<List<ActivityInfo>> DigestOfAsync(LetterScope scope, UserInfo recipient, DateTime scheduleDate)
     {
-        var description = JsonSerializer.Serialize(new EventDescription<int> { RoomId = roomId, RoomTitle = title, Type = (int)roomType });
+        await scope.Services.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, recipient.Id);
+
+        var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
+            .GetAuditEventsAsync(scheduleDate, recipient.Id, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
+
+        return activities.ToList();
+    }
+
+    private static async Task ShareAsync(LetterScope scope, Folder<int> room, Guid owner, Guid subject, FileShare share)
+    {
+        await scope.Services.GetRequiredService<IDaoFactory>().GetSecurityDao<int>().SetShareAsync(new ASC.Files.Core.Security.FileShareRecord<int>
+        {
+            TenantId = scope.Tenant.Id,
+            EntryId = room.Id,
+            EntryType = FileEntryType.Folder,
+            SubjectType = ASC.Files.Core.Security.SubjectType.User,
+            Subject = subject,
+            Owner = owner,
+            Share = share
+        });
+    }
+
+    private static async Task AddAuditEventAsync(LetterScope scope, Guid userId, MessageAction action, DateTime date, int roomId, string title, FolderType roomType, string oldTitle = null)
+    {
+        var description = JsonSerializer.Serialize(new EventDescription<int> { RoomId = roomId, RoomTitle = title, RoomOldTitle = oldTitle, Type = (int)roomType });
 
         await using var context = await scope.Services.GetRequiredService<IDbContextFactory<MessagesContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
 
