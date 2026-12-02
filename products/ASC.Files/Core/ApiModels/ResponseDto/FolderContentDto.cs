@@ -164,6 +164,8 @@ public class FolderContentDtoHelper(
 
         var linkedProjectsCounts = await folderWrapperHelper.GetLinkedProjectsCountsAsync(folderItems.Entries.Append(folderItems.FolderInfo));
 
+        await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
+
         if (folderItems.ParentRoom is { FolderType: FolderType.VirtualDataRoom, SettingsIndexing: true })
         {
             var order = await breadCrumbsManager.GetBreadCrumbsOrderAsync(parentId);

@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -32,8 +32,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Files.Core.Log;
+
 internal static partial class FilesSettingsHelperLogger
 {
+    [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the links of private rooms were switched")]
+    public static partial void WarningPrivateRoomLinksSocketFailed(this ILogger<FilesSettingsHelper> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Could not announce the deep link handling mode {handlingMode} of user {userId}")]
     public static partial void WarningDeepLinkHandlingModeNotice(this ILogger logger, DeepLinkHandlingMode handlingMode, Guid userId, Exception exception);
 }

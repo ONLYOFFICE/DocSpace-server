@@ -639,13 +639,14 @@ public class SecurityController(
 
     /// <remarks>
     /// Replaces the list of external domains that the Content Security Policy of the portal trusts. It returns the
-    /// stored list and the policy header of the portal. Send the complete list in `domains`. An empty or
-    /// omitted list restores the built-in policy of the portal. Every domain becomes an allowed source for scripts,
-    /// styles, images, fonts, frames, media, and connections. Requires the EditPortalSettings permission, which the
-    /// portal owner and DocSpace admins have. Other callers get 403. The call changes data for the whole portal, and
-    /// you can repeat it with the same body. The call returns 400 for an unreadable body, an invalid address, or an
-    /// entry with non-ASCII characters. It then saves nothing. It also returns 403 if the built header is larger than
-    /// the installation allows, 15 KB by default. To read the current policy, use `GET api/2.0/security/csp`.
+    /// stored list and the policy header of the portal. It also returns the value for the page of a private item's
+    /// link. Send the complete list in `domains`. An empty or omitted list restores the built-in policy of the portal.
+    /// Every domain becomes an allowed source for scripts, styles, images, fonts, frames, media, and connections.
+    /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get
+    /// 403. The call changes data for the whole portal, and you can repeat it with the same body. The call returns 400
+    /// for an unreadable body, an invalid address, or an entry with non-ASCII characters. It then saves nothing. It
+    /// also returns 403 if the built header is larger than the installation allows, 15 KB by default. To read the
+    /// current policy, use `GET api/2.0/security/csp`.
     /// </remarks>
     /// <summary>
     /// Configure CSP settings
@@ -676,22 +677,29 @@ public class SecurityController(
 
         var header = await cspSettingsHelper.SaveAsync(request.Domains);
 
-        return new CspDto { Domains = request.Domains, Header = header };
+        return new CspDto
+        {
+            Domains = request.Domains,
+            Header = header,
+            PrivateLinkHeader = await cspSettingsHelper.CreateHeaderAsync(request.Domains, privateLink: true)
+        };
     }
 
     /// <remarks>
     /// Returns the Content Security Policy of the portal, with the allowed external domains and the full header
-    /// value. Anyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged
+    /// value. It also returns `privateLinkHeader`. That narrower value is for the page of a private item's link.
+    /// Anyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged
     /// policy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly
     /// as you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the
     /// `asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.
     /// A personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would
     /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
     /// 304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over
-    /// the size limit returns 403. The `domains` field stays the portal's list. The list call
+    /// the size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call
     /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to
     /// `POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.
-    /// To change the allowed domains, use `POST api/2.0/security/csp`.
+    /// To change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings
+    /// permission.
     /// </remarks>
     /// <summary>
     /// Get CSP settings
@@ -780,7 +788,8 @@ public class SecurityController(
         return new CspDto
         {
             Domains = settings.Domains ?? [],
-            Header = header
+            Header = header,
+            PrivateLinkHeader = await cspSettingsHelper.CreateHeaderAsync(settings.Domains, privateLink: true)
         };
     }
 
