@@ -152,8 +152,13 @@ reach the accounting service.
 
 #### Scenario: Bonus columns in the report files
 
-- **WHEN** the operations report or the service usage report is built
-- **THEN** the operations file has "Credit (bonuses)" and "Debit (bonuses)" columns and the usage file a "Debit (bonuses)" column, each the bonus part of the amount next to it
+- **WHEN** the operations report is built without a name in `serviceName` (omitted, an empty list, or only empty names), or the service usage report is built
+- **THEN** the operations file has "Credit", "Credit (bonuses)", "Debit" and "Debit (bonuses)" columns and the usage file a "Debit (bonuses)" column, each bonus column the bonus part of the amount next to it
+
+#### Scenario: Operations report of a service has no credit columns
+
+- **WHEN** `createCustomerOperationsReport` is called with one or more names in `serviceName`
+- **THEN** the operations file has "Debit" and "Debit (bonuses)" and neither "Credit" nor "Credit (bonuses)", and every row has one value per column of the header
 
 ### Requirement: Paying from the wallet with the bonus counted
 
