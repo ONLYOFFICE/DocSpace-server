@@ -1,11 +1,16 @@
 package com.example.codegen;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.samskivert.mustache.Mustache;
 import junit.framework.TestCase;
 import org.openapitools.codegen.CodegenModel;
 import org.openapitools.codegen.CodegenProperty;
@@ -20,7 +25,11 @@ public class MySwift6ClientCodegenTest extends TestCase {
         CodegenModel model = new CodegenModel();
         model.classname = name;
         model.vars = new ArrayList<>(Arrays.asList(properties));
-        model.allVars = new ArrayList<>(model.vars);
+        // as the generator does: allVars holds copies of the properties, not the objects in vars
+        model.allVars = new ArrayList<>();
+        for (CodegenProperty property : properties) {
+            model.allVars.add(property.clone());
+        }
         models.put(name, model);
         return model;
     }
@@ -42,18 +51,16 @@ public class MySwift6ClientCodegenTest extends TestCase {
     }
 
     public void testModelThatHoldsItselfIsAClassWithPrivateSetters() {
-        CodegenProperty cause = property("Payload");
-        model("Payload", cause);
+        CodegenModel payload = model("Payload", property("Payload"));
 
         MySwift6ClientCodegen.markClasses(models);
 
         assertTrue(isClass("Payload"));
-        assertEquals(true, cause.vendorExtensions.get(MySwift6ClientCodegen.SWIFT_PRIVATE_SET));
+        assertEquals(true, payload.allVars.get(0).vendorExtensions.get(MySwift6ClientCodegen.SWIFT_PRIVATE_SET));
     }
 
     public void testModelWithoutACycleStaysAStruct() {
-        CodegenProperty inner = property("Inner");
-        model("Outer", inner);
+        CodegenModel outer = model("Outer", property("Inner"));
         model("Inner", property("Leaf"));
         model("Leaf");
 
@@ -62,7 +69,7 @@ public class MySwift6ClientCodegenTest extends TestCase {
         assertFalse(isClass("Outer"));
         assertFalse(isClass("Inner"));
         assertFalse(isClass("Leaf"));
-        assertNull(inner.vendorExtensions.get(MySwift6ClientCodegen.SWIFT_PRIVATE_SET));
+        assertNull(outer.allVars.get(0).vendorExtensions.get(MySwift6ClientCodegen.SWIFT_PRIVATE_SET));
     }
 
     public void testCycleThroughAnArrayIsNotFollowed() {
@@ -113,6 +120,55 @@ public class MySwift6ClientCodegenTest extends TestCase {
         MySwift6ClientCodegen.markClasses(models);
 
         assertFalse(isClass("A"));
+    }
+
+    private static String render(boolean swiftClass) throws Exception {
+        String template = resource("modelObject");
+
+        Map<String, Object> property = new HashMap<>();
+        property.put("name", "cause");
+        property.put("datatype", "Payload");
+        property.put("datatypeWithEnum", "Payload");
+        property.put("vendorExtensions", swiftClass ? Map.of(MySwift6ClientCodegen.SWIFT_PRIVATE_SET, true) : Map.of());
+
+        Map<String, Object> kind = new HashMap<>();
+        kind.put("name", "kind");
+        kind.put("isEnum", true);
+        kind.put("datatypeWithEnum", "Kind");
+        kind.put("vendorExtensions", property.get("vendorExtensions"));
+
+        Map<String, Object> model = new HashMap<>();
+        model.put("classname", "Payload");
+        model.put("allVars", List.of(property, kind));
+        model.put("vendorExtensions", swiftClass ? Map.of(MySwift6ClientCodegen.SWIFT_CLASS, true) : Map.of());
+
+        return Mustache.compiler().defaultValue("")
+                .withLoader(name -> new StringReader(resource(name)))
+                .compile(template).execute(model);
+    }
+
+    /** A template of the SDK's swift6 folder, the way the generator loads one and its partials. */
+    private static String resource(String name) throws IOException {
+        try (InputStream in = MySwift6ClientCodegenTest.class.getResourceAsStream("/templates/swift6/" + name + ".mustache")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    public void testTemplateDeclaresAMarkedModelAClassWithPrivateSetters() throws Exception {
+        String swift = render(true);
+
+        assertTrue(swift, swift.contains("public final class Payload: @unchecked Sendable, Codable"));
+        assertTrue(swift, swift.contains("public private(set) var cause: Payload?"));
+        assertTrue(swift, swift.contains("public private(set) var kind: Kind?"));
+    }
+
+    public void testTemplateDeclaresAnUnmarkedModelAStructWithPublicSetters() throws Exception {
+        String swift = render(false);
+
+        assertTrue(swift, swift.contains("public struct Payload: Sendable, Codable"));
+        assertTrue(swift, swift.contains("public var cause: Payload?"));
+        assertTrue(swift, swift.contains("public var kind: Kind?"));
+        assertFalse(swift, swift.contains("private(set)"));
     }
 
     public void testCaseNameOfAnArrayAndOfADictionary() {

@@ -568,8 +568,7 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         /**
          * The cookie the API client is created with, ApiClient(configuration, cookie=...), for an
          * operation that takes an API key in a cookie, such as the x-signature of the OAuth client
-         * operations; the snippet does not set the key through Configuration(api_key=...). Why, see
-         * commit aa88247a6f.
+         * operations; the snippet does not set the key through Configuration(api_key=...).
          */
         static final String COOKIE = "x-snippet-cookie";
 

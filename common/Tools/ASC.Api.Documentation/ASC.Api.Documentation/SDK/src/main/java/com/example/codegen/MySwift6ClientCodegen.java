@@ -108,15 +108,19 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
     /** Set on a model that modelObject.mustache declares as a final class rather than a struct. */
     static final String SWIFT_CLASS = "x-swift-class";
 
-    /** Set on each stored property of such a class: modelObject.mustache declares its setter private(set). */
+    /**
+     * Set on each property in allVars of such a class: modelObject.mustache declares its setter
+     * private(set). The additionalProperties of a class keep their public setter and subscript.
+     */
     static final String SWIFT_PRIVATE_SET = "x-swift-private-set";
 
     /**
      * Marks the models that reach themselves through properties of a model type (AiChatErrorPayload.cause
-     * is an AiChatErrorPayload), so that modelObject.mustache declares them as final classes with
-     * private(set) properties; why, see commit aa88247a6f. A property that is an array or a dictionary
-     * is not followed. A oneOf model is followed into its variants, but is not made a class itself
-     * (modelOneOf.mustache does not read the mark), so a cycle made of oneOf models alone stays as it is.
+     * is an AiChatErrorPayload), so that modelObject.mustache declares them as final classes (why, see
+     * commit aa88247a6f). The template also makes such a class @unchecked Sendable, and its properties
+     * get private(set) setters, so they are not set from outside once it is built (additionalProperties
+     * excepted, see SWIFT_PRIVATE_SET). A property that is an array or a dictionary is not followed. A oneOf model is followed into its variants;
+     * modelOneOf.mustache does not read the mark, so a cycle made of oneOf models alone is not handled.
      */
     @Override
     public Map<String, ModelsMap> postProcessAllModels(Map<String, ModelsMap> objs) {
@@ -133,7 +137,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         return result;
     }
 
-    /** Puts SWIFT_CLASS on each model that reaches itself and SWIFT_PRIVATE_SET on its properties. */
+    /** Puts SWIFT_CLASS on each model that reaches itself and SWIFT_PRIVATE_SET on the properties in its allVars. */
     static void markClasses(Map<String, CodegenModel> models) {
         for (CodegenModel model : models.values()) {
             if (!reachesItself(model.classname, models)) {
@@ -141,10 +145,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             }
 
             model.vendorExtensions.put(SWIFT_CLASS, true);
-            for (List<CodegenProperty> properties : Arrays.asList(model.allVars, model.vars)) {
-                if (properties != null) {
-                    properties.forEach(property -> property.vendorExtensions.put(SWIFT_PRIVATE_SET, true));
-                }
+            // modelObject.mustache declares the properties from allVars, which holds objects of its own
+            if (model.allVars != null) {
+                model.allVars.forEach(property -> property.vendorExtensions.put(SWIFT_PRIVATE_SET, true));
             }
         }
     }
@@ -577,8 +580,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
      * from an example that is an object, every field that example names too, with the example's
      * values; any other optional field has a default in the SDK and is left out. An optional parameter
      * of a call has a default too and is left out, but for a file, the body and the first part of a
-     * form whose every part is optional (see firstPart). A oneOf or anyOf is an enum of the SDK with a
-     * case for each variant, and takes the case of the variant its example fits.
+     * form that has no file and whose every part is optional (see firstPart). A oneOf, and an anyOf
+     * with no fields of its own (see fromModel), is an enum of the SDK with a case for each variant,
+     * and takes the case of the variant its example fits.
      */
     private static final class Snippets {
 
@@ -708,8 +712,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
         /**
          * The form field a multipart call is given although it is optional, or null. The SDK unwraps the
-         * parts it is given and stops on none, so a form whose every field is optional gets its first
-         * one - as for Kotlin (see {@link MyKotlinClientCodegen}).
+         * parts it is given and stops on none, so a form that has no file and whose every field is
+         * optional gets its first one - as for Kotlin (see {@link MyKotlinClientCodegen}).
          */
         private static String firstPart(CodegenOperation operation) {
             if (!operation.isMultipart || operation.formParams == null || operation.formParams.isEmpty()) {
