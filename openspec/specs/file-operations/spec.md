@@ -371,8 +371,9 @@ store a part under `chunkNumber` (from 1), in any order, answering the session; 
 
 ### Requirement: Isolation of upload sessions
 
-Opening a session SHALL check the right to create in the folder; aborting one SHALL check the folder of the
-route and that the session belongs to the caller. An anonymous caller SHALL get 401 on every session route.
+Opening a session SHALL check the right to create in the folder. Writing a part into a session, finalizing it
+and aborting it SHALL check that the session belongs to the caller; aborting SHALL also check the folder of the
+route. An anonymous caller SHALL get 401 on every session route.
 Two accounts uploading at the same time SHALL each get their own file in their own folder, and a refused call
 SHALL leave the other account's session untouched.
 
@@ -390,6 +391,11 @@ SHALL leave the other account's session untouched.
 
 - **WHEN** the Owner and a member each open a session in their own My documents and their parts are sent turn by turn, the member also trying to abort the Owner's session
 - **THEN** the abort answers 403, and each account's folder holds exactly one file with that account's bytes
+
+#### Scenario: Session id presented by another account
+
+- **WHEN** a Room admin without access to the Owner's folder sends a part into the Owner's open session and finalizes it
+- **THEN** both calls answer 403 and no file lands in the folder
 
 ### Requirement: Aborting an upload session
 

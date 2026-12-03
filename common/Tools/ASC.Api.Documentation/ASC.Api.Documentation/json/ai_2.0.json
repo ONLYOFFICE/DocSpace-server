@@ -266,7 +266,7 @@
           "AI / Agents"
         ],
         "summary": "Create an ai agent",
-        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. The call returns 402 if the portal reached the AI agent limit of its plan. It also\r\nreturns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does\r\nnot fit into the storage quota also returns 402. The call returns 403 if `private` is set and the caller has no\r\nencryption keys. It also returns 403 if `quota` is set while the AI agent quota is turned off. A `quota` over\r\nthe portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already used, the call\r\nreturns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
+        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created\r\nthen. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the\r\ntariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the\r\nstorage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A\r\n`quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
         "operationId": "createAgent",
         "requestBody": {
           "content": {
@@ -301,13 +301,13 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty"
+            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, a tag name is empty, or `private` is set"
           },
           "402": {
             "description": "The portal has reached the AI agent limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota"
           },
           "403": {
-            "description": "The caller is a user or a guest, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
+            "description": "The caller is a user or a guest, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
           },
           "404": {
             "description": "`logo.tmpFile` names no uploaded picture, or one already used"
@@ -3085,6 +3085,17 @@
             ],
             "type": "boolean",
             "description": "Whether one of the entry's links is open to people outside the portal, as opposed to a link that only its own\r\nmembers can follow. This is the flag to watch when the concern is who can reach the content from outside."
+          },
+          "externalLinksCount": {
+            "examples": [
+              2
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "For a private room or an item in one, read by the room owner or a room manager: how many external links are set\r\non this entry itself, not counting revoked or expired ones and links of the folders around it. A link that a gate\r\nkeeps closed (an archived room, the portal setting) still counts. The field is absent for every other reader and\r\nentry.",
+            "format": "int32"
           },
           "parentShared": {
             "examples": [
