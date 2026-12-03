@@ -54,6 +54,9 @@ internal static partial class TemplateGalleryRequestManagerLogger
     [LoggerMessage(LogLevel.Warning, "The template gallery answered {uri} with more than {maxSize} bytes")]
     public static partial void WarningTemplateGalleryAnswerTooLarge(this ILogger<TemplateGalleryRequestManager> logger, string uri, long maxSize);
 
+    [LoggerMessage(LogLevel.Warning, "The template gallery is configured under the old section names {legacyKey} or {legacyCspKey}; rename them to {key} and {cspKey}")]
+    public static partial void WarningTemplateGalleryLegacySection(this ILogger<TemplateGalleryRequestManager> logger, string legacyKey, string legacyCspKey, string key, string cspKey);
+
     [LoggerMessage(LogLevel.Warning, "The address of the template gallery is not an http or https address: {domain}")]
     public static partial void WarningTemplateGalleryAddress(this ILogger<TemplateGalleryRequestManager> logger, string domain);
 

@@ -604,9 +604,9 @@ public class CspSettingsHelper(
             }
         }
 
-        if (!string.IsNullOrEmpty(configuration["files:template-gallery:domain"]))
+        if (!string.IsNullOrEmpty(TemplateGalleryConfiguration.GetSection(configuration)["domain"]))
         {
-            var templateGalleryOptions = configuration.GetSection("csp:template-gallery").Get<CspOptions>();
+            var templateGalleryOptions = TemplateGalleryConfiguration.GetCspSection(configuration).Get<CspOptions>();
             if (templateGalleryOptions != null)
             {
                 options.Add(templateGalleryOptions);

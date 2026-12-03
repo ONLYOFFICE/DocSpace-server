@@ -151,13 +151,15 @@ public class TemplateGalleryRequestManager(
         PropertyNameCaseInsensitive = true
     };
 
-    private readonly TemplateGallerySettings _configuration = configuration.GetSection("files:template-gallery").Get<TemplateGallerySettings>();
+    // The section under its 4.1 name or, while that is absent, under its pre-4.1 one; the old name is logged here,
+    // once for the manager
+    private readonly TemplateGallerySettings _configuration = GetSettings(configuration, logger);
 
     // The clock of the availability check; a test passes its own
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     // Checked once: a bad address is logged when the manager is created, not on every request
-    private readonly Uri _domain = ParseDomain(configuration["files:template-gallery:domain"], logger);
+    private readonly Uri _domain = ParseDomain(TemplateGalleryConfiguration.GetSection(configuration)["domain"], logger);
 
     private bool IsConfigured => !string.IsNullOrEmpty(_configuration?.Domain) && !string.IsNullOrEmpty(_configuration.Path);
 
@@ -601,6 +603,18 @@ public class TemplateGalleryRequestManager(
     /// The configured domain as an absolute http or https address; otherwise logs it, once for the manager.
     /// </summary>
     /// <returns><c>null</c> when no domain is configured or it is not such an address.</returns>
+    private static TemplateGallerySettings GetSettings(IConfiguration configuration, ILogger<TemplateGalleryRequestManager> logger)
+    {
+        if (TemplateGalleryConfiguration.UsesLegacySection(configuration))
+        {
+            logger.WarningTemplateGalleryLegacySection(
+                TemplateGalleryConfiguration.LegacySectionKey, TemplateGalleryConfiguration.LegacyCspSectionKey,
+                TemplateGalleryConfiguration.SectionKey, TemplateGalleryConfiguration.CspSectionKey);
+        }
+
+        return TemplateGalleryConfiguration.GetSection(configuration).Get<TemplateGallerySettings>();
+    }
+
     private static Uri ParseDomain(string value, ILogger<TemplateGalleryRequestManager> logger)
     {
         if (string.IsNullOrEmpty(value))

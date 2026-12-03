@@ -46,8 +46,8 @@ public class FileChecker(
     private const byte Dse3FlagIsForm = 0x02;
     private static readonly TimeSpan _isFormCacheDuration = TimeSpan.FromDays(1);
 
-    // Empty when the installation configures no template gallery: then no PDF counts as a form by its signature.
-    private readonly string _formSignature = configuration["files:template-gallery:signature"];
+    // A format constant of the editor: forms are recognised whether or not a template gallery is configured.
+    private readonly string _formSignature = TemplateGalleryConfiguration.GetFormSignature(configuration);
 
     public async Task<bool> CheckExtendedPDF<T>(File<T> file)
     {
@@ -69,7 +69,7 @@ public class FileChecker(
             return ((byte)message[6] & Dse3FlagIsForm) != 0;
         }
 
-        return !string.IsNullOrEmpty(_formSignature) && IsExtendedPDFFile(message, _formSignature);
+        return IsExtendedPDFFile(message, _formSignature);
     }
     public async Task<bool> IsFormPDFFile<T>(File<T> file)
     {

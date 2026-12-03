@@ -33,9 +33,9 @@
 namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 
 /// <summary>
-/// An installation may configure no template gallery (`files:template-gallery`). The check of uploaded PDFs and the
-/// copy of a gallery form must then answer as for any other file, not fail on the missing section. Pure logic, no
-/// portal.
+/// An installation may configure no template gallery (`files:template-gallery`), or configure it under the pre-4.1
+/// section name `files:oform`. The check of uploaded PDFs must still recognise a form by the editor's signature, and
+/// the copy of a gallery form must answer 404 instead of failing on the missing section. Pure logic, no portal.
 /// </summary>
 [Trait("Category", "Unit")]
 [Trait("Feature", "Forms")]
@@ -52,11 +52,45 @@ public class TemplateGalleryNotConfiguredTests
     }
 
     [Fact]
-    public async Task CheckExtendedPDFstream_NoGallerySection_IsNotAForm()
+    public async Task CheckExtendedPDFstream_NoGallerySection_RecognisesTheForm()
     {
         var fileChecker = new FileChecker(null!, Configuration([]), null!, null!);
 
+        (await fileChecker.CheckExtendedPDFstream(new MemoryStream(FormPdf()))).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CheckExtendedPDFstream_OtherSignatureConfigured_IsNotAForm()
+    {
+        var fileChecker = new FileChecker(null!, Configuration([new("files:template-gallery:signature", "OTHERFORM")]), null!, null!);
+
         (await fileChecker.CheckExtendedPDFstream(new MemoryStream(FormPdf()))).Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetSection_OnlyLegacySections_ReadsThem()
+    {
+        var configuration = Configuration([
+            new("files:oform:domain", "https://gallery.example"),
+            new("csp:oform:def:0", "https://gallery.example")
+        ]);
+
+        TemplateGalleryConfiguration.GetSection(configuration)["domain"].Should().Be("https://gallery.example");
+        TemplateGalleryConfiguration.GetCspSection(configuration).Path.Should().Be("csp:oform");
+        TemplateGalleryConfiguration.UsesLegacySection(configuration).Should().BeTrue();
+    }
+
+    [Fact]
+    public void GetSection_BothSections_PrefersTheNewOne()
+    {
+        var configuration = Configuration([
+            new("files:oform:domain", "https://old.example"),
+            new("files:template-gallery:domain", "https://new.example"),
+            new("csp:template-gallery:def:0", "https://new.example")
+        ]);
+
+        TemplateGalleryConfiguration.GetSection(configuration)["domain"].Should().Be("https://new.example");
+        TemplateGalleryConfiguration.UsesLegacySection(configuration).Should().BeFalse();
     }
 
     [Fact]

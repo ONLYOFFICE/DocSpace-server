@@ -125,5 +125,6 @@ global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
 global using Task = System.Threading.Tasks.Task;
 global using TemplateGalleryRequestManager = ASC.Files.Core.Services.TemplateGalleryService.TemplateGalleryRequestManager;
+global using TemplateGalleryConfiguration = ASC.Files.Core.Services.TemplateGalleryService.TemplateGalleryConfiguration;
 global using User = ASC.Tests.Common.Data.User;
 global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

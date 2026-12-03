@@ -181,7 +181,7 @@ public partial class SettingsController(
 
             settings.Plugins = webPluginConfigSettings.Map();
 
-            var templateGallerySettings = configuration.GetSection("files:template-gallery").Get<TemplateGallerySettings>();
+            var templateGallerySettings = TemplateGalleryConfiguration.GetSection(configuration).Get<TemplateGallerySettings>();
             settings.TemplateGallery = templateGallerySettings.Map();
 
             settings.InvitationLimit = await userInvitationLimitHelper.GetLimit();

@@ -945,6 +945,26 @@ public sealed class TemplateGalleryRequestManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task IsAvailableAsync_GalleryUnderThePre41SectionName_IsTrueAndTheOldNameIsLoggedOnce()
+    {
+        // An installation whose configuration still names the section files:oform keeps its gallery, and is told once
+        var gallery = Gallery(request => IsFile(request)
+            ? new StubResponse(HttpStatusCode.OK, Pdf)
+            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var logs = new RecordingLoggerProvider();
+        var manager = CreateManager(gallery.Url, loggerProvider: logs, sectionKey: "files:oform");
+
+        (await manager.IsAvailableAsync()).Should().BeTrue();
+        await using (var stream = await manager.Get(1, ".pdf"))
+        {
+            using var reader = new StreamReader(stream);
+            (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
+        }
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("files:oform", StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task IsAvailableAsync_AsksWithTheClientWithoutCookies()
     {
         // The default client and the other standard ones keep the cookies the gallery sets for every caller of the
@@ -1806,7 +1826,7 @@ public sealed class TemplateGalleryRequestManagerTests : IDisposable
     private TemplateGalleryRequestManager CreateManager(string? domain, TimeSpan? clientTimeout = null, IFusionCache? cache = null,
         Func<HttpMessageHandler>? primaryHandler = null, TimeSpan? downloadTimeout = null, TimeSpan? probeTimeout = null,
         ILoggerProvider? loggerProvider = null, bool registerPipelines = true, TimeSpan? retryDelay = null, TimeSpan? attemptTimeout = null,
-        string? onlyWorkingClient = null, TimeProvider? timeProvider = null)
+        string? onlyWorkingClient = null, TimeProvider? timeProvider = null, string sectionKey = "files:template-gallery")
     {
         var services = new ServiceCollection();
 
@@ -1857,8 +1877,8 @@ public sealed class TemplateGalleryRequestManagerTests : IDisposable
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["files:template-gallery:domain"] = domain,
-                ["files:template-gallery:path"] = domain is null ? null : GalleryPath + "/"
+                [$"{sectionKey}:domain"] = domain,
+                [$"{sectionKey}:path"] = domain is null ? null : GalleryPath + "/"
             })
             .Build();
 
