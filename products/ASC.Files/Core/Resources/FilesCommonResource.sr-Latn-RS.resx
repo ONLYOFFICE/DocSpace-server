@@ -652,4 +652,10 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Naziv veštine mora da ima od 1 do 64 znaka, da sadrži samo mala slova, cifre i pojedinačne crtice i ne sme da počinje ili da se završava crticom</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Server dokumenata povezan sa ovim portalom ne može da radi sa šifrovanim fajlovima</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Privatna soba ne može da se kreira na spoljnom skladištu</value>
+  </data>
 </root>

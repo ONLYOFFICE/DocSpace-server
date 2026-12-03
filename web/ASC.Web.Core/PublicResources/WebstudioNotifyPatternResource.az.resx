@@ -2060,4 +2060,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Tələb olunan əməliyyat: ${LetterLogoText} Cüzdanınız üçün avtomatik əlavə doldurma mövcud deyil</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Özəl otaq</value>
+  </data>
 </root>

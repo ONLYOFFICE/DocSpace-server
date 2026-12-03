@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>Serveris jau ir pievienots agentam</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Atlasītais modelis nav pieejams pie šī nodrošinātāja. Izvēlieties citu modeli vai nodrošinātāju</value>
+  </data>
 </root>

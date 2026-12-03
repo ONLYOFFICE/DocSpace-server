@@ -493,6 +493,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The document server connected to this portal cannot work with encrypted files.
+        /// </summary>
+        public static string ErrorMessage_DocServiceEncryptionNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_DocServiceEncryptionNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Error occurred in the Documents Service.
         /// </summary>
         public static string ErrorMessage_DocServiceException {
@@ -546,15 +555,6 @@ namespace ASC.Files.Core.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
-        /// </summary>
-        public static string ErrorMessage_TemplateGalleryUnavailable {
-            get {
-                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to File larger than {0} will not be copied.
         /// </summary>
@@ -781,6 +781,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A private room cannot be created on a third-party storage.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOnThirdPartyNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOnThirdPartyNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The link was revoked while it was being changed.
         /// </summary>
         public static string ErrorMessage_PrivateLinkRevoked {
@@ -960,24 +969,6 @@ namespace ASC.Files.Core.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to The document server connected to this portal cannot work with encrypted files.
-        /// </summary>
-        public static string ErrorMessage_DocServiceEncryptionNotSupported {
-            get {
-                return ResourceManager.GetString("ErrorMessage_DocServiceEncryptionNotSupported", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to A private room cannot be created on a third-party storage.
-        /// </summary>
-        public static string ErrorMessage_PrivateRoomOnThirdPartyNotSupported {
-            get {
-                return ResourceManager.GetString("ErrorMessage_PrivateRoomOnThirdPartyNotSupported", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to You don&apos;t have enough permission to create.
         /// </summary>
@@ -1200,6 +1191,15 @@ namespace ASC.Files.Core.Resources {
         public static string ErrorMessage_StartEditing {
             get {
                 return ResourceManager.GetString("ErrorMessage_StartEditing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
+        /// </summary>
+        public static string ErrorMessage_TemplateGalleryUnavailable {
+            get {
+                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
             }
         }
         

@@ -2064,4 +2064,7 @@ $OrangeButton
 
 $TrulyYours</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة خاصة</value>
+  </data>
 </root>
