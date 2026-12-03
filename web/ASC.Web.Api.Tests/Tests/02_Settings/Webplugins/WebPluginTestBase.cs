@@ -169,7 +169,7 @@ public abstract class WebPluginTestBase(
     /// <summary>Switches a plugin on or off with the given settings as the current caller.</summary>
     protected async Task UpdatePluginAsync(string pluginName, bool enabled, string settings = "")
     {
-        await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync(pluginName, new WebPluginRequest(enabled, settings), TestContext.Current.CancellationToken);
+        await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync(pluginName, new WebPluginRequest(enabled, settings), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     /// <summary>Uploads the bytes as the owner and asserts the status and a text of the answer.</summary>

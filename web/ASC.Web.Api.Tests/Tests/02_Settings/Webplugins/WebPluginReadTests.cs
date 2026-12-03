@@ -190,7 +190,7 @@ public class WebPluginReadTests(
         await UploadAsOwnerAsync("read-sdk");
 
         // Act
-        var plugin = (await _webpluginsApi.GetWebPluginAsync("read-sdk", TestContext.Current.CancellationToken)).Response;
+        var plugin = (await _webpluginsApi.GetWebPluginAsync("read-sdk", cancellationToken: TestContext.Current.CancellationToken)).Response;
         var plugins = (await _webpluginsApi.GetWebPluginsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         // Assert
@@ -206,7 +206,7 @@ public class WebPluginReadTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.GetWebPluginAsync("read-missing", TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.GetWebPluginAsync("read-missing", cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);
