@@ -83,6 +83,8 @@ global using ASC.Files.Core.RoomTemplates;
 global using ASC.Files.Core.RoomTemplates.Events;
 global using ASC.Files.Core.Security;
 global using ASC.Files.Core.Services.DocumentBuilderService;
+global using ASC.Files.Core.Services.OFormService;
+global using ASC.Files.Core.Services.TemplateGalleryService;
 global using ASC.Files.Core.VirtualRooms;
 global using ASC.Files.Extension;
 global using ASC.Files.Helpers;
@@ -131,6 +133,8 @@ global using Swashbuckle.AspNetCore.Annotations;
 
 global using ZiggyCreatures.Caching.Fusion;
 
+global using AiAccessibility = ASC.Files.Core.Utils.AiAccessibility;
 global using FileShare = ASC.Files.Core.Security.FileShare;
 global using Profile = ASC.AI.Integration.Profiles.Profile;
 global using SecurityContext = ASC.Core.SecurityContext;
+global using ThreadFolderKind = ASC.AI.Integration.Threads.ThreadFolderKind;

@@ -54,9 +54,10 @@ import { refreshContextRoomSkills } from "./contextRoomSkills.js";
 import { CONTEXT_CLOUD, parseSkillsCatalog } from "./roomSkills.js";
 import { ActionType, CapabilitiesUI } from "@onlyoffice/ai-chat/core";
 import type { Profile } from "@onlyoffice/ai-chat/core";
-import { getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
+import { getArray, getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import logger from "../log.js";
+import { objectOrNone, UpstreamShapeError } from "./upstreamShape.js";
 
 /** The ids of the rooms linked to a project, by kind, in the order the server lists them. */
 interface AiProjectSources {
@@ -64,10 +65,17 @@ interface AiProjectSources {
   knowledgeRoomIds: number[];
 }
 
+// `AiProjectSourcesDto` always carries both lists, empty for a project that links no room. An
+// answer without one of them is unknown, not "no rooms": read as none, the round would run
+// without the project's instructions and knowledge (ts-ai-failure-paths.md §1). A room of the
+// list that names no numeric id is dropped by itself.
 function roomIdsOf(raw: unknown, key: string): number[] {
-  const rooms = isObject(raw) ? getObjectArray(raw, key) : undefined;
-  return (rooms ?? [])
-    .map((room) => getNumber(room, "id"))
+  const rooms = isObject(raw) ? getArray(raw, key) : undefined;
+  if (rooms === undefined) {
+    throw new UpstreamShapeError("GET files/rooms/{id}/sources");
+  }
+  return rooms
+    .map((room) => (isObject(room) ? getNumber(room, "id") : undefined))
     .filter((id): id is number => id !== undefined);
 }
 
@@ -92,6 +100,14 @@ export interface AiProjectChatContext {
   /** The model the round runs on; `null` when none is configured. */
   effectiveProfileId: string | null;
   profileAvailable: boolean;
+  /**
+   * `effectiveProfileId` names a profile that no profile read answers any
+   * more: removed, or restricted out of the portal's catalogue. Not set for a
+   * profile that exists and cannot chat. The Files service reports a project
+   * model that is gone as no model at all, so this is seen on the portal's
+   * Chat/Default binding the round falls back to, never on the project's own.
+   */
+  profileUnknown: boolean;
   instructionsRoomIds: number[];
   knowledgeRoomIds: number[];
   unavailableRoomIds: number[];
@@ -122,10 +138,20 @@ function canChat(profile: Pick<Profile, "capabilities"> | null | undefined): boo
 }
 
 // The project's own model (`GET files/rooms/{id}/model`, readable by every
-// member), or `null` when none is selected or its profile was removed.
+// member), or `null` when none is selected or its profile was removed: the
+// `AiProjectModelDto` then carries no `profileId`, or a null one. Any other
+// answer (a list, a text, a `profileId` that is not text) is unknown, not
+// "no model of its own": the round would run on the portal's model instead.
 async function readProjectProfileId(projectId: string): Promise<string | null> {
-  const raw = await filesApiGet(`rooms/${encodeURIComponent(projectId)}/model`);
-  const profileId = isObject(raw) ? getString(raw, "profileId") : undefined;
+  const call = "GET files/rooms/{id}/model";
+  const model = objectOrNone(
+    await filesApiGet(`rooms/${encodeURIComponent(projectId)}/model`),
+    call,
+  );
+  const profileId = model?.["profileId"];
+  if (profileId !== undefined && profileId !== null && typeof profileId !== "string") {
+    throw new UpstreamShapeError(call);
+  }
   return profileId || null;
 }
 
@@ -147,17 +173,17 @@ export async function portalChatProfileId(): Promise<string | null> {
 // whose profile was removed, so either runs on the portal's model.
 async function effectiveProfile(
   projectId: string,
-): Promise<{ own: string | null; id: string | null; available: boolean }> {
+): Promise<{ own: string | null; id: string | null; available: boolean; unknown: boolean }> {
   const own = await readProjectProfileId(projectId);
   const id = own ?? (await portalChatProfileId());
   if (!id) {
-    return { own, id: null, available: false };
+    return { own, id: null, available: false, unknown: false };
   }
   // Absent (`undefined`) is the profile that was removed. A read that fails
   // is passed on: an outage of the AI service is not a project whose model
   // is unavailable.
   const profile = await storage.profiles.readById(id);
-  return { own, id, available: canChat(profile) };
+  return { own, id, available: canChat(profile), unknown: profile === undefined };
 }
 
 /**
@@ -178,7 +204,7 @@ export async function readAiProjectChatContext(
     effectiveProfile(projectId),
   ]);
   if (!isObject(project)) {
-    throw new Error(`AI project ${projectId}: unparseable answer`);
+    throw new UpstreamShapeError("GET files/rooms/{id}");
   }
   return {
     projectId: getNumber(project, "id") ?? Number(projectId),
@@ -188,6 +214,7 @@ export async function readAiProjectChatContext(
     profileId: profile.own,
     effectiveProfileId: profile.id,
     profileAvailable: profile.available,
+    profileUnknown: profile.unknown,
     instructionsRoomIds: sources.instructionsRoomIds,
     knowledgeRoomIds: sources.knowledgeRoomIds,
     unavailableRoomIds: [],
@@ -239,8 +266,9 @@ async function linkedSkillRooms(projectId: number, roomIds: number[]): Promise<J
  * scope of the file tools). With none picked that scope is the caller's My
  * documents, which a project has no location of its own to offer.
  * Returns the refusal to answer instead of the round — 403 when the caller
- * may not chat in the project, 409 `projectModelUnavailable` when its model
- * is gone or cannot chat — or `null` to go on.
+ * may not chat in the project, 400 `unknown profileId` when the model the
+ * round would run on names no profile any more, 409 `projectModelUnavailable`
+ * when there is no model or it cannot chat — or `null` to go on.
  *
  * Outside a project the body keeps what the composer sent, except that the
  * skills of the picked Instructions rooms are read again for this round.
@@ -261,6 +289,24 @@ export async function applyAiProjectChatContext(
     return {
       status: 403,
       body: { error: "You cannot chat in this AI project" },
+    };
+  }
+  // The model the round would run on names no profile any more - removed, or
+  // restricted out of the portal's catalogue after it was bound - so it is an
+  // unknown profile, as send-with-stream answers one outside a project: 400
+  // `unknown profileId` (Bug 84301). The Files service reports a project's
+  // own model that is gone as no model, so the round falls back to the
+  // portal's binding and this fires when that binding is gone too; a gone
+  // own model with a usable portal model runs on the portal's, never on the
+  // restricted one. The code stays, so the client still shows its
+  // project-model note.
+  if (context.profileUnknown && context.effectiveProfileId) {
+    return {
+      status: 400,
+      body: {
+        error: `unknown profileId: ${context.effectiveProfileId}`,
+        code: "projectModelUnavailable",
+      },
     };
   }
   if (!context.profileAvailable || !context.effectiveProfileId) {

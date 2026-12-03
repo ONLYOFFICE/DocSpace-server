@@ -29,10 +29,10 @@ also where a bug is open, as the full test run of 365d87fe60 showed it.
 ### Requirement: Creating a blank file by title
 
 `createFile` (`POST api/2.0/files/{folderId}/file`) and `createFileInMyDocuments` (`POST
-api/2.0/files/@my/file`) SHALL create a file from the portal's blank template, normalising the requested title
-to a format the portal can create. A title longer than 170 characters SHALL be rejected (400); a section root
-or a folder id the caller cannot resolve SHALL be refused (403). The `templateId` and `formId` sources are not
-covered by tests and are not specified here.
+api/2.0/files/@my/file`) SHALL create a file from the blank template, normalising its title. A title over 165
+characters SHALL be rejected (400); a section root or a folder id the caller cannot resolve SHALL be refused
+(403). A nonzero `formId` without a `templateId` SHALL copy that template from the gallery: 404 with no
+gallery, template or file of the format, 502 if the gallery fails (bug 78009).
 
 #### Scenario: Title normalisation
 
@@ -62,11 +62,58 @@ covered by tests and are not specified here.
 - **THEN** the system rejects the request (403)
 - **AND** a title of 166 characters plus `.docx` is rejected (400)
 
+#### Scenario: Template from the template gallery
+
+- **WHEN** a file is created with a `formId` and no `templateId`, and the gallery answers its template list with a file of the title's format, a PDF with a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX with a ZIP signature, of at most 50 MB, at a full address or at a path on the gallery's host
+- **THEN** the gallery file is the content of the new file
+- **AND** a path is resolved from the root of the gallery's host, not from the configured path of the list: a gallery behind a path prefix that names its files by such paths answers 502
+- **AND** the call answers 404 when no gallery is configured, when the list has no such template, or when the template has no file of that format
+- **AND** the call answers 502 when the gallery cannot be reached, does not answer before the download deadline, drops the connection while answering, answers the list or the file with an error status, answers the list without its template list (a page of a proxy), answers the list with more than 1 MB (announced or read), names a file at an address that cannot be requested, or returns a file over 50 MB (announced or read), a PDF without a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX without a ZIP signature
+- **AND** the call answers 502 when the configured gallery address is not an http or https address, and immediately, for 30 seconds, after a failed download request leaves at least half of 5 or more requests to the gallery's host within 30 seconds failed (could not connect, timed out, or got 5xx, 408 or 429), which opens its circuit; the circuit of a host is shared by all portals of a server process, and an error status of a template file counts towards it as an answered request, not as a failure
+
 #### Scenario: Non-PDF file in a Form filling room
 
 - **WHEN** a `.docx`, a text file or an HTML file is created directly in a Form filling room
 - **THEN** the system answers 403 and stores nothing
 - **AND** a Form filling room refuses the creation of anything but a PDF form
+
+### Requirement: Template gallery availability
+
+`getTemplateGalleryAvailable` (`GET api/2.0/files/templateGallery/available`) SHALL tell a signed-in caller
+the last answer of the server's check of the template gallery, kept as the scenarios state, and SHALL
+refuse an anonymous caller (401). It SHALL be `false` when no gallery is configured or a check fails with no
+`true` known from the last day. A `true` is kept for the installation; a failed check SHALL NOT replace it for a day
+after the last answer while the cache holds it (bug 78009).
+
+#### Scenario: Gallery answers
+
+- **WHEN** the gallery answers its template list
+- **THEN** the call returns `true`, and a second call within the cache time does not ask the gallery again
+
+#### Scenario: No gallery configured
+
+- **WHEN** no gallery is configured
+- **THEN** the call returns `false`
+
+#### Scenario: Check fails with nothing known
+
+- **WHEN** the gallery answers with an error status, with a page that is not the list, not in time, drops the connection, cannot be reached, the check fails for a reason other than the gallery, or the check runs past the hard timeout of the cache
+- **THEN** the call returns `false`
+- **AND** that `false` stays with the process that checked, for up to a minute: another process of the installation asks the gallery itself
+- **AND** after that minute, while a new check takes longer than 200 ms, the call returns the expired `false`; it does so also when another process got `true` more than 10 minutes ago, until the check ends
+
+#### Scenario: Check fails with available known
+
+- **WHEN** the call returned `true` and a later check gets an error status or a page that is not the list
+- **THEN** the call still returns `true`
+- **AND** it keeps the `true` for a day after the last answer, however many checks fail meanwhile; a process started anew keeps a `true` of the distributed cache the same way, and without a distributed cache a restart forgets it
+- **AND** a failed check a day or more after the last answer returns `false`
+
+#### Scenario: Caller
+
+- **WHEN** a signed-in user, a guest included, calls it
+- **THEN** the answer is a boolean
+- **AND** an anonymous caller gets 401
 
 ### Requirement: Creating a text or HTML file from content
 
@@ -131,7 +178,7 @@ room, nor in an Instructions, Knowledge or AI project room (403); a parent that 
 
 `updateFile` SHALL rename a file without changing its format: the original extension is always preserved and
 appended to the requested title. An empty or whitespace-only title SHALL leave the name unchanged (200).
-Characters a file name cannot hold are replaced with `_`. A title longer than 170 characters is rejected
+Characters a file name cannot hold are replaced with `_`. A title longer than 165 characters is rejected
 (400); a file id that does not exist answers 404. A file locked by another account SHALL NOT be renamed (403).
 
 #### Scenario: Extension handling
@@ -983,8 +1030,9 @@ error before anything is queued. The call needs the rights that deleting the fil
 
 `lockFile` (`PUT api/2.0/files/file/{fileId}/lock`, `lockFile` true/false) SHALL set or clear the lock and
 answer the file with `locked` true, or without the flag when unlocked. Locking works in My documents (v3.7)
-and in a room, is idempotent and affects only the named file. Another account's lock can only be released
-by someone with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
+and in a room, except an Instructions room: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
+It is idempotent and affects only the named file. Another account's lock can only be released by someone
+with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
 `room-role-permissions`.
 
 #### Scenario: Lock and unlock
@@ -1093,8 +1141,8 @@ right to read.
 `convertFile` (`POST api/2.0/docs/converter`, `fileId`, `outputtype`) SHALL hand one file to the document
 server for conversion, and `runBuilderScript` (`POST api/2.0/docs/builder`, `script`, `outputs`) SHALL run a
 document builder script that opens portal files by their quoted id. Both SHALL refuse an anonymous caller
-(401) and a caller without the needed access to the file (403) and check the request before the document
-server is reached; one builder script runs at a time per caller.
+(401) and a caller without the needed access to the file (403) before the document server is reached; one
+builder script runs at a time per caller.
 
 #### Scenario: Converter refusals
 
@@ -1106,6 +1154,14 @@ server is reached; one builder script runs at a time per caller.
 - **WHEN** a User without edit access to the opened file, an anonymous caller, the Owner with an unquoted numeric file id in the script, or with an empty script calls `runBuilderScript`
 - **THEN** the answers are 403, 401, 400 and 400
 - **AND** a second script sent while the first is queued or running answers 403
+
+#### Scenario: Builder loops and built names
+
+- **WHEN** a script that creates a document calls `builder.SaveFile` in a loop under names it builds, and `folderId` names a room
+- **THEN** the portal runs those calls through `builderJS`, and each file is saved in the room under its built name
+- **AND** one name saved three times leaves one file; a run that produces more than 20 files fails after the build with no file stored, and one that creates a document inside a loop fails with an error naming what to change
+- **AND** literal names listed in `outputs` still replace a file or save under their `title`
+- **AND** an `outputs` key that is only the first quoted piece of a built name answers 400, and so does a built name when neither `folderId` nor an opened file gives a folder; next to an opened file it is queued
 
 ### Requirement: Thumbnails
 

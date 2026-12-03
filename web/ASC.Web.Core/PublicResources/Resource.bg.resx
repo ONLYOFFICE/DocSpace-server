@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID на клиента на приложението</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID на клиента на мобилното приложение (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Влезте в работното си пространство с акаунт в Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Активирайте това приложение, за да свържете вашия Dropbox акаунт към модула за документи. Ще можете да управлявате, редактирате и споделяте файлове от Dropbox с потребители на {LogoText}. {0}Влезте в акаунта си на уебсайта за девелъпъри на Dropbox и създайте ново приложение за интегриране на {LogoText}. Въведете данните, които сте получили по-долу:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ключ на приложението</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Ключ DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Тайна на приложението</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Грешен плъгин архив</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Стойността на cspDomains съдържа невалиден адрес или е твърде дълга</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плъгинът вече съществува</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Промените в системните плъгини са забранени</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плъгин със същото име или pluginName вече е инсталиран за целия портал</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Броят на плъгините надвишава лимита</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Броят на AI агентите не трябва да надвишава {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Общият брой на AI агентите, базите знания и наборите от умения не трябва да надвишава {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI търсене</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>Използвайте AI търсачка, за да обогатите AI чатовете с информация от интернет в реално време</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Бизнес</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Бизнес</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

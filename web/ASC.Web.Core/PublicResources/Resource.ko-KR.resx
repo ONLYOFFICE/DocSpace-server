@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>애플리케이션 클라이언트 ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>모바일 앱 클라이언트 ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Apple ID 계정으로 워크스페이스에 로그인하세요</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>DropBox 계정을 문서 모듈에 연결하려면 이 앱을 활성화하세요. {LogoText} 사용자와 함께 DropBox의 파일을 관리, 편집 및 공유할 수 있습니다. {0}DropBox 개발자 페이지에서 계정에 로그인한 뒤 {LogoText} 통합을 위한 새 앱을 생성하세요. 수신한 데이터를 아래에 입력하세요:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>앱 키</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox 키</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>앱 시크릿</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>잘못된 플러그인 아카이브입니다</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains 값에 잘못된 주소가 있거나 값이 너무 깁니다</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>플러그인이 이미 존재합니다</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>시스템 플러그인 변경은 금지되어 있습니다</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>같은 이름 또는 pluginName의 플러그인이 이미 전체 포털에 설치되어 있습니다</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>플러그인 수가 한도를 초과했습니다</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>에이전트 수는 다음 한도를 초과할 수 없습니다: {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>에이전트, 지식 베이스 및 스킬 세트의 총 수는 다음 한도를 초과할 수 없습니다: {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI 검색</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>AI 검색 엔진을 사용하여 인터넷의 실시간 정보로 AI 채팅을 향상하세요</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>비즈니스</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>비즈니스</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

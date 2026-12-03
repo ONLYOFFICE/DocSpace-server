@@ -47,6 +47,7 @@ global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
+global using System.Text.RegularExpressions;
 global using System.Web;
 
 global using ASC.Files.Core.Text;
@@ -68,6 +69,7 @@ global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
 
+global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 
@@ -124,3 +126,4 @@ global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterErro
 global using Task = System.Threading.Tasks.Task;
 global using TemplateGalleryRequestManager = ASC.Files.Core.Services.TemplateGalleryService.TemplateGalleryRequestManager;
 global using User = ASC.Tests.Common.Data.User;
+global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

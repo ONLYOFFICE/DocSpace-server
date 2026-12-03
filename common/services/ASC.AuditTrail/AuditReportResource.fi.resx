@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Latausten formaattien asetukset päivitetty</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Tiedostojen avaamisen mobiiliasetukset päivitetty</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Tiedostopäätteen näyttämisen asetukset päivitetty</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Uuden tiedoston nimen asetukset päivitetty</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Pikatoimintojen asetukset päivitetty</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Lataa</value>
   </data>
@@ -1181,6 +1193,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Tekoälypalvelut on poistettu käytöstä</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Käyttäjän {1} henkilökohtainen laajennus {0} päivitetty</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Käyttäjän {1} henkilökohtainen laajennus {0} poistettu</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Tekoälypalvelut on otettu käyttöön</value>

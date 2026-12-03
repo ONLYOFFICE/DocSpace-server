@@ -253,6 +253,28 @@ internal abstract class SecurityBaseDao<T>(
         }
     }
 
+    public async IAsyncEnumerable<FileShareRecord<T>> GetShareKeyLinksAsync(IEnumerable<Guid> linkIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.LinkSharesAsync(tenantId, linkIds, ShareKeyLink.Types))
+        {
+            yield return await ToFileShareRecordAsync(e);
+        }
+    }
+
+    public async IAsyncEnumerable<Guid> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var id in filesDbContext.LinkIdsAsync(tenantId, ids, ShareKeyLink.Types))
+        {
+            yield return id;
+        }
+    }
+
     public IAsyncEnumerable<FileShareRecord<T>> GetPureShareRecordsAsync(IEnumerable<FileEntry<T>> entries)
     {
         if (entries == null)
@@ -548,9 +570,13 @@ internal abstract class SecurityBaseDao<T>(
                         q1 = q1.Where(r => r.User.ActivationStatus == status.Value);
                     }
 
-                    q = q1.OrderBy(r => r.User.ActivationStatus)
+                    q = q1.OrderBy(r => (r.User.ActivationStatus & EmployeeActivationStatus.Activated) == EmployeeActivationStatus.Activated
+                            ? 0
+                            : r.User.ActivationStatus == EmployeeActivationStatus.Pending
+                                ? 2
+                                : 1)
                         .ThenBy(predicate)
-                        .ThenBy(r => r.User.FirstName)
+                        .ThenBy(r => r.User.ActivationStatus == EmployeeActivationStatus.Pending ? r.User.Email : r.User.FirstName)
                         .Select(r => r.Security);
                     break;
                 }
@@ -1096,8 +1122,12 @@ internal abstract class SecurityBaseDao<T>(
         }
 
         q1 = q1
-            .OrderBy(u => u.User.ActivationStatus)
-            .ThenBy(u => u.User.FirstName);
+            .OrderBy(u => (u.User.ActivationStatus & EmployeeActivationStatus.Activated) == EmployeeActivationStatus.Activated
+                ? 0
+                : u.User.ActivationStatus == EmployeeActivationStatus.Pending
+                    ? 2
+                    : 1)
+            .ThenBy(u => u.User.ActivationStatus == EmployeeActivationStatus.Pending ? u.User.Email : u.User.FirstName);
 
         return q1;
     }

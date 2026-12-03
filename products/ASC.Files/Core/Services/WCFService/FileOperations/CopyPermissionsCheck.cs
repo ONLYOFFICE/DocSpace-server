@@ -381,7 +381,7 @@ public class PermissionCheckStarter<T, TTo>(
             toFolderRoom is { ProviderEntry: false } &&
             !string.Equals(parentRoomId, toFolderRoom.Id.ToString()))
         {
-            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType is FolderType.AiRoom
+            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType.IsAiHubRoom()
                ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -521,7 +521,7 @@ public class PermissionCheckStarter<T, TTo>(
 
         if (!canUseRoomQuota)
         {
-            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiRoom).Message;
+            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiProjectRoom).Message;
             if (check)
             {
                 throw new InvalidOperationException(errorMsg);

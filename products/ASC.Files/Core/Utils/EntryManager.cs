@@ -364,7 +364,7 @@ public class EntryManager(IDaoFactory daoFactory,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool pinnedAiProjects = false)
+        bool aiHubRootProjects = false)
     {
         int total;
         var withShared = true;
@@ -510,9 +510,13 @@ public class EntryManager(IDaoFactory daoFactory,
             // per call - and the split offset between folders and files has to be maintained by hand.
             // Reading the readable selection once and slicing it serves both from one pass.
 
+            // A private room or a folder of one is never a favourite, also when it was marked before that rule.
+            var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
             var dbFolders = await fileSecurity.CanReadAsync(folderDao.GetFoldersByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, excludeSubject,
                     location, trashId, folderType, orderBy, 0, -1, metadataFilter))
-                .Where(r => r.Item2).Select(t => (FileEntry)t.Item1).ToListAsync();
+                .Where(r => r.Item2)
+                .Where(async (r, _) => !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(r.Item1, cacheFolderDao))
+                .Select(t => (FileEntry)t.Item1).ToListAsync();
 
             var dbFiles = await fileSecurity.CanReadAsync(fileDao.GetFilesByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, extension, searchInContent,
                     excludeSubject, location, trashId, folderType, orderBy, 0, -1, metadataFilter))
@@ -567,11 +571,11 @@ public class EntryManager(IDaoFactory daoFactory,
 
             CalculateTotal();
         }
-        else if (pinnedAiProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
+        else if (aiHubRootProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
         {
-            entries = await fileSecurity.GetPinnedAiProjectsAsync();
+            entries = await fileSecurity.GetAiHubRootProjectsAsync();
 
-            return ((await SortEntries<T>(entries, orderBy)).ToList(), entries.Count);
+            return (entries, entries.Count);
         }
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
@@ -1925,7 +1929,7 @@ public class EntryManager(IDaoFactory daoFactory,
             if (roomId != -1)
             {
                 var currentRoom = await folderDao.GetFolderAsync((T)Convert.ChangeType(roomId, typeof(T)));
-                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType is FolderType.AiRoom
+                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType.IsAiHubRoom()
                    ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
                 if (quotaSettings.EnableQuota)
@@ -1935,7 +1939,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     {
                         if (roomQuotaLimit - currentRoom.Counter < file.ContentLength)
                         {
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
                         }
                     }
                 }
@@ -2188,7 +2192,7 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        linkId ??= await externalShare.GetLinkIdAsync();
+        linkId ??= await externalShare.GetShareKeyLinkIdAsync();
 
         var userId = authContext.CurrentAccount.ID;
         if (linkId != Guid.Empty && file.CreateBy != userId)

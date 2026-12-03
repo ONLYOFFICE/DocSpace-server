@@ -297,6 +297,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Application Client ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobile app Client ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Sign in to your workspace with an Apple ID account</value>
   </data>
@@ -387,11 +390,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Enable this app to connect your Dropbox account to the Documents module. You’ll be able to manage, edit, and share files from Dropbox with {LogoText} users. {0}Sign in to your account on the Dropbox Developers website and create a new app for {LogoText} integration. Insert the data you received below:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>App key</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Key</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>App secret</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -951,6 +954,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Wrong plugin archive</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>The cspDomains value lists an invalid address or is too long</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin already exist</value>
   </data>
@@ -962,6 +968,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Changes to system plugins are prohibited</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>A plugin with the same name or pluginName is already installed for the whole portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>The number of plugins exceeds the limit</value>
@@ -1236,6 +1245,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>The number of AI agents should not exceed {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>The total number of AI agents, knowledge bases and skill sets should not exceed {0}</value>
+  </data>
   <data name="TariffsFeature_aitools_wallet" xml:space="preserve">
     <value>AI agents &amp; tools</value>
   </data>
@@ -1459,6 +1471,9 @@
     <value>Business plan</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="TariffsFeature_docscloud_wallet" xml:space="preserve">

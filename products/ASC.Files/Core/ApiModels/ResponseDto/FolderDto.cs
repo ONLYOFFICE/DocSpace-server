@@ -290,8 +290,9 @@ public class FolderDtoHelper(
     IFusionCache fusionCache,
     MetadataTemplatesCache metadataTemplatesCache,
     AiProjectRoomDao aiProjectRoomDao,
+    ShareLinkKeyDao shareLinkKeyDao,
     ILogger<FileEntryDtoHelper> logger)
-    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, logger)
+    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
 {
     private readonly EmployeeDtoHelper _employeeWrapperHelper = employeeWrapperHelper;
     private readonly TenantManager _tenantManager = tenantManager;
@@ -379,7 +380,7 @@ public class FolderDtoHelper(
                      (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.Create, out var canCreate) && canCreate) ||
                      folder.Access == FileShare.Editing))
             {
-                TenantEntityQuotaSettings quotaSettings = folder.FolderType is FolderType.AiRoom
+                TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
                 ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
 
@@ -393,7 +394,7 @@ public class FolderDtoHelper(
             result.Watermark = watermarkHelper.Get(folder.SettingsWatermark);
         }
 
-        if (folder.ShareRecord is { IsLink: true })
+        if (folder.ShareRecord is { IsShareKeyLink: true })
         {
             result.External = Equals(folder.ShareRecord.EntryId, folder.Id);
             result.PasswordProtected = !string.IsNullOrEmpty(folder.ShareRecord.Options?.Password) &&

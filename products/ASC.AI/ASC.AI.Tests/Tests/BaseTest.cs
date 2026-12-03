@@ -84,6 +84,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected DocSpace.API.SDK.Api.AI.EditorToolsApi _aiEditorTools = null!;
     protected DocSpace.API.SDK.Api.AI.VectorizationApi _aiVectorization = null!;
     protected DocSpace.API.SDK.Api.AI.WebSearchApi _aiWebSearch = null!;
+    protected DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi _aiOpenAiPassthrough = null!;
 
     /// <summary>The stub model provider every profile of the run points at.</summary>
     protected StubModelProvider ModelProvider => fixture.ModelProvider;
@@ -139,6 +140,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _aiEditorTools = _clients.AiEditorToolsApi;
         _aiVectorization = _clients.AiVectorizationApi;
         _aiWebSearch = _clients.AiWebSearchApi;
+        _aiOpenAiPassthrough = _clients.AiOpenAiPassthroughApi;
 
         await _aiClient.Authenticate(Owner);
         await _aiChatClient.Authenticate(Owner);
@@ -226,6 +228,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected SharingApi SharingApi => _clients.SharingApi;
     protected FilesQuotaApi FilesQuotaApi => _clients.FilesQuotaApi;
     protected DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi => _clients.ThirdPartyIntegrationApi;
+    protected DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi => _clients.FilesSettingsApi;
     protected DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi => _clients.RoomsAiApi;
 
     protected HttpClient StudioHttpClient => _clients.StudioHttpClient;
@@ -454,6 +457,31 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         dto ??= BuildCreateDto();
         using var response = await _ai.PostAsync(ProfilesPath, dto, TestContext.Current.CancellationToken);
         return await _ai.ReadAsync<ProfileDto>(response, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Creates an AI project as whoever the Files client is signed in as; returns its room id. The Files API refuses
+    /// an AI project on a portal with neither the AI gateway nor a model profile, and the integration-test stack has
+    /// no gateway, so a portal without a profile gets one first. A profile the test made itself is left alone.
+    /// </summary>
+    protected async Task<int> CreateAiProjectAsync(string? title = null)
+    {
+        await EnsureAiProfileAsync();
+
+        return await AgentsTests.AiProjects.CreateAsync(RoomsApi, title);
+    }
+
+    // Creating a profile drops the cached "has a profile" answer of the portal on every node, so the project
+    // created right after sees it.
+    private async Task EnsureAiProfileAsync()
+    {
+        using var response = await _ai.GetAsync(ProfilesPath, TestContext.Current.CancellationToken);
+        var profiles = await _ai.ReadAsync<List<ProfileDto>>(response, TestContext.Current.CancellationToken);
+
+        if (profiles.Count == 0)
+        {
+            await CreateProfileInternalAsync();
+        }
     }
 
     protected async Task CreateAssignmentInternalAsync(string actionType, Guid profileId, string? entityId = null)

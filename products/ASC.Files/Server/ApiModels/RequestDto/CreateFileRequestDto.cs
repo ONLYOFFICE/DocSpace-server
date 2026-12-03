@@ -62,10 +62,10 @@ public class CreateFileRequest<T>
     public bool EnableExternalExt { get; set; }
 
     /// <summary>
-    /// A ready form from the template gallery to copy instead of a template, named by the identifier the gallery
-    /// reports for it; 0 means no form.
+    /// A template of the template gallery of the installation to copy, named by the identifier the gallery reports for
+    /// it; 0 means none.
     /// </summary>
-    /// <example>0</example>
+    /// <example>21</example>
     public int FormId { get; set; }
 }
 
@@ -84,7 +84,7 @@ public class CreateFileRequestDto<T>
     /// <summary>
     /// The title of the new file and the source of its content.
     /// </summary>
-    /// <example>{"title": "New Document.docx", "templateId": "1", "enableExternalExt": false, "formId": 0}</example>
+    /// <example>{"title": "New Document.docx", "templateId": 1, "enableExternalExt": false}</example>
     [FromBody]
     public required CreateFileRequest<JsonElement> File { get; set; }
 }

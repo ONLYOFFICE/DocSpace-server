@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Lietojumprogrammas klienta ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobilās lietotnes klienta ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Pierakstieties savā darbvietā ar Apple ID kontu</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Iespējojiet šo lietojumprogrammu, lai savienotu savu Box kontu ar dokumentu moduli. Jūs varēsiet pārvaldīt, rediģēt un koplietot Dropbox failus ar {LogoText} lietotājiem. {0}Pierakstieties savā kontā Dropbox izstrādātāju tīmekļa vietnē un izveidojiet jaunu lietojumprogrammu {LogoText} integrācijai. Tālāk ievadiet saņemtos datus:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Lietotnes atslēga</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox atslēga</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Lietotnes noslēpums</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Nepareizs spraudņu arhīvs</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains vērtībā ir nederīga adrese, vai tā ir pārāk gara</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Spraudnis jau pastāv</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sistēmas spraudņu izmaiņas ir aizliegtas</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Spraudnis ar tādu pašu nosaukumu vai pluginName jau ir instalēts visam portālam</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Spraudņu skaits pārsniedz ierobežojumu</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>MI aģentu skaits nedrīkst pārsniegt {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>MI aģentu, zināšanu bāzu un prasmju kopu kopskaits nedrīkst pārsniegt {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>MI meklēšana</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>Izmantojiet MI meklētājprogrammu, lai bagātinātu MI tērzēšanu ar reāllaika informāciju no interneta</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

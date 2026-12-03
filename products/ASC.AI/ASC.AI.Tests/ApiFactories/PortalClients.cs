@@ -66,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.AI.EditorToolsApi AiEditorToolsApi { get; }
     public DocSpace.API.SDK.Api.AI.VectorizationApi AiVectorizationApi { get; }
     public DocSpace.API.SDK.Api.AI.WebSearchApi AiWebSearchApi { get; }
+    public DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi AiOpenAiPassthroughApi { get; }
 
     // Files service
     public FilesApi FilesApi { get; }
@@ -75,6 +76,7 @@ public sealed class PortalClients : PortalClientsBase
     public SharingApi SharingApi { get; }
     public FilesQuotaApi FilesQuotaApi { get; }
     public DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi { get; }
+    public DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi { get; }
 
     /// <summary>The project routes of a room (<c>files/rooms/{id}/model</c>), on the Files service.</summary>
     public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
@@ -119,6 +121,7 @@ public sealed class PortalClients : PortalClientsBase
         AiEditorToolsApi = new DocSpace.API.SDK.Api.AI.EditorToolsApi(AiChatHttpClient, aiChatConfig);
         AiVectorizationApi = new DocSpace.API.SDK.Api.AI.VectorizationApi(AiChatHttpClient, aiChatConfig);
         AiWebSearchApi = new DocSpace.API.SDK.Api.AI.WebSearchApi(AiChatHttpClient, aiChatConfig);
+        AiOpenAiPassthroughApi = new DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi(AiChatHttpClient, aiChatConfig);
 
         var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
@@ -128,6 +131,7 @@ public sealed class PortalClients : PortalClientsBase
         SharingApi = new SharingApi(FilesHttpClient, filesConfig);
         FilesQuotaApi = new FilesQuotaApi(FilesHttpClient, filesConfig);
         ThirdPartyIntegrationApi = new DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi(FilesHttpClient, filesConfig);
+        FilesSettingsApi = new DocSpace.API.SDK.Api.Files.SettingsApi(FilesHttpClient, filesConfig);
         RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
 
         var peopleConfig = new Configuration { BasePath = BasePathOf(ResourceNames.People) };

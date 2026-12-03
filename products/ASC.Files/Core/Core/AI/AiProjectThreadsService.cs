@@ -42,7 +42,9 @@ public class AiProjectThreadsService(
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
     IServiceProvider serviceProvider,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    SocketManager socketManager,
+    ILogger<AiProjectThreadsService> logger)
 {
     private const string ArtifactsSuffix = "artifacts";
     private const string AttachmentsSuffix = "attachments";
@@ -86,7 +88,23 @@ public class AiProjectThreadsService(
         file.ContentLength = contentLength;
         file.CreateBy = thread.CreatedBy;
 
-        return await fileDao.SaveThreadFileAsync(file, content, thread.Id);
+        var saved = await fileDao.SaveThreadFileAsync(file, content, thread.Id);
+
+        await NotifyFileCreatedAsync(project.Id, thread, ThreadFolderKind.Artifacts, saved.Id);
+
+        return saved;
+    }
+
+    public async Task NotifyFileCreatedAsync(int projectId, AiThread thread, ThreadFolderKind kind, int fileId)
+    {
+        try
+        {
+            await socketManager.CreateThreadFileAsync(projectId, thread.Id, kind, fileId, [thread.CreatedBy]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningThreadFileEventNotSent(e, fileId, thread.Id);
+        }
     }
 
     public async Task<int> GetOrCreateAttachmentsFolderAsync(AiThread thread)
@@ -124,8 +142,17 @@ public class AiProjectThreadsService(
 
         await attachmentsStorage.MarkUnboundForDeletionAsync(tenantId, attachmentIds);
 
+        var files = await DeleteMarkedChatDraftFilesAsync(attachmentIds, null);
+
+        var drafts = await attachmentsStorage.DeleteUnboundAsync(tenantId, attachmentIds);
+
+        return (drafts, files);
+    }
+
+    public async Task<int> DeleteMarkedChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
+    {
         var fileDao = daoFactory.GetFileDao<int>();
-        var files = await fileDao.GetChatDraftFilesAsync(attachmentIds).ToListAsync();
+        var files = await fileDao.GetChatDraftFilesAsync(attachmentIds, createdBy).ToListAsync();
 
         var deleted = (await fileDao.DeleteFilesAsync(files.Select(f => KeyValuePair.Create(f.FileId, ASC.Core.Configuration.Constants.CoreSystem.ID)))).ToHashSet();
 
@@ -135,9 +162,7 @@ public class AiProjectThreadsService(
             await folderDao.ChangeTreeFolderSizeAsync(project.Key, -project.Sum(f => f.Size));
         }
 
-        var drafts = await attachmentsStorage.DeleteUnboundAsync(tenantId, attachmentIds);
-
-        return (drafts, deleted.Count);
+        return deleted.Count;
     }
 
     private async Task<Folder<int>> GetForWriteAsync(AiThread thread)

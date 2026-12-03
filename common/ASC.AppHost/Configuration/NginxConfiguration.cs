@@ -63,6 +63,16 @@ public static class NginxConfiguration
             + (otel ? "-alpine-fat" : "-alpine")
             + (isArm64 ? "-arm64" : "");
 
+        // APPHOST_HTTPS=false keeps the router off host port 443, so another local stack that needs it can run next
+        // to this one. The SSL vhost still listens inside the container; only https://docspace.dev.localhost is lost,
+        // http://localhost:8092 works as before.
+        var publishHttps = !string.Equals(builder.Configuration["APPHOST_HTTPS"], "false", StringComparison.OrdinalIgnoreCase);
+
+        string[] publishedPorts = publishHttps
+            ? ["-p", $"0.0.0.0:{HostPorts.Of(Constants.AppHostPort)}:{Constants.RestyPort}",
+               "-p", $"0.0.0.0:{HostPorts.Of(Constants.AppHostHttpsPort)}:{Constants.RestyHttpsPort}"]
+            : ["-p", $"0.0.0.0:{HostPorts.Of(Constants.AppHostPort)}:{Constants.RestyPort}"];
+
         var certDir = DevCertificateGenerator.EnsureCertificate(basePath);
         var sslConfPath = Path.Combine(builder.AppHostDirectory, "nginx", "docspace-ssl.conf.template");
         var otelConfPath = Path.Combine(builder.AppHostDirectory, "nginx", "otel.conf");
@@ -80,9 +90,7 @@ public static class NginxConfiguration
             .WithBindMount(Path.Combine(clientBasePath, "packages", "management"), "/var/www/management")
             .WithBindMount(certDir, "/etc/nginx/certs/", isReadOnly: true)
             .WithBindMount(sslConfPath, "/etc/nginx/dev-templates/docspace-ssl.conf.template", isReadOnly: true)
-            .WithContainerRuntimeArgs(
-                "-p", $"0.0.0.0:{HostPorts.Of(Constants.AppHostPort)}:{Constants.RestyPort}",
-                "-p", $"0.0.0.0:{HostPorts.Of(Constants.AppHostHttpsPort)}:{Constants.RestyHttpsPort}");
+            .WithContainerRuntimeArgs(publishedPorts);
 
         if (otel)
         {
@@ -105,6 +113,21 @@ public static class NginxConfiguration
         foreach (var (key, value) in serviceUrls)
         {
             openResty.WithEnvironment(key, value);
+        }
+
+        // The error pages the router's error_page directives name (/custom_50x.html and the others) live in
+        // /etc/nginx/html, where the production image copies them (buildtools/install/docker/build/Dockerfile).
+        // Without them a 504 from a service reaches the client as nginx's own 404 page, which reads like a missing
+        // endpoint.
+        openResty.WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx", "html"), "/etc/nginx/html", isReadOnly: true);
+
+        // Not in the docker mode: the services are containers on the router's network there, and no connection
+        // crosses Docker Desktop's forwarding to the host.
+        var keepAliveUpstreams = isDocker ? null : RouterKeepAlive.Upstreams(serviceUrls);
+
+        if (keepAliveUpstreams is not null)
+        {
+            openResty.WithEnvironment(RouterKeepAlive.Variable, keepAliveUpstreams);
         }
 
         // Variables consumed by the dev SSL vhost template. Keep them separate
@@ -158,6 +181,7 @@ public static class NginxConfiguration
             otelInstall +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
             $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
+            (keepAliveUpstreams is null ? "" : RouterKeepAlive.AppendCommand("/etc/nginx/includes/onlyoffice-upstream-map.conf")) +
             // conf.d is the buildtools folder every checkout and run shares. The vhost names only the container's own
             // port, so it differs between runs only when their checkouts' templates do; a router keeps the vhost it read
             // at its start, so then each one runs on the one last written before it started. It is written only when it

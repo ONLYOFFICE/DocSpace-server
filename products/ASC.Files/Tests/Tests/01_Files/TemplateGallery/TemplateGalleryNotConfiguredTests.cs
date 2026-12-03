@@ -63,7 +63,7 @@ public class TemplateGalleryNotConfiguredTests
     public async Task Get_NoGallerySection_ReturnsNotFound()
     {
         var manager = new TemplateGalleryRequestManager(
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<TemplateGalleryRequestManager>.Instance, Configuration([]), null!);
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TemplateGalleryRequestManager>.Instance, Configuration([]), null!, null!, null!, null!);
 
         await Assert.ThrowsAsync<ItemNotFoundException>(() => manager.Get(1, ".pdf"));
     }

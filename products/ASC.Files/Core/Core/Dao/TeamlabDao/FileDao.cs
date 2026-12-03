@@ -568,8 +568,8 @@ internal class FileDao(
             quotaLockKey = $"room_{roomId}";
             currentRoom = await folderDao.GetFolderAsync(roomId);
             // a room changes its type only when the agent migration turns an AI agent into a Knowledge room (ClaimAiAgentRoomAsync),
-            // which takes no quota lock; an upload racing with that conversion is checked against the AI agent quota settings
-            roomQuotaSettings = currentRoom.FolderType is FolderType.AiRoom
+            // which takes no quota lock; an upload racing with that conversion may still be checked against the room quota settings
+            roomQuotaSettings = currentRoom.FolderType.IsAiHubRoom()
                 ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
         }
@@ -599,7 +599,7 @@ internal class FileDao(
                         if ((roomQuotaLimit * 2 < currentRoom.Counter + file.ContentLength) || roomQuotaLimit < currentRoom.Counter)
                         {
                             await filesMessageService.SendAsync(MessageAction.FileNotSavedDueToRoomQuota, file, MessageInitiator.DocsService, currentRoom.Title, file.Title);
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
                         }
 
                         await quotaSocketManager.RoomQuotaExceededAsync(roomId);
@@ -1232,6 +1232,9 @@ internal class FileDao(
             }
 
             await context.DeleteTagsAsync(tenantId);
+            // The key material of the links of these files goes first: their share records tell which links they are.
+            await context.DeleteShareLinkSecretWrapsOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
+            await context.DeleteShareLinkKeysOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
             await context.DeleteSecurityByFileIdsAsync(tenantId, fileIds);
             await context.DeleteOrderByFileIdsAsync(tenantId, fileIds);
 
@@ -1341,7 +1344,7 @@ internal class FileDao(
         return deletedIds;
     }
 
-    public async IAsyncEnumerable<(int FileId, int ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds)
+    public async IAsyncEnumerable<(int FileId, int ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
     {
         if (attachmentIds.Count == 0)
         {
@@ -1352,7 +1355,7 @@ internal class FileDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await foreach (var file in filesDbContext.ChatDraftFilesAsync(tenantId, attachmentIds))
+        await foreach (var file in filesDbContext.ChatDraftFilesAsync(tenantId, attachmentIds, createdBy))
         {
             yield return (file.Id, file.ProjectId, file.Size);
         }
@@ -1387,7 +1390,7 @@ internal class FileDao(
 
             inAiProject ??= await GetFolderTypeAsync(folderId) == FolderType.AiProjectRoom;
 
-            return !inAiProject.Value || await IsExistByCreatorAsync(title, folderId, _authContext.CurrentAccount.ID);
+            return !inAiProject.Value;
         }
     }
 
@@ -1396,13 +1399,6 @@ internal class FileDao(
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         return await filesDbContext.FolderTypeByIdAsync(tenantId, folderId);
-    }
-
-    private async Task<bool> IsExistByCreatorAsync(string title, int folderId, Guid createBy)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        return await filesDbContext.DbFilesAnyByCreatorAsync(tenantId, title, folderId, createBy);
     }
 
     public async Task<TTo> MoveFileAsync<TTo>(int fileId, TTo toFolderId, bool deleteLinks, string newTitle)
@@ -1425,9 +1421,11 @@ internal class FileDao(
         return MoveFileAsync(fileId, toFolderId, deleteLinks, null, null);
     }
 
-    public Task<int> MoveThreadFileAsync(int fileId, int toFolderId, Guid threadId)
+    public async Task<int> MoveThreadFileAsync(int fileId, int toFolderId, Guid threadId, string title)
     {
-        return MoveFileAsync(fileId, toFolderId, false, null, threadId);
+        var newTitle = await GetAvailableTitleAsync(title, toFolderId);
+
+        return await MoveFileAsync(fileId, toFolderId, false, newTitle, threadId);
     }
 
     /// <summary>
@@ -1481,7 +1479,7 @@ internal class FileDao(
         if (toRoomId != -1 && fromRoomId != toRoomId)
         {
             var toRoom = toFolder.IsRoom ? toFolder : await folderDao.GetFolderAsync(toRoomId);
-            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType is FolderType.AiRoom
+            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType.IsAiHubRoom()
                    ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -1491,7 +1489,7 @@ internal class FileDao(
                 {
                     if (roomQuotaLimit - toRoom.Counter < fileContentLength)
                     {
-                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiRoom);
+                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiProjectRoom);
                     }
                 }
             }
@@ -2646,12 +2644,36 @@ internal class FileDao(
             .ToListAsync();
     }
 
-    public async Task DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public async Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+        var holders = await filesDbContext.FileKeyHoldersAsync(tenantId, fileIds, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, holders);
+        }
+
+        return holders;
+    }
+
+    /// <summary>
+    /// Removes the keys the users hold for the files of a room, at any depth, and returns the users who held one when it
+    /// looked: a removal that runs at the same moment may have taken a holder's rows first.
+    /// </summary>
+    public async Task<List<Guid>> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var holders = await filesDbContext.FileKeyHoldersInRoomAsync(tenantId, roomId, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, holders);
+        }
+
+        return holders;
     }
 
     public async Task DeleteFileKeysAsync(Guid userId)

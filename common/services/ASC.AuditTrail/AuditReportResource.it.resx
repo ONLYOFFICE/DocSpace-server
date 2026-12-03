@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Impostazioni di formati caricati aggiornate</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Impostazioni di apertura dei file su dispositivi mobili aggiornate</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Impostazioni di visualizzazione dell'estensione dei file aggiornate</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Impostazioni del nome dei nuovi file aggiornate</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Impostazioni delle azioni rapide aggiornate</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Scarica</value>
   </data>
@@ -1157,6 +1169,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>I servizi IA sono stati disattivati</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin personale {0} dell'utente {1} aggiornato</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin personale {0} dell'utente {1} eliminato</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>I servizi IA sono stati attivati</value>

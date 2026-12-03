@@ -420,19 +420,19 @@ public abstract class FoldersController<T>(
 
     /// <remarks>
     /// Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in
-    /// `files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read
-    /// access to the folder. Other callers get 403. Without signing in, a caller needs an external link to the
-    /// folder. The call changes data of the caller only. It clears the new-item marks of the folder. It also saves a
-    /// valid `sortBy` and `sortOrder` as the default order of the account. You can repeat it. With a filter, the
-    /// call searches the whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub,
-    /// list rooms only. An AI project lists no files or folders, with a `total` of 0. The text filter also searches
-    /// indexed document content. Indexing
-    /// runs in the background, so a new file can be missing from the results at first. Use `count` and `startIndex`
-    /// to page through the result. The `total` field counts all matching entries. To filter by metadata with a typed
-    /// body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type, a `count`
-    /// out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns 400 if `roomId` is not a
-    /// number but the folder ID is. It also returns 403 for a folder in the trash. If the folder does not exist, the
-    /// call returns 404. For an anonymous caller, it returns 403 instead.
+    /// `files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access
+    /// to the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The
+    /// call changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`
+    /// and `sortOrder` as the default order of the account. You can repeat it. With a filter, the call searches the
+    /// whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub, list rooms only. An AI
+    /// project lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.
+    /// Indexing runs in the background, so a new file can be missing from the results at first. Use `count` and
+    /// `startIndex` to page through the result. The `total` field counts all matching entries. To filter by metadata
+    /// with a typed body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type,
+    /// a `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns
+    /// 400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the
+    /// folder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the
+    /// end-to-end encrypted rooms app is off, a private room and its items also return 404.
     /// </remarks>
     /// <summary>
     /// Get a folder by ID
@@ -443,7 +443,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(200, "One page of the folder contents, with the folder itself and the chain of its parents", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the `roomId` is not a number while the folder id is one")]
     [SwaggerResponse(403, "The caller may not read this folder, the folder lies inside Trash, or an anonymous caller asks for a folder that does not exist")]
-    [SwaggerResponse(404, "The folder does not exist")]
+    [SwaggerResponse(404, "The folder does not exist, or it is a private room or lies in one while the encrypted rooms app is off")]
     [AllowAnonymous]
     [HttpGet("{folderId}")]
     public async Task<FolderContentDto<T>> GetFolderByFolderId(GetFolderRequestDto<T> inDto)
@@ -508,9 +508,10 @@ public abstract class FoldersController<T>(
     /// <remarks>
     /// Returns the properties of one folder or room, without its contents. Requires read access to the folder. Other
     /// callers get 403. Without signing in, a caller needs an external link to the folder. Without such a link, the
-    /// call returns 401. The call is read-only. It does not clear the new-item marks of the folder. If the folder
-    /// does not exist, the call returns 404. To list the contents, use `GET api/2.0/files/{folderId}`. To get the
-    /// chain of parent folders, use `GET api/2.0/files/folder/{folderId}/path`.
+    /// call returns 401. The call is read-only. It does not clear the new-item marks of the folder. If the folder does
+    /// not exist, the call returns 404. To list the contents, use `GET api/2.0/files/{folderId}`. To get the chain of
+    /// parent folders, use `GET api/2.0/files/folder/{folderId}/path`. While the end-to-end encrypted rooms app is off,
+    /// a private room and its items also return 404.
     /// </remarks>
     /// <summary>
     /// Get folder information
@@ -521,7 +522,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(200, "The folder itself - its title, its parent, the moments it was created and changed, the access the caller has to it, how many items in it are new for them, and the room settings when the folder is a room; nothing about the items it holds", typeof(FolderDto<int>))]
     [SwaggerResponse(401, "An anonymous caller has no external link that grants access to the folder")]
     [SwaggerResponse(403, "The caller may not read this folder")]
-    [SwaggerResponse(404, "The folder does not exist")]
+    [SwaggerResponse(404, "The folder does not exist, or it is a private room or lies in one while the encrypted rooms app is off")]
     [AllowAnonymous]
     [HttpGet("folder/{folderId}")]
     public async Task<FolderDto<T>> GetFolderInfo(FolderIdRequestDto<T> inDto)
@@ -687,17 +688,28 @@ public abstract class FoldersController<T>(
     }
 
     /// <remarks>
-    /// Returns the primary external link of a folder or a room, and creates it if it does not exist. The call uses
-    /// the body only when it creates the link. If the link exists, the call returns it unchanged. Requires the right
-    /// to manage the links of the folder. Other callers get 403. The room manager has this right, but a content
-    /// creator does not. The call changes data only when it creates the link. You can repeat it, and later calls
-    /// return the same link. To change a link, use `PUT api/2.0/files/folder/{id}/links`. If `access` grants nothing,
-    /// the call creates no link and returns an empty response. Read the address from `sharedTo.shareLink`. The call
-    /// returns 400 if the title or password is too long, or the password breaks the portal policy. It also returns
-    /// 400 if `expirationDate` is more than 10 years ahead. It also returns 403 if folder links cannot have this
-    /// access level. The link limit and a ban on external links outside public rooms also return 403. If the folder
-    /// does not exist, the call returns 404. If the primary link was revoked, the call creates a new one with a new
-    /// ID. Until then, `GET api/2.0/files/folder/{id}/link` returns 404.
+    /// Returns the primary external link of a folder or a room, and creates it if it does not exist. The call uses the body
+    /// only when it creates the link. If the link exists, the call returns it unchanged. Requires the right to manage the
+    /// links of the folder. Other callers get 403. The room manager has this right, but a content creator does not. The
+    /// call changes data only when it creates the link. You can repeat it, and later calls return the same link. To change
+    /// a link, use `PUT api/2.0/files/folder/{id}/links`. If `access` grants nothing, the call creates no link and returns
+    /// an empty response. Read the address from `sharedTo.shareLink`. The call returns 400 if the title or password is too
+    /// long, or the password breaks the portal policy. It also returns 400 if `expirationDate` is more than 10 years ahead.
+    /// It also returns 403 if folder links cannot have this access level. The link limit and a ban on external links
+    /// outside public rooms also return 403. If the folder does not exist, the call returns 404. If the primary link was
+    /// revoked, the call creates a new one with a new ID. Until then, `GET api/2.0/files/folder/{id}/link` returns 404. On
+    /// an item of a private room, a link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. It may also carry
+    /// `linkSecretWraps`, the link's secret wrapped for the room owner and room managers. Such a link reads only and takes
+    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. Only a file
+    /// link with `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
+    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
+    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
+    /// callers get 403. Such a link without key fields also returns 403. One with other access or with `denyDownload` also
+    /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
+    /// portal setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
+    /// downloading also close them. Then the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
+    /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
+    /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
     /// </remarks>
     /// <summary>
     /// Create the folder primary external link
@@ -705,8 +717,8 @@ public abstract class FoldersController<T>(
     /// <path>api/2.0/files/folder/{id}/link</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The primary external link of the folder", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead")]
-    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin restricts external links to public rooms")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, or `linkSecretWraps` names anybody but the room owner and room managers")]
+    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin restricts external links to public rooms, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpPost("folder/{id}/link")]
     public async Task<FileShareDto> CreateFolderPrimaryExternalLink(FolderLinkRequestDto<T> inDto)
@@ -721,20 +733,23 @@ public abstract class FoldersController<T>(
             allowUnlimitedDate: true,
             denyDownload: inDto.FolderLink.DenyDownload,
             password: inDto.FolderLink.Password,
-            recreateRevoked: true);
+            recreateRevoked: true,
+            keyMaterial: LinkKeyMaterial.From(inDto.FolderLink.LinkPublicKey, inDto.FolderLink.LinkPrivateKeyEnc, inDto.FolderLink.LinkProofHash, inDto.FolderLink.LinkSecretWraps.Map()),
+            passwordRequired: inDto.FolderLink.PasswordRequired);
 
         return await fileShareDtoHelper.Get(linkAce);
     }
 
     /// <remarks>
-    /// Returns the primary external link of a folder or a room, and creates it if the folder has none. A new link
-    /// gives read access, with no password and no expiry. Read the address from `sharedTo.shareLink`. Requires the
-    /// right to manage the links of the folder. Other callers get 403. The room manager has this right, but a user
-    /// with read access does not. A caller who is not signed in and has no external link gets 401. The first call
-    /// can change data. Later calls are read-only and return the same link. If the primary link was revoked, the call
-    /// returns 404 and creates no new one. If the folder does not exist, the call also returns 404. If a string `id`
-    /// points to a storage account that is not connected, the call returns 400. To list all external links of the
-    /// folder, use `GET api/2.0/files/folder/{id}/links`.
+    /// Returns the primary external link of a folder or a room, and creates it if the folder has none. A new link gives
+    /// read access, with no password and no expiry. Read the address from `sharedTo.shareLink`. Requires the right to
+    /// manage the links of the folder. Other callers get 403. The room manager has this right, but a user with read
+    /// access does not. In a private room, the call never creates a link and returns 403 if the folder has none. A
+    /// caller who is not signed in and has no external link gets 401. The first call can change data. Later calls are
+    /// read-only and return the same link. If the primary link was revoked, the call returns 404 and creates no new
+    /// one. If the folder does not exist, the call also returns 404. If a string `id` points to a storage account that
+    /// is not connected, the call returns 400. To list all external links of the folder, use `GET
+    /// api/2.0/files/folder/{id}/links`.
     /// </remarks>
     /// <summary>
     /// Get the folder primary external link
@@ -757,18 +772,36 @@ public abstract class FoldersController<T>(
     }
 
     /// <remarks>
-    /// Creates or changes an external link of a folder or a room, or revokes it. The `linkId` field selects the link. A new
-    /// or empty ID creates a link, and an existing ID changes that link. The call applies all fields every time, so a
-    /// missing field gets its default value. Requires the right to manage the links of the folder. Other callers
-    /// get 403. The room manager has this right. The call changes data. A repeated call with an existing `linkId`
-    /// changes nothing. A repeated call with an empty `linkId` creates one more link. If `access` grants nothing, the
-    /// call revokes the link and returns an empty response. A later read does not recreate a revoked primary link.
-    /// In a public room or a form-filling room, revoking the primary link creates a new one with default settings.
-    /// The call then returns the new link. A repeated revocation finds no link and returns an empty response. If the
-    /// link limit is reached, it returns 403 instead. The call returns 400 if the title or password is too long, or the
-    /// password breaks the portal policy. It also returns 400 if `expirationDate` is more than 10 years ahead. It also
-    /// returns 403 if folder links cannot have this access level or the link limit is reached. The admin's restriction
-    /// on external links can also return 403. If the folder does not exist, the call returns 404.
+    /// Creates or changes an external link of a folder or a room, or revokes it. The `linkId` field selects the link. A
+    /// new or empty ID creates a link, and an existing ID changes that link. The call applies all fields every time, so
+    /// a missing field gets its default value. Requires the right to manage the links of the folder. Other callers get
+    /// 403. The room manager has this right. The call changes data. A repeated call with an existing `linkId` changes
+    /// nothing. A repeated call with an empty `linkId` creates one more link. If `access` grants nothing, the call
+    /// revokes the link and returns an empty response. A later read does not recreate a revoked primary link. In a
+    /// public room or a form-filling room, revoking the primary link creates a new one with default settings. The call
+    /// then returns the new link. A repeated revocation finds no link and returns an empty response. If the link limit
+    /// is reached, it returns 403 instead. The call returns 400 if the title or password is too long, or the password
+    /// breaks the portal policy. It also returns 400 if `expirationDate` is more than 10 years ahead. It also returns
+    /// 403 if folder links cannot have this access level or the link limit is reached. The admin's restriction on
+    /// external links can also return 403. If the folder does not exist, the call returns 404. On an item of a private
+    /// room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave
+    /// them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends
+    /// a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes
+    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. A changed
+    /// link keeps its value, and only new key fields may change it. Only a file link with `expirationDate` may set
+    /// `passwordRequired` to false. On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key
+    /// fields. A visitor opens such a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a
+    /// private room, only the room owner and room managers set and revoke links. Other callers get 403. A new such link
+    /// without key fields also returns 403. One with other access or with `denyDownload` also returns 403. It also
+    /// returns 403 if `passwordRequired` is false on any other link. Such links are closed while the portal setting for
+    /// them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also
+    /// close them. Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is
+    /// off. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
+    /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
+    /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
+    /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
+    /// `passwordRequired` without new key fields also returns 400. A change that meets a revocation of the link under
+    /// way returns 404. A change sent after the revocation sets a new link under that id.
     /// </remarks>
     /// <summary>
     /// Set the folder external link
@@ -776,9 +809,9 @@ public abstract class FoldersController<T>(
     /// <path>api/2.0/files/folder/{id}/links</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The link as it now stands, or nothing when it was revoked", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead")]
-    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin's restriction on external links forbids the change")]
-    [SwaggerResponse(404, "The folder does not exist")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, a new `linkId` belongs to a user, a group, or another link, `linkSecretWraps` names anybody but the room owner and room managers, a changed link carries another `linkPublicKey`, or a changed `passwordRequired` comes without new key fields")]
+    [SwaggerResponse(403, "The caller may not manage the links of this folder, the access level is not available for links to this folder, the link limit is reached, or the admin's restriction on external links forbids the change, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
+    [SwaggerResponse(404, "The folder does not exist, or a revocation of the link took effect while the change was under way")]
     [HttpPut("folder/{id}/links")]
     public async Task<FileShareDto> SetFolderPrimaryExternalLink(FolderLinkRequestDto<T> inDto)
     {
@@ -792,7 +825,9 @@ public abstract class FoldersController<T>(
             inDto.FolderLink.Password?.Trim(),
             inDto.FolderLink.DenyDownload,
             inDto.FolderLink.Internal,
-            inDto.FolderLink.Primary);
+            inDto.FolderLink.Primary,
+            LinkKeyMaterial.From(inDto.FolderLink.LinkPublicKey, inDto.FolderLink.LinkPrivateKeyEnc, inDto.FolderLink.LinkProofHash, inDto.FolderLink.LinkSecretWraps.Map()),
+            inDto.FolderLink.PasswordRequired);
 
         if (linkAce == null)
         {
@@ -853,12 +888,9 @@ public class FoldersControllerCommon(
     FilesSettingsHelper filesSettingsHelper,
     SettingsManager settingsManager,
     MetadataFilterHelper metadataFilterHelper,
-    AppSettingsService appSettingsService,
-    TenantManager tenantManager)
+    PrivateRoomsGate privateRoomsGate)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
-    private const string PrivateRoomsAppId = "e2e-rooms";
-
     /// <remarks>
     /// Returns one page of the files and folders in the "Common" section. Any signed-in user can call it. The call
     /// is read-only, but a valid `sortBy` becomes the account's default order. The `total` field counts
@@ -982,14 +1014,15 @@ public class FoldersControllerCommon(
     /// Returns every top-level section that the caller can see, each with its first page of content. Sections come
     /// in this order: "Favorites", "Recent", "Shared with me", "My documents", "Trash", "Rooms", "Forms", and
     /// "Archive". While the private rooms app is on, "Private rooms" comes before "Archive". While AI access is on for
-    /// the portal, the AI agents and AI hub sections follow. AI hub lists only the AI projects the caller pinned and
-    /// can access. They are sorted like pinned rooms in the section listing. The list has
+    /// the portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller
+    /// created or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,
+    /// newest first. The list has
     /// "Recent" only after `PUT api/2.0/files/displayrecent` turns it on. It skips "My documents" if the account has
     /// none, which is usual for a guest. To skip "Trash", set `withoutTrash` to `true`. Any signed-in user can call
     /// it. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear
     /// new-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`
-    /// returns one entry per other section, each with its own `total`. AI hub always lists every pinned
-    /// project. This is the most expensive listing of the module. When you
+    /// returns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed
+    /// projects. This is the most expensive listing of the module. When you
     /// need one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`
     /// is outside its allowed range.
     /// </remarks>
@@ -1008,7 +1041,7 @@ public class FoldersControllerCommon(
         {
             if (isAiHub)
             {
-                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, pinnedAiProjects: true);
+                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true);
                 continue;
             }
 
@@ -1130,7 +1163,7 @@ public class FoldersControllerCommon(
     [HttpGet("@private")]
     public async Task<FolderContentDto<int>> GetPrivateRoomsFolder(GetCommonFolderRequestDto inDto)
     {
-        if (!await IsPrivateRoomsAppEnabledAsync())
+        if (!await privateRoomsGate.IsEnabledAsync())
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
@@ -1138,13 +1171,6 @@ public class FoldersControllerCommon(
         var metadataFilter = await metadataFilterHelper.ParseAsync(inDto.MetadataTemplateId, inDto.MetadataFilters, inDto.IncludeHiddenMetadata ?? false);
 
         return await folderContentDtoHelper.GetAsync(await globalFolderHelper.FolderPrivateRoomsAsync, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter: metadataFilter);
-    }
-
-    private async Task<bool> IsPrivateRoomsAppEnabledAsync()
-    {
-        var app = await appSettingsService.GetAppAsync(tenantManager.GetCurrentTenantId(), PrivateRoomsAppId);
-
-        return app is { Enabled: true };
     }
 
     private async IAsyncEnumerable<(int Id, bool IsAiHub)> GetRootFoldersIdsAsync(bool withoutTrash)
@@ -1179,7 +1205,7 @@ public class FoldersControllerCommon(
         yield return (await globalFolderHelper.FolderVirtualRoomsAsync, false);
         yield return (await globalFolderHelper.FolderFormsAsync, false);
 
-        if (await IsPrivateRoomsAppEnabledAsync())
+        if (await privateRoomsGate.IsEnabledAsync())
         {
             yield return (await globalFolderHelper.FolderPrivateRoomsAsync, false);
         }

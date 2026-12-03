@@ -95,6 +95,7 @@ public class UserController(
     SetupInfo setupInfo,
     IdentityClient client,
     GroupFullDtoHelper groupFullDtoHelper,
+    PrivateRoomAccountHelper privateRoomAccountHelper,
     IUrlValidator urlValidator,
     IHttpClientFactory httpClientFactory)
     : PeopleControllerBase(userManager, permissionContext, apiContext, userPhotoManager, httpContextAccessor, urlValidator, setupInfo, httpClientFactory)
@@ -240,10 +241,11 @@ public class UserController(
     /// emailed, a repeat returns 403. If `password` breaks the portal password policy, the call returns 400. It also
     /// returns 400 if the first and last names are not valid. Without `password` and `passwordHash`, the portal sets a
     /// random password that nobody knows. Without a free paid seat, the call creates a user instead. If the user limit
-    /// is also reached, it returns 402. So check the type flags of the returned profile, such as `isRoomAdmin`. The
-    /// call also downloads the avatar from `files`. If the portal refuses that URL, the call returns 403 and creates no
-    /// account. If its server returns an error, the call also returns 403. Any failed download keeps the created
-    /// account. To invite several people by email, use `POST api/2.0/people/invite`.
+    /// is also reached, it returns 402. So check the type flags of the returned profile, such as `isRoomAdmin`. If the
+    /// tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, creating an account of any type
+    /// returns 402. The call also downloads the avatar from `files`. If the portal refuses that URL, the call returns
+    /// 403 and creates no account. If its server returns an error, the call also returns 403. Any failed download keeps
+    /// the created account. To invite several people by email, use `POST api/2.0/people/invite`.
     /// </remarks>
     /// <summary>
     /// Add a user
@@ -253,6 +255,7 @@ public class UserController(
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The new profile with its detailed information", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The password does not meet the portal password policy")]
+    [SwaggerResponse(402, "No user seat is left for the new account after a paid type fell back to a user, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "The invitation link is invalid or has expired, the portal does not allow inviting this kind of account, the caller may not create an account of the requested type, the `files` URL was refused, or the server behind it answered with an error status after the account had been created")]
     [HttpPost]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "LinkInvite,Authenticated")]
@@ -431,19 +434,20 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Invites people to the portal by email. For each new address, the call creates a pending account and emails it
-    /// an invitation link. Requires a room admin or a DocSpace admin. Other callers get 403. Only a DocSpace admin
-    /// can invite a room admin, and only the portal owner can invite a DocSpace admin. The `Guest` type and a portal
-    /// that does not allow inviting members also return 403. For an address that already has an account, the call
-    /// sends no email. It links that account to the caller and raises its type if needed. The call changes data. A
-    /// repeated call sends no new emails, since the accounts then exist. Its seat check still counts each room admin
-    /// and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation
-    /// to its address soon after the first sends no email. The first link still works. If the invitations need more
-    /// paid seats than the tariff has left, the call returns 402 and sends nothing. The call returns 400 for a
-    /// malformed or punycode address, or for the address of a disabled account. The call handles the addresses in
-    /// order. So a 400 or 403 in the middle leaves the earlier invitations sent. The call returns every pending account
-    /// that the caller can see, not only the new ones. The portal limits the rate of these calls. To send an invitation
-    /// again, use `PUT api/2.0/people/invite`.
+    /// Invites people to the portal by email. For each new address, the call creates a pending account and emails it an
+    /// invitation link. Requires a room admin or a DocSpace admin. Other callers get 403. Only a DocSpace admin can
+    /// invite a room admin, and only the portal owner can invite a DocSpace admin. The `Guest` type and a portal that
+    /// does not allow inviting members also return 403. For an address that already has an account, the call sends no
+    /// email. It links that account to the caller and raises its type if needed. The call changes data. A repeated call
+    /// sends no new emails, since the accounts then exist. Its seat check still counts each room admin and DocSpace
+    /// admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation to its
+    /// address soon after the first sends no email. The first link still works. If the invitations need more paid seats
+    /// than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if the tariff is
+    /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a malformed or
+    /// punycode address, or for the address of a disabled account. The call handles the addresses in order. So a 400 or
+    /// 403 in the middle leaves the earlier invitations sent. The call returns every pending account that the caller
+    /// can see, not only the new ones. The portal limits the rate of these calls. To send an invitation again, use
+    /// `PUT api/2.0/people/invite`.
     /// </remarks>
     /// <summary>
     /// Invite users
@@ -454,7 +458,7 @@ public class UserController(
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "Every pending profile the caller may see, not only the ones just invited", typeof(List<EmployeeDto>))]
     [SwaggerResponse(400, "An address is malformed or written in punycode, or it belongs to a disabled account")]
-    [SwaggerResponse(402, "The invitations would need more paid seats than the tariff has left")]
+    [SwaggerResponse(402, "The invitations would need more paid seats than the tariff has left, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpPost("invite")]
     [EnableRateLimiting(RateLimiterPolicy.EmailInvitationApi)]
@@ -733,7 +737,9 @@ public class UserController(
     /// and OAuth apps. A queued job then deletes its data, including its chat threads in AI projects with their files.
     /// To track the job, use
     /// `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own section, the job moves
-    /// them to a new folder of the caller. To move rooms and shared files to another user first, use
+    /// them to a new folder of the caller. A private room stays with the account if neither the caller nor the portal
+    /// owner holds an encryption key. Then `keptPrivateRoomIds` of the progress names it. To move rooms and shared
+    /// files to another user first, use
     /// `POST api/2.0/people/reassign/start`. The call returns the profile as it was before the deletion. To delete
     /// several accounts, use `PUT api/2.0/people/delete`.
     /// </remarks>
@@ -816,8 +822,9 @@ public class UserController(
     /// first step, `PUT api/2.0/people/self/delete`, emails the confirmation link. Sign the request with the
     /// confirmation token from that link. The portal owner and an LDAP account get 403. If the account no longer
     /// exists, the call returns 401. The call changes data, and a repeated call with the same token returns 401. It
-    /// sets the `Terminated` status, ends all sessions of the account, and notifies the DocSpace admins. The account
-    /// then cannot sign in. The call keeps its rooms, files, and group memberships. A DocSpace admin can then delete
+    /// sets the `Terminated` status, ends all sessions of the account, and notifies the DocSpace admins. It also
+    /// deletes the file keys of private rooms of the account. The owner of a private room gets 403. The account then
+    /// cannot sign in. The call keeps its rooms, files, and group memberships. A DocSpace admin can then delete
     /// the account with `DELETE api/2.0/people/{userId}`. Until then, `PUT api/2.0/people/status/{status}` can enable
     /// it again. The call returns the profile with the new status.
     /// </remarks>
@@ -828,7 +835,7 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "and not `user.deleted`")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile of the caller with the Terminated status", typeof(EmployeeFullDto))]
-    [SwaggerResponse(403, "The caller is the portal owner, an LDAP account or a system account")]
+    [SwaggerResponse(403, "The caller is the portal owner, an LDAP account or a system account, or owns a private room")]
     [SwaggerResponse(401, "The link is invalid or expired, or the calling account no longer exists")]
     [HttpDelete("@self")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "ProfileRemove")]
@@ -854,6 +861,8 @@ public class UserController(
             throw new SecurityException();
         }
 
+        await privateRoomAccountHelper.DemandNoPrivateRoomOwnedAsync([user.Id]);
+
         await securityContext.AuthenticateMeWithoutCookieAsync(Core.Configuration.Constants.CoreSystem);
         user.Status = EmployeeStatus.Terminated;
 
@@ -868,6 +877,8 @@ public class UserController(
         await studioNotifyService.SendMsgProfileHasDeletedItselfAsync(user);
 
         await webhookManager.PublishAsync(WebhookTrigger.UserUpdated, user);
+
+        await privateRoomAccountHelper.TryRevokeFileKeysOfDisabledAsync(user.Id);
 
         return await employeeFullDtoHelper.GetFullAsync(user);
     }
@@ -1476,8 +1487,10 @@ public class UserController(
     /// accounts, including the skipped DocSpace admins. To check a deletion, read the account with `GET api/2.0/people/{userId}`.
     /// A queued job deletes the data of each account, including its chat threads in AI projects. To track it, use
     /// `GET api/2.0/people/remove/progress/{userId}`.
-    /// If an account shared files from its own section, the job moves them to a new folder of the caller. To move rooms
-    /// and shared files to another user first, use `POST api/2.0/people/reassign/start`. If `userIds` is missing, the
+    /// If an account shared files from its own section, the job moves them to a new folder of the caller. A private
+    /// room stays with the account if neither the caller nor the portal owner holds an encryption key. Then
+    /// `keptPrivateRoomIds` of the progress names it. To move rooms and shared files to another user first, use
+    /// `POST api/2.0/people/reassign/start`. If `userIds` is missing, the
     /// call returns 400.
     /// </remarks>
     /// <summary>
@@ -2134,13 +2147,18 @@ public class UserController(
     /// callers get 403. Only the portal owner can edit another DocSpace admin, and nobody else can edit the portal
     /// owner. The call changes groups only if the caller can edit groups. For an LDAP or SSO account, it keeps the
     /// names and location. If the names are not valid, the call returns 400. With `disable` set to true, the account
-    /// gets the `Terminated` status, and its sessions end. Deletion with `DELETE api/2.0/people/{userId}` requires this
-    /// status. With `isUser` set to true, the account becomes a guest, and false makes it a user again. If the tariff
-    /// or quota has no free seat for this, the call returns 402. The call ignores a request to make the portal owner, a
-    /// DocSpace admin, or a module admin a guest. If the portal refuses the `files` URL or its server returns an error,
-    /// the call returns 403. If no account has the ID, the call returns 404. The call changes data. You can repeat it
-    /// with the same body. It returns the profile after the update. To change the language, use
-    /// `PUT api/2.0/people/{userId}/culture`. To change the type, use `PUT api/2.0/people/type/{type}`.
+    /// gets the `Terminated` status, and its sessions end. The portal also deletes its file keys of private rooms. If
+    /// the account owns a private room, the call returns 403 and saves nothing. Deletion with
+    /// `DELETE api/2.0/people/{userId}` requires this status. With `isUser` set to true, the account becomes a guest,
+    /// and false makes it a user again. A new guest leaves every private room and loses its file keys and key pair. If
+    /// the account owns a private room, `isUser` returns 403. To make such an owner a guest, use
+    /// `POST api/2.0/people/type` with a recipient. If the tariff or quota has no free seat for this, the call returns
+    /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
+    /// call ignores a request to make the portal owner, a DocSpace admin, or a module admin a guest. If the portal
+    /// refuses the `files` URL or its server returns an error, the call returns 403. If no account has the ID, the call
+    /// returns 404. The call changes data. You can repeat it with the same body. It returns the profile after the
+    /// update. To change the language, use `PUT api/2.0/people/{userId}/culture`. To change the type, use
+    /// `PUT api/2.0/people/type/{type}`.
     /// </remarks>
     /// <summary>
     /// Update a user
@@ -2151,8 +2169,8 @@ public class UserController(
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The first and last name pair is not a valid user name")]
-    [SwaggerResponse(402, "The tariff or the user quota does not allow the requested guest or member seat")]
-    [SwaggerResponse(403, "The account is the portal owner or a system account, the caller may not edit it, only the portal owner may edit a DocSpace administrator, or, on the caller's own profile, the `files` URL was refused or the server behind it answered with an error status")]
+    [SwaggerResponse(402, "The tariff or the user quota does not allow the requested guest or member seat, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
+    [SwaggerResponse(403, "The account is the portal owner or a system account, the caller may not edit it, only the portal owner may edit a DocSpace admin, or, on the caller's own profile, the `files` URL was refused or the server behind it answered with an error status, or `disable` is true, or `isUser` is true, for the owner of a private room")]
     [SwaggerResponse(404, "No user has the specified ID")]
     [HttpPut("{userId}", Order = 1)]
     public async Task<EmployeeFullDto> UpdateMember(UpdateMemberByIdRequestDto inDto)
@@ -2178,6 +2196,12 @@ public class UserController(
             if (userIsOwner || (!currentUserIsOwner && userType == EmployeeType.DocSpaceAdmin))
             {
                 throw new SecurityException();
+            }
+
+            // Checked before anything of the request is saved: the owner of a private room is the one who manages it.
+            if (inDto.UpdateMember.Disable == true && user.Status != EmployeeStatus.Terminated)
+            {
+                await privateRoomAccountHelper.DemandNoPrivateRoomOwnedAsync([user.Id]);
             }
         }
 
@@ -2272,6 +2296,10 @@ public class UserController(
                                  (await user.GetListAdminModulesAsync(webItemSecurity, webItemManager)).Count == 0;
                 if (canBeGuest)
                 {
+                    // A guest holds nothing of a private room. An owner of one needs a recipient, which only the type
+                    // change job (POST people/type) takes; anybody else leaves the rooms as that job makes them leave.
+                    await privateRoomAccountHelper.DemandNoPrivateRoomOwnedAsync([user.Id], toGuest: true);
+
                     await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetUsersCountCheckKey(tenant.Id)))
                     {
                         await activeUsersChecker.CheckAppend();
@@ -2279,7 +2307,15 @@ public class UserController(
                         await webItemSecurityCache.ClearCacheAsync(tenant.Id);
                         changed = true;
                     }
+
+                    await privateRoomAccountHelper.LeavePrivateRoomsAsync(user.Id);
                 }
+            }
+            else if (setGuest && isGuest && !userIsOwner)
+            {
+                // The exit commits after the guest group: a repeat of a call whose exit failed finishes it. Leaving again
+                // finds nothing to do.
+                await privateRoomAccountHelper.LeavePrivateRoomsAsync(user.Id);
             }
             else if (!setGuest && isGuest)
             {
@@ -2308,13 +2344,20 @@ public class UserController(
             messageService.Send(MessageAction.UserUpdated, MessageTarget.Create(user.Id),
                 user.DisplayUserName(false, displayUserSettingsHelper), user.Id);
 
-            if (statusChanged && inDto.UpdateMember.Disable.HasValue && inDto.UpdateMember.Disable.Value)
+            var disabled = statusChanged && inDto.UpdateMember.Disable.HasValue && inDto.UpdateMember.Disable.Value;
+
+            if (disabled)
             {
                 await cookiesManager.ResetUserCookieAsync(user.Id);
                 messageService.Send(MessageAction.CookieSettingsUpdated);
             }
 
             await webhookManager.PublishAsync(WebhookTrigger.UserUpdated, user);
+
+            if (disabled)
+            {
+                await privateRoomAccountHelper.TryRevokeFileKeysOfDisabledAsync(user.Id);
+            }
         }
 
         return await employeeFullDtoHelper.GetFullAsync(user);
@@ -2325,9 +2368,11 @@ public class UserController(
     /// accepts only `Active` and `Terminated`. Any other status returns 400. Requires a DocSpace admin. Other callers
     /// get 403. The call checks the whole list before it changes anything. If the list has a system or LDAP account,
     /// the portal owner, or the caller, the call returns 403. Only the portal owner can change a DocSpace admin. The
-    /// call changes data. You can repeat it with the same body. Disabling ends all sessions of the account and frees
-    /// its seat. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns 402. The call
-    /// enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled
+    /// call changes data. You can repeat it with the same body. Disabling ends all sessions of the account, frees its
+    /// seat, and deletes its file keys of private rooms. If an account to disable owns a private room, the call returns
+    /// 403 and changes nothing. Enabling takes a seat again. If the tariff or quota has no free seat, the call returns
+    /// 402. It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The
+    /// call enables the accounts one by one, so a 402 leaves the earlier ones enabled. Enabling changes only disabled
     /// accounts. An account with no name and an unused invitation becomes `Pending`, not `Active`. So check `status` in
     /// the response. Deletion with `DELETE api/2.0/people/{userId}` requires the `Terminated` status.
     /// </remarks>
@@ -2340,8 +2385,8 @@ public class UserController(
     [Tags("People / User status")]
     [SwaggerResponse(200, "The listed accounts with their statuses after the change", typeof(IAsyncEnumerable<EmployeeFullDto>))]
     [SwaggerResponse(400, "The requested status is neither Active nor Terminated")]
-    [SwaggerResponse(402, "The tariff or the user quota does not allow enabling one more account")]
-    [SwaggerResponse(403, "No permissions to perform this action, or the list names a system, LDAP, owner, self or DocSpace admin account")]
+    [SwaggerResponse(402, "The tariff or the user quota does not allow enabling one more account, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
+    [SwaggerResponse(403, "No permissions to perform this action, the list names a system, LDAP, owner, self or DocSpace admin account, or an account to disable owns a private room")]
     [HttpPut("status/{status}")]
     public async IAsyncEnumerable<EmployeeFullDto> UpdateUserStatus(UpdateMemberStatusRequestDto inDto)
     {
@@ -2370,6 +2415,15 @@ public class UserController(
                 throw new SecurityException(Resource.ErrorAccessDenied);
             }
         }
+
+        // Checked for the whole list before anything changes: the owner of a private room is the one who manages it.
+        if (inDto.Status == EmployeeStatus.Terminated)
+        {
+            await privateRoomAccountHelper.DemandNoPrivateRoomOwnedAsync(users.Where(u => u.Status != EmployeeStatus.Terminated).Select(u => u.Id));
+        }
+
+        // whose file keys are revoked after every other effect of the request
+        var disabledUserIds = new List<Guid>();
 
         foreach (var user in users)
         {
@@ -2433,6 +2487,7 @@ public class UserController(
                     user.Status = EmployeeStatus.Terminated;
 
                     await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    disabledUserIds.Add(user.Id);
 
                     await cookiesManager.ResetUserCookieAsync(user.Id);
                     messageService.Send(MessageAction.CookieSettingsUpdated);
@@ -2457,22 +2512,31 @@ public class UserController(
         foreach (var user in users)
         {
             await webhookManager.PublishAsync(WebhookTrigger.UserUpdated, user);
+        }
 
+        foreach (var userId in disabledUserIds)
+        {
+            await privateRoomAccountHelper.TryRevokeFileKeysOfDisabledAsync(userId);
+        }
+
+        foreach (var user in users)
+        {
             yield return await employeeFullDtoHelper.GetFullAsync(user);
         }
     }
 
     /// <remarks>
-    /// Changes the type of the listed accounts to the type in the route. Only these changes work: a guest to `User`,
-    /// a user or guest to `RoomAdmin`, and any account to `DocSpaceAdmin`. The portal owner can also make a DocSpace
+    /// Changes the type of the listed accounts to the type in the route. Only these changes work: a guest to `User`, a
+    /// user or guest to `RoomAdmin`, and any account to `DocSpaceAdmin`. The portal owner can also make a DocSpace
     /// admin a `RoomAdmin`. Any other change returns 403, including any change to `Guest`. A room admin can make a
     /// guest a `User`. Only a DocSpace admin can set `RoomAdmin`, and only the portal owner can set `DocSpaceAdmin`.
     /// Other callers get 403. Nobody can change their own type or the type of the portal owner. The caller must see
     /// each account, and no account can be disabled. Otherwise the call returns 403. The call changes data, and a
     /// repeated call returns 403. It emails each changed account. An account that got an email about the same type
-    /// recently gets no new one. The call changes the accounts one by one, so an error in the middle leaves the
-    /// earlier ones changed. A paid type takes a paid seat. If the tariff has no free paid seat, the call returns
-    /// 402. If `userIds` is missing, the call returns 400. The call does not move rooms or shared files. To move them
+    /// recently gets no new one. The call changes the accounts one by one, so an error in the middle leaves the earlier
+    /// ones changed. A paid type takes a paid seat. If the tariff has no free paid seat, the call returns 402. A change
+    /// to a paid type also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff`
+    /// shows. If `userIds` is missing, the call returns 400. The call does not move rooms or shared files. To move them
     /// in the same step, use `POST api/2.0/people/type`.
     /// </remarks>
     /// <summary>
@@ -2484,7 +2548,7 @@ public class UserController(
     [Tags("People / User type")]
     [SwaggerResponse(200, "The converted users with their detailed information", typeof(IAsyncEnumerable<EmployeeFullDto>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `userIds`")]
-    [SwaggerResponse(402, "The tariff or the paid-user quota does not allow one more paid user")]
+    [SwaggerResponse(402, "The tariff or the paid-user quota does not allow one more paid user, or a change to a paid type meets a restricted tariff, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpPut("type/{type}")]
     public async IAsyncEnumerable<EmployeeFullDto> UpdateUserType(UpdateMemberTypeRequestDto inDto)
@@ -2551,16 +2615,18 @@ public class UserController(
     /// Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the
     /// account to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes
     /// its chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type
-    /// returns 400.
-    /// Requires a room admin or a DocSpace admin. Other callers get 403. The `Guest` type also returns 403 if the
-    /// portal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call
-    /// returns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The
-    /// recipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,
-    /// other than the account. Otherwise the call returns 400. The call queues work. While the job runs, a repeated
-    /// call returns its state and starts nothing. After the job ends, a repeat starts a new job, which emails the
-    /// caller again. Poll `GET api/2.0/people/type/progress/{userId}` until `isCompleted` is true. To cancel the job,
-    /// use `PUT api/2.0/people/type/terminate`. A failure inside the job shows in `error` of the progress, not as a
-    /// status code.
+    /// returns 400. Requires a room admin or a DocSpace admin. Other callers get 403. The `Guest` type also returns 403
+    /// if the portal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the
+    /// call returns 400. The call also returns 400 for a system or disabled account, or for the account of the caller.
+    /// The recipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace
+    /// admin, other than the account. Otherwise the call returns 400. A new guest leaves every private room. The
+    /// recipient gets its own private rooms. Its file keys and key pair are deleted, and a later type change restores
+    /// none of it. If the recipient lacks an encryption key or a key of an encrypted file there, the call returns 403.
+    /// The call queues work. While the job runs, a repeated call returns its state and starts nothing. After the job
+    /// ends, a repeat starts a new job, which emails the caller again. Poll `GET api/2.0/people/type/progress/{userId}`
+    /// until `isCompleted` is true. To cancel the job, use `PUT api/2.0/people/type/terminate`. A failure inside the
+    /// job shows in `error` of the progress, not as a status code. Terminating the job after it took a user out of
+    /// private rooms brings back no room, key, or key pair.
     /// </remarks>
     /// <summary>Start updating user type</summary>
     /// <path>api/2.0/people/type</path>
@@ -2570,7 +2636,7 @@ public class UserController(
     [Tags("People / User type")]
     [SwaggerResponse(200, "The state of the queued user type change", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The requested type is neither Guest nor User, the account is a system account, disabled or the caller, the recipient is the same account or is not an active admin, or a non-owner tried to convert a DocSpace admin")]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller may not change the type, the portal does not allow guests for `Guest`, or the recipient cannot take a private room of the account: no encryption key or a missing key of an encrypted file")]
     [HttpPost("type")]
     public async Task<TaskProgressResponseDto> StartUserTypeUpdate(StartUpdateUserTypeDto inDto)
     {
@@ -2618,9 +2684,15 @@ public class UserController(
             throw new ArgumentException($"Can not reassign to user - {inDto.ReassignUserId}");
         }
 
+        // The job checks it again before it changes anything; answered here so the caller gets the refusal at once.
+        if (inDto.Type is EmployeeType.Guest && userType is not EmployeeType.Guest)
+        {
+            await privateRoomAccountHelper.DemandPrivateRoomsCanPassToAsync(user.Id, toUser.Id);
+        }
+
         var progressItem = await queueWorkerUpdateUserType.StartAsync(tenant.Id, user.Id, toUser.Id, securityContext.CurrentAccount.ID, inDto.Type);
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     /// <remarks>
@@ -2643,7 +2715,7 @@ public class UserController(
         var tenant = tenantManager.GetCurrentTenant();
         var progressItem = await queueWorkerUpdateUserType.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     /// <remarks>
@@ -2675,7 +2747,7 @@ public class UserController(
             progressItem.IsCompleted = true;
         }
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     ///<remarks>

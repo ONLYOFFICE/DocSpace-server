@@ -281,19 +281,13 @@ internal class FolderDao(
         }
     }
 
-    public async IAsyncEnumerable<Folder<int>> GetAiProjectsVisibleToAsync(IEnumerable<int> projectsIds, int aiHubRootId, Guid userId, bool isAdmin)
+    public async IAsyncEnumerable<Folder<int>> GetAiHubRootProjectsAsync(IEnumerable<int> pinnedIds, int aiHubRootId, Guid userId, int count)
     {
-        var ids = projectsIds.ToList();
-        if (ids.Count == 0)
-        {
-            yield break;
-        }
-
         var tenantId = _tenantManager.GetCurrentTenantId();
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await foreach (var e in filesDbContext.AiProjectsWithOwnRecordAsync(tenantId, ids, aiHubRootId, userId, isAdmin))
+        await foreach (var e in filesDbContext.AiHubRootProjectsAsync(tenantId, pinnedIds.ToList(), aiHubRootId, userId, count))
         {
             var folder = mapper.MapDbFolderQueryToDbFolderInternal(e);
             folder.ShareRecord = e.SharedRecord != null ? securityRecordMapper.MapToInternal(e.SharedRecord) : null;
@@ -454,7 +448,7 @@ internal class FolderDao(
 
     public async Task<FilesStatisticsResultDto> GetFilesUsedSpace()
     {
-        var fileRootFolders = new List<FolderType> { FolderType.USER, FolderType.Archive, FolderType.TRASH, FolderType.VirtualRooms, FolderType.RoomTemplates, FolderType.DefaultTemplates, FolderType.AiAgents, FolderType.Forms };
+        var fileRootFolders = new List<FolderType> { FolderType.USER, FolderType.Archive, FolderType.TRASH, FolderType.VirtualRooms, FolderType.RoomTemplates, FolderType.DefaultTemplates, FolderType.AiHub, FolderType.Forms };
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var tenantId = _tenantManager.GetCurrentTenantId();
         var result = new FilesStatisticsResultDto();
@@ -490,7 +484,7 @@ internal class FolderDao(
                         UsedSpace = rootFolder.UsedSpace
                     };
                     break;
-                case FolderType.AiAgents:
+                case FolderType.AiHub:
                     result.AiAgentsUsedSpace = new FilesStatisticsFolder
                     {
                         Title = FilesUCResource.AiAgents,
@@ -1346,6 +1340,9 @@ internal class FolderDao(
 
             await filesDbContext.DeleteTagOriginAsync(tenantId, folderId.ToString(), subfoldersStrings);
 
+            // The key material of the links of these folders goes first: their share records tell which links they are.
+            await filesDbContext.DeleteShareLinkSecretWrapsOfEntriesAsync(tenantId, subfolders, FileEntryType.Folder);
+            await filesDbContext.DeleteShareLinkKeysOfEntriesAsync(tenantId, subfolders, FileEntryType.Folder);
             await filesDbContext.DeleteFilesSecurityAsync(tenantId, subfolders.Select(r => r));
 
             // subtree-wide cleanups: the cascade removes every subfolder row,
@@ -2060,11 +2057,32 @@ internal class FolderDao(
         await filesDbContext.ReassignSpecificFoldersAsync(tenantId, folderIds, newOwnerId);
     }
 
-    public async Task ReassignRoomsAsync(Guid oldOwnerId, Guid newOwnerId)
+    public async Task<List<int>> GetPrivateRoomIdsWithFileKeysOfUserAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        await filesDbContext.ReassignRoomsAsync(tenantId, oldOwnerId, newOwnerId);
+        return await filesDbContext.GetPrivateRoomIdsWithFileKeysOfUserAsync(tenantId, userId).ToListAsync();
+    }
+
+    public async Task<List<int>> GetPrivateRoomIdsByOwnerAsync(Guid ownerId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        return await filesDbContext.GetPrivateRoomIdsByOwnerAsync(tenantId, ownerId).ToListAsync();
+    }
+
+    public async Task<List<int>> GetPrivateRoomIdsWithMemberAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        return await filesDbContext.GetPrivateRoomIdsWithMemberAsync(tenantId, userId).ToListAsync();
+    }
+
+    public async Task ReassignRoomsAsync(Guid oldOwnerId, Guid newOwnerId, IEnumerable<int> exceptRoomIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        await filesDbContext.ReassignRoomsAsync(tenantId, oldOwnerId, newOwnerId, exceptRoomIds);
     }
 
     public async Task ReassignRoomFoldersAsync(Guid oldOwnerId)
@@ -2636,7 +2654,9 @@ internal class FolderDao(
                 SharedRecord = r.Security,
                 LastOpened = r.LastOpened,
                 OriginRoom = r.OriginRoom,
-                Origin = r.Origin
+                Origin = r.Origin,
+                // a room listed by its tag (Favorites, Recent) keeps its settings, the private flag among them
+                Settings = filesDbContext.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.Entry.Id).Distinct().FirstOrDefault()
             });
     }
 

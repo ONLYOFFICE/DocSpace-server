@@ -67,9 +67,15 @@ public class PersistedEnumValuesTests
         "# A changed or removed line is a decision: rows already stored with that number change their meaning.\n";
 
     /// <summary>
-    /// Enums the database holds as a plain number column, so no enum-typed entity property leads to them.
+    /// Enums the database holds as a plain number, so no enum-typed entity property leads to them: in a number column
+    /// (<c>MessageAction</c>), or in the JSON of a settings row (<c>DeepLinkHandlingMode</c>, in the portal's
+    /// <c>TenantDeepLinkSettings</c> and in every user's <c>FilesSettings</c>).
     /// </summary>
-    private static readonly Type[] _storedAsNumbers = [typeof(ASC.MessagingSystem.Core.MessageAction)];
+    private static readonly Type[] _storedAsNumbers =
+    [
+        typeof(ASC.MessagingSystem.Core.MessageAction),
+        typeof(DeepLinkHandlingMode)
+    ];
 
     /// <summary>
     /// Members that share a value with another member of their enum on purpose. Any other shared value is a collision.

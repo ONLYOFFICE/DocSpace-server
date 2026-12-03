@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID ứng dụng khách</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID ứng dụng khách di động (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Đăng nhập vào không gian làm việc của bạn bằng tài khoản Apple ID</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Bật ứng dụng này để kết nối tài khoản Dropbox của bạn với mô-đun Tài liệu. Bạn sẽ có thể quản lý, chỉnh sửa và chia sẻ tập tin từ Dropbox với người dùng {LogoText}. {0}Đăng nhập vào tài khoản của bạn trên trang Nhà phát triển Dropbox và tạo một ứng dụng mới để tích hợp {LogoText}. Chèn dữ liệu bạn nhận được bên dưới:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Khóa ứng dụng</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Key</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Bí mật ứng dụng</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Lưu trữ plugin sai</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Giá trị cspDomains chứa địa chỉ không hợp lệ hoặc quá dài</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin đã tồn tại</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Các thay đổi đối với plugin hệ thống đều bị cấm</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Một plugin có cùng tên hoặc pluginName đã được cài đặt cho toàn bộ cổng thông tin</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Số lượng plugin vượt quá giới hạn</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Số lượng AI agent không được vượt quá {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Tổng số AI agent, cơ sở tri thức và bộ kỹ năng không được vượt quá {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Tìm kiếm AI</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>Sử dụng công cụ tìm kiếm AI để nâng cao các cuộc trò chuyện AI với thông tin thời gian thực từ internet</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Business</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Business</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">

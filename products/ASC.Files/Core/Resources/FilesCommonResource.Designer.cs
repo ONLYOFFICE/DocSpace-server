@@ -547,6 +547,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
+        /// </summary>
+        public static string ErrorMessage_TemplateGalleryUnavailable {
+            get {
+                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to File larger than {0} will not be copied.
         /// </summary>
         public static string ErrorMessage_FileSizeCopy {
@@ -615,6 +624,15 @@ namespace ASC.Files.Core.Resources {
         public static string ErrorMessage_FolderNotFound {
             get {
                 return ResourceManager.GetString("ErrorMessage_FolderNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A group cannot be invited to a private room: file keys are issued to each user.
+        /// </summary>
+        public static string ErrorMessage_GroupInPrivateRoom {
+            get {
+                return ResourceManager.GetString("ErrorMessage_GroupInPrivateRoom", resourceCulture);
             }
         }
         
@@ -745,11 +763,83 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A private room cannot be created from a template: the files of a template are not encrypted.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomFromTemplate {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomFromTemplate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to This action is only available in a private room.
         /// </summary>
         public static string ErrorMessage_PrivateRoomOnly {
             get {
                 return ResourceManager.GetString("ErrorMessage_PrivateRoomOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The link was revoked while it was being changed.
+        /// </summary>
+        public static string ErrorMessage_PrivateLinkRevoked {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateLinkRevoked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns an archived private room. Restore it from the archive, then change the type.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnedInArchive {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnedInArchive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns private rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnerCannotBeGuest {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeGuest", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns private rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnerCannotBeDisabled {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Private rooms are turned off on this portal.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomsAppOff {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomsAppOff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} cannot take the private rooms of this account. The recipient needs an encryption key and the keys of every encrypted file in those rooms.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomsCannotPassTo {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomsCannotPassTo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A public room, a form filling room, or an AI agent cannot be private.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomTypeNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomTypeNotSupported", resourceCulture);
             }
         }
         

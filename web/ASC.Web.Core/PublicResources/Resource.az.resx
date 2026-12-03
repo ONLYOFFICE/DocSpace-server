@@ -258,6 +258,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Tətbiq Müştəri ID-si</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobil tətbiqin Müştəri ID-si (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Apple ID hesabı ilə iş sahənizə daxil olun</value>
   </data>
@@ -348,11 +351,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Dropbox hesabınızı Sənədlər moduluna qoşmaq üçün bu proqramı aktivləşdirin. Siz {LogoText} istifadəçiləri ilə Dropbox-dan faylları idarə edə, redaktə edə və paylaşa biləcəksiniz. {0}Dropbox Developers vebsaytında hesabınıza daxil olun və {LogoText} inteqrasiyası üçün yeni proqram yaradın. Aldığınız məlumatları aşağıya daxil edin:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Tətbiq açarı</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Açarı</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Tətbiq sirri</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Yanlış plagin arxivi</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains dəyərində yanlış ünvan var və ya o çox uzundur</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin artıq mövcuddur</value>
   </data>
@@ -911,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sistem plaginlərində dəyişikliklər qadağandır</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Eyni ad və ya pluginName ilə plagin artıq bütün portal üçün quraşdırılıb</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Qoşmaların sayı limiti keçir</value>
@@ -1185,6 +1194,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>AI agentlərinin sayı {0}-dan çox olmamalıdır</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>AI agentlərinin, bilik bazalarının və bacarıq dəstlərinin ümumi sayı {0}-dan çox olmamalıdır</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Süni intellekt axtarışı</value>
   </data>
@@ -1441,6 +1453,9 @@
     <value>AI söhbətlərini internetdən real vaxt məlumatları ilə zənginləşdirmək üçün AI axtarış sistemindən istifadə edin</value>
   </data>
   <data name="Tariffs_adminwallet" xml:space="preserve">
+    <value>Biznes</value>
+  </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
     <value>Biznes</value>
   </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">

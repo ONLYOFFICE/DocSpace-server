@@ -97,6 +97,29 @@ public sealed class StandardHttpClientsTests : IDisposable
         client.Timeout.Should().Be(TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    [Trait("Bug", "78009")]
+    public async Task TemplateGallery_ResolvesWithTheStandardHttpClientsOnly()
+    {
+        // The request manager of the template gallery needs the registry of resilience pipelines, which every host that
+        // creates FileStorageService gets with the standard clients, also one that registers no pipeline of the gallery.
+        // The refused connection answers 502 at once: this pins that the manager resolves and runs, not its deadlines
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["files:template-gallery:domain"] = "http://127.0.0.1:1",
+                ["files:template-gallery:path"] = "/api/oforms"
+            })
+            .Build();
+        using var cache = new FusionCache(new FusionCacheOptions());
+        var manager = ActivatorUtilities.CreateInstance<TemplateGalleryRequestManager>(_provider,
+            NullLogger<TemplateGalleryRequestManager>.Instance, configuration, cache);
+
+        var exception = await Assert.ThrowsAsync<CustomHttpException>(() => manager.Get(1, ".pdf"));
+
+        exception.StatusCode.Should().Be((int)HttpStatusCode.BadGateway);
+    }
+
     public void Dispose()
     {
         _provider.Dispose();

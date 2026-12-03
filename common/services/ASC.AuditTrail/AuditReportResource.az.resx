@@ -342,6 +342,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Yükləmə Formatları Parametrləri Yeniləndi</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Mobil cihazda faylların açılması parametrləri yeniləndi</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Fayl uzantısının göstərilməsi parametrləri yeniləndi</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Yeni fayl adı parametrləri yeniləndi</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Sürətli hərəkətlər parametrləri yeniləndi</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Endir</value>
   </data>
@@ -1133,6 +1145,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI xidmətləri deaktiv edildi</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} istifadəçisinin {0} şəxsi plagini yeniləndi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} istifadəçisinin {0} şəxsi plagini silindi</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI xidmətləri aktiv edildi</value>
