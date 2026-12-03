@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Λάθος αρχείο πρόσθετων</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Η τιμή cspDomains περιέχει μη έγκυρη διεύθυνση ή είναι πολύ μεγάλη</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Το πρόσθετο υπάρχει ήδη</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Απαγορεύονται οι αλλαγές στα πρόσθετα του συστήματος</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Ένα πρόσθετο με το ίδιο όνομα ή pluginName είναι ήδη εγκατεστημένο για ολόκληρη την πύλη</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Ο αριθμός των προσθηκών υπερβαίνει το όριο</value>

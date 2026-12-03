@@ -45,6 +45,13 @@ public class ExternalShareRequestParam
     /// </summary>
     /// <example>p@ssw0rd</example>
     public string Password { get; set; }
+
+    /// <summary>
+    /// For a link of an item of a private room, in place of `password`: the ordinary base64 of the 32 bytes that the
+    /// visitor's page derives from the link's secret, and from the password when the link has one.
+    /// </summary>
+    /// <example>q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=</example>
+    public string Proof { get; set; }
 }
 
 /// <summary>

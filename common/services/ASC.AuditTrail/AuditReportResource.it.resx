@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>I servizi IA sono stati disattivati</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin personale {0} dell'utente {1} aggiornato</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin personale {0} dell'utente {1} eliminato</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>I servizi IA sono stati attivati</value>
   </data>

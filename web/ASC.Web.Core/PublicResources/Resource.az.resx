@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Yanlış plagin arxivi</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains dəyərində yanlış ünvan var və ya o çox uzundur</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin artıq mövcuddur</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sistem plaginlərində dəyişikliklər qadağandır</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Eyni ad və ya pluginName ilə plagin artıq bütün portal üçün quraşdırılıb</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Qoşmaların sayı limiti keçir</value>

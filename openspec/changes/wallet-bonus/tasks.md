@@ -21,7 +21,7 @@
 
 - [x] 3.1 Add `sources` to movements and usage totals, unsigned, and the `GoodwillCredit`/`GoodwillExpiration` descriptions; verified by `BT/Customer/CustomerOperationsTests.cs` (expired bonus split by its sources; the `GoodwillCredit` filter sent as `operationTypes`) and `BT/Customer/CustomerServiceUsageTests.cs` (split, merged splits, merge without a split)
 - [x] 3.2 Add the bonus columns to the operations and service usage report files; verified by the build only, no test yet (3.3)
-- [ ] 3.3 Add a test that the operations report file has the "Credit (bonuses)" and "Debit (bonuses)" columns filled from `sources`; the billing stack has no document builder (Document Server) to produce the `xlsx`, so it needs a stack that runs one with the payment stubs
+- [ ] 3.3 Add a test that the operations report file has the "Debit (bonuses)" column and, built without `serviceName`, the "Credit (bonuses)" column, filled from `sources` (the header and the rows are unit-tested by `Unit/OperationsReportColumnsTests.cs`); the billing stack has no document builder (Document Server) to produce the `xlsx`, so it needs a stack that runs one with the payment stubs
 - [x] 3.4 Move the split of a movement's bonus part into the credit and debit columns into `OperationSource.BonusPartsOf`; verified by `Unit/WalletBonusDecisionsTests.cs` (`BonusPartsOf_PutsTheBonusOnTheSideOfTheMovement`, each side above 0 and both 0 included)
 
 ## 4. Paying from the wallet with the bonus counted

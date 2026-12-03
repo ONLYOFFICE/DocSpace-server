@@ -25,11 +25,11 @@ form-filling workflow (`form.submit`, `form.filled.out`, `form.stopped`) are spe
 
 ### Requirement: Developer Tools access rule
 
-The server SHALL decide whether a caller may use the Developer Tools — webhook configurations, the webhook
-delivery journal and API keys — from the caller's user type and the portal setting `limitedAccessForUsers`:
-the DocSpace Owner and DocSpace admins always may, a Room admin or a User only while the setting is `false`
-(the default), a Guest never; anonymous is 401. A refused member SHALL be answered with 403 and the message
-"Access denied". The two read-only catalogues are exceptions.
+The server SHALL decide whether a caller may use the Developer Tools — webhook configurations, the delivery
+journal and API keys — from the caller's user type and the portal setting `limitedAccessForUsers`: the DocSpace
+Owner and DocSpace admins always may, a Room admin or a User only while it is `false` (the default), a Guest
+never; anonymous is 401. A refused member SHALL get 403 "Access denied". Exceptions: the two read-only
+catalogues, and a member listing or deleting their own API keys.
 
 #### Scenario: Catalogues are the exceptions
 
@@ -51,6 +51,13 @@ the DocSpace Owner and DocSpace admins always may, a Room admin or a User only w
 - **WHEN** the DocSpace Owner sets `limitedAccessForUsers` to `true` and a Room admin or a User creates an API key
 - **THEN** the call answers 403 with "Access denied" — the restriction applies to Room admins as well as Users, although the setting is named after Users
 - **AND** the DocSpace Owner and a DocSpace admin still create a key with 200
+
+#### Scenario: Own API key while the restriction is on
+
+- **WHEN** `limitedAccessForUsers` is `true` and a Room admin or a User renames, re-scopes or switches off their own API key, created before the restriction, one change per call
+- **THEN** the call answers 403 with "Access denied" and the key stays as it was
+- **AND** a DocSpace admin still switches that key off with 200
+- **AND** the member still lists their API keys and deletes that key with 200
 
 #### Scenario: Restriction blocks every webhook endpoint
 
@@ -654,9 +661,9 @@ answered 400.
 
 `PUT /api/2.0/keys/{keyId}` (`updateApiKey`) SHALL change `name`, `permissions` and/or `isActive` of the key;
 fields left out keep their values, `name` when sent MUST be 1–30 characters and not whitespace only,
-`permissions` when sent MUST be a non-empty list of catalogue values (`["*"]` makes the key unrestricted). The
-caller may update their own keys and a DocSpace admin any key; an unknown or already deleted `keyId` answers
-404. The change is recorded in the audit trail.
+`permissions` when sent MUST be a non-empty list of catalogue values (`["*"]` makes the key unrestricted). A DocSpace admin
+may update any key, the caller their own while `limitedAccessForUsers` is `false`; an unknown or deleted `keyId`
+answers 404. The change is audited.
 
 #### Scenario: Expired key is left untouched
 
@@ -665,7 +672,7 @@ caller may update their own keys and a DocSpace admin any key; an unknown or alr
 
 #### Scenario: Every type updates own key
 
-- **WHEN** the Owner, a DocSpace admin, a Room admin or a User renames their key and sets `permissions` to `files:read, rooms:read`
+- **WHEN** `limitedAccessForUsers` is `false` and the Owner, a DocSpace admin, a Room admin or a User renames their key and sets `permissions` to `files:read, rooms:read`
 - **THEN** the call answers 200 with `true`, `count` 1 and a `PUT` link to the key
 
 #### Scenario: DocSpace admin updates the Owner's key

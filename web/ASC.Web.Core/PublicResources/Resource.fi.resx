@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Väärä lisäosa-arkisto</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains-arvo sisältää virheellisen osoitteen tai on liian pitkä</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Lisäosa on jo olemassa</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Systeemin lisäosien muutokset ovat kiellettyjä</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Laajennus, jolla on sama nimi tai pluginName, on jo asennettu koko portaalille</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Laajennusten määrä ylittää rajan</value>

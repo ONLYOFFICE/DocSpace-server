@@ -1141,8 +1141,8 @@ right to read.
 `convertFile` (`POST api/2.0/docs/converter`, `fileId`, `outputtype`) SHALL hand one file to the document
 server for conversion, and `runBuilderScript` (`POST api/2.0/docs/builder`, `script`, `outputs`) SHALL run a
 document builder script that opens portal files by their quoted id. Both SHALL refuse an anonymous caller
-(401) and a caller without the needed access to the file (403) and check the request before the document
-server is reached; one builder script runs at a time per caller.
+(401) and a caller without the needed access to the file (403) before the document server is reached; one
+builder script runs at a time per caller.
 
 #### Scenario: Converter refusals
 
@@ -1154,6 +1154,14 @@ server is reached; one builder script runs at a time per caller.
 - **WHEN** a User without edit access to the opened file, an anonymous caller, the Owner with an unquoted numeric file id in the script, or with an empty script calls `runBuilderScript`
 - **THEN** the answers are 403, 401, 400 and 400
 - **AND** a second script sent while the first is queued or running answers 403
+
+#### Scenario: Builder loops and built names
+
+- **WHEN** a script that creates a document calls `builder.SaveFile` in a loop under names it builds, and `folderId` names a room
+- **THEN** the portal runs those calls through `builderJS`, and each file is saved in the room under its built name
+- **AND** one name saved three times leaves one file; a run that produces more than 20 files fails after the build with no file stored, and one that creates a document inside a loop fails with an error naming what to change
+- **AND** literal names listed in `outputs` still replace a file or save under their `title`
+- **AND** an `outputs` key that is only the first quoted piece of a built name answers 400, and so does a built name when neither `folderId` nor an opened file gives a folder; next to an opened file it is queued
 
 ### Requirement: Thumbnails
 

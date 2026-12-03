@@ -1146,6 +1146,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Shërbimet AI janë çaktivizuar</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u përditësua</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u fshi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Shërbimet AI janë aktivizuar</value>
   </data>

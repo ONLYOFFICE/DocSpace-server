@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Служби AІ було вимкнено</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Особистий плагін {0} користувача {1} оновлено</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Особистий плагін {0} користувача {1} видалено</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Служби AІ було увімкнено</value>
   </data>
