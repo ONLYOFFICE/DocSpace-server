@@ -71,6 +71,7 @@ global using ASC.Files.Core;
 global using ASC.Files.Core.ApiModels.WebhookDto;
 global using ASC.Files.Core.Core.Thirdparty;
 global using ASC.Files.Core.Helpers;
+global using ASC.Files.Core.Services.DocumentBuilderService;
 global using ASC.Files.Core.Services.OFormService;
 global using ASC.Files.Extensions;
 global using ASC.Notify;
