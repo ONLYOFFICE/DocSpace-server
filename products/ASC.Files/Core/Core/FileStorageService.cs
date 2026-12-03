@@ -111,7 +111,9 @@ public class FileStorageService //: IFileStorageService
     EncryptionLoginProvider encryptionLoginProvider,
     DocumentServiceEncryptionChecker documentServiceEncryptionChecker,
     AiAccessibility aiAccessibility,
-    DocumentServiceLicense documentServiceLicense)
+    DocumentServiceLicense documentServiceLicense,
+    PrivateRoomsGate privateRoomsGate,
+    ShareLinkKeyDao shareLinkKeyDao)
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger("ASC.Files");
 
@@ -173,6 +175,8 @@ public class FileStorageService //: IFileStorageService
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
+
+        await privateRoomsGate.ThrowIfHiddenAsync(folder);
 
         if (!await fileSecurity.CanReadAsync(folder))
         {
@@ -366,6 +370,8 @@ public class FileStorageService //: IFileStorageService
 
             throw GenerateException(e);
         }
+
+        await privateRoomsGate.ThrowIfHiddenAsync(parent);
 
         if (!await fileSecurity.CanReadAsync(parent))
         {
@@ -926,7 +932,7 @@ public class FileStorageService //: IFileStorageService
     /// rooms at all. Same reason as <see cref="CheckCanCreateRoomTemplateAsync"/>: the work itself
     /// happens in the background.
     /// </summary>
-    public async Task CheckCanCreateRoomFromTemplateAsync(int templateId, long? quota = null)
+    public async Task CheckCanCreateRoomFromTemplateAsync(int templateId, long? quota = null, bool? @private = null)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
         var template = await folderDao.GetFolderAsync(templateId);
@@ -936,6 +942,12 @@ public class FileStorageService //: IFileStorageService
         if (template is not { IsRoom: true } || template.RootId != await globalFolderHelper.FolderRoomTemplatesAsync)
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        // The files of a template are copied in the clear, which a private room must never hold.
+        if (@private ?? template.SettingsPrivate)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomFromTemplate);
         }
 
         if (!await fileSecurity.CanReadAsync(template))
@@ -1034,7 +1046,7 @@ public class FileStorageService //: IFileStorageService
         var parentId = await globalFolderHelper.FolderVirtualRoomsAsync;
         var folderDao = daoFactory.GetFolderDao<int>();
 
-        await CheckCanCreateRoomFromTemplateAsync(templateId);
+        await CheckCanCreateRoomFromTemplateAsync(templateId, @private: @private);
 
         var template = await folderDao.GetFolderAsync(templateId);
 
@@ -1237,6 +1249,14 @@ public class FileStorageService //: IFileStorageService
 
         if (isRoom && privacy)
         {
+            // A Public and a Form filling room make an external link of their own, and an AI agent is used by people
+            // who hold no key: nobody could open what such a room keeps. Refused before anything is saved.
+            if (folderType is FolderType.PublicRoom or FolderType.FillingFormsRoom or FolderType.AiRoom)
+            {
+                throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomTypeNotSupported);
+            }
+
+            await privateRoomsGate.DemandEnabledAsync();
             await DemandPrivateRoomCanBeCreatedAsync();
 
             // Indexing and a watermark need the content in the clear, which the server does not have,
@@ -1900,6 +1920,8 @@ public class FileStorageService //: IFileStorageService
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
         }
 
+        await privateRoomsGate.ThrowIfHiddenAsync(file);
+
         if (!await fileSecurity.CanReadAsync(file))
         {
             await DemandAuthenticatedOrLinkAsync();
@@ -2539,7 +2561,9 @@ public class FileStorageService //: IFileStorageService
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(version));
         }
 
-        if (!await fileSecurity.CanEditHistoryAsync(file))
+        // The comment of a version of an encrypted file would be the one text about it stored in the clear; refused for
+        // everybody, the room's owner too, and not only through the rights below.
+        if (file.Encrypted || !await fileSecurity.CanEditHistoryAsync(file))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_EditFile);
         }
@@ -4141,7 +4165,11 @@ public class FileStorageService //: IFileStorageService
         }
     }
 
-    public async Task ReassignRoomsAsync(Guid userFromId, Guid userToId, bool checkPermission = false)
+    /// <summary>
+    /// Gives the rooms of a user whose data is removed to another user and returns the private rooms it kept with the
+    /// user, because nobody who could take them holds an encryption key.
+    /// </summary>
+    public async Task<List<int>> ReassignRoomsAsync(Guid userFromId, Guid userToId, bool checkPermission = false)
     {
         if (checkPermission)
         {
@@ -4150,10 +4178,51 @@ public class FileStorageService //: IFileStorageService
 
         if (daoFactory.GetFolderDao<int>() is not FolderDao folderDao)
         {
-            return;
+            return [];
         }
 
-        await folderDao.ReassignRoomsAsync(userFromId, userToId);
+        var keptPrivateRoomIds = await ReassignPrivateRoomsAsync(userFromId, userToId);
+
+        await folderDao.ReassignRoomsAsync(userFromId, userToId, keptPrivateRoomIds);
+
+        return keptPrivateRoomIds;
+    }
+
+    /// <summary>
+    /// A private room goes only to somebody who holds an encryption key, since nobody can open its files for anyone
+    /// else: the preferred user, else the portal owner. When neither holds one, the room stays with its owner; the ids
+    /// of those rooms are returned, so that the caller leaves them out of its own reassignment. A missing file key does
+    /// not matter here: nobody may be left to issue it.
+    /// </summary>
+    public async Task<List<int>> ReassignPrivateRoomsAsync(Guid userFromId, Guid preferredUserToId)
+    {
+        if (daoFactory.GetFolderDao<int>() is not FolderDao folderDao)
+        {
+            return [];
+        }
+
+        var privateRoomIds = await folderDao.GetPrivateRoomIdsByOwnerAsync(userFromId);
+        if (privateRoomIds.Count == 0)
+        {
+            return [];
+        }
+
+        if (await encryptionLoginProvider.HasKeysAsync(preferredUserToId))
+        {
+            // the caller's own reassignment moves them with the other rooms
+            return [];
+        }
+
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        if (ownerId != userFromId && await encryptionLoginProvider.HasKeysAsync(ownerId))
+        {
+            await folderDao.ReassignFoldersAsync(ownerId, privateRoomIds);
+            return [];
+        }
+
+        _logger.WarningPrivateRoomsKept(userFromId, privateRoomIds.Count);
+
+        return privateRoomIds;
     }
 
     public async Task ReassignRoomsFoldersAsync(Guid userFromId, bool checkPermission = false)
@@ -4267,7 +4336,12 @@ public class FileStorageService //: IFileStorageService
         var folderDao = daoFactory.GetFolderDao<T>();
 
         var files = fileSecurity.FilterReadAsync(fileDao.GetFilesAsync(filesId).Where(file => !file.Encrypted)).ToListAsync();
-        var folders = fileSecurity.FilterReadAsync(folderDao.GetFoldersAsync(foldersId)).ToListAsync();
+        // A private room and its folders are skipped like an encrypted file: a favourite mark is a row about them that
+        // lives outside the room.
+        var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
+        var folders = fileSecurity.FilterReadAsync(folderDao.GetFoldersAsync(foldersId)
+                .Where(async (folder, _) => !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(folder, cacheFolderDao)))
+            .ToListAsync();
 
         List<FileEntry<T>> entries = [];
 
@@ -4481,7 +4555,9 @@ public class FileStorageService //: IFileStorageService
         bool? requiredAuth = null,
         string password = null,
         bool allowUnlimitedDate = false,
-        bool recreateRevoked = false)
+        bool recreateRevoked = false,
+        LinkKeyMaterial keyMaterial = null,
+        bool? passwordRequired = null)
     {
         await DemandAuthenticatedOrLinkAsync();
         var fileDao = daoFactory.GetFileDao<T>();
@@ -4529,7 +4605,8 @@ public class FileStorageService //: IFileStorageService
 
             await DetermineParentRoomType(entry);
 
-            share = entry switch
+            // A link of a private item brings key material and reads only, so the PDF defaults below do not apply to it.
+            share = keyMaterial != null ? share : entry switch
             {
                 // Any PDF is fillable, so fill-oriented rooms start the link at FillForms.
                 File<T> { IsPdf: true, RootFolderType: FolderType.VirtualRooms, ParentRoomType: FolderType.FillingFormsRoom or FolderType.VirtualDataRoom } => FileShare.FillForms,
@@ -4542,7 +4619,8 @@ public class FileStorageService //: IFileStorageService
                 _ => share
             };
 
-            if (!await fileSharingHelper.CanSetAccessAsync(entry))
+            // An item of a private room takes its links from those who manage the room's links.
+            if (!await fileSharingHelper.CanSetLinkAsync(entry))
             {
                 throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
             }
@@ -4560,7 +4638,9 @@ public class FileStorageService //: IFileStorageService
                         : default,
                 denyDownload: denyDownload,
                 requiredAuth: requiredAuthResolved,
-                password: password);
+                password: password,
+                keyMaterial: keyMaterial,
+                passwordRequired: passwordRequired);
         }
 
         return link;
@@ -4744,6 +4824,13 @@ public class FileStorageService //: IFileStorageService
 
                 var subjects = records.Select(r => r.Subject).ToList();
 
+                // The keys go before the access does, so that nobody is out of the room while still holding them;
+                // the caller's own keys go with RemoveAceAsync below.
+                if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } privateRoom)
+                {
+                    await fileSharingAceHelper.RevokeFileKeysAsync(privateRoom, subjects.Where(s => s != authContext.CurrentAccount.ID).ToList());
+                }
+
                 foreach (var record in records)
                 {
                     if (record.SubjectType == SubjectType.User && entry is Folder<T> { FolderType: FolderType.AiProjectRoom, Id: int projectId })
@@ -4754,12 +4841,6 @@ public class FileStorageService //: IFileStorageService
                     {
                         await fileSecurity.ShareAsync(entry.Id, entry.FileEntryType, record.Subject, FileShare.None);
                     }
-                }
-
-                if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } privateRoom)
-                {
-                    // the caller's own keys go with the call below
-                    await fileSharingAceHelper.RevokeFileKeysAsync(privateRoom, subjects.Where(s => s != authContext.CurrentAccount.ID).ToList());
                 }
 
                 // keep the caller's own list-cleanup semantics (favorites / recent / new-marks)
@@ -4929,7 +5010,7 @@ public class FileStorageService //: IFileStorageService
     }
 
     public async Task<AceWrapper> SetExternalLinkAsync<T>(T entryId, FileEntryType entryType, Guid linkId, string title, FileShare share, DateTime expirationDate = default,
-        string password = null, bool denyDownload = false, bool requiredAuth = false, bool primary = false)
+        string password = null, bool denyDownload = false, bool requiredAuth = false, bool primary = false, LinkKeyMaterial keyMaterial = null, bool? passwordRequired = null)
     {
         FileEntry<T> entry = entryType == FileEntryType.File
             ? await daoFactory.GetFileDao<T>().GetFileAsync(entryId)
@@ -4953,14 +5034,14 @@ public class FileStorageService //: IFileStorageService
             var parentRoom = await DocSpaceHelper.GetParentRoom(entry, daoFactory.GetCacheFolderDao<T>());
             if (parentRoom?.FolderType == FolderType.FillingFormsRoom && share is FileShare.FillForms or FileShare.None)
             {
-                var roomExternalLink = await SetExternalLinkAsync(parentRoom.NotFoundIfNull(), linkId, share, title, expirationDate, password, denyDownload, primary, requiredAuth);
+                var roomExternalLink = await SetExternalLinkAsync(parentRoom.NotFoundIfNull(), linkId, share, title, expirationDate, password, denyDownload, primary, requiredAuth, keyMaterial, passwordRequired);
                 var linkData = await externalShare.GetLinkDataAsync(entry, roomExternalLink.Id);
                 roomExternalLink.Link = await urlShortener.GetShortenLinkAsync(QueryHelpers.AddQueryString(linkData.Url, FilesLinkUtility.IsFile, "true"));
                 return roomExternalLink;
             }
         }
 
-        return await SetExternalLinkAsync(entry.NotFoundIfNull(), linkId, share, title, expirationDate, password, denyDownload, primary, requiredAuth);
+        return await SetExternalLinkAsync(entry.NotFoundIfNull(), linkId, share, title, expirationDate, password, denyDownload, primary, requiredAuth, keyMaterial, passwordRequired);
     }
 
     public async Task<FileReferenceDto> GetReferenceDataAsync<T>(string fileId, string portalName, T sourceFileId, string path, string link)
@@ -5501,12 +5582,21 @@ public class FileStorageService //: IFileStorageService
 
         var accepted = new List<FileKeyData>();
         var skipped = new List<Guid>();
+        HashSet<Guid> coveringLinks = null;
 
         foreach (var k in keys)
         {
             // A security check keeps the share record it found on the entry and reuses it for whoever is asked about
             // next, so each recipient gets an instance of their own or they would pass on the previous one's access.
             if (await fileSecurity.CanReadAsync(await fileDao.GetFileAsync(fileId), k.UserId))
+            {
+                accepted.Add(k);
+                continue;
+            }
+
+            // A working link that covers the file is a recipient too: its wrap is a file-key row under the link id.
+            coveringLinks ??= await GetCoveringLinksAsync(file, parentRoom);
+            if (coveringLinks.Contains(k.UserId))
             {
                 accepted.Add(k);
             }
@@ -5524,6 +5614,29 @@ public class FileStorageService //: IFileStorageService
         }
 
         return skipped;
+    }
+
+    /// <summary>
+    /// The working links of a private room that cover the file: set on the file, on a folder above it or on the room.
+    /// </summary>
+    private async Task<HashSet<Guid>> GetCoveringLinksAsync<T>(File<T> file, Folder<T> room)
+    {
+        if (file is not File<int> internalFile || room is not Folder<int> internalRoom)
+        {
+            return [];
+        }
+
+        var links = await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id);
+        if (links.Count == 0)
+        {
+            return [];
+        }
+
+        var folderIds = await daoFactory.GetCacheFolderDao<int>().GetParentFoldersAsync(internalFile.ParentId)
+            .Select(f => f.Id)
+            .ToHashSetAsync();
+
+        return links.Where(l => l.Covers(internalFile.Id, folderIds)).Select(l => l.LinkId).ToHashSet();
     }
 
     // demandFileKeys refuses a private room whose encrypted files the new owner could not open. The call that reassigns the
@@ -6681,9 +6794,15 @@ public class FileStorageService //: IFileStorageService
     }
 
     private async Task<AceWrapper> SetExternalLinkAsync<T>(FileEntry<T> entry, Guid linkId, FileShare share, string title, DateTime expirationDate = default,
-        string password = null, bool denyDownload = false, bool primary = false, bool requiredAuth = false)
+        string password = null, bool denyDownload = false, bool primary = false, bool requiredAuth = false, LinkKeyMaterial keyMaterial = null, bool? passwordRequired = null)
     {
-        var options = new FileShareOptions { Title = !string.IsNullOrEmpty(title) ? title : FilesCommonResource.DefaultExternalLinkTitle, DenyDownload = denyDownload, Internal = requiredAuth };
+        var options = new FileShareOptions
+        {
+            Title = !string.IsNullOrEmpty(title) ? title : FilesCommonResource.DefaultExternalLinkTitle,
+            DenyDownload = denyDownload,
+            Internal = requiredAuth,
+            PasswordRequired = passwordRequired
+        };
 
         var expirationDateUtc = tenantUtil.DateTimeToUtc(expirationDate);
         if (expirationDateUtc != DateTime.MinValue && expirationDateUtc > DateTime.UtcNow)
@@ -6701,7 +6820,7 @@ public class FileStorageService //: IFileStorageService
             options.Password = password;
         }
 
-        var result = await SetAceLinkAsync(entry, primary ? SubjectType.PrimaryExternalLink : SubjectType.ExternalLink, linkId, share, options);
+        var result = await SetAceLinkAsync(entry, primary ? SubjectType.PrimaryExternalLink : SubjectType.ExternalLink, linkId, share, options, keyMaterial);
         if (result == null)
         {
             return await fileSharing.GetPureSharesAsync(entry, [linkId]).FirstOrDefaultAsync();
@@ -6814,14 +6933,15 @@ public class FileStorageService //: IFileStorageService
         return await fileSharing.GetPureSharesAsync(entry, [linkId]).FirstOrDefaultAsync();
     }
 
-    private async Task<ProcessedItem<T>> SetAceLinkAsync<T>(FileEntry<T> entry, SubjectType subjectType, Guid linkId, FileShare share, FileShareOptions options)
+    private async Task<ProcessedItem<T>> SetAceLinkAsync<T>(FileEntry<T> entry, SubjectType subjectType, Guid linkId, FileShare share, FileShareOptions options,
+        LinkKeyMaterial keyMaterial = null)
     {
         if (linkId == Guid.Empty)
         {
             linkId = Guid.NewGuid();
         }
 
-        var aces = new List<AceWrapper> { new() { Access = share, Id = linkId, SubjectType = subjectType, FileShareOptions = options } };
+        var aces = new List<AceWrapper> { new() { Access = share, Id = linkId, SubjectType = subjectType, FileShareOptions = options, KeyMaterial = keyMaterial } };
 
         try
         {

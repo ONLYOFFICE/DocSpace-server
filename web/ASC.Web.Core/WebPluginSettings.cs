@@ -36,44 +36,164 @@ namespace ASC.Web.Core;
 [Singleton]
 public class WebPluginConfigSettings
 {
-    public WebPluginConfigSettings(ConfigurationExtension configuration)
+    public const string PersonalStorageModule = "personalwebplugins";
+
+    public WebPluginConfigSettings(IConfiguration configuration, ILogger<WebPluginConfigSettings> logger, StorageFactoryConfig storageFactoryConfig)
     {
-        configuration.GetSetting("plugins", this);
+        Enabled = configuration.ReadBool("plugins:enabled", false, logger);
+        Upload = configuration.ReadBool("plugins:upload", false, logger);
+        Delete = configuration.ReadBool("plugins:delete", false, logger);
+        PersonalStorage = HasPersonalStorage(storageFactoryConfig, logger);
+        Personal = configuration.ReadBool("plugins:personal", true, logger) && PersonalStorage;
+        // plugins a portal holds: 1 to 1000, 100 when not set or 0; a negative value is raised to 1
+        MaxCount = IsZero(configuration, "plugins:maxCount", logger) ? 100 : configuration.ReadInt("plugins:maxCount", 100, 1, 1000, logger);
+        // personal plugins a member holds: 1 to 100, 10 when not set or 0; a negative value is raised to 1
+        PersonalMaxCount = IsZero(configuration, "plugins:personalMaxCount", logger) ? 10 : configuration.ReadInt("plugins:personalMaxCount", 10, 1, 100, logger);
+        // bytes of an uploaded package: 1024 (1 KB) to 104857600 (100 MB), 5242880 (5 MB) when not set or 0; a negative
+        // value is raised to 1024
+        MaxSize = IsZero(configuration, "plugins:maxSize", logger) ? 5L * 1024L * 1024L : configuration.ReadLong("plugins:maxSize", 5L * 1024L * 1024L, 1024L, 100L * 1024L * 1024L, logger);
+        Extension = ReadExtension(configuration, logger);
+        AssetExtensions = ReadAssetExtensions(configuration, logger);
+        // asset files in a package: 1 to 100, 10 when not set or 0; a negative value is raised to 1
+        AssetMaxCount = IsZero(configuration, "plugins:assetMaxCount", logger) ? 10 : configuration.ReadInt("plugins:assetMaxCount", 10, 1, 100, logger);
     }
 
-    public bool Enabled { get; set; }
-    public bool Upload { get; set; }
-    public bool Delete { get; set; }
+    private const string DefaultExtension = ".zip";
 
-    public int MaxCount
+    private static readonly string[] _defaultAssetExtensions = [".jpg", ".jpeg", ".png", ".svg"];
+
+    private static bool HasPersonalStorage(StorageFactoryConfig storageFactoryConfig, ILogger logger)
     {
-        get => field > 0 ? field : 100;
-        set;
+        if (storageFactoryConfig.GetStorage("current")?.GetModuleElement(PersonalStorageModule) != null)
+        {
+            return true;
+        }
+
+        logger.WarningPersonalStorageModuleMissing(PersonalStorageModule);
+
+        return false;
     }
 
-    public long MaxSize
+    public static string NormalizeExtension(string value)
     {
-        get => field > 0 ? field : 5L * 1024L * 1024L;
-        set;
+        var extension = value?.Trim().ToLowerInvariant();
+
+        if (string.IsNullOrEmpty(extension))
+        {
+            return null;
+        }
+
+        if (extension[0] != '.')
+        {
+            extension = "." + extension;
+        }
+
+        return extension.Length > 1 && extension.IndexOfAny(['.', '/', '\\', '*', '?', ':', ' '], 1) < 0 ? extension : null;
     }
 
-    public string Extension
+    private static string ReadExtension(IConfiguration configuration, ILogger logger)
     {
-        get => field ?? ".zip";
-        set;
+        const string key = "plugins:extension";
+
+        var value = configuration[key];
+
+        if (value == null)
+        {
+            return DefaultExtension;
+        }
+
+        var extension = NormalizeExtension(value);
+
+        if (extension == null)
+        {
+            logger.WarningExtensionReadAsDefault(key, value, DefaultExtension);
+
+            return DefaultExtension;
+        }
+
+        if (!string.Equals(extension, value.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            logger.WarningExtensionReadAs(key, value, extension);
+        }
+
+        return extension;
     }
 
-    public string[] AssetExtensions
+    private static bool IsZero(IConfiguration configuration, string key, ILogger logger)
     {
-        get => field ?? [];
-        set;
+        if (!long.TryParse(configuration[key], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) || value != 0)
+        {
+            return false;
+        }
+
+        logger.WarningZeroReadAsDefault(key);
+
+        return true;
     }
 
-    public int AssetMaxCount
+    private static string[] ReadAssetExtensions(IConfiguration configuration, ILogger logger)
     {
-        get => field > 0 ? field : 10;
-        set;
+        var section = configuration.GetSection("plugins:assetExtensions");
+
+        if (section.Value != null)
+        {
+            logger.WarningAssetExtensionsNotAList(section.Path, string.Join(' ', _defaultAssetExtensions));
+
+            return _defaultAssetExtensions;
+        }
+
+        var values = section.GetChildren().Select(x => x.Value).ToList();
+
+        if (values.Count == 0)
+        {
+            return _defaultAssetExtensions;
+        }
+
+        List<string> assetExtensions = [];
+
+        foreach (var value in values)
+        {
+            var extension = NormalizeExtension(value);
+
+            if (extension == null)
+            {
+                logger.WarningAssetExtensionSkipped(section.Path, value);
+
+                continue;
+            }
+
+            if (!string.Equals(extension, value.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                logger.WarningExtensionReadAs(section.Path, value, extension);
+            }
+
+            if (!assetExtensions.Contains(extension))
+            {
+                assetExtensions.Add(extension);
+            }
+        }
+
+        if (assetExtensions.Count == 0)
+        {
+            logger.WarningAssetExtensionsNotAList(section.Path, string.Join(' ', _defaultAssetExtensions));
+
+            return _defaultAssetExtensions;
+        }
+
+        return [.. assetExtensions];
     }
+
+    public bool Enabled { get; }
+    public bool Upload { get; }
+    public bool Delete { get; }
+    public bool Personal { get; }
+    public bool PersonalStorage { get; }
+    public int MaxCount { get; }
+    public int PersonalMaxCount { get; }
+    public long MaxSize { get; }
+    public string Extension { get; }
+    public string[] AssetExtensions { get; }
+    public int AssetMaxCount { get; }
 }
 
 public class WebPluginSettings : ISettings<WebPluginSettings>

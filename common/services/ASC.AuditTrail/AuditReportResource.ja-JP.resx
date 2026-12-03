@@ -1071,6 +1071,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AIサービスが無効になりました</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>ユーザー{1}の個人用プラグイン{0}が更新されました</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>ユーザー{1}の個人用プラグイン{0}が削除されました</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AIサービスが有効になりました</value>
   </data>

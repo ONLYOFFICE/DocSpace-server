@@ -44,8 +44,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
     // the generated MessageAction of the SDK predates the skill set actions
-    private const MessageAction SkillSetCreated = (MessageAction)5166;
-    private const MessageAction SkillSetRenamed = (MessageAction)5167;
+    private const MessageAction SkillSetCreated = (MessageAction)5167;
+    private const MessageAction SkillSetRenamed = (MessageAction)5168;
 
     public static TheoryData<RoomType, string> HubRoomKinds => new()
     {

@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>MI pakalpojumi ir atspējoti</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} atjaunināts</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} dzēsts</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>MI pakalpojumi ir iespējoti</value>
   </data>

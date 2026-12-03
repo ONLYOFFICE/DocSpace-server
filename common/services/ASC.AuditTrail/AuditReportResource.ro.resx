@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Serviciile IA au fost dezactivate</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin-ul personal {0} al utilizatorului {1} a fost actualizat</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin-ul personal {0} al utilizatorului {1} a fost șters</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Serviciile IA au fost activate</value>
   </data>
