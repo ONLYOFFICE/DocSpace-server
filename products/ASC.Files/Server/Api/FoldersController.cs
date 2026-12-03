@@ -781,8 +781,8 @@ public abstract class FoldersController<T>(
     /// public room or a form-filling room, revoking the primary link creates a new one with default settings. The call
     /// then returns the new link. A repeated revocation finds no link and returns an empty response. If the link limit
     /// is reached, it returns 403 instead. The call returns 400 if the title or password is too long, or the password
-    /// breaks the portal policy. It also returns 400 if `expirationDate` is more than 10 years ahead. It also returns
-    /// 403 if folder links cannot have this access level or the link limit is reached. The admin's restriction on
+    /// breaks the portal policy. It also returns 400 if `expirationDate` is more than 10 years ahead. A past
+    /// `expirationDate` leaves the date of the link as it is. It also returns 403 if folder links cannot have this access level or the link limit is reached. The admin's restriction on
     /// external links can also return 403. If the folder does not exist, the call returns 404. On an item of a private
     /// room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave
     /// them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends

@@ -358,6 +358,29 @@ fields, they call the operations through `RawApiClient`.
 - [x] 9.2 Test for "Restored link": `T/ExternalLinks/PrivateLinkLifecycleTests.cs` deletes the link's key row, the state a
   restore leaves since the backup skips the table, and the right proof gets Invalid. It guards behaviour that was
   there, so there is nothing to prove red; a backup and restore of one portal is not run.
+- [x] 9.3 Two remarks of the stand check (2026-12-03). An expired link sent back with its past `expirationDate` came
+  back without a date and valid; `SetExternalLinkAsync` now keeps the stored date of an existing link for a past date,
+  so the delta above modifies "Setting an external link of a file" and "... of a folder or room". `getExternalShareData`
+  returned the title of a private item, and that of an entry asked about with `folderId` or `fileId`, before the proof;
+  `ExternalLinkHelper.ValidateAsync` now holds back the ids, types and titles while the status is RequiredPassword and
+  the caller is no member of the room, so a bare token cannot probe the ids inside the room. Guard tests:
+  `FileLinkSetTests.cs::SetFileExternalLink_ExpiredLinkSentBackWithItsPastDate_StaysExpired, SetFileExternalLink_PastDateOnALinkWithAFutureDate_KeepsTheFutureDate, SetFileExternalLink_NewLinkWithAPastDate_HasNoExpirationDate`;
+  `FolderLinkPrimarySetTests.cs::SetPrimaryLink_ExpiredLinkSentBackWithItsPastDate_StaysExpired`;
+  `PrivateLinkLifecycleTests.cs::AnExpiredLinkSentBackWithItsPastDate_StaysExpired` (a room link, `setRoomLink`);
+  `PrivateLinkProofTests.cs::BeforeTheProof_TheAnswerHoldsNoIdOrTitle_TheSessionGetsThem` (room link with `folderId`
+  or `fileId`, file link; anonymous and a signed-in non-member), `AMemberBeforeTheProof_KeepsTheIdAndTypeOfTheFolder`.
+  The ids: prove-red.sh --patch RED as expected, 6 of 7 failed without the change, 7 of 7 green with it; the member's
+  exemption: prove-red.sh --mutate dropping `!result.IsRoomMember` RED as expected, 1 of 1 failed, green without it.
+  `isRoomMember` of a file link was looked up with the file id read as a folder id, so a member was not recognised,
+  and one of another room could be; the room is now looked up from the file's folder. Guard tests:
+  `ShareResolveLinkTests.cs::GetExternalShareData_FileInARoom_RoomMember_IsRoomMemberTrue`,
+  `PrivateLinkProofTests.cs::AMemberBeforeTheProof_KeepsTheIdAndTypeOfTheFile`; prove-red.sh --patch RED as expected,
+  1 of 1 and 1 of 2 failed without the change (the folder case green in both), green with it. A non-member whose
+  room holds a folder with the file's id is not reproduced on the stand: not proven.
+  Earlier, the dates and titles: prove-red.sh --patch: RED as expected, 10 of 12 failed
+  without the change; the two green in both states pin "a link without a date keeps none"
+  (`SetPrimaryLink_PastExpirationDate_IsSilentlyIgnored`, `SetFileExternalLink_NewLinkWithAPastDate_HasNoExpirationDate`);
+  green with it, 12 of 12.
 
 ## Workflow follow-up
 

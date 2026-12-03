@@ -106,6 +106,33 @@ public class ShareResolveLinkTests(
         data.IsRoomMember.Should().BeTrue();
     }
 
+    /// <summary>
+    /// A member of a room who opens the link of a file in it is recognised as a member: the room is looked up from
+    /// the folder of the file, not from the file's own id read as a folder id.
+    /// </summary>
+    [Fact]
+    public async Task GetExternalShareData_FileInARoom_RoomMember_IsRoomMemberTrue()
+    {
+        var room = await CreateCustomRoom("Autotest External Share File Member Check");
+        var file = await CreateFile("Autotest External Share File Member Check.docx", room.Id);
+        var user = await InviteContact(EmployeeType.User);
+
+        await _roomsApi.SetRoomSecurityAsync(room.Id, new RoomInvitationRequest
+        {
+            Invitations = [new() { Id = user.Id, Access = FileShare.Read }]
+        }, TestContext.Current.CancellationToken);
+
+        var link = (await _filesApi.GetFilePrimaryExternalLinkAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var requestToken = link.SharedLink.RequestToken;
+
+        await _filesClient.Authenticate(user);
+        var data = (await _sharingApi.GetExternalShareDataAsync(
+            requestToken, fileId: file.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        data.Type.Should().Be(FileEntryType.File);
+        data.IsRoomMember.Should().BeTrue();
+    }
+
     [Fact]
     public async Task GetExternalShareData_NonMember_IsRoomMemberFalse()
     {
