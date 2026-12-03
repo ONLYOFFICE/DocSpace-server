@@ -34,15 +34,34 @@
 namespace ASC.People.Api;
 
 /// <summary>
-/// Who may read or cancel a background job about an account: a reassignment, a data removal or a type change. Only
-/// the portal owner may start such a job for a DocSpace admin, so only the owner may read or cancel it. The rule
-/// follows the account's type, so it holds until the job changes that type or deletes the profile.
+/// Who may start, read or cancel a background job about an account: a reassignment, a data removal or a type change.
+/// Only the portal owner may do so for an administrator, so only the owner may read or cancel such a job. The rule
+/// follows the account as it is now, so it holds until the job changes its type or deletes the profile.
 /// </summary>
 public static class UserJobAccess
 {
+    /// <summary>The rule of a type change: an account of the DocSpace admin type is left to the portal owner.</summary>
     public static async Task DemandOwnerForDocSpaceAdminAsync(UserManager userManager, Tenant tenant, Guid callerId, Guid userId)
     {
         if (await userManager.GetUserTypeAsync(userId) is EmployeeType.DocSpaceAdmin && callerId != tenant.OwnerId)
+        {
+            throw new SecurityException(Resource.ErrorAccessDenied);
+        }
+    }
+
+    /// <summary>
+    /// The rule of a reassignment and a data removal: a DocSpace admin and an administrator of the People module are
+    /// left to the portal owner, as the web client offers these actions for them to the owner only.
+    /// </summary>
+    public static async Task DemandOwnerForAdministratorAsync(UserManager userManager, WebItemSecurity webItemSecurity, Tenant tenant, Guid callerId, Guid userId)
+    {
+        if (callerId == tenant.OwnerId)
+        {
+            return;
+        }
+
+        if (await userManager.GetUserTypeAsync(userId) is EmployeeType.DocSpaceAdmin ||
+            await webItemSecurity.IsProductAdministratorAsync(WebItemManager.PeopleProductID, userId))
         {
             throw new SecurityException(Resource.ErrorAccessDenied);
         }

@@ -127,4 +127,22 @@ public class ReassignProgressTests(AspireAppFixture fixture) : UserDataTestBase(
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
+
+    /// <summary>
+    /// Only the owner may start the reassignment of a People administrator, so only the owner may read it.
+    /// </summary>
+    [Fact]
+    public async Task GetReassignProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetReassignProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
 }

@@ -34,34 +34,28 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// How a mark in the <c>"memory"</c> FusionCache behaves with that cache's entry options
-/// (<c>ServiceCollectionExtension.AddMemoryCache</c>): the throttled log of a web plugin whose settings cannot be
-/// decrypted (<c>WebPluginManager.GetWebPluginsAsync</c>) logs while <c>TryGetAsync</c> finds no mark and then sets
-/// one for an hour. It rests on a missing mark having no value, a set mark having one, and the mark ending with its
-/// duration.
+/// How a mark in the <c>"memory"</c> FusionCache behaves, on the instance <c>ServiceCollectionExtension.AddMemoryCache</c>
+/// registers: the throttled log of a web plugin whose settings cannot be decrypted
+/// (<c>WebPluginManager.ApplyWebPluginStatesAsync</c>) logs while <c>TryGetAsync</c> finds no mark and then sets one for
+/// an hour. It rests on a missing mark having no value, a set mark having one, and the mark ending with its duration.
 /// </summary>
 [Trait("Category", "Caching")]
 public class MemoryCacheMarkBehaviourTests
 {
-    private static FusionCache CreateMemoryCache()
+    private static ServiceProvider CreateServices()
     {
-        return new FusionCache(new FusionCacheOptions
-        {
-            CacheName = "memory",
-            DefaultEntryOptions = new FusionCacheEntryOptions
-            {
-                Duration = TimeSpan.MaxValue,
-                SkipDistributedCacheRead = true,
-                SkipDistributedCacheWrite = true,
-                SkipBackplaneNotifications = true
-            }
-        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMemoryCache((IConnectionMultiplexer)null!);
+
+        return services.BuildServiceProvider();
     }
 
     [Fact]
     public async Task TryGetAsync_NoMark_HasNoValue()
     {
-        using var cache = CreateMemoryCache();
+        await using var provider = CreateServices();
+        var cache = provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
 
         (await cache.TryGetAsync<bool>("mark", token: TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
     }
@@ -69,12 +63,13 @@ public class MemoryCacheMarkBehaviourTests
     [Fact]
     public async Task TryGetAsync_MarkSetWithADuration_HasAValueUntilTheDurationEnds()
     {
-        using var cache = CreateMemoryCache();
+        await using var provider = CreateServices();
+        var cache = provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
 
-        await cache.SetAsync("mark", true, TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        await cache.SetAsync("mark", true, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         (await cache.TryGetAsync<bool>("mark", token: TestContext.Current.CancellationToken)).HasValue.Should().BeTrue();
 
-        await Task.Delay(TimeSpan.FromMilliseconds(600), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         (await cache.TryGetAsync<bool>("mark", token: TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
     }
 }

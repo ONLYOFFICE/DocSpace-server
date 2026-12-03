@@ -48,8 +48,7 @@ namespace ASC.Web.Api.ApiModel.RequestsDto;
 public class TfaRequestsDto
 {
     /// <summary>
-    /// The second factor the portal demands. Required when the policy is set; unlinking an authenticator
-    /// application does not read it.
+    /// The second factor the portal demands.
     /// </summary>
     /// <example>None</example>
     [JsonConverter(typeof(JsonStringEnumConverter))]

@@ -50920,7 +50920,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "description": "The second factor the portal demands. Required when the policy is set; unlinking an authenticator\r\napplication does not read it.",
+            "description": "The second factor the portal demands.",
             "$ref": "#/components/schemas/TfaType"
           },
           "id": {

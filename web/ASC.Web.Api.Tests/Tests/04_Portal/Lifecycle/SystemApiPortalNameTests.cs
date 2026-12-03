@@ -176,7 +176,10 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
         }
     }
 
-    /// <summary>The name with its trailing digits cut, as the variants of a busy name are looked up.</summary>
+    /// <summary>
+    /// The name with its trailing digits cut, as the variants of a busy name are looked up. The 3 is the stack's
+    /// shortest portal name (<c>web:alias:min</c> in the test configuration).
+    /// </summary>
     private static string Stem(string name)
     {
         while (name.Length > 3 && char.IsDigit(name[^1]))

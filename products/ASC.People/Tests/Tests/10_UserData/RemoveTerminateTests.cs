@@ -116,4 +116,22 @@ public class RemoveTerminateTests(AspireAppFixture fixture) : UserDataTestBase(f
 
         exception.ErrorCode.Should().Be(401);
     }
+
+    /// <summary>
+    /// The deletion of a People administrator's data is the owner's alone, and so is cancelling it.
+    /// </summary>
+    [Fact]
+    public async Task TerminateRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
 }

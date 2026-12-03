@@ -74,6 +74,7 @@ public class BackupUnpublishedRoutesTests(
     [Theory]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.RoomAdmin)]
+    [InlineData(EmployeeType.Guest)]
     public async Task GetBackupTmp_MemberWithoutBackupRight_Returns403(EmployeeType employeeType)
     {
         // Arrange

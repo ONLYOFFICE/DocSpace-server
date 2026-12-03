@@ -50,6 +50,26 @@ public abstract class UserDataTestBase(AspireAppFixture fixture) : BaseTest(fixt
     /// </summary>
     public static TheoryData<EmployeeType> NonAdminRoles => new() { EmployeeType.RoomAdmin, EmployeeType.User, EmployeeType.Guest };
 
+    /// <summary>The id of the People module, as <c>WebItemManager.PeopleProductID</c> gives it.</summary>
+    protected static readonly Guid _peopleProductId = new("f4d98afd-d336-4332-8778-3c6945c81ea0");
+
+    /// <summary>
+    /// A disabled User whom the owner made an administrator of the People module: a DocSpace admin may not start, read
+    /// or cancel a reassignment or a data removal of such an account, only the owner may.
+    /// </summary>
+    protected async Task<User> CreateDisabledPeopleAdministratorAsync()
+    {
+        var target = await InviteContact(EmployeeType.User);
+
+        await _webApiClient.Authenticate(Owner);
+        await _securityApi.SetProductAdministratorAsync(
+            new SecurityRequestDto(_peopleProductId, target.Id, true), TestContext.Current.CancellationToken);
+
+        await TerminateUser(target);
+
+        return target;
+    }
+
     /// <summary>
     /// Signs the given member in and has them create a room with one file - the data a later
     /// reassign/remove call moves or drops. Leaves <see cref="BaseTest._filesClient"/> authenticated

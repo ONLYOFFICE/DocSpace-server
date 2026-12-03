@@ -147,6 +147,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Cancelling a data reassignment** | | |
 | Canceled, `isCompleted` true | `D/ReassignTerminateTests.cs:43-60` | TEST-CONFIRMED [run: PASS] |
 | admin; non-admin 403; peer admin 403 (bug 79320); anonymous 401 | `D/ReassignTerminateTests.cs:64,87,110,131` | TEST-CONFIRMED [run: PASS] (by name) |
+| People administrator's job: a DocSpace admin gets 403 "Access denied" on reading or cancelling the reassignment of a disabled People administrator | `D/ReassignProgressTests.cs::GetReassignProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `D/ReassignTerminateTests.cs::TerminateReassign_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `UserJobAccess.cs::DemandOwnerForAdministratorAsync` | TEST-CONFIRMED |
 | **Starting a data removal** | | |
 | Room passes to the Owner, bug 80714 | `D/RemoveStartTests.cs:44-74` | TEST-CONFIRMED [run: PASS] |
 | Owner, admin start; non-admin 403; anonymous 401 | `D/RemoveStartTests.cs:77,92,109,125` | TEST-CONFIRMED [run: PASS] (by name) |
@@ -155,6 +156,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Progress `error` empty; terminate succeeds (Owner) | `D/RemoveProgressTests.cs:43-52`; `D/RemoveTerminateTests.cs:44-52` | TEST-CONFIRMED [run: PASS] |
 | admin; non-admin 403; anonymous 401 | `D/RemoveProgressTests.cs:57,73,109`; `D/RemoveTerminateTests.cs:56,70,110` | TEST-CONFIRMED [run: PASS] (by name) |
 | Peer administrator's removal: a DocSpace admin gets 403 "Access denied" on the job of a disabled DocSpace admin | `D/RemoveProgressTests.cs` `GetRemoveProgress_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied`; `D/RemoveTerminateTests.cs` `TerminateRemove_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied` | TEST-CONFIRMED |
+| People administrator's removal: a DocSpace admin gets 403 "Access denied" on starting, reading or cancelling the removal of a disabled People administrator; the Owner starts it | `D/RemoveStartTests.cs::StartRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied, StartRemove_AsOwnerForPeopleAdministrator_StartsRunning`; `D/RemoveProgressTests.cs::GetRemoveProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `D/RemoveTerminateTests.cs::TerminateRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `UserJobAccess.cs::DemandOwnerForAdministratorAsync` | TEST-CONFIRMED |
 | **Asking to delete one's own profile** | | |
 | Member gets own email in the answer; Owner 403 | `D/SendInstructionsToDeleteTests.cs:52-61, 87-97` | TEST-CONFIRMED [run: PASS] |
 | LDAP 403 | `Remove:102-105` | CODE-ONLY (unreachable: no LDAP on the stand) |
@@ -167,7 +169,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Watching a type conversion** | | |
 | 100, `isCompleted`, `error` empty | `T/UserTypeChangeTests.cs:153-162` | TEST-CONFIRMED [run: PASS] |
 | Room admin, User, Guest 403 | `T/UserTypeProgressAndTerminatePermissionsTests.cs:44,63,82` | TEST-CONFIRMED [run: PASS] (by name) |
-| Peer administrator's conversion: a DocSpace admin gets 403 "Access denied" on reading or cancelling the conversion of another DocSpace admin | `T/UserTypeProgressAndTerminatePermissionsTests.cs::GetUserTypeUpdateProgress_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied, TerminateUserTypeUpdate_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied`; `UserJobAccess.cs::DemandOwnerForDocSpaceAdminAsync` | TEST-CONFIRMED |
+| Peer administrator's conversion: a DocSpace admin gets 403 "Access denied" on reading or cancelling the conversion of another DocSpace admin, until the job has made that account a User | `T/UserTypeProgressAndTerminatePermissionsTests.cs::GetUserTypeUpdateProgress_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied, TerminateUserTypeUpdate_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied, GetUserTypeUpdateProgress_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_ReadsTheJob, TerminateUserTypeUpdate_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_IsAllowed`; `UserJobAccess.cs::DemandOwnerForDocSpaceAdminAsync` | TEST-CONFIRMED |
 | **Cancelling a type conversion** | | |
 | Admin cancels the Owner's conversion of a Room admin; Canceled; target unchanged | `T/UserTypeChangeTests.cs::TerminateUserTypeUpdate_DocSpaceAdminTerminatesUpdateOfRoomAdminStartedByOwner_LeavesTargetUnchanged` | TEST-CONFIRMED |
 | Room admin, User, Guest 403 | `T/UserTypeProgressAndTerminatePermissionsTests.cs:101-212` | TEST-CONFIRMED [run: PASS] (by name) |

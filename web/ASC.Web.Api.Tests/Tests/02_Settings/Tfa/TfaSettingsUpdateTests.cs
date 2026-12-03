@@ -133,11 +133,14 @@ public class TfaSettingsUpdateTests(
 
     /// <summary>
     /// A body without <c>type</c> used to bind as None: the call answered 200 false and switched two-factor
-    /// authentication off for the whole portal. It is refused with 400 now, and the policy stays as it was.
+    /// authentication off for the whole portal. It is refused with 400 now, on both routes, and the policy stays as
+    /// it was.
     /// </summary>
     // The typed constructor always sends type, so the body without it goes raw.
-    [Fact]
-    public async Task UpdateTfaSettings_WithoutType_Returns400AndKeepsThePolicy()
+    [Theory]
+    [InlineData("api/2.0/settings/tfaapp")]
+    [InlineData("api/2.0/settings/tfaappwithlink")]
+    public async Task UpdateTfaSettings_WithoutType_Returns400AndKeepsThePolicy(string route)
     {
         // Arrange: switching the method on signs every session out, so the owner signs in again with a code
         await EnableTfaAppAsync();
@@ -145,7 +148,7 @@ public class TfaSettingsUpdateTests(
 
         // Act
         using var response = await _webApi.PutAsync(
-            "api/2.0/settings/tfaapp",
+            route,
             new { mandatoryUsers = Array.Empty<string>() },
             TestContext.Current.CancellationToken);
 
@@ -156,17 +159,24 @@ public class TfaSettingsUpdateTests(
         settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
     }
 
-    // The typed model sends the number, so the name of the method goes raw.
-    [Fact]
-    public async Task UpdateTfaSettings_TypeAsMethodName_SwitchesTheMethodOn()
+    // The typed model sends the number, so the name of the method goes raw. The web client sends the lower-case name
+    // to tfaappwithlink.
+    [Theory]
+    [InlineData("api/2.0/settings/tfaapp", "App")]
+    [InlineData("api/2.0/settings/tfaappwithlink", "app")]
+    public async Task UpdateTfaSettings_TypeAsMethodName_SwitchesTheMethodOn(string route, string type)
     {
         // Act
-        using var response = await _webApi.PutAsync("api/2.0/settings/tfaapp", new { type = "App" }, TestContext.Current.CancellationToken);
+        using var response = await _webApi.PutAsync(route, new { type }, TestContext.Current.CancellationToken);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK, body);
-        JsonDocument.Parse(body).RootElement.GetProperty("response").GetBoolean().Should().BeTrue();
+
+        // Switching the method on signs every session out, so the owner signs in again with a code
+        await LinkTfaAppAsync(Owner);
+        var settings = (await _tfaSettingsApi.GetTfaSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
     }
 
     // mandatoryUsers is typed List<Guid> — a malformed id ("not-a-guid") is a value the typed

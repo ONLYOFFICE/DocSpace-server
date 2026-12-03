@@ -566,7 +566,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching a data reassignment
 
-`getReassignProgress` SHALL report the job to the Owner and to a DocSpace admin, until it reaches Completed with an empty `error`. A non-administrator SHALL get 403, and so SHALL a DocSpace admin asking about another DocSpace admin.
+`getReassignProgress` SHALL report the job to the Owner and to a DocSpace admin, until it reaches Completed with an empty `error`. A non-administrator SHALL get 403, and so SHALL a DocSpace admin asking about another DocSpace admin or a People administrator.
 
 #### Scenario: Polling to the end
 
@@ -578,9 +578,14 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 - **WHEN** a DocSpace admin asks about a job for another DocSpace admin started by the Owner
 - **THEN** the answer is 403 "Access denied"
 
+#### Scenario: People administrator's job
+
+- **WHEN** a DocSpace admin reads or cancels the reassignment of a disabled People administrator
+- **THEN** the answer is 403 "Access denied"
+
 ### Requirement: Cancelling a data reassignment
 
-`terminateReassign` SHALL cancel the queued job and return it with `isCompleted` true and status Canceled. A non-administrator SHALL get 403, and so SHALL a DocSpace admin on another DocSpace admin's job.
+`terminateReassign` SHALL cancel the queued job and return it with `isCompleted` true and status Canceled. A non-administrator SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator.
 
 #### Scenario: Owner cancels
 
@@ -589,7 +594,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Starting a data removal
 
-`startRemove` SHALL queue the erasure of a disabled user's data and return the running job. The rooms of that user SHALL pass to the Owner. The Owner, the caller, an account that is not disabled or an unknown ID SHALL answer 400; a non-administrator SHALL get 403.
+`startRemove` SHALL queue the erasure of a disabled user's data and return the running job. The rooms of that user SHALL pass to the Owner. The Owner, the caller, an account that is not disabled or an unknown ID SHALL answer 400; a non-administrator SHALL get 403, and so SHALL a DocSpace admin for another DocSpace admin or a People administrator.
 
 #### Scenario: Room owner removed
 
@@ -598,16 +603,16 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching and cancelling a data removal
 
-`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin while the job has not deleted that profile.
+`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator while the job has not deleted that profile.
 
 #### Scenario: Reading the job
 
-- **WHEN** the Owner, or a DocSpace admin on the job of an account that is not a DocSpace admin, reads the job after `startRemove`
+- **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, reads the job after `startRemove`
 - **THEN** `error` is empty
 
 #### Scenario: Cancelling
 
-- **WHEN** the Owner, or a DocSpace admin on the job of an account that is not a DocSpace admin, calls `terminateRemove`
+- **WHEN** the Owner, or a DocSpace admin on the job of an account that is neither a DocSpace admin nor a People administrator, calls `terminateRemove`
 - **THEN** the call succeeds
 
 #### Scenario: Non-administrator
@@ -619,6 +624,11 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 - **WHEN** a DocSpace admin calls either operation for a disabled DocSpace admin
 - **THEN** the answer is 403 "Access denied"
+
+#### Scenario: People administrator's removal
+
+- **WHEN** a DocSpace admin starts, reads or cancels the removal of a disabled People administrator
+- **THEN** the answer is 403 "Access denied", and the Owner may start it
 
 ### Requirement: Asking to delete one's own profile
 

@@ -131,4 +131,34 @@ public class RemoveStartTests(AspireAppFixture fixture) : UserDataTestBase(fixtu
 
         exception.ErrorCode.Should().Be(401);
     }
+
+    /// <summary>
+    /// A DocSpace admin used to delete the data of a People administrator, whose reassignment only the owner may start.
+    /// </summary>
+    [Fact]
+    public async Task StartRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task StartRemove_AsOwnerForPeopleAdministrator_StartsRunning()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+
+        await _peopleClient.Authenticate(Owner);
+        var result = await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+
+        result.Response.Error.Should().BeEmpty();
+        result.Response.Status.Should().Be(DistributedTaskStatus.Running);
+    }
 }
