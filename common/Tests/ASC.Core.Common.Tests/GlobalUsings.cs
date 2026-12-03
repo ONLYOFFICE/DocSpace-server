@@ -160,6 +160,7 @@ global using LegacyAiProvidersMigrationGate = ASC.AI.Migration.LegacyAiProviders
 global using MachinePseudoKeys = ASC.Security.Cryptography.MachinePseudoKeys;
 global using MySqlServerVersionCache = ASC.Core.Common.EF.MySqlServerVersionCache;
 global using OpenApiSchema = Microsoft.OpenApi.OpenApiSchema;
+global using PortalWelcomeAccess = ASC.Security.Cryptography.PortalWelcomeAccess;
 global using QuotaSocketManager = ASC.Core.Common.Quota.QuotaSocketManager;
 global using RedisKey = StackExchange.Redis.RedisKey;
 global using RelocationError = Dropbox.Api.Files.RelocationError;

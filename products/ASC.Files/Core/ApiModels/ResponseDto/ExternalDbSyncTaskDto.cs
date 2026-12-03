@@ -50,11 +50,12 @@ public class ExternalDbSyncTaskDto
     public required string Id { get; set; }
 
     /// <summary>
-    /// The message of a failure that stopped the whole job. It is empty while the job is running and after a job that
-    /// ended without such a failure; a job that finished with individual forms rejected reports those in `forms` and
-    /// leaves this field empty.
+    /// Why the whole job stopped: the text of a refusal, such as a missing room or a lack of rights, or a generic text
+    /// for any other failure, a failed database connection included. It is empty while the job is running and after a
+    /// job that ended without such a failure; a job that finished with individual forms rejected reports those in
+    /// `forms` and leaves this field empty.
     /// </summary>
-    /// <example>Connection refused</example>
+    /// <example>Failed to synchronize form data to external database.</example>
     public string? Error { get; set; }
 
     /// <summary>

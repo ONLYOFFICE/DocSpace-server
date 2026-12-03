@@ -118,7 +118,7 @@ public class RemoveStartTests(AspireAppFixture fixture) : UserDataTestBase(fixtu
             await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -130,5 +130,86 @@ public class RemoveStartTests(AspireAppFixture fixture) : UserDataTestBase(fixtu
             await _userDataApi.StartRemoveAsync(new TerminateRequestDto(Guid.Empty), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(401);
+    }
+
+    /// <summary>
+    /// A DocSpace admin used to delete the data of a People administrator, whose reassignment only the owner may start.
+    /// </summary>
+    [Fact]
+    public async Task StartRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task StartRemove_AsOwnerForPeopleAdministrator_StartsRunning()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+
+        await _peopleClient.Authenticate(Owner);
+        var result = await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+
+        result.Response.Error.Should().BeEmpty();
+        result.Response.Status.Should().Be(DistributedTaskStatus.Running);
+    }
+
+    /// <summary>
+    /// A People administrator holds the right to edit users, so it may delete the data of a User, but not of a room
+    /// admin, which needs a DocSpace admin.
+    /// </summary>
+    [Fact]
+    public async Task StartRemove_AsPeopleAdministratorForUser_StartsRunning()
+    {
+        var actor = await CreatePeopleAdministratorAsync();
+        var target = await InviteContact(EmployeeType.User);
+        await TerminateUser(target);
+
+        await _peopleClient.Authenticate(actor);
+        var result = await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+
+        result.Response.Error.Should().BeEmpty();
+        result.Response.Status.Should().Be(DistributedTaskStatus.Running);
+    }
+
+    [Fact]
+    public async Task StartRemove_AsPeopleAdministratorForRoomAdmin_ThrowsAccessDenied()
+    {
+        var actor = await CreatePeopleAdministratorAsync();
+        var target = await InviteContact(EmployeeType.RoomAdmin);
+        await TerminateUser(target);
+
+        await _peopleClient.Authenticate(actor);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>The deletion of a DocSpace admin's data is the owner's alone.</summary>
+    [Fact]
+    public async Task StartRemove_AsDocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await TerminateUser(target);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

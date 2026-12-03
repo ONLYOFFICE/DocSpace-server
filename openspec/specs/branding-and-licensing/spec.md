@@ -468,11 +468,11 @@ applied: it needs a customer id and a signature (500 "License is not correct") a
 
 ### Requirement: Activating a license
 
-`acceptLicense` SHALL, on an Enterprise or Developer installation, record the acceptance, write an audit event and
-apply the staged license: the current file is backed up, the staged one moved into place, confirmed by the editing
-service when reachable and written as the installation's quota and tariff; on failure the previous file is restored.
-The answer is 200 with an empty string on success, else a sentence naming the failure. Completing the setup wizard
-SHALL do the same.
+`acceptLicense` SHALL, for a DocSpace admin (403 otherwise) on an Enterprise or Developer installation, record the
+acceptance, write an audit event and apply the staged license: the current file is backed up, the staged one moved
+into place, confirmed by the editing service when reachable and written as the quota and tariff; on failure the
+previous file is restored. It answers 200 with an empty string, else a sentence naming the failure. Completing the
+setup wizard SHALL do the same.
 
 #### Scenario: Accepted after upload
 
@@ -494,6 +494,11 @@ SHALL do the same.
 - **WHEN** the editing service reports a different customer id or an error for the license
 - **THEN** the answer is 200 "License key is not correct" and the previous license file is back in place
 
+#### Scenario: Caller who is not a DocSpace admin
+
+- **WHEN** a room admin, a user or a guest calls `acceptLicense`
+- **THEN** the answer is 403
+
 ### Requirement: What the license grants
 
 Applying a license SHALL replace the installation's quota with one that has no count limits, keeps the installation's
@@ -513,11 +518,11 @@ the license is neither trial nor time-limited, and SHALL set the tariff's `dueDa
 
 ### Requirement: Refreshing the license
 
-`refreshLicense` SHALL answer 200 false on an installation that is not Enterprise or Developer and otherwise re-read
-the license file and rewrite the quota and tariff from it, answering true; a missing or unreadable file or an
-editing-service refusal SHALL answer 402, a start date in the future 400. After acceptance a background re-read of the
-license in force SHALL run daily by default, so a replaced file takes effect without a call; it SHALL NOT apply an
-uploaded license.
+`refreshLicense` SHALL answer 403 to a caller who is not a DocSpace admin, 200 false on an installation that is not
+Enterprise or Developer, and otherwise re-read the license file and rewrite the quota and tariff from it, answering
+true; a missing or unreadable file or an editing-service refusal SHALL answer 402, a start date in the future 400. A
+background re-read SHALL run daily by default after acceptance, so a replaced file applies without a call; it SHALL
+NOT apply an uploaded license.
 
 #### Scenario: Open-source installation
 
@@ -533,6 +538,16 @@ uploaded license.
 
 - **WHEN** a license was uploaded with `uploadLicense` and not accepted, and the periodic re-read runs
 - **THEN** the uploaded license stays staged and the tariff is unchanged; only `acceptLicense` or `refreshLicense` puts it in force
+
+#### Scenario: Caller who is not a DocSpace admin
+
+- **WHEN** a room admin, a user or a guest calls `refreshLicense`
+- **THEN** the answer is 403
+
+#### Scenario: License calls without signing in
+
+- **WHEN** `acceptLicense` or `refreshLicense` is called without signing in
+- **THEN** the answer is 401, not the 403 an account that is not a DocSpace admin gets
 
 ### Requirement: Whether a license is still required
 
