@@ -68,7 +68,7 @@ public class EditorToolPermissionTests(AspireAppFixture fixture) : EditorToolTes
 
         // Through the generated client, as a caller reads it: the refusal is the 403 the document publishes.
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await SdkEditorTools.AiEditorToolsListAsync(TestContext.Current.CancellationToken));
+            async () => await SdkEditorTools.AiEditorToolsListAsync(cancellationToken: TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403, exception.Message);
         exception.ErrorContent!.ToString().Should().Contain(Forbidden, "the refusal body");
