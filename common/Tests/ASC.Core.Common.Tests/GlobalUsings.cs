@@ -133,6 +133,7 @@ global using DocsTrialCacheOptions = ASC.Files.Core.Helpers.DocsTrialCacheOption
 global using DocsTrialCheck = ASC.Files.Core.Helpers.DocsTrialCheck;
 global using DocsTrialDecision = ASC.Files.Core.Helpers.DocsTrialDecision;
 global using DocsTrialState = ASC.Files.Core.Helpers.DocsTrialState;
+global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderScriptRunner;
 global using DocumentService = ASC.Files.Core.Helpers.DocumentService;
 global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLicense;
 global using FileSecurity = ASC.Files.Core.Security.FileSecurity;
