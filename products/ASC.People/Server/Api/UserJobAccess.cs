@@ -36,7 +36,8 @@ namespace ASC.People.Api;
 /// <summary>
 /// Who may start, read or cancel a background job about an account: a reassignment, a data removal or a type change.
 /// Only the portal owner may do so for an administrator, so only the owner may read or cancel such a job. The rule
-/// follows the account as it is now, so it holds until the job changes its type or deletes the profile.
+/// follows the account as it is now: a type change job that makes it a User opens the job to other DocSpace admins,
+/// while a deleted profile keeps its administrator group and its job stays the owner's.
 /// </summary>
 public static class UserJobAccess
 {
@@ -51,7 +52,7 @@ public static class UserJobAccess
 
     /// <summary>
     /// The rule of a reassignment and a data removal: a DocSpace admin and an administrator of the People module are
-    /// left to the portal owner, as the web client offers these actions for them to the owner only.
+    /// left to the portal owner, as the start of a reassignment already decides.
     /// </summary>
     public static async Task DemandOwnerForAdministratorAsync(UserManager userManager, WebItemSecurity webItemSecurity, Tenant tenant, Guid callerId, Guid userId)
     {

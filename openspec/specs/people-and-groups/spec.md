@@ -566,7 +566,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching a data reassignment
 
-`getReassignProgress` SHALL report the job to the Owner and to a DocSpace admin, until it reaches Completed with an empty `error`. A non-administrator SHALL get 403, and so SHALL a DocSpace admin asking about another DocSpace admin or a People administrator.
+`getReassignProgress` SHALL report the job to the Owner and to a DocSpace admin, until it reaches Completed with an empty `error`. A non-administrator SHALL get 403, and so SHALL a DocSpace admin asking about another DocSpace admin or a People administrator, also after the job deleted that profile.
 
 #### Scenario: Polling to the end
 
@@ -585,7 +585,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Cancelling a data reassignment
 
-`terminateReassign` SHALL cancel the queued job and return it with `isCompleted` true and status Canceled. A non-administrator SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator.
+`terminateReassign` SHALL cancel the queued job and return it with `isCompleted` true and status Canceled. A non-administrator SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
 
 #### Scenario: Owner cancels
 
@@ -603,7 +603,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Watching and cancelling a data removal
 
-`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator while the job has not deleted that profile.
+`getRemoveProgress` SHALL report the removal job and `terminateRemove` SHALL cancel it, both for the Owner and DocSpace admins. A Room admin, User or Guest SHALL get 403, and so SHALL a DocSpace admin on the job of another DocSpace admin or a People administrator, also after the job deleted that profile.
 
 #### Scenario: Reading the job
 

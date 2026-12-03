@@ -57,17 +57,41 @@ public abstract class UserDataTestBase(AspireAppFixture fixture) : BaseTest(fixt
     /// A disabled User whom the owner made an administrator of the People module: a DocSpace admin may not start, read
     /// or cancel a reassignment or a data removal of such an account, only the owner may.
     /// </summary>
+    protected async Task<User> CreateDisabledAdministratorAsync(bool peopleAdministrator)
+    {
+        if (peopleAdministrator)
+        {
+            return await CreateDisabledPeopleAdministratorAsync();
+        }
+
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await TerminateUser(target);
+
+        return target;
+    }
+
     protected async Task<User> CreateDisabledPeopleAdministratorAsync()
     {
-        var target = await InviteContact(EmployeeType.User);
-
-        await _webApiClient.Authenticate(Owner);
-        await _securityApi.SetProductAdministratorAsync(
-            new SecurityRequestDto(_peopleProductId, target.Id, true), TestContext.Current.CancellationToken);
+        var target = await CreatePeopleAdministratorAsync();
 
         await TerminateUser(target);
 
         return target;
+    }
+
+    /// <summary>
+    /// An active User whom the owner made an administrator of the People module. Such a member holds the right to edit
+    /// users, so it may call the reassignment and data removal operations as a DocSpace admin may.
+    /// </summary>
+    protected async Task<User> CreatePeopleAdministratorAsync()
+    {
+        var member = await InviteContact(EmployeeType.User);
+
+        await _webApiClient.Authenticate(Owner);
+        await _securityApi.SetProductAdministratorAsync(
+            new SecurityRequestDto(_peopleProductId, member.Id, true), TestContext.Current.CancellationToken);
+
+        return member;
     }
 
     /// <summary>

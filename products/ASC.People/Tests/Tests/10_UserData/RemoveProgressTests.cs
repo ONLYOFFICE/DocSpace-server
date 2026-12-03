@@ -81,7 +81,7 @@ public class RemoveProgressTests(AspireAppFixture fixture) : UserDataTestBase(fi
             await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     /// <summary>
@@ -124,6 +124,34 @@ public class RemoveProgressTests(AspireAppFixture fixture) : UserDataTestBase(fi
     {
         var target = await CreateDisabledPeopleAdministratorAsync();
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// The refusal outlives the owner's job that deleted the profile: a deleted account keeps its administrator group,
+    /// so its finished job stays the owner's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRemoveProgress_AsDocSpaceAdminAfterTheOwnersJobDeletedAnAdministrator_ThrowsAccessDenied(bool peopleAdministrator)
+    {
+        var target = await CreateDisabledAdministratorAsync(peopleAdministrator);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(Owner);
+        await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+        var finished = await PollUntilAsync(
+            async () => (await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken)).Response,
+            p => p.IsCompleted);
+        finished.IsCompleted.Should().BeTrue("the removal should end within the poll deadline; last observed: {0}", finished);
 
         await _peopleClient.Authenticate(admin);
 

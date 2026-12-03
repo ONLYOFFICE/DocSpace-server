@@ -50,9 +50,10 @@ public class RemoveUserDataController(PermissionContext permissionContext,
 {
     /// <remarks>
     /// Returns the progress of the job that deletes the data of a user.
-    /// To start the job, use `POST api/2.0/people/remove/start`. Requires a DocSpace admin. Other callers get 403.
+    /// To start the job, use `POST api/2.0/people/remove/start`.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
     /// Only the portal owner can read the job of a DocSpace admin or People administrator.
-    /// This holds until the job deletes the profile. Other DocSpace admins get 403 for it.
+    /// Other callers get 403 for it, also after the job deleted the profile.
     /// The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.
     /// If no job exists for the user, the response has no progress object. If the job fails, `error` holds the reason.
     /// A private room that nobody with an encryption key could take stays with the user and is in `keptPrivateRoomIds`.
@@ -63,7 +64,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// <path>api/2.0/people/remove/progress/{userId}</path>
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the queued deletion, or an empty body when nothing is queued for the user", typeof(TaskProgressResponseDto))]
-    [SwaggerResponse(403, "The caller is not a DocSpace admin, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpGet("remove/progress/{userId:guid}")]
     public async Task<TaskProgressResponseDto> GetRemoveProgress(UserIdRequestDto inDto)
     {
@@ -120,9 +121,10 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// Otherwise it stays with the account, and `keptPrivateRoomIds` of the progress names it.
     /// Files and folders that the account shared from the personal section move to a new folder of the caller.
     /// First, disable the account through `PUT api/2.0/people/status/{status}`.
-    /// Requires a DocSpace admin. Other callers get 403.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
+    /// A People administrator who is not a DocSpace admin cannot delete the data of a room admin.
     /// Only the portal owner can delete the data of a DocSpace admin or People administrator.
-    /// Other DocSpace admins get 403 for it.
+    /// Other callers get 403 for it.
     /// The call queues work, and the deletion cannot be undone.
     /// Repeat `GET api/2.0/people/remove/progress/{userId}` with the same user ID until `isCompleted` is true.
     /// While a job for the account runs, a repeated call returns that job and starts nothing new. After the job
@@ -137,7 +139,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the queued deletion", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`, no user has the specified ID, or the account is the portal owner, the caller, or is not disabled")]
-    [SwaggerResponse(403, "The caller is not a DocSpace admin, the account is a room admin and the caller is not a DocSpace admin, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, the account is a room admin and the caller is not a DocSpace admin, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpPost("remove/start")]
     public async Task<TaskProgressResponseDto> StartRemove(TerminateRequestDto inDto)
     {
@@ -177,9 +179,9 @@ public class RemoveUserDataController(PermissionContext permissionContext,
 
     /// <remarks>
     /// Cancels the job that deletes the data of a user.
-    /// Requires a DocSpace admin. Other callers get 403.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
     /// Only the portal owner can cancel the job of a DocSpace admin or People administrator.
-    /// This holds until the job deletes the profile. Other DocSpace admins get 403 for it.
+    /// Other callers get 403 for it, also after the job deleted the profile.
     /// The call changes data. It removes the job from the queue and returns no body.
     /// It does not restore the data that the job already deleted. You cannot resume the job.
     /// To start again, use `POST api/2.0/people/remove/start`.
@@ -192,7 +194,7 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     [Tags("People / User data")]
     [SwaggerResponse(200, "The queued deletion is cancelled, or there was nothing to cancel. No content is returned")]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`")]
-    [SwaggerResponse(403, "The caller is not a DocSpace admin, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the account is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpPut("remove/terminate")]
     public async Task TerminateRemove(TerminateRequestDto inDto)
     {

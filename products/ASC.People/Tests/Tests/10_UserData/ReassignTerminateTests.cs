@@ -101,7 +101,7 @@ public class ReassignTerminateTests(AspireAppFixture fixture) : UserDataTestBase
             await _userDataApi.TerminateReassignAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class ReassignTerminateTests(AspireAppFixture fixture) : UserDataTestBase
             await _userDataApi.TerminateReassignAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]

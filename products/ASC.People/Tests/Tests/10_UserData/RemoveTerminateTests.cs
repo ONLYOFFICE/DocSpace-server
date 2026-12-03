@@ -82,7 +82,7 @@ public class RemoveTerminateTests(AspireAppFixture fixture) : UserDataTestBase(f
             await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     /// <summary>

@@ -159,8 +159,7 @@ public class TfaSettingsUpdateTests(
         settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
     }
 
-    // The typed model sends the number, so the name of the method goes raw. The web client sends the lower-case name
-    // to tfaappwithlink.
+    // The typed model sends the number, so the name of the method goes raw, in either case.
     [Theory]
     [InlineData("api/2.0/settings/tfaapp", "App")]
     [InlineData("api/2.0/settings/tfaappwithlink", "app")]
