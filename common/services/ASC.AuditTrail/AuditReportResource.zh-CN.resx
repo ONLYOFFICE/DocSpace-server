@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>上传格式设置已更新</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>移动端文件打开设置已更新</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>文件扩展名显示设置已更新</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>新文件名设置已更新</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>快捷操作设置已更新</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>下载</value>
   </data>
@@ -1157,6 +1169,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI 服务已被禁用</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>已更新用户 {1} 的个人插件 {0}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>已删除用户 {1} 的个人插件 {0}</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI 服务已启用</value>

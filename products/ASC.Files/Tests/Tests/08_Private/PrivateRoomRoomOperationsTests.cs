@@ -339,8 +339,12 @@ public class PrivateRoomRoomOperationsTests(AspireAppFixture fixture) : PrivateR
         (await RoomState(room)).Should().Be(before, "nobody joined and nothing else changed");
     }
 
+    /// <summary>
+    /// The plain files of a template never reach a private room: a private room is not built from a template at all, and
+    /// the call answers 400 before anything is created. The same template gives an ordinary room its file.
+    /// </summary>
     [Fact]
-    public async Task APrivateRoomBuiltFromAnOrdinaryTemplate_GetsNoneOfItsPlainFiles()
+    public async Task APrivateRoomBuiltFromAnOrdinaryTemplate_IsRefused_AndNoRoomGetsItsPlainFiles()
     {
         await _filesClient.Authenticate(Owner);
         await EnsureEncryptionKeys();
@@ -362,10 +366,23 @@ public class PrivateRoomRoomOperationsTests(AspireAppFixture fixture) : PrivateR
         ordinary.Info.Private.Should().BeFalse();
         ordinary.Files.Select(f => f.Title).Should().BeEquivalentTo(["plain.docx"], "the control: an ordinary room gets the file");
 
-        var privateRoom = await FromTemplate(true);
+        await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto("RoomOps private control", roomType: RoomType.CustomRoom, @private: true), TestContext.Current.CancellationToken);
+        var privateBefore = await PrivateRoomIds();
+        privateBefore.Should().NotBeEmpty("the caller's own private room is listed, so an empty list proves nothing");
 
-        privateRoom.Info.Private.Should().BeTrue();
-        privateRoom.Files.Should().NotContain(f => f.Encrypted != true, "a private room holds only encrypted files");
+        var status = await StatusOf(() => _roomsApi.CreateRoomFromTemplateWithHttpInfoAsync(
+            new CreateRoomFromTemplateDto(templateId, "RoomOps from template private", @private: true), TestContext.Current.CancellationToken));
+
+        status.Should().Be(400);
+        (await PrivateRoomIds()).Should().Equal(privateBefore, "no private room was built from the template");
+
+        async Task<List<int>> PrivateRoomIds()
+        {
+            var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.PrivateRooms, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+            return [.. rooms.Folders.OfType<FolderDto>().Select(f => f.Id).Order()];
+        }
     }
 
     [Fact]

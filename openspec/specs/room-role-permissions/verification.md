@@ -13,9 +13,9 @@ flagged).
 Role → right mapping used by the tests and the code: the roles are the `FileShare` values Room manager
 (`RoomManager`), Content creator (`ContentCreator`), Editor (`Editing`), Form Filler (`FillForms`),
 Reviewer (`Review`), Commentator (`Comment`), Viewer (`Read`); the numeric values are not used anywhere in
-the spec. The per-room-type role table is `products/ASC.Files/Core/Core/Security/FileSecurity.cs:160-264`
-(`AvailableRoomAccesses`), the per-user-type table `FileSecurity.cs:266-282` (`AvailableUserAccesses`);
-both are enforced in `products/ASC.Files/Core/Utils/FileSharing.cs:190-198` and `:265-271` with the message
+the spec. The per-room-type role table is `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`
+(`AvailableRoomAccesses`), the per-user-type table `FileSecurity.cs::AvailableUserAccesses` (`AvailableUserAccesses`);
+both are enforced in `products/ASC.Files/Core/Utils/FileSharing.cs::SetAceObjectAsync` and `products/ASC.Files/Core/Utils/FileSharing.cs::SetAceObjectAsync` (the user-type check) with the message
 "The role is not available for this user type" (`products/ASC.Files/Core/Resources/FilesCommonResource.resx:331`),
 which no test asserts (only the 403). Shared theory data of the suite: `03_Rooms/RoomAccessData.cs:43-66`
 (all accesses; the User / Guest set without Room manager; update / link access expectations) and
@@ -30,19 +30,19 @@ split into the scenarios "Room manager invites a foreign guest", "Copying does n
 "Non-member administrators restore an archived room"; no requirement or scenario renamed).
 
 Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the role sets of the three room types of
-the AI rooms section were added to "Roles available in each room type" (`FileSecurity.cs:238-264`,
+the AI rooms section were added to "Roles available in each room type" (`FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`,
 `AvailableRoomAccesses`; the table moved from `:158-235` to `:159-263`, `AvailableUserAccesses` from
 `:237-252` to `:265-281`) with the scenarios "Guest is never a member of an AI project" and "AI project
 member reads the rooms linked to the project"; the lines of `FileSharing.cs` after 272 moved by +8 (the
 AI-project guest check at `:275-281`). Nothing in the range changed a right of the existing room types.
 
 Revision 2026-11-20 (`ecb2d0849a`): the member role of an AI project is Content creator instead of Viewer
-(`FileSecurity.cs:255-262`, `AvailableRoomAccesses`); Viewer is refused with 403 (`AiProjectRolesTests.cs:46-60`).
+(`FileSecurity.cs::AvailableRoomAccesses`, `AvailableRoomAccesses`); Viewer is refused with 403 (`AiProjectRolesTests.cs:46-60`).
 The AI project row of the role matrix, the requirement text and the User line of "Guest is never a member of an
-AI project" follow; the AI-project guest check of `FileSharing.cs` is now at `:285-291`.
+AI project" follow; the AI-project guest check of `FileSharing.cs` is in `FileSharing.cs::SetAceObjectAsync`.
 
 Revision 2026-11-25: an AI project offers Content creator only — Room manager is refused with 403
-(`AiProjectRolesTests.cs:97-111`) — and has no invitation link (`FileSecurity.cs:255-261`); the AI project row of
+(`AiProjectRolesTests.cs:97-111`) — and has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`); the AI project row of
 the role matrix and "Guest is never a member of an AI project" follow.
 
 Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions and documented codes of the room endpoints and changed no right of a role. The new yaml texts of `archiveRoom` and `unarchiveRoom` contradict the tested server (R11); the removed documented 500s (third-party ids beyond 32 bits, logo sizes) touch no row. The share fixes of the range change who sees the share flag of files and folders, not a room's member list.
@@ -55,13 +55,13 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions
 | Collaboration room: Viewer, Editor, Content creator accepted; Form Filler, Reviewer, Commentator → 403 and member absent | `03_Rooms/Sharing/RoomShareAccessLevelTests.cs:64-69, 106-116` | TEST-CONFIRMED [run: PASS] |
 | VDR: Viewer, Editor, Form Filler, Content creator accepted; Reviewer, Commentator → 403 | `RoomShareAccessLevelTests.cs:77-82` | TEST-CONFIRMED [run: PASS] |
 | Public room: Content creator accepted; Viewer, Editor → 403; Room manager accepted | `RoomShareAccessLevelTests.cs:72-74`; `03_Rooms/Permissions/RoomLinkPermissionsTests.cs:98-124, 273-299` (Room manager invited in Arrange) | TEST-CONFIRMED [run: PASS] |
-| Public room: Reviewer, Commentator, Form Filler → 403 | `03_Rooms/Sharing/RoomShareRefusedRolesTests.cs:58` (403 with "The role is not available for this user type", member absent); `FileSecurity.cs:189-199` | TEST-CONFIRMED [run: PASS] |
+| Public room: Reviewer, Commentator, Form Filler → 403 | `03_Rooms/Sharing/RoomShareRefusedRolesTests.cs:58` (403 with "The role is not available for this user type", member absent); `FileSecurity.cs::AvailableRoomAccesses` | TEST-CONFIRMED [run: PASS] |
 | Form filling room: Form Filler accepted; Editor, Viewer → 403; Content creator accepted | `RoomShareAccessLevelTests.cs:56-59`; `03_Rooms/Invitations/RoomInvitationResendTests.cs:320-331` | TEST-CONFIRMED [run: PASS] |
-| Form filling room: Reviewer, Commentator → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs:200-210` | TEST-CONFIRMED [run: PASS] |
+| Form filling room: Reviewer, Commentator → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs::AvailableRoomAccesses` | TEST-CONFIRMED [run: PASS] |
 | Custom room: every role but Form Filler accepted | every Permissions suite invites with the full access set (`RoomReadPermissionsTests.cs:129-147`; `RoomDeletePermissionsTests.cs:186-231`); `RoomShareSetTests.cs:87-105`; `RoomShareReadTests.cs:79-90, 127-142` | TEST-CONFIRMED [run: PASS] |
-| Custom room: Form Filler → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs:164-188` (no `FillForms` in the Custom set) | TEST-CONFIRMED [run: PASS] |
-| Instructions room: Room manager, Content creator, Editor, Viewer; Knowledge room: Room manager, Content creator, Viewer | Instructions room: `03_Rooms/AiHub/AiHubRoomRolesTests.cs:53` (the four roles stored; Reviewer, Commentator, Form Filler 403 and member absent; the invitee is a Room admin). Knowledge room: `FileSecurity.cs:246-254` only — creating one needs vectorization (`FileStorageService.CheckKnowledgeRoomCreationAsync`), which the integration-test stand has off (403 on create) | TEST-CONFIRMED [run: PASS] (Instructions) / CODE-ONLY (Knowledge: stand has vectorization off) |
-| AI project: Content creator only, Viewer and Room manager refused (403, message asserted, not added); a Guest refused by id and by email (403, message asserted), not added; a User joins with Content creator by id | `03_Rooms/AiHub/AiProjectRolesTests.cs:46-111` (Viewer 403, Content creator by id, Room manager 403); `AiProjectGuestInviteTests.cs:45-78`; `FileSecurity.cs:255-261`; `FileSharing.cs:285-291` | TEST-CONFIRMED [run: PASS] |
+| Custom room: Form Filler → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs::AvailableRoomAccesses` (no `FillForms` in the Custom set) | TEST-CONFIRMED [run: PASS] |
+| Instructions room: Room manager, Content creator, Editor, Viewer; Knowledge room: Room manager, Content creator, Viewer | Instructions room: `03_Rooms/AiHub/AiHubRoomRolesTests.cs:53` (the four roles stored; Reviewer, Commentator, Form Filler 403 and member absent; the invitee is a Room admin). Knowledge room: `FileSecurity.cs::AvailableRoomAccesses` only — creating one needs vectorization (`FileStorageService.CheckKnowledgeRoomCreationAsync`), which the integration-test stand has off (403 on create) | TEST-CONFIRMED [run: PASS] (Instructions) / CODE-ONLY (Knowledge: stand has vectorization off) |
+| AI project: Content creator only, Viewer and Room manager refused (403, message asserted, not added); a Guest refused by id and by email (403, message asserted), not added; a User joins with Content creator by id | `03_Rooms/AiHub/AiProjectRolesTests.cs:46-111` (Viewer 403, Content creator by id, Room manager 403); `AiProjectGuestInviteTests.cs:45-78`; `FileSecurity.cs::AvailableRoomAccesses`; `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
 | AI project member reads the linked rooms (listing 200 with Viewer access, file 200; a project has no group members; outsider 403; ends on unlink or removal; a Content creator role of the room itself is kept; the linked room is not listed in the member's section) | `03_Rooms/AiHub/AiProjectMemberAccessTests.cs:44-174`; the virtual `SubjectType.AiProject` record `FileSecurity.cs::GetCurrentShareAsync, GetSharesAsync` and `products/ASC.Files/Core/Core/Dao/TeamlabDao/SecurityDao.cs` (`GetSharesAsync` with `includeAiProjectAccess`) | TEST-CONFIRMED [run: PASS] |
 | Room Owner is the creator, not assignable | `03_Rooms/Sharing/RoomShareUserTypeRolesTests.cs:88` (room created by a Room admin, a second Room admin invited as Room manager: the creator is the only `isOwner` entry and `createdBy`, the manager holds Room manager); `FileShare` has no owner value; ownership is transferred through `setRoomSecurity`'s owner-change path (`room-types`, "Room ownership transfer") | TEST-CONFIRMED [run: PASS] |
 | **Roles available to each user type** | | |
@@ -69,15 +69,15 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions
 | Guest as Content creator (invitation accepted, used for copying) | `06_Operations/Copy/CopyPermissionsTests.cs:302-324`; `RoomReadPermissionsTests.cs:129-147` (Guest × Content creator) | TEST-CONFIRMED [run: PASS] |
 | User / Guest as Content creator, Editor, Reviewer, Commentator, Viewer; User as Form Filler | `RoomDeletePermissionsTests.cs:186-206` (Arrange); `RoomShareAccessLevelTests.cs:56, 79` | TEST-CONFIRMED [run: PASS] |
 | Owner, DocSpace admin, Room admin hold every role | `RoomReadPermissionsTests.cs:129-147`; `02_Folders/Upload/UploadPermissionsTests.cs:127-138`; `01_Files/EditSession/EditSessionPermissionsTests.cs:65`; `02_Folders/Crud/FolderRenamePermissionsTests.cs:51`; `CopyPermissionsTests.cs:382-420` | TEST-CONFIRMED [run: PASS] |
-| Full per-type table | `RoomShareUserTypeRolesTests.cs:54` (DocSpace admin, Room admin, User, Guest × Room manager, Content creator, Editor, Reviewer, Commentator, Viewer in a Custom room and Form Filler in a VDR: accepted exactly as the table, Room manager refused for User and Guest); `FileSecurity.cs:266-292` | TEST-CONFIRMED [run: PASS] |
+| Full per-type table | `RoomShareUserTypeRolesTests.cs:54` (DocSpace admin, Room admin, User, Guest × Room manager, Content creator, Editor, Reviewer, Commentator, Viewer in a Custom room and Form Filler in a VDR: accepted exactly as the table, Room manager refused for User and Guest); `FileSecurity.cs::AvailableUserAccesses, _securityEntries` | TEST-CONFIRMED [run: PASS] |
 | User / Guest cannot own a room → 403 | `room-types` spec, scenario "User cannot become the owner" and its `verification.md` | CODE-ONLY (cross-reference) |
 | **Room management by role** | | |
 | Edit the room: Room manager 200, Content creator / Editor / Viewer 403; Owner 200 | `RoomUpdatePermissionsTests.cs:43-58, 166-199` | TEST-CONFIRMED [run: PASS] |
 | Invite / assign roles: Room manager adds a member with a role; revoked manager 403; Owner | `RoomSharePermissionsTests.cs:43-59, 196-242` | TEST-CONFIRMED [run: PASS] |
 | Change roles / remove: Owner (Read → Editing; access None removes) | `03_Rooms/Sharing/RoomShareReadTests.cs:144-206`; `RoomShareSetTests.cs:67-85, 107-144`; `02_Folders/History/FolderHistoryMembershipTests.cs:82-98` | TEST-CONFIRMED [run: PASS] |
-| Content creator … Viewer cannot invite, change roles, remove (403, list unchanged) | `FileSharing.cs:88-105` (`CanSetAccessAsync` demands the manage right); `deviations.md` matrix row "Every role invites users … / Only Owner and Room manager invite; no moderation exists" | LIVE-CONFIRMED |
+| Content creator … Viewer cannot invite, change roles, remove (403, list unchanged) | `FileSharing.cs::SetAceObjectAsync` (`CanSetAccessAsync` demands the manage right); `deviations.md` matrix row "Every role invites users … / Only Owner and Room manager invite; no moderation exists" | LIVE-CONFIRMED |
 | Room links: Room manager 200, Content creator 403 (Public); Viewer 403 (Custom); Owner 200 | `RoomLinkPermissionsTests.cs:227-248, 273-322`; `02_Folders/LinksPrimary/FolderLinkPrimaryPermissionsTests.cs:49-136` | TEST-CONFIRMED [run: PASS] |
-| Leave the room: member removes only themselves | `03_Rooms/Sharing/RoomShareLeaveTests.cs:48` (Viewer and Content creator set None on themselves, gone), `:64` (naming another member alone: 403, both stay), `:85` (self plus another member: the other entry is dropped by the controller's visibility filter, only the caller leaves); `FileSharing.cs:86` (`selfLeave` bypasses the manage check); `VirtualRoomsController.cs::SetRoomSecurity` (filter) | TEST-CONFIRMED [run: PASS] |
+| Leave the room: member removes only themselves | `03_Rooms/Sharing/RoomShareLeaveTests.cs:48` (Viewer and Content creator set None on themselves, gone), `:64` (naming another member alone: 403, both stay), `:85` (self plus another member: the other entry is dropped by the controller's visibility filter, only the caller leaves); `FileSharing.cs::SetAceObjectAsync` (`selfLeave` bypasses the manage check); `VirtualRoomsController.cs::SetRoomSecurity` (filter) | TEST-CONFIRMED [run: PASS] |
 | Owner cannot leave: 200, owner still in the room | `RoomShareSetTests.cs:171-190` | TEST-CONFIRMED [run: PASS] |
 | View member list: Owner, Room manager, Viewer; non-members 403 | `RoomShareReadPermissionsTests.cs:46-152` (bugs 81787, 81788) | TEST-CONFIRMED [run: PASS] |
 | View room history: Owner, Room manager, Viewer; non-members 403 | `02_Folders/History/FolderHistoryPermissionsTests.cs:48-144` | TEST-CONFIRMED [run: PASS] |
@@ -164,8 +164,8 @@ names another member removes only the caller (new scenario "Leave request naming
 | Rename: Owner and Room manager only | A Content creator renames own entries | same; `FileUpdatePermissionsTests.cs:181-204` |
 | Copy of other members' files: Owner and Room manager; copy out: Owner, Room manager, Content creator | Copy does not depend on authorship; every role copies out (a Viewer unless download is denied) | same; `CopyPermissionsTests.cs:302-375` |
 | Copy out of an archived room: Owner, Room manager, Content creator | Every role | same |
-| Form Filler is a role of a general room | Only VDR and Form filling rooms accept it; a Public room accepts only Content creator and Room manager | same; `FileSecurity.cs:160-264` |
-| Test name `SetRoomSecurity_RoomAdminInvitesForeignGuest_SilentlySkipped` | The inviter is the Room admin who owns the room; the spec's "Room manager invites a foreign guest" is the same code path (`FileSharing.cs:301-328`) but not asserted for an invited manager | `RoomSharePermissionsTests.cs:174-194` |
+| Form Filler is a role of a general room | Only VDR and Form filling rooms accept it; a Public room accepts only Content creator and Room manager | same; `FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses` |
+| Test name `SetRoomSecurity_RoomAdminInvitesForeignGuest_SilentlySkipped` | The inviter is the Room admin who owns the room; the spec's "Room manager invites a foreign guest" is the same code path (`FileSharing.cs::SetAceObjectAsync`) but not asserted for an invited manager | `RoomSharePermissionsTests.cs:174-194` |
 | Test file `06_Operations/Comment/CommentPermissionsTests.cs:90-148` (Editor, Viewer, Guest → 403) | This is the *version comment* (`updateFileComment`, 21380), not document commenting; it does not contradict the Comment row of the content matrix | — |
 
 ## Left out of the spec, and why

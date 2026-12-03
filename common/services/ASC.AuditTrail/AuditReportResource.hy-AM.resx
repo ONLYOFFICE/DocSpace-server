@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Վերբեռնման ձևաչափերի կարգավորումները թարմացվել են</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Բջջայինում ֆայլերի բացման կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Ֆայլի ընդլայնման ցուցադրման կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Նոր ֆայլի անվան կարգավորումները թարմացվել են</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Արագ գործողությունների կարգավորումները թարմացվել են</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Ներբեռնել</value>
   </data>
@@ -1157,6 +1169,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ԱԲ ծառայությունները անջատված են</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} օգտատիրոջ {0} անձնական պլագինը թարմացվել է</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} օգտատիրոջ {0} անձնական պլագինը ջնջվել է</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ԱԲ ծառայությունները միացված են</value>

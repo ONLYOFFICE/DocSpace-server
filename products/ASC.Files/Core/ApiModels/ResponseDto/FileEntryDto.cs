@@ -110,6 +110,15 @@ public abstract class FileEntryBaseDto
     public bool SharedExternal { get; set; }
 
     /// <summary>
+    /// For a private room or an item in one, read by the room owner or a room manager: how many external links are set
+    /// on this entry itself, not counting revoked or expired ones and links of the folders around it. A link that a gate
+    /// keeps closed (an archived room, the portal setting) still counts. The field is absent for every other reader and
+    /// entry.
+    /// </summary>
+    /// <example>2</example>
+    public int? ExternalLinksCount { get; set; }
+
+    /// <summary>
     /// Whether the entry is reachable because the room or folder around it is shared, rather than through rights of
     /// its own. A copy or a move takes the entry out of that scope.
     /// </summary>
@@ -410,8 +419,51 @@ public class FileEntryDtoHelper(
     IFusionCache fusionCache,
     TenantManager tenantManager,
     MetadataTemplatesCache metadataTemplatesCache,
+    ShareLinkKeyDao shareLinkKeyDao,
     ILogger<FileEntryDtoHelper> logger)
 {
+    // The working links of each private room a request lists, read once per room.
+    private readonly ConcurrentDictionary<int, List<ShareLinkInRoom>> _privateRoomLinks = new();
+
+    // The count of the links on each private room of a listing of rooms, read for the whole page at once; null for a room
+    // whose links the caller does not manage.
+    private readonly ConcurrentDictionary<int, int?> _privateRoomOwnLinksCounts = new();
+
+    /// <summary>
+    /// Reads the counts of the links on the private rooms among the entries of a listing in one query, and who manages
+    /// their links from the caller's own access records, so that the DTO of each room asks nothing more.
+    /// </summary>
+    public async Task PrefetchPrivateLinksCountsAsync(IEnumerable<FileEntry> entries, IEnumerable<FileShareRecord<string>> currentUserRecords = null)
+    {
+        if (!securityContext.IsAuthenticated)
+        {
+            return;
+        }
+
+        var rooms = entries.OfType<Folder<int>>().Where(f => f is { IsRoom: true, SettingsPrivate: true }).ToList();
+        if (rooms.Count == 0)
+        {
+            return;
+        }
+
+        var currentId = securityContext.CurrentAccount.ID;
+        var records = currentUserRecords?.ToList() ?? await _fileSecurity.GetUserRecordsAsync().ToListAsync();
+        var managed = records
+            .Where(r => r is { EntryType: FileEntryType.Folder, SubjectType: SubjectType.User, Share: FileShare.RoomManager } && r.Subject == currentId)
+            .Select(r => r.EntryId)
+            .ToHashSet();
+
+        var managedRoomIds = rooms.Where(r => r.CreateBy == currentId || managed.Contains(r.Id.ToString())).Select(r => r.Id).ToHashSet();
+        var linksPerRoom = managedRoomIds.Count > 0
+            ? (await shareLinkKeyDao.GetWorkingLinksOnRoomsAsync(managedRoomIds)).CountBy(l => l.EntryId).ToDictionary()
+            : [];
+
+        foreach (var room in rooms)
+        {
+            _privateRoomOwnLinksCounts[room.Id] = managedRoomIds.Contains(room.Id) ? linksPerRoom.GetValueOrDefault(room.Id) : null;
+        }
+    }
+
     protected readonly FileSecurity _fileSecurity = fileSecurity;
     protected readonly GlobalFolderHelper _globalFolderHelper = globalFolderHelper;
     protected readonly IDaoFactory _daoFactory = daoFactory;
@@ -660,6 +712,7 @@ public class FileEntryDtoHelper(
             OwnedBy = securityContext.IsAuthenticated && ownedBy.HasValue ? await employeeWrapperHelper.GetAsync(ownedBy.Value) : null,
             SharedForUser = entry.SharedForUser,
             SharedExternal = entry.SharedExternal,
+            ExternalLinksCount = await GetPrivateLinksCountAsync(entry),
             ParentShared = entry.ParentShared,
             ShortWebUrl = shortWebUrl,
             Created = _apiDateTimeHelper.Get(entry.CreateOn),
@@ -681,6 +734,43 @@ public class FileEntryDtoHelper(
             OriginRoomTitle = entry.OriginRoomTitle,
             AutoDelete = permanentlyDeletedOn != default ? _apiDateTimeHelper.Get(permanentlyDeletedOn) : null
         };
+    }
+
+    /// <summary>
+    /// The number of links set on an entry of a private room that are neither revoked nor expired, for those who manage
+    /// the room's links only: the links belong to them, and no other member gets this per-item count.
+    /// </summary>
+    private async Task<int?> GetPrivateLinksCountAsync<T>(FileEntry<T> entry)
+    {
+        if (!securityContext.IsAuthenticated || entry.Id is not int entryId)
+        {
+            return null;
+        }
+
+        if (entry is Folder<T> { IsRoom: true } && _privateRoomOwnLinksCounts.TryGetValue(entryId, out var prefetched))
+        {
+            return prefetched;
+        }
+
+        var room = entry is Folder<T> { IsRoom: true } itself
+            ? itself
+            : entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive ? await DocSpaceHelper.GetParentRoom(entry, _daoFactory.GetCacheFolderDao<T>()) : null;
+
+        if (room is not { SettingsPrivate: true, Id: int roomId } ||
+            !(await fileSharingHelper.GetLinkManagersAsync(room)).Contains(securityContext.CurrentAccount.ID))
+        {
+            return null;
+        }
+
+        if (!_privateRoomLinks.TryGetValue(roomId, out var links))
+        {
+            // The DTOs of a listing are built in parallel (FolderContentDtoHelper), so entries of one room can race here.
+            links = _privateRoomLinks.GetOrAdd(roomId, await shareLinkKeyDao.GetWorkingLinksInRoomAsync(roomId));
+        }
+
+        var entryType = entry.FileEntryType;
+
+        return links.Count(l => l.EntryId == entryId && l.EntryType == entryType);
     }
 
     private async ValueTask<DateTime> GetDeletedPermanentlyOn<T>(FileEntry<T> entry)

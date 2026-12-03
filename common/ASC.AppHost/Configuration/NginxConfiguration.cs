@@ -115,6 +115,21 @@ public static class NginxConfiguration
             openResty.WithEnvironment(key, value);
         }
 
+        // The error pages the router's error_page directives name (/custom_50x.html and the others) live in
+        // /etc/nginx/html, where the production image copies them (buildtools/install/docker/build/Dockerfile).
+        // Without them a 504 from a service reaches the client as nginx's own 404 page, which reads like a missing
+        // endpoint.
+        openResty.WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx", "html"), "/etc/nginx/html", isReadOnly: true);
+
+        // Not in the docker mode: the services are containers on the router's network there, and no connection
+        // crosses Docker Desktop's forwarding to the host.
+        var keepAliveUpstreams = isDocker ? null : RouterKeepAlive.Upstreams(serviceUrls);
+
+        if (keepAliveUpstreams is not null)
+        {
+            openResty.WithEnvironment(RouterKeepAlive.Variable, keepAliveUpstreams);
+        }
+
         // Variables consumed by the dev SSL vhost template. Keep them separate
         // from serviceUrls so the existing upstream-map envsubst is not affected.
         const string sslEnvVar = "RESTY_HTTP_PORT";
@@ -166,6 +181,7 @@ public static class NginxConfiguration
             otelInstall +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
             $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
+            (keepAliveUpstreams is null ? "" : RouterKeepAlive.AppendCommand("/etc/nginx/includes/onlyoffice-upstream-map.conf")) +
             // conf.d is the buildtools folder every checkout and run shares. The vhost names only the container's own
             // port, so it differs between runs only when their checkouts' templates do; a router keeps the vhost it read
             // at its start, so then each one runs on the one last written before it started. It is written only when it

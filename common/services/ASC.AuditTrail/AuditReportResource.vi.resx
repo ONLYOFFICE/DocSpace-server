@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Đã cập nhật Cài đặt Định dạng đang tải lên</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Cài đặt mở tệp trên thiết bị di động đã được cập nhật</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Cài đặt hiển thị phần mở rộng tệp đã được cập nhật</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Cài đặt tên tệp mới đã được cập nhật</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Cài đặt hành động nhanh đã được cập nhật</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Tải về</value>
   </data>
@@ -1181,6 +1193,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Dịch vụ AI đã bị vô hiệu hóa</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã được cập nhật</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã bị xóa</value>
   </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Dịch vụ AI đã được kích hoạt</value>
