@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručenie webhooku bolo zopakované: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo kód bol použitý: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Kľúče súborov boli vydané pre {0} používateľom: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Súkromná miestnosť</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Kľúče súborov v miestnosti {0} boli odstránené pre: {1}</value>
+  </data>
 </root>

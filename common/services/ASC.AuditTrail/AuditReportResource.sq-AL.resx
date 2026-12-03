@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dërgimi i webhook-ut u riprovua: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Kodi promocional u aplikua: {0}</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Çelësat e skedarit në dhomën {0} u hoqën për: {1}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Çelësat e skedarit u lëshuan për {0} te: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Dhomë private</value>
+  </data>
 </root>

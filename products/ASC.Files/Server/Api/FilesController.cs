@@ -1006,8 +1006,8 @@ public abstract class FilesController<T>(
     /// `linkId`. Each such call creates another link. With any other `linkId`, you can repeat it with the same body.
     /// The call returns 403 if links to this file cannot have this access level, or the link limit is reached. It also
     /// returns 403 if the portal settings for external links forbid the change. It returns 400 if the password does not
-    /// meet the password policy or `expirationDate` is over 10 years ahead. If no file has this id, the call returns
-    /// 404. On an item of a private room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A
+    /// meet the password policy or `expirationDate` is over 10 years ahead. A past `expirationDate` leaves the date of
+    /// the link as it is. If no file has this id, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A
     /// change of a link may leave them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's
     /// secret. A new password sends a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a
     /// link reads only and takes `passwordRequired` instead of `password`. A new link without `passwordRequired` asks

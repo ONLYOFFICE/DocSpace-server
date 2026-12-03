@@ -2067,4 +2067,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Eylem gerekli: ${LetterLogoText} Wallet'ınız için otomatik yükleme kullanılamıyor</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Özel oda</value>
+  </data>
 </root>

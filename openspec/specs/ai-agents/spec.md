@@ -1779,7 +1779,12 @@ exports with different titles each land in their folder.
 otherwise) and answer 200 with no job handle: a missing file fails the whole request (404), a file outside an
 agent's Knowledge folder or a Knowledge room is refused even for its owner (403), a Guest 403, anonymous 401,
 AI off 403. Repeats and duplicates are accepted; an indexed file is skipped. `vectorizationStatus` and a
-socket update report progress.
+socket update report progress; a file that yields no text ends `Failed`.
+
+#### Scenario: File without text
+
+- **WHEN** a damaged DOCX or PDF, or an empty document, is vectorized
+- **THEN** its `vectorizationStatus` becomes `Failed`
 
 #### Scenario: File in My documents
 

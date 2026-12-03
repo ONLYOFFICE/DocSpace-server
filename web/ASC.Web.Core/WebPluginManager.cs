@@ -154,6 +154,13 @@ public class WebPluginManager(
         return storage;
     }
 
+    private static readonly TimeSpan _decryptFailureLogInterval = TimeSpan.FromHours(1);
+
+    private static string GetDecryptFailureLoggedCacheKey(int tenantId, Guid? owner, string pluginName)
+    {
+        return $"{StorageModuleName}:{tenantId}:{owner}:decrypt-failure-logged:{pluginName}";
+    }
+
     private static string GetCacheKey(int tenantId, Guid? owner = null)
     {
         return owner.HasValue ? $"{StorageModuleName}:{tenantId}:{owner}" : $"{StorageModuleName}:{tenantId}";
@@ -885,7 +892,7 @@ public class WebPluginManager(
             return;
         }
 
-        var ownerBusy = false;
+        var owner = personal ? authContext.CurrentAccount.ID : (Guid?)null;
 
         foreach (var webPlugin in webPlugins)
         {
@@ -898,24 +905,21 @@ public class WebPluginManager(
                 }
                 catch (CryptographicException e)
                 {
-                    log.ErrorWithException(webPlugin.Name, e);
+                    // every page load of every member reads the plugins, so the failure is logged only while no
+                    // mark of it is in this process's memory cache (kept for _decryptFailureLogInterval), not on
+                    // every read
+                    var markKey = GetDecryptFailureLoggedCacheKey(tenantId, owner, webPlugin.Name);
 
+                    if (!(await _cache.TryGetAsync<bool>(markKey)).HasValue)
+                    {
+                        log.ErrorWithException(webPlugin.Name, e);
+                        await _cache.SetAsync(markKey, true, _decryptFailureLogInterval);
+                    }
+
+                    // a read changes nothing: the plugin is shown as disabled in this answer only, and an admin (or
+                    // the owner of a personal plugin) who enables it again stores new settings
                     webPlugin.Enabled = false;
                     webPlugin.Settings = null;
-
-                    if (ownerBusy)
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        await RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginAsync(webPlugin, false, null));
-                    }
-                    catch (WebPluginOwnerBusyException)
-                    {
-                        ownerBusy = true;
-                    }
                 }
             }
         }

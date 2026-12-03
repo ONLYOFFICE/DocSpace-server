@@ -2073,4 +2073,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Vyžaduje sa akcia: Automatické dobíjanie nie je k dispozícii pre váš ${LetterLogoText} Wallet</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Súkromná miestnosť</value>
+  </data>
 </root>

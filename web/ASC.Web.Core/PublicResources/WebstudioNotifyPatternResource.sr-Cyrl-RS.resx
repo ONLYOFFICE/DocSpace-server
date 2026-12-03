@@ -2071,4 +2071,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Потребна је акција: Аутоматско допуњавање није доступно за ваш ${LetterLogoText} новчаник</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Приватна соба</value>
+  </data>
 </root>

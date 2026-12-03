@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega do webhook tentada novamente: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Código promocional aplicado: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Chaves de arquivos emitidas para {0} a: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sala privada</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Chaves de arquivos na sala {0} removidas para: {1}</value>
+  </data>
 </root>

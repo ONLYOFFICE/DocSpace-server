@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Isporuka webhook-a je ponovo pokušana: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo kod je primenjen: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ključevi fajlova izdati za {0} za: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privatna soba</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Ključevi fajlova u sobi {0} uklonjeni za: {1}</value>
+  </data>
 </root>

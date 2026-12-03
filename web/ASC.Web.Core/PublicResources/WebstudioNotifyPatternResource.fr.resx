@@ -2072,4 +2072,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Action requise : Le rechargement automatique n'est pas disponible pour votre ${LetterLogoText} Wallet</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Salle privée</value>
+  </data>
 </root>

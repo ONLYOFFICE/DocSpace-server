@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Livrarea webhook-ului a fost reîncercată: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Codul promoțional a fost aplicat: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Cheile de fișier au fost emise pentru {0} către: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Cameră privată</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Cheile de fișier din camera {0} au fost eliminate pentru: {1}</value>
+  </data>
 </root>

@@ -457,6 +457,29 @@ except to a signed-in member reading a link of the room itself, and `getExternal
 - **WHEN** a visitor who is not signed in sends a valid proof for a link of a private Virtual Data Room
 - **THEN** authentication as a DocSpace user is required first
 
+### Requirement: What a private item holds waits for the proof
+
+While `getExternalShareData` answers RequiredPassword for a link of a private item to a caller who is not a member of
+the room, the answer MUST carry none of `id`, `title`, `type`, `isRoom`, `entityId`, `entityTitle` and `entityType`, so
+that a bare token cannot probe the ids inside the room. A member SHALL keep them, and so SHALL the link session that the
+proof opens.
+
+#### Scenario: Before the proof
+
+- **WHEN** an anonymous visitor or a signed-in non-member reads a room link with `folderId` or `fileId`, or a file link,
+  without a link session
+- **THEN** the status is RequiredPassword and those fields are empty
+
+#### Scenario: A member before the proof
+
+- **WHEN** a member of the room reads a link of a file or a folder inside it without a link session
+- **THEN** the status is RequiredPassword, `isRoomMember` is true, and `id` and `type` name the item
+
+#### Scenario: After the proof
+
+- **WHEN** the visitor reads the link again with the session of a valid proof
+- **THEN** the status is Ok and the fields are there
+
 ### Requirement: Wraps for a link are served to its visitor
 
 In a link session of a visitor who is not a member, signed in or not, `getEncryptionAccess` SHALL answer, for a file the

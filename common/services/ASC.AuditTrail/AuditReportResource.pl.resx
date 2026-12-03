@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Ponowiono dostarczenie webhooka: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Zastosowano kod promocyjny: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Klucze plików wydano dla {0} użytkownikom: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Pokój prywatny</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Klucze plików w pokoju {0} usunięto dla: {1}</value>
+  </data>
 </root>

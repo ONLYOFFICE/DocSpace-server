@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>已重试 Webhook 投递：{0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>已应用促销代码：{0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>已为{0}颁发文件密钥，对象：{1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>私密房间</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>房间{0}中的文件密钥已被移除，对象：{1}</value>
+  </data>
 </root>

@@ -2071,4 +2071,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Toiminto vaaditaan: Automaattinen täydennys ei ole käytettävissä ${LetterLogoText} Walletillesi</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Yksityinen huone</value>
+  </data>
 </root>

@@ -2074,4 +2074,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Yêu cầu hành động: Nạp tiền tự động không khả dụng cho ${LetterLogoText} Wallet của bạn</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Phòng riêng tư</value>
+  </data>
 </root>

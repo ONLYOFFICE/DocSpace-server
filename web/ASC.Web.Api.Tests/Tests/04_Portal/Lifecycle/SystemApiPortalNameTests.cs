@@ -90,4 +90,117 @@ public class SystemApiPortalNameTests(AspireAppFixture fixture) : PortalLifecycl
             body.GetProperty("message").GetString().Should().Be("portalNameReadyToRegister");
         }
     }
+
+    /// <summary>
+    /// A removed portal keeps its renamed alias (<c>name_deleted</c>) and its mapped domain until it is purged. When
+    /// the name was taken again, the variants of the busy name listed that alias too and told anyone that a portal of
+    /// that name had been deleted. They now list only the names of portals that are not pending removal.
+    /// </summary>
+    [Fact]
+    public async Task ValidatePortalName_NameTakenAgainAfterDeletion_ListsNeitherTheDeletedAliasNorItsMappedDomain()
+    {
+        // Arrange
+        var portalName = Clients.PortalName;
+        var mappedDomain = $"{Stem(portalName)}md.example.com";
+        await _webApiClient.Authenticate(Owner);
+        await _commonSettingsApi.SaveDnsSettingsAsync(new DnsSettingsRequestDto(mappedDomain, true), TestContext.Current.CancellationToken);
+
+        using (var deleted = await _webApi.DeleteAsync("api/2.0/portal/deleteportalimmediately", TestContext.Current.CancellationToken))
+        {
+            deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var (registered, registration) = await ApiSystemAsync(HttpMethod.Post, "portal/register", new
+        {
+            portalName,
+            firstName = "Portal",
+            lastName = "Owner",
+            email = Initializer.OwnerEmail,
+            password = Initializer.OwnerPassword,
+            language = "en-US",
+            timeZoneName = "UTC",
+            skipWelcome = true
+        });
+        registered.Should().Be(HttpStatusCode.OK, registration.ToString());
+
+        // Act
+        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName });
+
+        // Assert
+        status.Should().Be(HttpStatusCode.BadRequest);
+        var variants = Variants(body);
+        variants.Should().Contain(portalName);
+        variants.Should().NotContain(v => v.Contains("_deleted"));
+        variants.Should().NotContain(mappedDomain);
+    }
+
+    [Fact]
+    public async Task ValidatePortalName_TakenName_ListsTheMappedDomainsOfItsStem()
+    {
+        // Arrange
+        var mappedDomain = $"{Stem(Clients.PortalName)}md.example.com";
+        await _webApiClient.Authenticate(Owner);
+        await _commonSettingsApi.SaveDnsSettingsAsync(new DnsSettingsRequestDto(mappedDomain, true), TestContext.Current.CancellationToken);
+
+        // Act
+        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = Clients.PortalName });
+
+        // Assert
+        status.Should().Be(HttpStatusCode.BadRequest);
+        Variants(body).Should().Contain([Clients.PortalName, mappedDomain]);
+    }
+
+    /// <summary>
+    /// No API writes <c>tenants_forbiden</c>, so the address is inserted for the test and removed after it; it is
+    /// unique to this portal's stem, so no other test can meet it.
+    /// </summary>
+    [Fact]
+    public async Task ValidatePortalName_TakenName_ListsTheForbiddenAddressesOfItsStem()
+    {
+        // Arrange
+        var forbidden = $"{Stem(Clients.PortalName)}fb";
+        await ExecuteAsync("INSERT INTO tenants_forbiden (address) VALUES (@address)", forbidden);
+
+        try
+        {
+            // Act
+            var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = Clients.PortalName });
+
+            // Assert
+            status.Should().Be(HttpStatusCode.BadRequest);
+            Variants(body).Should().Contain([Clients.PortalName, forbidden]);
+        }
+        finally
+        {
+            await ExecuteAsync("DELETE FROM tenants_forbiden WHERE address = @address", forbidden);
+        }
+    }
+
+    /// <summary>
+    /// The name with its trailing digits cut, as the variants of a busy name are looked up. The 3 is the stack's
+    /// shortest portal name (<c>web:alias:min</c> in the test configuration).
+    /// </summary>
+    private static string Stem(string name)
+    {
+        while (name.Length > 3 && char.IsDigit(name[^1]))
+        {
+            name = name[..^1];
+        }
+
+        return name;
+    }
+
+    private static List<string> Variants(JsonElement body)
+    {
+        return body.GetProperty("variants").EnumerateArray().Select(v => v.GetString()!).ToList();
+    }
+
+    private async Task ExecuteAsync(string sql, string address)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("@address", address);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
 }

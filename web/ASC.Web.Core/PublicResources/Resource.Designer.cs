@@ -842,7 +842,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ConsumersappleIdClientId", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Mobile app Client ID (Bundle ID).
         /// </summary>
@@ -851,7 +851,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ConsumersappleIdClientIdMobile", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Sign in to your workspace with an Apple ID account.
         /// </summary>
@@ -1168,6 +1168,24 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to App key.
+        /// </summary>
+        public static string ConsumersdropboxClientId {
+            get {
+                return ResourceManager.GetString("ConsumersdropboxClientId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to App secret.
+        /// </summary>
+        public static string ConsumersdropboxClientSecret {
+            get {
+                return ResourceManager.GetString("ConsumersdropboxClientSecret", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Manage Dropbox files and folders.
         /// </summary>
         public static string ConsumersDropBoxDescription {
@@ -1182,24 +1200,6 @@ namespace ASC.Web.Core.PublicResources {
         public static string ConsumersDropBoxInstruction {
             get {
                 return ResourceManager.GetString("ConsumersDropBoxInstruction", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to App key.
-        /// </summary>
-        public static string ConsumersdropboxClientId {
-            get {
-                return ResourceManager.GetString("ConsumersdropboxClientId", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to App secret.
-        /// </summary>
-        public static string ConsumersdropboxClientSecret {
-            get {
-                return ResourceManager.GetString("ConsumersdropboxClientSecret", resourceCulture);
             }
         }
         

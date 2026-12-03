@@ -36,7 +36,7 @@ namespace ASC.People.Tests.Tests._02_UserType;
 /// <summary>
 /// Permission checks on <c>GET /people/type/progress/{userid}</c> and
 /// <c>PUT /people/type/terminate</c>: only an Owner or a DocSpace admin may inspect or cancel a
-/// type-change task, regardless of who started it.
+/// type-change task, regardless of who started it, and only the Owner the task of a DocSpace admin.
 /// </summary>
 public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -56,7 +56,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
             await _userTypeApi.GetUserTypeUpdateProgressAsync(admin.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
             await _userTypeApi.GetUserTypeUpdateProgressAsync(admin.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
             await _userTypeApi.GetUserTypeUpdateProgressAsync(admin.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -226,6 +226,89 @@ public class UserTypeProgressAndTerminatePermissionsTests(AspireAppFixture fixtu
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// Only the owner may change the type of a DocSpace admin, and any DocSpace admin used to read and cancel that
+    /// job. The refusal is decided by the account's type before the job is looked up, so no job is started here: a
+    /// started job could change the type before the question.
+    /// </summary>
+    [Fact]
+    public async Task GetUserTypeUpdateProgress_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userTypeApi.GetUserTypeUpdateProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task TerminateUserTypeUpdate_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userTypeApi.TerminateUserTypeUpdateAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// The refusal follows the account's current type: once the owner's job has made the DocSpace admin a User,
+    /// another DocSpace admin reads the finished job.
+    /// </summary>
+    [Fact]
+    public async Task GetUserTypeUpdateProgress_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_ReadsTheJob()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _userTypeApi.StartUserTypeUpdateAsync(
+            new StartUpdateUserTypeDto(EmployeeType.User, target.Id),
+            TestContext.Current.CancellationToken);
+        await UserTypeUpdatePolling.WaitForCompletionAsync(_userTypeApi, target.Id);
+
+        await _peopleClient.Authenticate(otherAdmin);
+        var progress = await _userTypeApi.GetUserTypeUpdateProgressAsync(target.Id, TestContext.Current.CancellationToken);
+
+        progress.Response.IsCompleted.Should().BeTrue();
+        progress.Response.Error.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The cancel follows the same rule: once the owner's job has made the DocSpace admin a User, another DocSpace
+    /// admin may cancel what is left of it, and the account stays a User.
+    /// </summary>
+    [Fact]
+    public async Task TerminateUserTypeUpdate_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_IsAllowed()
+    {
+        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _userTypeApi.StartUserTypeUpdateAsync(
+            new StartUpdateUserTypeDto(EmployeeType.User, target.Id),
+            TestContext.Current.CancellationToken);
+        await UserTypeUpdatePolling.WaitForCompletionAsync(_userTypeApi, target.Id);
+
+        await _peopleClient.Authenticate(otherAdmin);
+        var terminated = await _userTypeApi.TerminateUserTypeUpdateAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+
+        terminated.Response.IsCompleted.Should().BeTrue();
+
+        await _peopleClient.Authenticate(Owner);
+        var profile = await _profilesApi.GetProfileByUserIdAsync(target.Id.ToString(), TestContext.Current.CancellationToken);
+        profile.Response.IsAdmin.Should().BeFalse();
+        profile.Response.IsCollaborator.Should().BeTrue();
     }
 }

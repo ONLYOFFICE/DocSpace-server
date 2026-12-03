@@ -54,8 +54,8 @@ public class RoomLinkRequest
     public FileShare Access { get; set; }
 
     /// <summary>
-    /// When the link stops working, written with the offset of the portal time zone. A date already past is dropped
-    /// silently for an external link and refused for an invitation link, and a date further ahead than the portal
+    /// When the link stops working, written with the offset of the portal time zone. A date already past is ignored
+    /// for an external link and refused for an invitation link, and a date further ahead than the portal
     /// allows is refused as well; leaving it out means the link does not expire.
     /// </summary>
     /// <example>2026-12-31T23:59:59.0000000+03:00</example>

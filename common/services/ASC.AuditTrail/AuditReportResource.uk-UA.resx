@@ -1386,4 +1386,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Доставку вебхука повторено: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Промокод застосовано: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ключі файлів видано для {0}: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Приватна кімната</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Ключі файлів у кімнаті {0} видалено для: {1}</value>
+  </data>
 </root>
