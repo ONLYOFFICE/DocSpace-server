@@ -560,10 +560,18 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         static final String IMPORTS = "x-snippet-imports";
 
         /**
-         * The argument of the configuration that sets the operation's credential (see
-         * {@link CallSnippets#credential}); absent for an operation that states none.
+         * The argument of the configuration that sets the access token, for an operation that takes a
+         * bearer token (see {@link CallSnippets#credential}).
          */
         static final String CREDENTIAL = "x-snippet-credential";
+
+        /**
+         * The cookie the API client is created with, for an operation that takes an API key in a cookie,
+         * such as the x-signature of the OAuth client operations. The client sends it as it is. The SDK's
+         * own way, Configuration(api_key=...), writes the value in double quotes (api_client.py,
+         * _apply_auth_params), and the identity service refuses a quoted x-signature with 403.
+         */
+        static final String COOKIE = "x-snippet-cookie";
 
         /** Beyond this length the arguments are put one per line. */
         private static final int LINE_LENGTH = 60;
@@ -641,29 +649,14 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
             }
             operation.vendorExtensions.put(IMPORTS, imports(apiImport));
 
-            String credential = credential(operation);
-            if (credential != null) {
-                operation.vendorExtensions.put(CREDENTIAL, credential);
-            }
-        }
-
-        /**
-         * The argument of the configuration that sets the credential the operation states: the access
-         * token, which the SDK sends as a bearer token; or the key of an API key scheme in a cookie, such as
-         * the x-signature of the OAuth client operations, which the SDK sends as that cookie for the
-         * operations of the scheme only; null for an operation that states no credential.
-         */
-        private static String credential(CodegenOperation operation) {
             CallSnippets.Credential credential = CallSnippets.credential(operation);
             if (credential.isBearer()) {
-                return "access_token=\"YOUR_API_KEY\",";
+                operation.vendorExtensions.put(CREDENTIAL, "access_token=\"YOUR_API_KEY\",");
             }
             if (credential.isCookie()) {
-                return "api_key={" + CallSnippets.quote(credential.scheme) + ": "
-                        + CallSnippets.quote(credential.cookieValue()) + "},";
+                operation.vendorExtensions.put(COOKIE,
+                        CallSnippets.quote(credential.cookie + "=" + credential.cookieValue()));
             }
-
-            return null;
         }
 
         /**

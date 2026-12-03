@@ -14,7 +14,7 @@ configuration = Configuration(
 {{/vendorExtensions.x-snippet-credential}}
 )
 
-with ApiClient(configuration) as api_client:
+with ApiClient(configuration{{#vendorExtensions.x-snippet-cookie}}, cookie={{{.}}}{{/vendorExtensions.x-snippet-cookie}}) as api_client:
     api = {{x-classname}}(api_client)
 {{#vendorExtensions.x-snippet-body}}
 

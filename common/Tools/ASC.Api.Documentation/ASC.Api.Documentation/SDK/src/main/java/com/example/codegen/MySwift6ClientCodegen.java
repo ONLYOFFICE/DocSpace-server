@@ -105,6 +105,77 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         supportingFiles.add(new SupportingFile("sample_main.mustache", sampleDir + File.separator + "Sources" + File.separator + "Sample", "main.swift"));
     }
 
+    /** Set on a model that modelObject.mustache declares as a final class rather than a struct. */
+    static final String SWIFT_CLASS = "x-swift-class";
+
+    /**
+     * Marks the models that contain themselves through stored properties (AiChatErrorPayload.cause is an
+     * AiChatErrorPayload), so modelObject.mustache declares them as final classes: a struct that holds
+     * itself, even as an optional, has infinite size and does not compile, nor does a struct that holds
+     * such a struct. A reference breaks the cycle. An array or a dictionary keeps its elements on the
+     * heap and breaks it too, so only a property of a model type counts. Every other model stays a struct.
+     */
+    @Override
+    public Map<String, ModelsMap> postProcessAllModels(Map<String, ModelsMap> objs) {
+        Map<String, ModelsMap> result = super.postProcessAllModels(objs);
+
+        Map<String, CodegenModel> models = new HashMap<>();
+        for (ModelsMap modelsMap : result.values()) {
+            for (ModelMap modelMap : modelsMap.getModels()) {
+                models.put(modelMap.getModel().classname, modelMap.getModel());
+            }
+        }
+
+        for (CodegenModel model : models.values()) {
+            if (reachesItself(model.classname, models)) {
+                model.vendorExtensions.put(SWIFT_CLASS, true);
+            }
+        }
+
+        return result;
+    }
+
+    /** Whether a model reaches itself through the stored properties of a model type, the way a struct holds them inline. */
+    private static boolean reachesItself(String start, Map<String, CodegenModel> models) {
+        Deque<String> pending = new ArrayDeque<>(inlineModels(models.get(start), models));
+        Set<String> seen = new HashSet<>();
+
+        while (!pending.isEmpty()) {
+            String name = pending.pop();
+            if (name.equals(start)) {
+                return true;
+            }
+            if (seen.add(name)) {
+                pending.addAll(inlineModels(models.get(name), models));
+            }
+        }
+
+        return false;
+    }
+
+    /** The object models a model holds inline: properties of a model type, not arrays, dictionaries or enums. */
+    private static List<String> inlineModels(CodegenModel model, Map<String, CodegenModel> models) {
+        List<String> names = new ArrayList<>();
+        if (model == null) {
+            return names;
+        }
+
+        // allVars: the struct stores the properties of its allOf parents as well
+        List<CodegenProperty> properties = model.allVars != null && !model.allVars.isEmpty() ? model.allVars : model.vars;
+        if (properties == null) {
+            return names;
+        }
+
+        for (CodegenProperty property : properties) {
+            CodegenModel target = property.isContainer ? null : models.get(property.complexType);
+            if (target != null && !target.isEnum && target.oneOf.isEmpty()) {
+                names.add(target.classname);
+            }
+        }
+
+        return names;
+    }
+
     // The third-party twin of a generic action (see ThirdPartyVariants): the string-id shape the document
     // carries as `x-thirdparty-variant`, exposed as an overload of the same method.
     @Override
@@ -141,6 +212,45 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
         String apiClass = String.valueOf(objs.getOperations().get("x-classname"));
         CallSnippets.attach(this, objs, operation -> snippets.attach(operation, apiClass));
+    }
+
+    /**
+     * The name a oneOf case carries for the type of its variant. The base generator handles an array
+     * only ([Item] gives ArrayOfItem) and leaves the key of a dictionary in the name, so a variant
+     * [String: String] gave the case "typeArrayOfString: String", which does not compile. A dictionary
+     * is named after its values: [String: String] gives DictionaryOfString, [String: [Item]] gives
+     * DictionaryOfArrayOfItem.
+     */
+    @Override
+    public String transformArrayTypeName(String name) {
+        String type = name.trim();
+        if (type.startsWith("[") && type.endsWith("]")) {
+            String inner = type.substring(1, type.length() - 1).trim();
+            int colon = topLevelColon(inner);
+
+            return colon >= 0
+                    ? "DictionaryOf" + transformArrayTypeName(inner.substring(colon + 1))
+                    : "ArrayOf" + transformArrayTypeName(inner);
+        }
+
+        return super.transformArrayTypeName(type);
+    }
+
+    /** The colon that separates the key of a dictionary type from its values, outside nested brackets; -1 if none. */
+    private static int topLevelColon(String type) {
+        int depth = 0;
+        for (int i = 0; i < type.length(); i++) {
+            char c = type.charAt(i);
+            if (c == '[') {
+                depth++;
+            } else if (c == ']') {
+                depth--;
+            } else if (c == ':' && depth == 0) {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     @Override

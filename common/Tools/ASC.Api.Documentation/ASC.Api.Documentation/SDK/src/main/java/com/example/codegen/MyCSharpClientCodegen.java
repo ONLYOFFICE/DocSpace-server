@@ -582,8 +582,9 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
      * The body is the minimal one: a model gets its required properties only, with the values the
      * document states for them, whatever the document states for the body as a whole. A model value
      * inside it, or an item of an array body, that is built from an object example also gets every
-     * property that example names, with the example's values. Optional parameters are left out of the
-     * call, because the methods of the SDK default them.
+     * property that example names, with the example's values. An optional parameter is left out of the
+     * call, because the methods of the SDK default it; the request body and an optional file are passed
+     * all the same.
      */
     private static final class Snippets {
 
@@ -673,8 +674,9 @@ public class MyCSharpClientCodegen extends CSharpClientCodegen {
          * which the client adds to every request. The SDK's own way, ApiKey, makes the API class add a
          * cookie without a domain to the request's cookies (Api/OAuth20/ClientManagementApi.cs); the SDK
          * published before ApiClient.mustache added it for the request's URI hands it to the cookie
-         * container as it is, which refuses it with an ArgumentException before anything is sent. The
-         * snippet works with that SDK as well.
+         * container as it is, which refuses it with an ArgumentException before anything is sent
+         * (CookieContainerCharacterizationTests in ASC.Core.Common.Tests). The snippet works with that SDK
+         * as well.
          */
         private static String credential(CallSnippets.Credential credential) {
             if (credential.isBearer()) {

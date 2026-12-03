@@ -401,7 +401,8 @@ public class MyJavaClientCodegen extends JavaClientCodegen {
      * whatever the document states for the body as a whole. A model value inside it, or an item of an
      * array body, that is built from an object example also gets every field that example names, with
      * the example's values. Java has neither default nor named arguments, so every parameter takes its
-     * place in the call, an optional one as null.
+     * place in the call: the request body and an optional file with their values, any other optional
+     * parameter as null.
      */
     private static final class Snippets {
 
