@@ -40,7 +40,7 @@ using PostData = OpenSearch.Net.PostData;
 namespace ASC.Files.Core.Text;
 
 [Singleton(typeof(ITextExtractor))]
-public class OpenSearchTextExtractor(Client client) : ITextExtractor
+public class OpenSearchTextExtractor(Client client, ILogger<OpenSearchTextExtractor> logger) : ITextExtractor
 {
     private const string PipelineId = "attachments";
 
@@ -81,6 +81,13 @@ public class OpenSearchTextExtractor(Client client) : ITextExtractor
         }
 
         var documentSource = await simulation.Document.Source.AsAsync<Source>();
+
+        var error = documentSource.Document?.AttachmentError;
+        if (!string.IsNullOrEmpty(error))
+        {
+            logger.WarningTextNotExtracted(error);
+        }
+
         return documentSource.Document?.Attachment?.Content;
     }
 
@@ -92,6 +99,8 @@ public class OpenSearchTextExtractor(Client client) : ITextExtractor
     public class Document
     {
         public Attachment? Attachment { get; set; }
+
+        public string? AttachmentError { get; set; }
     }
 
     private static async Task WriteToBase64StreamAsync(
