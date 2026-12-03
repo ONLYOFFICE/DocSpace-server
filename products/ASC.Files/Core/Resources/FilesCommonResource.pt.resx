@@ -652,4 +652,10 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>O nome da competência deve ter entre 1 e 64 caracteres, conter apenas letras minúsculas, algarismos e hífenes simples, e não pode começar nem terminar com hífen</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>O servidor de documentos ligado a este portal não consegue trabalhar com ficheiros encriptados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Não é possível criar uma sala privada num armazenamento de terceiros</value>
+  </data>
 </root>

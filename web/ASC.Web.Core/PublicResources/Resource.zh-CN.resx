@@ -1596,4 +1596,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook 目标不是现有的用户或群组</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

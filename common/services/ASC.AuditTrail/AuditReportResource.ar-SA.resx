@@ -1362,4 +1362,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>تمت إعادة محاولة تسليم الخطاف التلقائي (Webhook): {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>تم تطبيق رمز العرض الترويجي: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>تم إصدار مفاتيح الملف لـ {0} إلى: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة خاصة</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>تمت إزالة مفاتيح الملف في الغرفة {0} لـ: {1}</value>
+  </data>
 </root>

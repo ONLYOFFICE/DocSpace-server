@@ -1596,4 +1596,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>웹훅 대상이 기존 사용자 또는 그룹이 아닙니다</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

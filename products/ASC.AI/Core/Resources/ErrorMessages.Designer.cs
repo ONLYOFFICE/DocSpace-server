@@ -185,7 +185,7 @@ namespace ASC.AI.Core.Resources {
                 return ResourceManager.GetString("ModelDisabled", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to The selected model is not available with this provider. Choose another model or provider.
         /// </summary>
@@ -194,7 +194,7 @@ namespace ASC.AI.Core.Resources {
                 return ResourceManager.GetString("ModelNotAvailableForProvider", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to No models available for this provider.
         /// </summary>

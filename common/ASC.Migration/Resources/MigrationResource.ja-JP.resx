@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>ユーザー移行 {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} をスキップしました: タイプ {1} のエントリは展開されません</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>{0} の写真をスキップしました: {1}x{2} ピクセルはプロフィール写真の上限を超えています</value>
+  </data>
 </root>

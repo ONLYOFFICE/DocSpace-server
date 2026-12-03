@@ -652,4 +652,10 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Το όνομα της δεξιότητας πρέπει να έχει από 1 έως 64 χαρακτήρες, να περιέχει μόνο πεζά γράμματα, ψηφία και μεμονωμένες παύλες και να μην ξεκινά ή τελειώνει με παύλα</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Ο διακομιστής εγγράφων που είναι συνδεδεμένος με αυτήν την πύλη δεν μπορεί να λειτουργήσει με κρυπτογραφημένα αρχεία</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Δεν είναι δυνατή η δημιουργία ιδιωτικού δωματίου σε αποθήκευση τρίτου μέρους</value>
+  </data>
 </root>

@@ -1596,4 +1596,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Целта на уеб куката не е съществуващ потребител или група</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

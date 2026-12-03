@@ -652,4 +652,10 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Հմտության անունը պետք է լինի 1-ից 64 նիշ, պարունակի միայն փոքրատառեր, թվանշաններ և առանձին գծիկներ և չսկսվի կամ չավարտվի գծիկով</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Այս պորտալին միացված փաստաթղթերի սերվերը չի կարող աշխատել գաղտնագրված ֆայլերի հետ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Մասնավոր սենյակը չի կարող ստեղծվել երրորդ կողմի պահոցում</value>
+  </data>
 </root>

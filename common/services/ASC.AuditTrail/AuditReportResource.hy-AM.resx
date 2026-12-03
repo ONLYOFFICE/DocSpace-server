@@ -1362,4 +1362,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-ի առաքումը կրկին փորձարկվել է՝ {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Ակցիայի կոդը կիրառվել է՝ {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ֆայլի բանալիները տրվել են {0}-ի համար՝ {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Մասնավոր սենյակ</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>{0} սենյակում ֆայլի բանալիները հեռացվել են՝ {1}</value>
+  </data>
 </root>

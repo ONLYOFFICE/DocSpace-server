@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Migrimi i përdoruesit {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>U kapërcye {0}: hyrjet e llojit {1} nuk shpaketohen</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>U kapërcye fotoja e {0}: {1}x{2} piksele është më shumë se sa lejohet për një foto profili</value>
+  </data>
 </root>
