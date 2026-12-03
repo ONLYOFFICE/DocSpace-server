@@ -110,7 +110,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
     /**
      * Set on each property in allVars of such a class: modelObject.mustache declares its setter
-     * private(set). The additionalProperties of a class keep their public setter and subscript.
+     * private(set). The additionalProperties of a class keep their public setter and subscript
+     * (testTemplateKeepsThePublicSetterOfTheAdditionalPropertiesOfAClass).
      */
     static final String SWIFT_PRIVATE_SET = "x-swift-private-set";
 
@@ -515,6 +516,8 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
     // Swift6 only turns oneOf into an enum of alternatives; an anyOf schema came out as an empty struct
     // that could not hold a value. For decoding and encoding the two are the same: the first type that fits.
+    // Only an anyOf left with no fields is turned: one of objects gets the fields of its variants from the
+    // generator and stays a struct (testAnyOfObjectsKeepsTheFieldsOfItsVariantsAndStaysAStruct).
     @Override
     public CodegenModel fromModel(String name, io.swagger.v3.oas.models.media.Schema model) {
         CodegenModel codegenModel = super.fromModel(name, model);
@@ -581,8 +584,9 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
      * values; any other optional field has a default in the SDK and is left out. An optional parameter
      * of a call has a default too and is left out, but for a file, the body and the first part of a
      * form that has no file and whose every part is optional (see firstPart). A oneOf, and an anyOf
-     * with no fields of its own (see fromModel), is an enum of the SDK with a case for each variant,
-     * and takes the case of the variant its example fits.
+     * that fromModel turns into one, is an enum of the SDK with a case for each variant, and takes the
+     * case of the variant its example fits. An anyOf of objects is not turned: the generator gives it
+     * the fields of its variants (MySwift6ClientCodegenTest), and it is built as a struct.
      */
     private static final class Snippets {
 
@@ -1014,7 +1018,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             return isOneOf(model) ? oneOf(model, example, name, where, depth) : construct(model, example, where, depth);
         }
 
-        /** Whether the SDK makes the model an enum of its variants: a oneOf, or an anyOf with no fields of its own. */
+        /** Whether the SDK makes the model an enum of its variants: a oneOf, or an anyOf that fromModel turned into one. */
         private static boolean isOneOf(CodegenModel model) {
             return Boolean.TRUE.equals(model.vendorExtensions.get("x-is-one-of-interface"))
                     && model.oneOf != null && !model.oneOf.isEmpty();
