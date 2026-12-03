@@ -306,7 +306,9 @@ None.
 - **P4** (every failure after the size checks becomes 400 "Wrong plugin archive. …"): narrowed. A refusal
   because an installed plugin holds the `name` or `pluginName`, because of the plugin limit or, for a personal
   upload, because of its `cspDomains` now answers 400 with its reason alone; a fault of the archive or its
-  manifest and a storage failure are still wrapped, so P4 stays open for the storage failures.
+  manifest and a storage failure are still wrapped, so P4 stays open for the storage failures. A failure once
+  the copy of the package into the storage began answers 500, saying the plugin may or may not be installed;
+  P4 stays open for the failures before the copy (a storage read for the name check, the temporary folder).
 - **P3, P6** (shadowed portal plugin, de-duplicated count): kept for portal plugins. The personal count limit
   counts the member's own plugins only.
 - **P8** (required fields the server leaves out): kept. `personal` and `cspDomains` (an empty string when the

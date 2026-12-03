@@ -414,6 +414,28 @@ changes SHALL reach it within a day.
 - **WHEN** plugins are switched off for the installation
 - **THEN** the plugin calls answer 403 and start no new generation, so a cached member header expires a day after its last write unless a new generation starts first
 
+### Requirement: Failed upload after the package reached the storage
+
+A failure of `addWebPluginFromFile` once the copy of the package into the storage began SHALL answer 500 with
+"The upload of the web plugin failed after its package reached the storage, so the plugin may or may not be
+installed", never a 4xx: the storage may then hold the old, the new or a partial plugin. A failure before the
+copy SHALL keep its 400 "Wrong plugin archive. <reason>", which leaves the stored plugins as they were.
+
+#### Scenario: Storage fails while the package is copied
+
+- **WHEN** the storage refuses a write while an upload copies the package into it
+- **THEN** the system answers 500 "The upload of the web plugin failed after its package reached the storage, so the plugin may or may not be installed"
+
+#### Scenario: Plugin state not saved after the copy
+
+- **WHEN** the files of an upload are stored and saving the plugin's enabled state fails
+- **THEN** the system answers 500 with the same message, and the stored files stay
+
+#### Scenario: Archive fails before the copy
+
+- **WHEN** the uploaded `.zip` holds no readable zip archive
+- **THEN** the system answers 400 with a message that starts with "Wrong plugin archive." and stores nothing
+
 ## MODIFIED Requirements
 
 ### Requirement: Installation-wide plugin switches

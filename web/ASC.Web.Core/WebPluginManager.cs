@@ -391,6 +391,7 @@ public class WebPluginManager(
 
         string tempDirToDelete = null;
         var storeTouched = false;
+        var storageChanged = false;
 
         try
         {
@@ -417,6 +418,7 @@ public class WebPluginManager(
             var basePath = GetBasePath(owner);
 
             storeTouched = true;
+            storageChanged = true;
 
             await CopyPluginFromTempToStore(webPlugin, tempPath, storage, basePath, owner.HasValue ? ACL.Private : ACL.Auto);
 
@@ -446,7 +448,7 @@ public class WebPluginManager(
         {
             log.WarningWebPluginUploadFailed(file.FileName, ex);
 
-            throw new ArgumentException($"{Resource.ErrorWebPluginArchive}. {ex.Message}", ex);
+            throw UploadFailure(ex, storageChanged);
         }
         finally
         {
@@ -467,6 +469,13 @@ public class WebPluginManager(
                 log.WarningWebPluginUploadCleanupFailed(e);
             }
         }
+    }
+
+    public static Exception UploadFailure(Exception exception, bool storageChanged)
+    {
+        return storageChanged
+            ? new WebPluginUploadIncompleteException(exception)
+            : new ArgumentException($"{Resource.ErrorWebPluginArchive}. {exception.Message}", exception);
     }
 
     private async Task ValidatePlugin(WebPlugin webPlugin, int tenantId, bool system, Guid? owner)
@@ -1463,6 +1472,9 @@ public class WebPluginManager(
     }
 
     private sealed class WebPluginRefusedException(string message) : ArgumentException(message);
+
+    private sealed class WebPluginUploadIncompleteException(Exception inner)
+        : Exception("The upload of the web plugin failed after its package reached the storage, so the plugin may or may not be installed", inner);
 
     private sealed class WebPluginOwnerBusyException()
         : CustomHttpException(HttpStatusCode.Conflict, "Another change of these personal web plugins is in progress");
