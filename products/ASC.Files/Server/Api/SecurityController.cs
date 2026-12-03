@@ -548,7 +548,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room gets no password
     /// request. If the portal forbids sharing outside it, a public link is denied to an anonymous visitor. A link of an
     /// item in a private room has `isPrivate` true. It asks for a proof until the visitor sends one, with or without a
-    /// password.
+    /// password. Until then, only room members get its ids and titles.
     /// </remarks>
     /// <summary>Resolve an external share link</summary>
     /// <path>api/2.0/files/share/{key}</path>

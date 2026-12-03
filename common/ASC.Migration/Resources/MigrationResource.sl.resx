@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Migracija uporabnika {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Preskočeno {0}: vnosi vrste {1} se ne razpakirajo</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Preskočena fotografija uporabnika {0}: {1}x{2} slikovnih pik je več, kot jih sme imeti profilna fotografija</value>
+  </data>
 </root>

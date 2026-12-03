@@ -191,7 +191,7 @@ internal static class ExampleTabs
             if (!IsOneCodeBlock(example.Lines))
             {
                 throw new Exception(
-                    $"The {example.Tab.Label} example of '{name}' is not one code block: it has to open with {CodeFence} and a language, close with {CodeFence} alone, and hold no line that starts with {CodeFence} between them: {path}");
+                    $"The {example.Tab.Label} example of '{name}' is not one code block: it has to open with exactly {CodeFence} and a language, close with {CodeFence} alone, and hold no line that starts with {CodeFence} between them: {path}");
             }
         }
 
@@ -232,8 +232,9 @@ internal static class ExampleTabs
     }
 
     /// <summary>
-    /// Whether a snippet is a single fenced code block: an opening fence with a language, a closing
-    /// fence alone, and no line between them that starts with a fence.
+    /// Whether a snippet is a single fenced code block: an opening fence of three backticks with a
+    /// language, a closing fence alone, and no line between them that starts with a fence. A longer
+    /// opening fence is refused: the closing fence of three would not close it.
     /// </summary>
     /// <remarks>
     /// The snippet goes onto an MDX page as it is. A fence inside it would close the block early, and
@@ -245,6 +246,7 @@ internal static class ExampleTabs
         if (snippet.Count < 2
             || !snippet[0].StartsWith(CodeFence, StringComparison.Ordinal)
             || snippet[0].Length == CodeFence.Length
+            || snippet[0][CodeFence.Length] == CodeFence[0]
             || snippet[^1] != CodeFence)
         {
             return false;

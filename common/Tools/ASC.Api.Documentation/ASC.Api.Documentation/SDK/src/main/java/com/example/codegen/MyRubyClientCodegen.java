@@ -573,6 +573,8 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
          * The request body. A model gets its required fields only, whatever the document states for
          * the body as a whole, so that it is the body the cURL tab sends; an array or a scalar takes the
          * example the document states for it, and a model inside one is built from its item's example.
+         * A string is written with .to_json: the SDK sends a String body as it is and serializes any
+         * other value (ApiClient#object_to_http_body), so a bare string would go out as text that is not JSON.
          */
         private String body(CodegenOperation operation, Shape shape, Object example, String where) {
             CodegenModel model = shape.isArray ? null : model(shape);
@@ -581,12 +583,14 @@ public class MyRubyClientCodegen extends RubyClientCodegen {
             if (model == null && "String".equals(shape.dataType)) {
                 CodegenModel enumBody = CallSnippets.enumBody(openAPI, operation, models);
                 if (enumBody != null) {
-                    return enumMember(enumBody, example, where);
+                    return enumMember(enumBody, example, where) + ".to_json";
                 }
             }
 
             if (model == null || model.isEnum || CallSnippets.isComposed(model)) {
-                return value(shape, example, "body", where, 0);
+                String value = value(shape, example, "body", where, 0);
+                boolean string = "String".equals(shape.dataType);
+                return string ? value + ".to_json" : value;
             }
 
             String type = moduleName + "::" + model.classname;

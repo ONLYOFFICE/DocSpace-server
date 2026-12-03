@@ -59,7 +59,8 @@ final class CallSnippets {
      * <p>
      * The generator returns from processOpts as soon as this is true, before it points the output
      * folder at the SDK checkout: StaleOutput removes from that folder everything the run did not
-     * write, and this run writes a single file.
+     * write, and this run writes a single snippet file (the generator adds its own .openapi-generator
+     * metadata next to it).
      */
     static boolean configure(CodegenConfig config) {
         if (!Boolean.parseBoolean(String.valueOf(config.additionalProperties().get("snippetsOnly")))) {

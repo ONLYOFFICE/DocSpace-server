@@ -158,6 +158,50 @@ public class PrivateLinkLifecycleTests(AspireAppFixture fixture) : PrivateLinkTe
         (await SecretWrapRows(link.Id)).Should().Be(1);
     }
 
+    /// <summary>
+    /// The page of a room manager sends the settings of every link back when it lists them, an expired link with its
+    /// past date. The link keeps that date: it stays expired and its proof opens nothing.
+    /// </summary>
+    [Fact]
+    public async Task AnExpiredLinkSentBackWithItsPastDate_StaysExpired()
+    {
+        var proof = Proof.New();
+        var room = await CreateRoomAsOwner();
+        var body = new LinkBody
+        {
+            LinkProofHash = proof.Hash,
+            ExpirationDate = DateTime.UtcNow.AddSeconds(10).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)
+        };
+
+        string token;
+        Guid id;
+        using (var response = await PutRoomLink(room.Id, body))
+        {
+            ((int)response.StatusCode).Should().Be(200);
+            var link = await SharedLinkOf(response);
+            token = link.GetProperty("requestToken").GetString()!;
+            id = Guid.Parse(link.GetProperty("id").GetString()!);
+        }
+
+        await _filesClient.Authenticate(Owner);
+        var stored = await PollUntil(
+            async () => (await RoomLinksJson(room.Id)).Single(l => l.GetProperty("id").GetString() == id.ToString()),
+            l => l.GetProperty("isExpired").GetBoolean(),
+            TimeSpan.FromSeconds(30));
+        stored.GetProperty("isExpired").GetBoolean().Should().BeTrue();
+
+        body.LinkId = id;
+        body.ExpirationDate = stored.GetProperty("expirationDate").GetString();
+        using (var resent = await PutRoomLink(room.Id, body))
+        {
+            ((int)resent.StatusCode).Should().Be(200);
+            (await SharedLinkOf(resent)).GetProperty("isExpired").GetBoolean().Should().BeTrue();
+        }
+
+        (await StatusOf(token)).Should().Be(ExternalShareStatus.Expired);
+        (await SendProof(token, proof.Value)).Should().Be(ExternalShareStatus.Expired);
+    }
+
     [Fact]
     public async Task AnotherPublicKey_Returns400_AndChangesNothing()
     {

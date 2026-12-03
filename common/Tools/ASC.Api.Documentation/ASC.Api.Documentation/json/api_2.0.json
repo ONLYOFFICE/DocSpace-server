@@ -4629,7 +4629,7 @@
           "Portal / Payment"
         ],
         "summary": "Redeem a promo code",
-        "description": "Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires a DocSpace admin.\r\nOther callers get 403. The call also returns 403 if the installation has no billing service. The call changes\r\ndata. A repeated call returns 400 if the billing service does not accept the same code twice. If the billing\r\nservice refuses the code, the call returns 400 and credits nothing. The error message is then the billing reason\r\ncode, such as `promo_not_found` or `promo_expired`. The call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The answer\r\nsays whether the bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use `GET\r\napi/2.0/portal/payment/customer/goodwill`. A pending bonus appears there later. If the billing service cannot be\r\nreached, fails, or does not know the portal, the call returns 402. After 402 or another server error, the bonus\r\nmay be credited all the same. So read the bonus balance before you try the same code again. By default, the limit\r\nis 10 calls a minute per user. More calls return 429.",
+        "description": "Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires the payer of the\r\nportal, whatever the payer's role. The payer is the portal user whose email is the email of the billing customer.\r\nOther callers get 403, including the owner and DocSpace admins who do not pay. The call also returns 403 if the\r\ninstallation has no billing service. The call returns 404 if billing does not know the portal as a customer or\r\ndoes not answer. The billing customer needs a payment method set that has not expired.\r\nWithout one, the call returns 402 with the message `payment_method_required`. To attach one, use `GET\r\napi/2.0/portal/payment/checkoutsetupurl`. The call changes data. A repeated call returns 400 if the billing\r\nservice does not accept the same code twice. If the billing service refuses the code, the call returns 400 and\r\ncredits nothing. The error message is then the billing reason code, such as `promo_not_found` or `promo_expired`.\r\nThe call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The answer says whether\r\nthe bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use `GET\r\napi/2.0/portal/payment/customer/goodwill`. A pending bonus appears there later. If the billing service cannot be\r\nreached or fails while it redeems the code, the call returns 402. After 402 or another server error, the bonus\r\nmay be credited all the same. So read the bonus balance before you try the same code again. By default, the limit\r\nis 10 calls a minute per user. More calls return 429.",
         "operationId": "applyPromoCode",
         "requestBody": {
           "content": {
@@ -4693,10 +4693,13 @@
             "description": "The request body cannot be read or has no `promoCode`, `promoCode` is empty or longer than 100 characters, or the billing service refused the code; the message is its reason code, such as `promo_not_found`"
           },
           "402": {
-            "description": "The billing service could not be reached, failed, or does not know this portal yet"
+            "description": "The billing customer has no payment method set or it has expired (`payment_method_required`), or the billing service could not be reached, failed, or does not know this portal while it redeems the code"
           },
           "403": {
-            "description": "The caller is not a DocSpace administrator, or the portal has no billing service configured"
+            "description": "The caller is not the payer of this portal, or the portal has no billing service configured"
+          },
+          "404": {
+            "description": "This portal has no billing customer, or the billing service did not answer when the customer was read"
           },
           "401": {
             "description": "Unauthorized",
@@ -11157,7 +11160,7 @@
           "Portal / Users"
         ],
         "summary": "Send congratulations",
-        "description": "Sends the welcome email of a newly registered portal to the account in `userid`. Anyone can call it without\r\nsigning in. Instead of a token, `key` must be the confirmation key of the sign-in link for that account. The\r\nkey works for one hour. The call returns 403 for a wrong, foreign, or expired key, and then sends nothing. The\r\ncall changes data. Call it once, right after registration. Each repeated call with a valid key sends the emails\r\nagain. On a hosted portal, the password link of the earlier email then stops working. If the installation\r\nrequires SMS or an authenticator app after registration, the call turns that method on for the portal. It skips\r\nthis step for an internal test address. On a hosted portal in custom mode, the call also sends the registration\r\ndata to the sales address. The call returns no data.",
+        "description": "Sends the welcome email of a newly registered portal to its owner, named in `userid`. Anyone can call it\r\nwithout signing in. Instead of a token, `key` must be the confirmation key of the sign-in link for that account.\r\nThe key works for one hour. The call returns 403 for another account, or a wrong, foreign, or expired key, and\r\nthen sends nothing. The call changes data. Call it once, right after registration. Each repeated call with a\r\nvalid key sends the emails again. On a hosted portal, the password link of the earlier email then stops\r\nworking. If the installation requires SMS or an authenticator app after registration, the call turns that\r\nmethod on for the portal. It skips this step for an internal test address. On a hosted portal in custom mode,\r\nthe call also sends the registration data to the sales address. The call returns no data.",
         "operationId": "sendCongratulations",
         "parameters": [
           {
@@ -11202,7 +11205,7 @@
             }
           },
           "403": {
-            "description": "The confirmation key does not match the user or is older than one hour"
+            "description": "`userid` is not the portal owner, or the confirmation key does not match the user or is older than one hour"
           },
           "429": {
             "description": "Too Many Requests.",
@@ -13340,7 +13343,7 @@
           "Security / CSP"
         ],
         "summary": "Configure CSP settings",
-        "description": "Replaces the list of external domains that the Content Security Policy of the portal trusts. It returns the\r\nstored list and the policy header that browsers now get. Send the complete list in `domains`. An empty or\r\nomitted list restores the built-in policy of the portal. Every domain becomes an allowed source for scripts,\r\nstyles, images, fonts, frames, media, and connections. Requires the EditPortalSettings permission, which the\r\nportal owner and DocSpace admins have. Other callers get 403. The call changes data for the whole portal, and\r\nyou can repeat it with the same body. The call returns 400 for an unreadable body, an invalid address, or an\r\nentry with non-ASCII characters. It then saves nothing. It also returns 403 if the built header is larger than\r\nthe installation allows, 15 KB by default. To read the current policy, use `GET api/2.0/security/csp`.",
+        "description": "Replaces the list of external domains that the Content Security Policy of the portal trusts. It returns the\r\nstored list and the policy header of the portal. It also returns the value for the page of a private item's\r\nlink. Send the complete list in `domains`. An empty or omitted list restores the built-in policy of the portal.\r\nEvery domain becomes an allowed source for scripts, styles, images, fonts, frames, media, and connections.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. The call changes data for the whole portal, and you can repeat it with the same body. The call returns 400\r\nfor an unreadable body, an invalid address, or an entry with non-ASCII characters. It then saves nothing. It\r\nalso returns 403 if the built header is larger than the installation allows, 15 KB by default. To read the\r\ncurrent policy, use `GET api/2.0/security/csp`.",
         "operationId": "configureCsp",
         "requestBody": {
           "content": {
@@ -13451,11 +13454,11 @@
           "Security / CSP"
         ],
         "summary": "Get CSP settings",
-        "description": "Returns the Content Security Policy of the portal, with the allowed external domains and the full header\r\nvalue. Anyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged\r\npolicy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly as\r\nyou got it. If the policy has not changed since then, the call returns 304 with an empty body. To change the\r\nallowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings permission.",
+        "description": "Returns the Content Security Policy of the portal, with the allowed external domains and the full header\r\nvalue. It also returns `privateLinkHeader`. That narrower value is for the page of a private item's link.\r\nAnyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged\r\npolicy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly\r\nas you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the\r\n`asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.\r\nA personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would\r\ngrow too large keeps the portal's domains only. A member with the cookie and personal domains never gets\r\n304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over\r\nthe size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call\r\n`GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to\r\n`POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.\r\nTo change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings\r\npermission.",
         "operationId": "getCspSettings",
         "responses": {
           "200": {
-            "description": "The allowed domains and the full policy header the portal serves",
+            "description": "The allowed domains of the portal and the full policy header: the portal's, or for a signed-in member with the `asc_personal_csp` cookie, the member's own",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -13477,6 +13480,9 @@
           },
           "304": {
             "description": "The CSP settings have not changed since the `Last-Modified` value sent back in `If-Modified-Since`; the body is empty"
+          },
+          "403": {
+            "description": "The portal's own policy header is over the size limit when the call caches it again"
           },
           "429": {
             "description": "Too Many Requests.",
@@ -20389,7 +20395,7 @@
           "Settings / License"
         ],
         "summary": "Refresh the license",
-        "description": "Re-reads the license file of this Enterprise installation and applies its quota and tariff to the portal. So a\r\nreplaced file or a renewed license takes effect without a restart. If a file was staged by\r\n`POST api/2.0/settings/license`, the call activates it. For the first activation, use\r\n`POST api/2.0/settings/license/accept` instead. Any signed-in user can call it. Despite the `GET`, the call\r\nchanges data. You can repeat it, and each call applies the same license again. The call returns `true` when\r\nit applied the license. It returns `false` and changes nothing on a SaaS or open-source installation, which\r\nhas no license path. The call returns 402 if the file is missing, cannot be read, or has no customer id or\r\nsignature. It also returns 402 if the editing service does not confirm the license or reports another one. If\r\nthe license starts later, the call returns 400. The call works while the portal is unpaid.",
+        "description": "Re-reads the license file of this Enterprise installation and applies its quota and tariff to the portal. So a\r\nreplaced file or a renewed license takes effect without a restart. If a file was staged by\r\n`POST api/2.0/settings/license`, the call activates it. For the first activation, use\r\n`POST api/2.0/settings/license/accept` instead. Requires a DocSpace admin. Other callers get 403. Despite the\r\n`GET`, the call changes data. You can repeat it, and each call applies the same license again. The call returns\r\n`true` when it applied the license. It returns `false` and changes nothing on a SaaS or open-source installation, which\r\nhas no license path. The call returns 402 if the file is missing, cannot be read, or has no customer id or\r\nsignature. It also returns 402 if the editing service does not confirm the license or reports another one. If\r\nthe license starts later, the call returns 400. The call works while the portal is unpaid.",
         "operationId": "refreshLicense",
         "responses": {
           "200": {
@@ -20418,6 +20424,9 @@
           },
           "402": {
             "description": "No license file is on disk, the file cannot be read as a license or carries no customer id or signature, or the editing service does not confirm it"
+          },
+          "403": {
+            "description": "The caller is not a DocSpace admin"
           },
           "401": {
             "description": "Unauthorized",
@@ -20492,7 +20501,7 @@
           "Settings / License"
         ],
         "summary": "Activate a license",
-        "description": "Activates the license file staged by `POST api/2.0/settings/license` on this Enterprise installation. The call\r\nmakes the staged file the active one and applies its quota and tariff to the portal. This replaces any trial in\r\nforce. Without a staged file, it applies the active license file again. Any signed-in user can call it. The call\r\nchanges data, and you can repeat it. Read the result from the body, not from the status code. An empty string\r\nmeans the license is now active. Any other string is a message that explains why the activation failed. The call\r\nreturns such a message for a missing or incorrect file, or a license the editing service rejects. It also\r\nreturns a message if the license starts later. The call records the acceptance of the license even if the\r\nactivation fails. On a SaaS or open-source installation, the call changes nothing. It returns a message that the\r\npricing plan does not support the option. The call works while the portal is unpaid.",
+        "description": "Activates the license file staged by `POST api/2.0/settings/license` on this Enterprise installation. The call\r\nmakes the staged file the active one and applies its quota and tariff to the portal. This replaces any trial in\r\nforce. Without a staged file, it applies the active license file again. Requires a DocSpace admin. Other\r\ncallers get 403. The call changes data, and you can repeat it. Read the result from the body, not from the status\r\ncode. An empty string means the license is now active. Any other string is a message that explains why the activation failed. The call\r\nreturns such a message for a missing or incorrect file, or a license the editing service rejects. It also\r\nreturns a message if the license starts later. The call records the acceptance of the license even if the\r\nactivation fails. On a SaaS or open-source installation, the call changes nothing. It returns a message that the\r\npricing plan does not support the option. The call works while the portal is unpaid.",
         "operationId": "acceptLicense",
         "responses": {
           "200": {
@@ -20515,6 +20524,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The caller is not a DocSpace admin"
           },
           "401": {
             "description": "Unauthorized",
@@ -22450,7 +22462,7 @@
           "Settings / Quota"
         ],
         "summary": "Save the AI Agent quota settings",
-        "description": "Sets the default storage quota for AI agents of the portal, the starting limit of each new agent. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the\r\nplan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can\r\nrepeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new agents. A\r\nzero or negative size saves 0. It returns the saved settings, not the usage of agents. The call returns 403 if\r\n`defaultQuota` is not a JSON number.",
+        "description": "Sets the default storage quota of the AI rooms section. It limits each AI agent, knowledge base and skill set\r\nwithout a limit of its own. Requires the EditPortalSettings permission, which the portal owner and DocSpace\r\nadmins have. Other callers get 403. If the plan of a SaaS portal lacks the statistics feature, the call\r\nreturns 402. The call changes data. You can repeat it with the same body. If `enableQuota` is false, the\r\nportal does not limit these rooms. A zero or negative size saves 0. It returns the saved settings, not the\r\nusage of the rooms. The call returns 403 if\r\n`defaultQuota` is not a JSON number.",
         "operationId": "saveAiAgentQuotaSettings",
         "requestBody": {
           "content": {
@@ -27803,7 +27815,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Update the TFA settings",
-        "description": "Sets the portal-wide two-factor authentication policy. With `type` `1`, it switches on the SMS method, and with\r\n`2`, the authenticator app. Any other `type`, including `0`, turns TFA off. Switching one method on switches the\r\nother off. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other\r\ncallers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. The call changes data and replaces the trusted and mandatory lists. Switching a method on signs out\r\nevery session on the portal, including the caller's. With `type` `1` or `2`, a repeated call saves the same\r\npolicy and signs everyone out again. You can repeat a call that turns TFA off. It returns `true` if it switched\r\na method on. It returns `false` if it turned TFA off. To also get the caller's own confirmation link, use\r\n`PUT api/2.0/settings/tfaappwithlink`. If the method is unavailable on the portal or SMS has no provider, the\r\ncall returns 405. The call returns 400 for an unreadable `type` or a malformed ID. It also returns 400 if a\r\n`trustedIps` entry is not an address, range, or CIDR block. It works even when the portal payment is overdue.",
+        "description": "Sets the portal-wide two-factor authentication policy. With `type` `1`, it switches on the SMS method, and with\r\n`2`, the authenticator app. With `0`, it turns TFA off. Switching one method on switches the\r\nother off. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other\r\ncallers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. The call changes data and replaces the trusted and mandatory lists. Switching a method on signs out\r\nevery session on the portal, including the caller's. With `type` `1` or `2`, a repeated call saves the same\r\npolicy and signs everyone out again. You can repeat a call that turns TFA off. It returns `true` if it switched\r\na method on. It returns `false` if it turned TFA off. To also get the caller's own confirmation link, use\r\n`PUT api/2.0/settings/tfaappwithlink`. If the method is unavailable on the portal or SMS has no provider, the\r\ncall returns 405. The call returns 400 for a missing, unreadable or unknown `type`, or a malformed ID. It also\r\nreturns 400 if a `trustedIps` entry is not an address, range, or CIDR block. Then the policy stays as it was. It\r\nworks even when the portal payment is overdue.",
         "operationId": "updateTfaSettings",
         "requestBody": {
           "content": {
@@ -27838,7 +27850,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
+            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
           },
           "403": {
             "description": "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own"
@@ -28129,7 +28141,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Update TFA settings with a link",
-        "description": "Sets the portal-wide two-factor policy as `PUT api/2.0/settings/tfaapp` does. It also returns the caller's own\r\nconfirmation link. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. Any `type` other than `1` and `2` turns TFA off. The call changes data. Switching a method on signs\r\nout every session on the portal. With `type` `1` or `2`, a repeated call signs everyone out again and returns a\r\nnew link. You can repeat a call that turns TFA off. The call returns an empty string if it turned TFA off or the\r\ncaller is exempt. Usually, the caller is exempt through their own address in `trustedIps`. For the authenticator\r\nmethod, the call sets the link's cookie but does not return its value. To get the value, use\r\n`GET api/2.0/settings/tfaapp/confirm`, which issues a new link. If the method is unavailable on the portal or\r\nSMS has no provider, the call returns 405. The call returns 400 for an unreadable `type` or a malformed ID. It\r\nalso returns 400 if a `trustedIps` entry is not an address, range, or CIDR block.",
+        "description": "Sets the portal-wide two-factor policy as `PUT api/2.0/settings/tfaapp` does. It also returns the caller's own\r\nconfirmation link. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call\r\nreturns 403. With `type` `0`, the call turns TFA off. The call changes data. Switching a method on signs\r\nout every session on the portal. With `type` `1` or `2`, a repeated call signs everyone out again and returns a\r\nnew link. You can repeat a call that turns TFA off. The call returns an empty string if it turned TFA off or the\r\ncaller is exempt. Usually, the caller is exempt through their own address in `trustedIps`. For the authenticator\r\nmethod, the call sets the link's cookie but does not return its value. To get the value, use\r\n`GET api/2.0/settings/tfaapp/confirm`, which issues a new link. If the method is unavailable on the portal or\r\nSMS has no provider, the call returns 405. A missing, unreadable or unknown `type` returns 400. A malformed\r\nID returns 400 too. A `trustedIps` entry that is not an address, range, or CIDR block returns 400 as well.",
         "operationId": "updateTfaSettingsLink",
         "requestBody": {
           "content": {
@@ -28164,7 +28176,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
+            "description": "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
           },
           "403": {
             "description": "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own"
@@ -29851,19 +29863,438 @@
         ]
       }
     },
+    "/api/2.0/settings/personalwebplugins/plugins": {
+      "get": {
+        "tags": [
+          "Settings / Webplugins"
+        ],
+        "summary": "List members' web plugins",
+        "description": "Returns the personal web plugins that the members of the portal installed for themselves. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 while the installation turns off web plugins. The call is read-only. The list includes\r\nplugins hidden by a portal plugin, and the plugins kept while the installation turns off personal plugins. It\r\nalso includes the\r\nplugins of deleted members. It is empty when the installation keeps no storage for personal plugins. The plugins\r\ncome without the `settings` field. The `enabled` field is the state stored for the member. A plugin hidden by a\r\nportal plugin keeps that state but does not run. The list is ordered by `name`, then by the member's ID. The\r\ncall pages with `startIndex` and `count`, up to 100 plugins a page. The response gives the number of all the\r\nmembers' plugins in `total`. If `count` or `startIndex` is out of its range, the call returns 400. After a portal restore,\r\nthe list can miss the restored plugins for up to an hour. An upload of a new personal\r\nplugin is refused once its member holds 10 by default. To switch a plugin off for its member, use\r\n`PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.",
+        "operationId": "getMembersWebPlugins",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "description": "How many plugins one page may hold. The maximum is also the default.",
+            "schema": {
+              "examples": [
+                100
+              ],
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "startIndex",
+            "in": "query",
+            "description": "How many plugins to skip before the page begins, in the order of the list. Advance it by `count` to read the\r\nnext page.",
+            "schema": {
+              "examples": [
+                0
+              ],
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the personal web plugins of all members, each with its member in `createBy`, with the total count reported beside them",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberWebPluginArrayWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The `count` or `startIndex` is outside its allowed range"
+          },
+          "403": {
+            "description": "The caller has no portal-settings right, or the installation turns off web plugins"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/settings/personalwebplugins/plugins/{userId}/{name}": {
+      "put": {
+        "tags": [
+          "Settings / Webplugins"
+        ],
+        "summary": "Switch a member's web plugin",
+        "description": "Switches a personal web plugin of a member on or off for that member. Take the member from `createBy` and the\r\nname from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call also returns 403\r\nwhile the installation turns off web plugins. It works on the plugins of every member, the owner included. The\r\ncall changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.\r\nThe call ignores the case of the name. It keeps the settings the member saved. The member can switch the\r\nplugin on again. A member who is not a DocSpace admin cannot while the portal limits developer tools to\r\nadministrators. Nor can a guest, or anyone while the installation turns off personal plugins. The call returns 400 if `userId` is not a valid GUID or the body\r\ncannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use\r\n`DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.\r\nThe call returns 409 while another change of the member's personal plugins is still running.",
+        "operationId": "setMemberWebPlugin",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The member who installed the plugin for themselves: the `id` of the `createBy` object that\r\n`GET api/2.0/settings/personalwebplugins/plugins` returns with the plugin.",
+            "required": true,
+            "schema": {
+              "examples": [
+                "3e2c6a1f-8f1b-4c2e-9a6d-1b2c3d4e5f60"
+              ],
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The plugin, by the manifest name that `GET api/2.0/settings/personalwebplugins/plugins` publishes as `name`.",
+            "required": true,
+            "schema": {
+              "examples": [
+                "example-plugin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The state the plugin is to have for the member.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The state the plugin is to have for the member.",
+                "$ref": "#/components/schemas/SetMemberWebPluginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The personal web plugin of the member after the change",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberWebPluginWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The member identifier is not a valid GUID, or the request body cannot be read"
+          },
+          "403": {
+            "description": "The caller has no portal-settings right, or the installation turns off web plugins"
+          },
+          "404": {
+            "description": "The member has no personal web plugin with this manifest name"
+          },
+          "409": {
+            "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Settings / Webplugins"
+        ],
+        "summary": "Delete a member's web plugin",
+        "description": "Deletes a personal web plugin of a member together with the files of its package. Take the member from\r\n`createBy` and the name from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 while the installation turns off web plugins. It works on the plugins of every member, the\r\nowner included. It also works while the installation forbids deleting the portal's own plugins. The call ignores\r\nthe case of the name. The call cannot be undone. It also deletes the state and the settings the member stored for the plugin. The call returns 400 if\r\n`userId` is not a valid GUID. It returns 404 if the member has no plugin with this name. A repeated call\r\nreturns 404 too.\r\nThe call returns 409 while another change of the member's personal plugins is still running.",
+        "operationId": "deleteMemberWebPlugin",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The member who installed the plugin for themselves: the `id` of the `createBy` object that\r\n`GET api/2.0/settings/personalwebplugins/plugins` returns with the plugin.",
+            "required": true,
+            "schema": {
+              "examples": [
+                "3e2c6a1f-8f1b-4c2e-9a6d-1b2c3d4e5f60"
+              ],
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The plugin, by the manifest name that `GET api/2.0/settings/personalwebplugins/plugins` publishes as `name`.",
+            "required": true,
+            "schema": {
+              "examples": [
+                "example-plugin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The personal web plugin of the member and the files of its package are removed",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "The member identifier is not a valid GUID"
+          },
+          "403": {
+            "description": "The caller has no portal-settings right, or the installation turns off web plugins"
+          },
+          "404": {
+            "description": "The member has no personal web plugin with this manifest name"
+          },
+          "409": {
+            "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
     "/api/2.0/settings/webplugins": {
       "post": {
         "tags": [
           "Settings / Webplugins"
         ],
         "summary": "Add a web plugin",
-        "description": "Installs a web plugin in the portal from an uploaded package and switches it on. Send the package as\r\n`multipart/form-data`. The archive holds a `config.json` manifest and a `plugin.js` script. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the\r\ninstallation turns off web plugins or their upload, the call also returns 403. Set `system` to true to\r\ninstall the plugin for every portal. If the installation is not standalone, `system` set to true returns 403.\r\nThe call changes data. You can repeat it with the same package. A package with an installed name replaces its\r\nfiles, keeps its settings, and switches the plugin on again. The call adds the manifest domains to the portal\r\nContent Security Policy. If this makes the policy header too large, the call returns 403, but the plugin stays\r\ninstalled. The call returns 400 if the request has no file, several files, or a file that is not a `.zip`. It\r\nalso returns 400 for an empty or too large file, or a bad archive or manifest. A manifest name has only\r\nlowercase letters, digits, `_`, `.`, and `-`. It also returns 400 if another plugin uses the same JavaScript\r\nobject name, `pluginName`. A new plugin also returns 400 if the portal already has the maximum, 100 plugins by\r\ndefault. To list plugins, use `GET api/2.0/settings/webplugins`.",
+        "description": "Installs a web plugin from an uploaded package and switches it on. Without `personal`, the plugin serves the\r\nportal. With `personal` set to true, it serves the caller alone. Send a `.zip` archive with `config.json` and\r\n`plugin.js` as `multipart/form-data`. Requires the EditPortalSettings permission, which the portal owner and\r\nDocSpace admins have. Other callers get 403. With `personal` set to true, any signed-in user can call it, except\r\na guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their\r\nupload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal\r\nlimits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal\r\nplugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a\r\nstandalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`\r\nand `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed\r\nname replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security\r\nPolicy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header\r\ntoo large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal\r\nplugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. A `pluginName` that another portal or installation-wide\r\nplugin uses also returns 400. For a personal plugin, so does one that another personal plugin of the caller\r\nuses. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100\r\nportal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come\r\nfrom a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the\r\nsession cookie.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.",
         "operationId": "addWebPluginFromFile",
         "parameters": [
           {
             "name": "system",
             "in": "query",
-            "description": "Whether the plugin is installed for every portal of the installation rather than only this one. It is\r\naccepted on a self-hosted installation alone and refused with 403 elsewhere; an installation-wide plugin also\r\nhides a portal plugin that carries the same name.",
+            "description": "Whether the plugin is installed for every portal of the installation rather than only this one. An\r\ninstallation-wide plugin hides a portal plugin that carries the same name.",
+            "schema": {
+              "examples": [
+                false
+              ],
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Whether the plugin is installed for the calling user alone rather than for the portal.",
             "schema": {
               "examples": [
                 false
@@ -29895,10 +30326,13 @@
             }
           },
           "400": {
-            "description": "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, or the portal already holds the maximum number of plugins"
+            "description": "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another portal or installation-wide plugin, or another personal plugin of the caller for a personal upload, uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins"
           },
           "403": {
-            "description": "The caller has no portal-settings right, the request is not a form, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit"
+            "description": "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit"
+          },
+          "409": {
+            "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
           },
           "401": {
             "description": "Unauthorized",
@@ -29971,7 +30405,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Get web plugins",
-        "description": "Returns the web plugins of the portal, including the plugins installed for the whole installation. The\r\ninstallation-wide plugins come first, then the portal plugins. The list does not show a portal plugin with\r\nthe name of an installation-wide plugin. Any signed-in user can call it. If the installation turns off web\r\nplugins, the call returns 403. The call is read-only. Each entry includes the `enabled` state and the\r\n`settings` that the portal stored for the plugin. With `enabled` set, the call returns only the plugins in\r\nthat state. An empty list means that the portal has no plugins of this kind. The list has no paging and at\r\nmost 100 plugins by default. To get one plugin, use `GET api/2.0/settings/webplugins/{name}`.",
+        "description": "Returns the web plugins available to the caller. The installation-wide plugins come first, then the portal\r\nplugins, then the caller's personal plugins. The list leaves out a portal plugin with the name of an\r\ninstallation-wide plugin. It also leaves out a personal plugin whose `name` or `pluginName` a plugin above uses.\r\nWith `personal` set to true, the call returns only the caller's personal plugins, the hidden ones included. Any\r\nsigned-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets 403 while\r\nthe installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is read-only, except that it\r\nswitches off a plugin whose stored settings cannot be decrypted. Without `personal`, it refreshes the caller's\r\npersonal Content Security Policy. It also sets or clears the `asc_personal_csp` cookie that\r\n`GET api/2.0/security/csp` reads. Each entry includes the `enabled` state and the `settings` stored for the\r\nplugin. The `personal` field marks the caller's own. With `enabled` set, the call returns only the plugins in\r\nthat state. An empty list means that there are no plugins of this kind. The list has no paging. It holds at most 100\r\nportal and installation-wide plugins by default. To get one plugin, use\r\n`GET api/2.0/settings/webplugins/{name}`.",
         "operationId": "getWebPlugins",
         "parameters": [
           {
@@ -29984,11 +30418,22 @@
               ],
               "type": "boolean"
             }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Whether to list the calling user's personal plugins alone instead of every plugin available to the caller.",
+            "schema": {
+              "examples": [
+                false
+              ],
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The web plugins available in the portal, the installation-wide ones first",
+            "description": "The web plugins available to the caller, the installation-wide ones first and the personal ones last",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -30009,7 +30454,7 @@
             }
           },
           "403": {
-            "description": "Web plugins are switched off for the installation"
+            "description": "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off for the installation"
           },
           "401": {
             "description": "Unauthorized",
@@ -30094,13 +30539,13 @@
           "Settings / Webplugins"
         ],
         "summary": "Get a web plugin by name",
-        "description": "Returns one web plugin of the portal by its manifest name. The call searches the same plugins as\r\n`GET api/2.0/settings/webplugins`, including the installation-wide ones. Take the name from the `name` field\r\nof that list. The call ignores the case of the name. Any signed-in user can call it. If the installation\r\nturns off web plugins, the call returns 403. The call is read-only. The response includes the `enabled` state\r\nand the `settings` that the portal stored for the plugin. If no plugin has this name, the call returns 404. To\r\nchange the state of the plugin, use `PUT api/2.0/settings/webplugins/{name}`.",
+        "description": "Returns one web plugin by its manifest name. Without `personal`, the call searches the portal plugins,\r\nincluding the installation-wide ones. With `personal` set to true, it searches only the caller's personal\r\nplugins. Take the name from the `name` field of `GET api/2.0/settings/webplugins`. The call ignores the case of\r\nthe name. Any signed-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets\r\n403 while the installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is\r\nread-only, except that it switches off a plugin whose stored settings cannot be decrypted. The response\r\nincludes the `enabled` state and the `settings` stored for the plugin. If no\r\nplugin has this name, the call returns 404. To change the state of the plugin, use\r\n`PUT api/2.0/settings/webplugins/{name}`.",
         "operationId": "getWebPlugin",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`; a name that is not installed answers 404.",
+            "description": "The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`.",
             "required": true,
             "schema": {
               "examples": [
@@ -30108,11 +30553,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Whether the plugin addressed is the calling user's personal plugin rather than a plugin of the portal.",
+            "schema": {
+              "examples": [
+                false
+              ],
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The requested web plugin with the state the portal stored for it",
+            "description": "The requested web plugin with the state stored for it",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -30133,10 +30589,10 @@
             }
           },
           "403": {
-            "description": "Web plugins are switched off for the installation"
+            "description": "Web plugins are switched off for the installation, or `personal=true` was sent by a guest or while personal plugins are switched off for the installation"
           },
           "404": {
-            "description": "No web plugin with this manifest name is available in the portal"
+            "description": "No web plugin with this manifest name is installed at the level asked for"
           },
           "401": {
             "description": "Unauthorized",
@@ -30219,19 +30675,30 @@
           "Settings / Webplugins"
         ],
         "summary": "Update a web plugin",
-        "description": "Switches an installed web plugin of the portal on or off and saves its settings string. To install a plugin,\r\nuse `POST api/2.0/settings/webplugins`. Take the name from the `name` field of\r\n`GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. If the installation turns\r\noff web plugins, the call also returns 403. The call changes data. The body replaces the stored state and\r\nsettings, so you can repeat the call with the same body. Switching the plugin on adds the domains of its\r\nmanifest to the portal Content Security Policy. Switching it off removes them. If the domains make the policy\r\nheader too large, the call returns 403, but saves the new state. The call returns 400 if the body has no\r\n`settings` or `settings` is too long. If no plugin has this name, the call returns 404.",
+        "description": "Switches an installed web plugin on or off and saves its settings string. Without `personal`, it changes a\r\nportal plugin. With `personal` set to true, it changes one of the caller's personal plugins. Take the name, in\r\nany case, from the `name` field of `GET api/2.0/settings/webplugins`. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. With `personal` set to true,\r\nany signed-in user can call it, except a guest. A guest gets 403. The call also returns 403 while the\r\ninstallation turns off web plugins. With `personal`, it also returns 403 while the installation turns off\r\npersonal plugins. While the portal limits developer tools to DocSpace admins, other callers can only switch a\r\npersonal plugin off. A call with `enabled` true or with other settings returns 403.\r\nThe call changes data. The body replaces the stored state and settings, so you can repeat the\r\ncall with the same body. Switching a portal plugin on adds its manifest domains to the portal Content Security Policy. Switching it\r\noff removes them. Switching a plugin on can add domains that make a policy header too large. Then the call\r\nreturns 403 but saves the new state. A personal plugin keeps its state for the caller alone. The call returns\r\n400 if the body has no `settings` or `settings` is too long. If no plugin has this name, the call returns 404. To install a plugin, use\r\n`POST api/2.0/settings/webplugins`.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.",
         "operationId": "updateWebPlugin",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "The plugin to change, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`, so it cannot be read off the interface; a name that is not installed answers 404.",
+            "description": "The plugin to change, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`, so it cannot be read off the interface.",
             "required": true,
             "schema": {
               "examples": [
                 "example-plugin"
               ],
               "type": "string"
+            }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Whether the plugin to change is the calling user's personal plugin rather than a plugin of the portal.",
+            "schema": {
+              "examples": [
+                false
+              ],
+              "type": "boolean"
             }
           }
         ],
@@ -30249,7 +30716,7 @@
         },
         "responses": {
           "200": {
-            "description": "The state and the settings of the web plugin are saved for the portal",
+            "description": "The state and the settings of the web plugin are saved",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -30263,13 +30730,16 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `settings`, or `settings` is longer than 255 characters"
+            "description": "The request body cannot be read or has no `settings`, or `settings` is longer than 4096 characters"
           },
           "403": {
-            "description": "The caller has no portal-settings right, web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit"
+            "description": "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and a caller who is not a DocSpace admin sends `enabled` true or other settings; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit"
           },
           "404": {
-            "description": "No web plugin with this manifest name is available in the portal"
+            "description": "No web plugin with this manifest name is installed at the level asked for"
+          },
+          "409": {
+            "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
           },
           "401": {
             "description": "Unauthorized",
@@ -30342,13 +30812,13 @@
           "Settings / Webplugins"
         ],
         "summary": "Delete a web plugin",
-        "description": "Deletes a web plugin from the portal together with the files of its package. Take the name from the `name`\r\nfield of `GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the\r\ninstallation turns off web plugins or their deletion, the call also returns 403. A plugin with `system` set to\r\ntrue is installation-wide. Only a standalone installation can delete it. Other installations get 403. Its\r\ndeletion removes the plugin from every portal. The call cannot be undone. It deletes the stored state and\r\nsettings of the plugin and removes its domains from the portal Content Security Policy. To restore the plugin,\r\nupload its package again with `POST api/2.0/settings/webplugins`. Its old settings do not come back. If no\r\nplugin has this name or its files are missing in storage, the call returns 404. A repeated call returns 404.\r\nTo keep the plugin but stop it, switch it off with `PUT api/2.0/settings/webplugins/{name}`.",
+        "description": "Deletes a web plugin together with the files of its package. Without `personal`, it deletes a portal plugin.\r\nWith `personal` set to true, it deletes one of the caller's personal plugins. A portal plugin of the same name\r\nstays installed. Take the name, in any case, from the `name` field of `GET api/2.0/settings/webplugins`.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. With `personal` set to true, any signed-in user can call it, except a guest. A guest gets 403. The call\r\nalso returns 403 while the installation turns off web plugins. With `personal`, it also returns 403 while the\r\ninstallation turns off personal plugins. A portal plugin also needs plugin deletion on. A plugin with `system` set to true is installation-wide. Only a standalone installation can\r\ndelete it, from every portal. Elsewhere the call returns 403. The call cannot be undone. It deletes the stored\r\nstate and settings of the plugin. For a portal plugin, it also removes its domains from the portal Content\r\nSecurity Policy. Uploading the package again with `POST api/2.0/settings/webplugins` restores the plugin without\r\nits old settings. If no plugin has this name or its files are missing, the call returns 404. A repeated call\r\nalso returns 404.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.",
         "operationId": "deleteWebPlugin",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`; a name that is not installed answers 404.",
+            "description": "The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`.",
             "required": true,
             "schema": {
               "examples": [
@@ -30356,11 +30826,22 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Whether the plugin addressed is the calling user's personal plugin rather than a plugin of the portal.",
+            "schema": {
+              "examples": [
+                false
+              ],
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The web plugin and the files of its package are removed from the portal",
+            "description": "The web plugin and the files of its package are removed",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -30374,10 +30855,13 @@
             }
           },
           "403": {
-            "description": "Web plugins or plugin deletion are switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation"
+            "description": "Web plugins are switched off; for a portal plugin plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation; for a personal plugin the caller is a guest or personal plugins are switched off for the installation"
           },
           "404": {
-            "description": "No web plugin with this manifest name is available in the portal, or the files of its package are missing from storage"
+            "description": "No web plugin with this manifest name is installed at the level asked for, or the files of its package are missing from storage"
+          },
+          "409": {
+            "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
           },
           "401": {
             "description": "Unauthorized",
@@ -30462,13 +30946,13 @@
           "Settings / Webplugins"
         ],
         "summary": "Refresh a web plugin",
-        "description": "Reloads a web plugin whose files someone replaced in storage without an upload. For example, a deployment can\r\nput a new version of an installation-wide plugin in storage. Take the name from the `name` field of\r\n`GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. If the installation turns\r\noff web plugins, the call also returns 403. The call compares the version it serves with the `version` of the\r\nmanifest in storage. The server reloads the plugin list if they differ or the plugin appeared or disappeared.\r\nFor an installation-wide plugin, it reloads the list of every portal. The call changes data only then, so you\r\ncan repeat it. It does not change the stored state, the settings, or the Content Security Policy. The call\r\nreturns the plugin as the portal serves it after the check. If no plugin has this name after the check, the\r\ncall returns 404. To install a new version, use `POST api/2.0/settings/webplugins`.",
+        "description": "Reloads a web plugin whose files someone replaced in storage without an upload. For example, a deployment can\r\nput a new version of an installation-wide plugin in storage. Take the name from the `name` field of\r\n`GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. If the installation turns\r\noff web plugins, the call also returns 403. The call compares the version it serves with the `version` of the\r\nmanifest in storage. The server reloads the plugin list if they differ or the plugin appeared or disappeared.\r\nFor an installation-wide plugin, it reloads the list of every portal. The call changes data only then, so you\r\ncan repeat it. It does not change the stored state, the settings, or the portal Content Security Policy. After a\r\nreload, the members of this portal get their personal policy computed anew. The call does not check personal\r\nplugins. The call returns the plugin as the portal serves it after the check. If no plugin\r\nhas this name after the check, the call returns 404. To install a new version, use\r\n`POST api/2.0/settings/webplugins`.",
         "operationId": "refreshWebPlugin",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched\r\nwithout regard to case. It is neither the localized display name nor the JavaScript object name in\r\n`pluginName`; a name that is not installed answers 404.",
+            "description": "The plugin to check, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`. It is neither\r\nthe localized display name nor the JavaScript object name in `pluginName`.",
             "required": true,
             "schema": {
               "examples": [
@@ -34469,7 +34953,8 @@
       "CspDto": {
         "required": [
           "domains",
-          "header"
+          "header",
+          "privateLinkHeader"
         ],
         "type": "object",
         "properties": {
@@ -34497,7 +34982,17 @@
               "null",
               "string"
             ],
-            "description": "The complete policy value the portal sends to browsers, assembled from `domains` together with the\r\nportal's own sources and the integrations it has switched on. It is therefore wider than `domains` alone,\r\nand is filled in even while that list is empty."
+            "description": "The complete policy value the portal sends to browsers, assembled from `domains` together with the\r\nportal's own sources and the integrations it has switched on. It is therefore wider than `domains` alone,\r\nand is filled in even while that list is empty. In the answer of `GET api/2.0/security/csp` to a signed-in\r\nmember with the `asc_personal_csp` cookie it also holds the domains of the member's enabled personal plugins,\r\nunless a portal or installation-wide plugin hides them or the header would pass its size limit. A guest gets\r\nnone of them, and nobody does while the installation turns off personal plugins."
+          },
+          "privateLinkHeader": {
+            "examples": [
+              "default-src 'self'; script-src 'self' https://docs.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The policy value of the page that opens a link of an item of a private room: only the portal's own sources, its\r\nstorage and its Document Server, without `domains`, plugins or integrations, so no third-party script can read\r\nthe secret that the address of such a link carries after `#`. The portal's other pages use `header`."
           }
         },
         "description": "The Content Security Policy of the portal: the domains an administrator allowed, and the header built from them."
@@ -40253,6 +40748,131 @@
         },
         "description": "Which email domains the portal treats as already verified, and how their users join."
       },
+      "MemberWebPluginArrayWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberWebPluginDto"
+            },
+            "description": "The list of MemberWebPluginDto objects returned by the operation."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the list of MemberWebPluginDto objects."
+      },
+      "MemberWebPluginDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WebPluginBaseDto"
+          },
+          {
+            "required": [
+              "createByType",
+              "createByIsOwner"
+            ],
+            "type": "object",
+            "properties": {
+              "createByType": {
+                "description": "The type of the member in `createBy`, as of the request, and guest for a member who has been deleted. The\r\nportal owner is a DocSpace admin here; `createByIsOwner` tells the owner apart.",
+                "$ref": "#/components/schemas/EmployeeType"
+              },
+              "createByIsOwner": {
+                "examples": [
+                  false
+                ],
+                "type": "boolean",
+                "description": "Whether the member in `createBy` is the portal owner: true for the owner's own personal plugins, false for\r\nevery other member's, DocSpace admins included."
+              }
+            }
+          }
+        ],
+        "description": "A member's personal web plugin as an administrator sees it, with the type of the member who installed it. It\r\ncarries no `settings`: those belong to the member."
+      },
+      "MemberWebPluginWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The MemberWebPluginDto object returned by the operation.",
+            "$ref": "#/components/schemas/MemberWebPluginDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the MemberWebPluginDto object."
+      },
       "MessageAction": {
         "oneOf": [
           {
@@ -40475,6 +41095,7 @@
               "PrivacyRoomKeyDeleted",
               "FileKeysSet",
               "RoomFileKeysRevoked",
+              "PrivateLinkOpened",
               "FileSavedButUserQuotaExceeded",
               "FileNotSavedDueToUserQuota",
               "FileSavedButRoomQuotaExceeded",
@@ -40483,6 +41104,7 @@
               "FileNotSavedDueToTenantQuota",
               "DocumentsShowQuickActionsUpdated",
               "FileOpenedByDocumentBuilder",
+              "DocumentsDeepLinkSettingsUpdated",
               "MetadataTemplateCreated",
               "MetadataTemplateUpdated",
               "MetadataTemplateDeleted",
@@ -40623,6 +41245,8 @@
               "AiByokKeyDeleted",
               "AiDocumentAgentSettingsUpdated",
               "CustomerPromoCodeApplied",
+              "PersonalWebPluginUpdated",
+              "PersonalWebPluginDeleted",
               "ContactAdminMailSent",
               "RoomInviteLinkUsed",
               "UserCreatedAndAddedToRoom",
@@ -40641,7 +41265,7 @@
               "None"
             ],
             "type": "string",
-            "description": "[LoginSuccess - Login success, LoginSuccessViaSocialAccount - Login success via social account, LoginFailInvalidCombination - Login fail invalid combination, LoginFailSocialAccountNotFound - Login fail social account not found, LoginFailDisabledProfile - Login fail disabled profile, LoginFail - Login fail, Logout - Logout, LoginSuccessViaSms - Login success via sms, LoginFailViaSms - Login fail via sms, LoginFailIpSecurity - Login fail ip security, LoginSuccessViaApi - Login success via api, LoginSuccessViaSocialApp - Login success via social app, LoginSuccessViaApiSms - Login success via api sms, LoginFailViaApi - Login fail via api, LoginFailViaApiSms - Login fail via api sms, LoginSuccessViaSSO - Login success via SSO, SessionStarted - Session started, SessionCompleted - Session completed, LoginFailViaSSO - Login fail via SSO, LoginSuccessViaApiSocialAccount - Login success via api social account, LoginFailViaApiSocialAccount - Login fail via api social account, LoginSuccesViaTfaApp - Login succes via tfa app, LoginFailViaTfaApp - Login fail via Tfa app, LoginFailBruteForce - Login fail brute force, LoginSuccessViaApiTfa - Login success via api tfa, LoginFailViaApiTfa - Login fail via api tfa, LoginFailRecaptcha - Login fail recaptcha, AuthLinkActivated - Authorization link activated, LoginSuccessViaOAuth - Login success via OAuth 2.0, LoginSuccessViaPassword - Login success via login and password, UserCreated - User created, GuestCreated - Guest created, UserCreatedViaInvite - User created via invite, GuestCreatedViaInvite - Guest created via invite, UserActivated - User activated, GuestActivated - Guest activated, UserUpdated - User updated, UserUpdatedLanguage - User updated language, UserAddedAvatar - User added avatar, UserDeletedAvatar - User deleted avatar, UserUpdatedAvatarThumbnails - User updated avatar thumbnails, UserLinkedSocialAccount - User linked social account, UserUnlinkedSocialAccount - User unlinked social account, UserSentActivationInstructions - User sent activation instructions, UserSentEmailChangeInstructions - User sent email change instructions, UserSentPasswordChangeInstructions - User sent password change instructions, UserSentDeleteInstructions - User sent delete instructions, UserUpdatedPassword - User updated password, UserDeleted - User deleted, UsersUpdatedType - Users updated type, UsersUpdatedStatus - Users updated status, UsersSentActivationInstructions - Users sent activation instructions, UsersDeleted - Users deleted, SentInviteInstructions - Sent invite instructions, UserImported - User imported, GuestImported - Guest imported, GroupCreated - Group created, GroupUpdated - Group updated, GroupDeleted - Group deleted, UserUpdatedMobileNumber - User updated mobile number, UserDataReassigns - User data reassigns, UserDataRemoving - User data removing, UserConnectedTfaApp - User connected tfa app, UserDisconnectedTfaApp - User disconnected tfa app, UserLogoutActiveConnections - User logout active connections, UserLogoutActiveConnection - User logout active connection, UserLogoutActiveConnectionsForUser - User logout active connections for user, SendJoinInvite - Send join invite, FileCreated - File created, FileRenamed - File renamed, FileUpdated - File updated, FileCreatedVersion - File created version, FileDeletedVersion - File deleted version, FileUpdatedRevisionComment - File updated revision comment, FileLocked - File locked, FileUnlocked - File unlocked, FileUpdatedAccess - File updated access, FileDownloaded - File downloaded, FileDownloadedAs - File downloaded as, FileUploaded - File uploaded, FileImported - File imported, FileCopied - File copied, FileCopiedWithOverwriting - File copied with overwriting, FileMoved - File moved, FileMovedWithOverwriting - File moved with overwriting, FileMovedToTrash - File moved to trash, FileDeleted - File deleted, FolderCreated - Folder created, FolderRenamed - Folder renamed, FolderUpdatedAccess - Folder updated access, FolderCopied - Folder copied, FolderCopiedWithOverwriting - Folder copied with overwriting, FolderMoved - Folder moved, FolderMovedWithOverwriting - Folder moved with overwriting, FolderMovedToTrash - Folder moved to trash, FolderDeleted - Folder deleted, ThirdPartyCreated - ThirdParty created, ThirdPartyUpdated - ThirdParty updated, ThirdPartyDeleted - ThirdParty deleted, DocumentsThirdPartySettingsUpdated - Documents ThirdParty settings updated, DocumentsOverwritingSettingsUpdated - Documents overwriting settings updated, DocumentsUploadingFormatsSettingsUpdated - Documents uploading formats settings updated, UserFileUpdated - User file updated, FileConverted - File converted, FileSendAccessLink - File send access link, DocumentServiceLocationSetting - Document service location setting, AuthorizationKeysSetting - Authorization keys setting, FullTextSearchSetting - Full text search setting, StartTransferSetting - Start transfer setting, BackupStarted - Backup started, LicenseKeyUploaded - License key uploaded, FileChangeOwner - File change owner, FileRestoreVersion - File restore version, DocumentSendToSign - Document send to sign, DocumentSignComplete - Document sign complete, UserUpdatedEmail - User updated email, DocumentsStoreForcesave - Documents store forcesave, DocumentsForcesave - Documents forcesave, StartStorageEncryption - Start storage encryption, StartStorageDecryption - Start storage decryption, FileOpenedForChange - File opened for change, FileMarkedAsFavorite - File marked as favorite, FileRemovedFromFavorite - File removed from favorite, FolderDownloaded - Folder downloaded, FileRemovedFromList - File removed from list, FolderRemovedFromList - Folder removed from list, FileExternalLinkAccessUpdated - File external link access updated, TrashEmptied - Trash emptied, FileRevisionDownloaded - File revision downloaded, FileMarkedAsRead - File marked as read, FileReaded - File readed, FolderMarkedAsRead - Folder marked as read, FolderUpdatedAccessFor - Folder updated access for, FileUpdatedAccessFor - File updated access for, DocumentsExternalShareSettingsUpdated - Documents external share settings updated, RoomCreated - Room created, RoomRenamed - Room renamed, RoomArchived - Room archived, RoomUnarchived - Room unarchived, RoomDeleted - Room deleted, RoomUpdateAccessForUser - Room update access for user, TagCreated - Tag created, TagsDeleted - Tags deleted, AddedRoomTags - Added room tags, DeletedRoomTags - Deleted room tags, RoomLogoCreated - Room logo created, RoomLogoDeleted - Room logo deleted, RoomInvitationLinkUpdated - Room invitation link updated, DocumentsKeepNewFileNameSettingsUpdated - Documents keep new file name settings updated, RoomRemoveUser - Room remove user, RoomCreateUser - Room create user, RoomInvitationLinkCreated - Room invitation link created, RoomInvitationLinkDeleted - Room invitation link deleted, RoomExternalLinkCreated - Room external link created, RoomExternalLinkUpdated - Room external link updated, RoomExternalLinkDeleted - Room external link deleted, FileExternalLinkCreated - File external link created, FileExternalLinkUpdated - File external link updated, FileExternalLinkDeleted - File external link deleted, RoomGroupAdded - Room group added, RoomUpdateAccessForGroup - Room update access for group, RoomGroupRemove - Room group remove, RoomExternalLinkRevoked - Room external link revoked, RoomExternalLinkRenamed - Room external link renamed, FileUploadedWithOverwriting - File uploaded with overwriting, RoomCopied - Room copied, DocumentsDisplayFileExtensionUpdated - Documents display file extension updated, RoomColorChanged - Room color changed, RoomCoverChanged - Room cover changed, RoomIndexingChanged - Room indexing changed, RoomDenyDownloadChanged - Room deny download changed, RoomIndexExportSaved - Room index export saved, FolderIndexChanged - Folder index changed, FolderIndexReordered - Folder index reordered, RoomDenyDownloadEnabled - Room deny download enabled, RoomDenyDownloadDisabled - Room deny download disabled, FileIndexChanged - File index changed, RoomWatermarkSet - Room watermark set, RoomWatermarkDisabled - Room watermark disabled, RoomIndexingEnabled - Room index export saved, RoomIndexingDisabled - Room indexing disabled, RoomLifeTimeSet - Room life time set, RoomLifeTimeDisabled - Room life time disabled, RoomInviteResend - Room invite resend, FileVersionRemoved - File version deleted, FileCustomFilterEnabled - File custom filter enabled, FileCustomFilterDisabled - File custom filter disabled, FolderExternalLinkCreated - Folder external link created, FolderExternalLinkUpdated - Folder external link updated, FolderExternalLinkDeleted - Folder external link deleted, BackupCompleted - Backup completed, BackupFailed - Backup failed, ScheduledBackupStarted - Scheduled backup started, ScheduledBackupCompleted - Scheduled backup completed, ScheduledBackupFailed - Scheduled backup failed, ScheduledBackupDeleted - Scheduled backup deleted, BackupCancelled - Backup cancelled, RestoreStarted - Restore started, RestoreCancelled - Restore cancelled, FormStartedToFill - Form started to fill, FormPartiallyFilled - Form partially filled, FormCompletelyFilled - Form completely filled, FormStopped - Form stopped, AgentCreated - AI agent created, AgentRenamed - AI agent renamed, AgentDeleted - AI agent deleted, AddedServerToAgent - MCP server added to AI agent, DeletedServerFromAgent - MCP server deleted from AI agent, RoomChangeOwner - Room change owner, DocumentsDefaultTemplatesSettingsUpdated - Documents default templates settings updated, PrivacyRoomKeyCreated - Private room encryption key created, PrivacyRoomKeyUpdated - Private room encryption key updated, PrivacyRoomKeyDeleted - Private room encryption key deleted, FileSavedButUserQuotaExceeded - File saved, user quota exceeded, FileNotSavedDueToUserQuota - File not saved due to user quota exceeded, FileSavedButRoomQuotaExceeded - File saved, room quota exceeded, FileNotSavedDueToRoomQuota - File not saved due to room quota exceeded, FileSavedButTenantQuotaExceeded - File saved, tenant quota exceeded, FileNotSavedDueToTenantQuota - File not saved due to tenant quota exceeded, DocumentsShowQuickActionsUpdated - Documents show quick actions updated, FileOpenedByDocumentBuilder - File opened by a document builder script, MetadataTemplateCreated - Metadata template created, MetadataTemplateUpdated - Metadata template updated, MetadataTemplateDeleted - Metadata template deleted, MetadataFieldCreated - Metadata field created, MetadataFieldUpdated - Metadata field updated, MetadataFieldDeleted - Metadata field deleted, MetadataTemplateAssigned - Metadata template assigned, MetadataTemplateUnassigned - Metadata template unassigned, MetadataValuesUpdated - Metadata values updated, MetadataCascadeStarted - Metadata cascade assignment started, LdapEnabled - Ldap enabled, LdapDisabled - Ldap disabled, LdapSync - LDAP synchronization completed, LanguageSettingsUpdated - Language settings updated, TimeZoneSettingsUpdated - Time zone settings updated, DnsSettingsUpdated - Dns settings updated, TrustedMailDomainSettingsUpdated - Trusted mail domain settings updated, PasswordStrengthSettingsUpdated - Password strength settings updated, TwoFactorAuthenticationSettingsUpdated - Two factor authentication settings updated, AdministratorMessageSettingsUpdated - Administrator message settings updated, DefaultStartPageSettingsUpdated - Default start page settings updated, ProductsListUpdated - Products list updated, AdministratorAdded - Administrator added, AdministratorOpenedFullAccess - Administrator opened full access, AdministratorDeleted - Administrator deleted, UsersOpenedProductAccess - Users opened product access, GroupsOpenedProductAccess - Groups opened product access, ProductAccessOpened - Product access opened, ProductAccessRestricted - Product access restricted, ProductAddedAdministrator - Product added administrator, ProductDeletedAdministrator - Product deleted administrator, GreetingSettingsUpdated - Greeting settings updated, TeamTemplateChanged - Team template changed, ColorThemeChanged - Color theme changed, OwnerSentChangeOwnerInstructions - Owner sent change owner instructions, OwnerUpdated - Owner updated, OwnerSentPortalDeactivationInstructions - Owner sent portal deactivation instructions, OwnerSentPortalDeleteInstructions - Owner sent portal delete instructions, PortalDeactivated - Portal deactivated, PortalDeleted - Portal deleted, LoginHistoryReportDownloaded - Login history report downloaded, AuditTrailReportDownloaded - Audit trail report downloaded, SSOEnabled - SSO enabled, SSODisabled - SSO disabled, PortalAccessSettingsUpdated - Portal access settings updated, CookieSettingsUpdated - Cookie settings updated, MailServiceSettingsUpdated - Mail service settings updated, CustomNavigationSettingsUpdated - Custom navigation settings updated, AuditSettingsUpdated - Audit settings updated, TwoFactorAuthenticationDisabled - Two factor authentication disabled, TwoFactorAuthenticationEnabledBySms - Two factor authentication enabled by sms, TwoFactorAuthenticationEnabledByTfaApp - Two factor authentication enabled by tfa app, PortalRenamed - Portal renamed, QuotaPerRoomChanged - Quota per room changed, QuotaPerRoomDisabled - Quota per room disabled, QuotaPerUserChanged - Quota per user changed, QuotaPerUserDisabled - Quota per user disabled, QuotaPerPortalChanged - Quota per portal changed, QuotaPerPortalDisabled - Quota per portal disabled, FormSubmit - Form submit, FormOpenedForFilling - Form opened for filling, CustomQuotaPerRoomDefault - Custom quota per room default, CustomQuotaPerRoomChanged - Custom quota per room changed, CustomQuotaPerRoomDisabled - Custom quota per room disabled, CustomQuotaPerUserDefault - Custom quota per user default, CustomQuotaPerUserChanged - Custom quota per user changed, CustomQuotaPerUserDisabled - Custom quota per user disabled, DevToolsAccessSettingsChanged - DevTools access settings changed, WebhookCreated - Webhook created, WebhookUpdated - Webhook updated, WebhookDeleted - Webhook deleted, ApiKeyCreated - Created api key, ApiKeyUpdated - Update api key, ApiKeyDeleted - Deleted User api key, CustomerWalletToppedUp - Customer wallet topped up, CustomerOperationPerformed - Customer operation performed, CustomerOperationsReportDownloaded - Customer operations report downloaded, CustomerWalletTopUpSettingsUpdated - Customer wallet top up settings updated, CustomerSubscriptionUpdated - Customer subscription updated, BannerSettingsChanged - Promotional banners visibility settings changed, CustomerWalletServicesSettingsUpdated - Customer wallet services settings updated, QuotaPerAiAgentChanged - Quota per AI agent changed, QuotaPerAiAgentDisabled - Quota per AI agent disabled, CustomQuotaPerAiAgentDefault - Custom quota per AI agent default, CustomQuotaPerAiAgentChanged - Custom quota per AI agent changed, CustomQuotaPerAiAgentDisabled - Custom quota per AI agent disabled, AIProviderCreated - AI provider created, AIProviderUpdated - AI provider updated, AIProviderDeleted - AI provider deleted, ServerCreated - MCP server created, ServerUpdated - MCP server updated, ServerEnabled - MCP server enabled, ServerDisabled - MCP server disabled, ServerDeleted - MCP server deleted, SetWebSearchSettings - WebSearch settings configured, ResetWebSearchSettings - WebSearch settings reset, SetVectorizationSettings - Vectorization settings configured, ResetVectorizationSettings - Vectorization settings reset, WebpluginUploaded - Webplugin uploaded, WebpluginUpdated - Webplugin updated, WebpluginDeleted - Webplugin deleted, WhiteLabelSettingsLogoTextUpdated - Whitelabel settings logo text updated, WhiteLabelSettingsLogosUpdated - Whitelabel settings logos updated, WhiteLabelCompanySettingsUpdated - Whitelabel company settings updated, WhiteLabelAdditionalSettingsUpdated - Whitelabel additional settings updated, WhiteLabelMailSettingsUpdated - Whitelabel mail settings updated, InvitationSettingsUpdated - Invitation settings updated, IPRestrictionsSettingsUpdated - IP restrictions settings updated, LoginSettingsUpdated - Login settings updated, AIDefaultProviderSet - AI default provider set, AIAccessEnabled - AI access enabled, AIAccessDisabled - AI access disabled, UserUpdatedAiSettings - User AI settings updated, SubscriptionBalanceMovedToWallet - Subscription balance moved to wallet, DocsCloudConfigUpdated - Docs Cloud config updated, DocsCloudQuotaReportDownloaded - Docs Cloud quota report downloaded, AiProfileCreated - AI model profile created, AiProfileUpdated - AI model profile updated, AiProfileDeleted - AI model profile deleted, AiProfileAssigned - AI model profile assigned to action, AiProfileUnassigned - AI model profile unassigned from action, AiAgentProfileAssigned - AI model profile assigned to AI agent action, UpdatedServerOfAgent - MCP server of AI agent updated, PortalBlocked - Portal blocked, PortalUnblocked - Portal unblocked, CustomerServiceLimitCreated - Service spending limit created, CustomerServiceLimitUpdated - Service spending limit updated, CustomerServiceLimitsSet - Personal service spending limits set, CustomerServiceLimitsDisabled - Personal service spending limits disabled, CustomerServiceLimitDeleted - Service spending limit deleted, WebhookRetried - Webhook delivery retried, AppEnabled - App enabled, AppDisabled - App disabled, RoomsLinkedToAiProject - Rooms linked to AI project, RoomsUnlinkedFromAiProject - Rooms unlinked from AI project, AiProjectProfileAssigned - AI project model changed, AiByokKeySet - AI model BYOK key set, AiByokKeyDeleted - AI model BYOK key deleted, AiDocumentAgentSettingsUpdated - AI document agent settings updated, CustomerPromoCodeApplied - Promo code applied, ContactAdminMailSent - Contact admin mail sent, RoomInviteLinkUsed - Room invite link used, UserCreatedAndAddedToRoom - User created and added to room, GuestCreatedAndAddedToRoom - Guest created and added to room, ContactSalesMailSent - Contact sales mail sent, SuspiciousLoginDetected - Suspicious login detected, CreateClient - Create client, UpdateClient - Update client, RegenerateSecret - Regenerate secret, DeleteClient - Delete client, ChangeClientActivation - Change client activation, ChangeClientVisibility - Change client visibility, RevokeUserClient - Revoke user client, GenerateAuthorizationCodeToken - Generate authorization code token, GeneratePersonalAccessToken - Generate personal access token, None - None]"
+            "description": "[LoginSuccess - Login success, LoginSuccessViaSocialAccount - Login success via social account, LoginFailInvalidCombination - Login fail invalid combination, LoginFailSocialAccountNotFound - Login fail social account not found, LoginFailDisabledProfile - Login fail disabled profile, LoginFail - Login fail, Logout - Logout, LoginSuccessViaSms - Login success via sms, LoginFailViaSms - Login fail via sms, LoginFailIpSecurity - Login fail ip security, LoginSuccessViaApi - Login success via api, LoginSuccessViaSocialApp - Login success via social app, LoginSuccessViaApiSms - Login success via api sms, LoginFailViaApi - Login fail via api, LoginFailViaApiSms - Login fail via api sms, LoginSuccessViaSSO - Login success via SSO, SessionStarted - Session started, SessionCompleted - Session completed, LoginFailViaSSO - Login fail via SSO, LoginSuccessViaApiSocialAccount - Login success via api social account, LoginFailViaApiSocialAccount - Login fail via api social account, LoginSuccesViaTfaApp - Login succes via tfa app, LoginFailViaTfaApp - Login fail via Tfa app, LoginFailBruteForce - Login fail brute force, LoginSuccessViaApiTfa - Login success via api tfa, LoginFailViaApiTfa - Login fail via api tfa, LoginFailRecaptcha - Login fail recaptcha, AuthLinkActivated - Authorization link activated, LoginSuccessViaOAuth - Login success via OAuth 2.0, LoginSuccessViaPassword - Login success via login and password, UserCreated - User created, GuestCreated - Guest created, UserCreatedViaInvite - User created via invite, GuestCreatedViaInvite - Guest created via invite, UserActivated - User activated, GuestActivated - Guest activated, UserUpdated - User updated, UserUpdatedLanguage - User updated language, UserAddedAvatar - User added avatar, UserDeletedAvatar - User deleted avatar, UserUpdatedAvatarThumbnails - User updated avatar thumbnails, UserLinkedSocialAccount - User linked social account, UserUnlinkedSocialAccount - User unlinked social account, UserSentActivationInstructions - User sent activation instructions, UserSentEmailChangeInstructions - User sent email change instructions, UserSentPasswordChangeInstructions - User sent password change instructions, UserSentDeleteInstructions - User sent delete instructions, UserUpdatedPassword - User updated password, UserDeleted - User deleted, UsersUpdatedType - Users updated type, UsersUpdatedStatus - Users updated status, UsersSentActivationInstructions - Users sent activation instructions, UsersDeleted - Users deleted, SentInviteInstructions - Sent invite instructions, UserImported - User imported, GuestImported - Guest imported, GroupCreated - Group created, GroupUpdated - Group updated, GroupDeleted - Group deleted, UserUpdatedMobileNumber - User updated mobile number, UserDataReassigns - User data reassigns, UserDataRemoving - User data removing, UserConnectedTfaApp - User connected tfa app, UserDisconnectedTfaApp - User disconnected tfa app, UserLogoutActiveConnections - User logout active connections, UserLogoutActiveConnection - User logout active connection, UserLogoutActiveConnectionsForUser - User logout active connections for user, SendJoinInvite - Send join invite, FileCreated - File created, FileRenamed - File renamed, FileUpdated - File updated, FileCreatedVersion - File created version, FileDeletedVersion - File deleted version, FileUpdatedRevisionComment - File updated revision comment, FileLocked - File locked, FileUnlocked - File unlocked, FileUpdatedAccess - File updated access, FileDownloaded - File downloaded, FileDownloadedAs - File downloaded as, FileUploaded - File uploaded, FileImported - File imported, FileCopied - File copied, FileCopiedWithOverwriting - File copied with overwriting, FileMoved - File moved, FileMovedWithOverwriting - File moved with overwriting, FileMovedToTrash - File moved to trash, FileDeleted - File deleted, FolderCreated - Folder created, FolderRenamed - Folder renamed, FolderUpdatedAccess - Folder updated access, FolderCopied - Folder copied, FolderCopiedWithOverwriting - Folder copied with overwriting, FolderMoved - Folder moved, FolderMovedWithOverwriting - Folder moved with overwriting, FolderMovedToTrash - Folder moved to trash, FolderDeleted - Folder deleted, ThirdPartyCreated - ThirdParty created, ThirdPartyUpdated - ThirdParty updated, ThirdPartyDeleted - ThirdParty deleted, DocumentsThirdPartySettingsUpdated - Documents ThirdParty settings updated, DocumentsOverwritingSettingsUpdated - Documents overwriting settings updated, DocumentsUploadingFormatsSettingsUpdated - Documents uploading formats settings updated, UserFileUpdated - User file updated, FileConverted - File converted, FileSendAccessLink - File send access link, DocumentServiceLocationSetting - Document service location setting, AuthorizationKeysSetting - Authorization keys setting, FullTextSearchSetting - Full text search setting, StartTransferSetting - Start transfer setting, BackupStarted - Backup started, LicenseKeyUploaded - License key uploaded, FileChangeOwner - File change owner, FileRestoreVersion - File restore version, DocumentSendToSign - Document send to sign, DocumentSignComplete - Document sign complete, UserUpdatedEmail - User updated email, DocumentsStoreForcesave - Documents store forcesave, DocumentsForcesave - Documents forcesave, StartStorageEncryption - Start storage encryption, StartStorageDecryption - Start storage decryption, FileOpenedForChange - File opened for change, FileMarkedAsFavorite - File marked as favorite, FileRemovedFromFavorite - File removed from favorite, FolderDownloaded - Folder downloaded, FileRemovedFromList - File removed from list, FolderRemovedFromList - Folder removed from list, FileExternalLinkAccessUpdated - File external link access updated, TrashEmptied - Trash emptied, FileRevisionDownloaded - File revision downloaded, FileMarkedAsRead - File marked as read, FileReaded - File readed, FolderMarkedAsRead - Folder marked as read, FolderUpdatedAccessFor - Folder updated access for, FileUpdatedAccessFor - File updated access for, DocumentsExternalShareSettingsUpdated - Documents external share settings updated, RoomCreated - Room created, RoomRenamed - Room renamed, RoomArchived - Room archived, RoomUnarchived - Room unarchived, RoomDeleted - Room deleted, RoomUpdateAccessForUser - Room update access for user, TagCreated - Tag created, TagsDeleted - Tags deleted, AddedRoomTags - Added room tags, DeletedRoomTags - Deleted room tags, RoomLogoCreated - Room logo created, RoomLogoDeleted - Room logo deleted, RoomInvitationLinkUpdated - Room invitation link updated, DocumentsKeepNewFileNameSettingsUpdated - Documents keep new file name settings updated, RoomRemoveUser - Room remove user, RoomCreateUser - Room create user, RoomInvitationLinkCreated - Room invitation link created, RoomInvitationLinkDeleted - Room invitation link deleted, RoomExternalLinkCreated - Room external link created, RoomExternalLinkUpdated - Room external link updated, RoomExternalLinkDeleted - Room external link deleted, FileExternalLinkCreated - File external link created, FileExternalLinkUpdated - File external link updated, FileExternalLinkDeleted - File external link deleted, RoomGroupAdded - Room group added, RoomUpdateAccessForGroup - Room update access for group, RoomGroupRemove - Room group remove, RoomExternalLinkRevoked - Room external link revoked, RoomExternalLinkRenamed - Room external link renamed, FileUploadedWithOverwriting - File uploaded with overwriting, RoomCopied - Room copied, DocumentsDisplayFileExtensionUpdated - Documents display file extension updated, RoomColorChanged - Room color changed, RoomCoverChanged - Room cover changed, RoomIndexingChanged - Room indexing changed, RoomDenyDownloadChanged - Room deny download changed, RoomIndexExportSaved - Room index export saved, FolderIndexChanged - Folder index changed, FolderIndexReordered - Folder index reordered, RoomDenyDownloadEnabled - Room deny download enabled, RoomDenyDownloadDisabled - Room deny download disabled, FileIndexChanged - File index changed, RoomWatermarkSet - Room watermark set, RoomWatermarkDisabled - Room watermark disabled, RoomIndexingEnabled - Room index export saved, RoomIndexingDisabled - Room indexing disabled, RoomLifeTimeSet - Room life time set, RoomLifeTimeDisabled - Room life time disabled, RoomInviteResend - Room invite resend, FileVersionRemoved - File version deleted, FileCustomFilterEnabled - File custom filter enabled, FileCustomFilterDisabled - File custom filter disabled, FolderExternalLinkCreated - Folder external link created, FolderExternalLinkUpdated - Folder external link updated, FolderExternalLinkDeleted - Folder external link deleted, BackupCompleted - Backup completed, BackupFailed - Backup failed, ScheduledBackupStarted - Scheduled backup started, ScheduledBackupCompleted - Scheduled backup completed, ScheduledBackupFailed - Scheduled backup failed, ScheduledBackupDeleted - Scheduled backup deleted, BackupCancelled - Backup cancelled, RestoreStarted - Restore started, RestoreCancelled - Restore cancelled, FormStartedToFill - Form started to fill, FormPartiallyFilled - Form partially filled, FormCompletelyFilled - Form completely filled, FormStopped - Form stopped, AgentCreated - AI agent created, AgentRenamed - AI agent renamed, AgentDeleted - AI agent deleted, AddedServerToAgent - MCP server added to AI agent, DeletedServerFromAgent - MCP server deleted from AI agent, RoomChangeOwner - Room change owner, DocumentsDefaultTemplatesSettingsUpdated - Documents default templates settings updated, PrivacyRoomKeyCreated - Private room encryption key created, PrivacyRoomKeyUpdated - Private room encryption key updated, PrivacyRoomKeyDeleted - Private room encryption key deleted, FileSavedButUserQuotaExceeded - File saved, user quota exceeded, FileNotSavedDueToUserQuota - File not saved due to user quota exceeded, FileSavedButRoomQuotaExceeded - File saved, room quota exceeded, FileNotSavedDueToRoomQuota - File not saved due to room quota exceeded, FileSavedButTenantQuotaExceeded - File saved, tenant quota exceeded, FileNotSavedDueToTenantQuota - File not saved due to tenant quota exceeded, DocumentsShowQuickActionsUpdated - Documents show quick actions updated, FileOpenedByDocumentBuilder - File opened by a document builder script, DocumentsDeepLinkSettingsUpdated - Documents deep link settings updated, MetadataTemplateCreated - Metadata template created, MetadataTemplateUpdated - Metadata template updated, MetadataTemplateDeleted - Metadata template deleted, MetadataFieldCreated - Metadata field created, MetadataFieldUpdated - Metadata field updated, MetadataFieldDeleted - Metadata field deleted, MetadataTemplateAssigned - Metadata template assigned, MetadataTemplateUnassigned - Metadata template unassigned, MetadataValuesUpdated - Metadata values updated, MetadataCascadeStarted - Metadata cascade assignment started, LdapEnabled - Ldap enabled, LdapDisabled - Ldap disabled, LdapSync - LDAP synchronization completed, LanguageSettingsUpdated - Language settings updated, TimeZoneSettingsUpdated - Time zone settings updated, DnsSettingsUpdated - Dns settings updated, TrustedMailDomainSettingsUpdated - Trusted mail domain settings updated, PasswordStrengthSettingsUpdated - Password strength settings updated, TwoFactorAuthenticationSettingsUpdated - Two factor authentication settings updated, AdministratorMessageSettingsUpdated - Administrator message settings updated, DefaultStartPageSettingsUpdated - Default start page settings updated, ProductsListUpdated - Products list updated, AdministratorAdded - Administrator added, AdministratorOpenedFullAccess - Administrator opened full access, AdministratorDeleted - Administrator deleted, UsersOpenedProductAccess - Users opened product access, GroupsOpenedProductAccess - Groups opened product access, ProductAccessOpened - Product access opened, ProductAccessRestricted - Product access restricted, ProductAddedAdministrator - Product added administrator, ProductDeletedAdministrator - Product deleted administrator, GreetingSettingsUpdated - Greeting settings updated, TeamTemplateChanged - Team template changed, ColorThemeChanged - Color theme changed, OwnerSentChangeOwnerInstructions - Owner sent change owner instructions, OwnerUpdated - Owner updated, OwnerSentPortalDeactivationInstructions - Owner sent portal deactivation instructions, OwnerSentPortalDeleteInstructions - Owner sent portal delete instructions, PortalDeactivated - Portal deactivated, PortalDeleted - Portal deleted, LoginHistoryReportDownloaded - Login history report downloaded, AuditTrailReportDownloaded - Audit trail report downloaded, SSOEnabled - SSO enabled, SSODisabled - SSO disabled, PortalAccessSettingsUpdated - Portal access settings updated, CookieSettingsUpdated - Cookie settings updated, MailServiceSettingsUpdated - Mail service settings updated, CustomNavigationSettingsUpdated - Custom navigation settings updated, AuditSettingsUpdated - Audit settings updated, TwoFactorAuthenticationDisabled - Two factor authentication disabled, TwoFactorAuthenticationEnabledBySms - Two factor authentication enabled by sms, TwoFactorAuthenticationEnabledByTfaApp - Two factor authentication enabled by tfa app, PortalRenamed - Portal renamed, QuotaPerRoomChanged - Quota per room changed, QuotaPerRoomDisabled - Quota per room disabled, QuotaPerUserChanged - Quota per user changed, QuotaPerUserDisabled - Quota per user disabled, QuotaPerPortalChanged - Quota per portal changed, QuotaPerPortalDisabled - Quota per portal disabled, FormSubmit - Form submit, FormOpenedForFilling - Form opened for filling, CustomQuotaPerRoomDefault - Custom quota per room default, CustomQuotaPerRoomChanged - Custom quota per room changed, CustomQuotaPerRoomDisabled - Custom quota per room disabled, CustomQuotaPerUserDefault - Custom quota per user default, CustomQuotaPerUserChanged - Custom quota per user changed, CustomQuotaPerUserDisabled - Custom quota per user disabled, DevToolsAccessSettingsChanged - DevTools access settings changed, WebhookCreated - Webhook created, WebhookUpdated - Webhook updated, WebhookDeleted - Webhook deleted, ApiKeyCreated - Created api key, ApiKeyUpdated - Update api key, ApiKeyDeleted - Deleted User api key, CustomerWalletToppedUp - Customer wallet topped up, CustomerOperationPerformed - Customer operation performed, CustomerOperationsReportDownloaded - Customer operations report downloaded, CustomerWalletTopUpSettingsUpdated - Customer wallet top up settings updated, CustomerSubscriptionUpdated - Customer subscription updated, BannerSettingsChanged - Promotional banners visibility settings changed, CustomerWalletServicesSettingsUpdated - Customer wallet services settings updated, QuotaPerAiAgentChanged - Quota per AI agent changed, QuotaPerAiAgentDisabled - Quota per AI agent disabled, CustomQuotaPerAiAgentDefault - Custom quota per AI agent default, CustomQuotaPerAiAgentChanged - Custom quota per AI agent changed, CustomQuotaPerAiAgentDisabled - Custom quota per AI agent disabled, AIProviderCreated - AI provider created, AIProviderUpdated - AI provider updated, AIProviderDeleted - AI provider deleted, ServerCreated - MCP server created, ServerUpdated - MCP server updated, ServerEnabled - MCP server enabled, ServerDisabled - MCP server disabled, ServerDeleted - MCP server deleted, SetWebSearchSettings - WebSearch settings configured, ResetWebSearchSettings - WebSearch settings reset, SetVectorizationSettings - Vectorization settings configured, ResetVectorizationSettings - Vectorization settings reset, WebpluginUploaded - Webplugin uploaded, WebpluginUpdated - Webplugin updated, WebpluginDeleted - Webplugin deleted, WhiteLabelSettingsLogoTextUpdated - Whitelabel settings logo text updated, WhiteLabelSettingsLogosUpdated - Whitelabel settings logos updated, WhiteLabelCompanySettingsUpdated - Whitelabel company settings updated, WhiteLabelAdditionalSettingsUpdated - Whitelabel additional settings updated, WhiteLabelMailSettingsUpdated - Whitelabel mail settings updated, InvitationSettingsUpdated - Invitation settings updated, IPRestrictionsSettingsUpdated - IP restrictions settings updated, LoginSettingsUpdated - Login settings updated, AIDefaultProviderSet - AI default provider set, AIAccessEnabled - AI access enabled, AIAccessDisabled - AI access disabled, UserUpdatedAiSettings - User AI settings updated, SubscriptionBalanceMovedToWallet - Subscription balance moved to wallet, DocsCloudConfigUpdated - Docs Cloud config updated, DocsCloudQuotaReportDownloaded - Docs Cloud quota report downloaded, AiProfileCreated - AI model profile created, AiProfileUpdated - AI model profile updated, AiProfileDeleted - AI model profile deleted, AiProfileAssigned - AI model profile assigned to action, AiProfileUnassigned - AI model profile unassigned from action, AiAgentProfileAssigned - AI model profile assigned to AI agent action, UpdatedServerOfAgent - MCP server of AI agent updated, PortalBlocked - Portal blocked, PortalUnblocked - Portal unblocked, CustomerServiceLimitCreated - Service spending limit created, CustomerServiceLimitUpdated - Service spending limit updated, CustomerServiceLimitsSet - Personal service spending limits set, CustomerServiceLimitsDisabled - Personal service spending limits disabled, CustomerServiceLimitDeleted - Service spending limit deleted, WebhookRetried - Webhook delivery retried, AppEnabled - App enabled, AppDisabled - App disabled, RoomsLinkedToAiProject - Rooms linked to AI project, RoomsUnlinkedFromAiProject - Rooms unlinked from AI project, AiProjectProfileAssigned - AI project model changed, AiByokKeySet - AI model BYOK key set, AiByokKeyDeleted - AI model BYOK key deleted, AiDocumentAgentSettingsUpdated - AI document agent settings updated, CustomerPromoCodeApplied - Promo code applied, PersonalWebPluginUpdated - Personal web plugin of a user updated, PersonalWebPluginDeleted - Personal web plugin of a user deleted, ContactAdminMailSent - Contact admin mail sent, RoomInviteLinkUsed - Room invite link used, UserCreatedAndAddedToRoom - User created and added to room, GuestCreatedAndAddedToRoom - Guest created and added to room, ContactSalesMailSent - Contact sales mail sent, SuspiciousLoginDetected - Suspicious login detected, CreateClient - Create client, UpdateClient - Update client, RegenerateSecret - Regenerate secret, DeleteClient - Delete client, ChangeClientActivation - Change client activation, ChangeClientVisibility - Change client visibility, RevokeUserClient - Revoke user client, GenerateAuthorizationCodeToken - Generate authorization code token, GeneratePersonalAccessToken - Generate personal access token, None - None]"
           },
           {
             "examples": [
@@ -40863,6 +41487,7 @@
               5163,
               5164,
               5165,
+              5166,
               5201,
               5202,
               5203,
@@ -40871,6 +41496,7 @@
               5206,
               5207,
               5208,
+              5209,
               5300,
               5301,
               5302,
@@ -41011,6 +41637,8 @@
               6125,
               6126,
               6127,
+              6130,
+              6131,
               7000,
               7001,
               7002,
@@ -41029,7 +41657,7 @@
               -1
             ],
             "type": "integer",
-            "description": "[1000 - Login success, 1001 - Login success via social account, 1002 - Login fail invalid combination, 1003 - Login fail social account not found, 1004 - Login fail disabled profile, 1005 - Login fail, 1006 - Logout, 1007 - Login success via sms, 1008 - Login fail via sms, 1009 - Login fail ip security, 1010 - Login success via api, 1011 - Login success via social app, 1012 - Login success via api sms, 1013 - Login fail via api, 1014 - Login fail via api sms, 1015 - Login success via SSO, 1016 - Session started, 1017 - Session completed, 1018 - Login fail via SSO, 1019 - Login success via api social account, 1020 - Login fail via api social account, 1021 - Login succes via tfa app, 1022 - Login fail via Tfa app, 1023 - Login fail brute force, 1024 - Login success via api tfa, 1025 - Login fail via api tfa, 1026 - Login fail recaptcha, 1027 - Authorization link activated, 1028 - Login success via OAuth 2.0, 1029 - Login success via login and password, 4000 - User created, 4001 - Guest created, 4002 - User created via invite, 4003 - Guest created via invite, 4004 - User activated, 4005 - Guest activated, 4006 - User updated, 4007 - User updated language, 4008 - User added avatar, 4009 - User deleted avatar, 4010 - User updated avatar thumbnails, 4011 - User linked social account, 4012 - User unlinked social account, 4013 - User sent activation instructions, 4014 - User sent email change instructions, 4015 - User sent password change instructions, 4016 - User sent delete instructions, 4017 - User updated password, 4018 - User deleted, 4019 - Users updated type, 4020 - Users updated status, 4021 - Users sent activation instructions, 4022 - Users deleted, 4023 - Sent invite instructions, 4024 - User imported, 4025 - Guest imported, 4026 - Group created, 4027 - Group updated, 4028 - Group deleted, 4029 - User updated mobile number, 4030 - User data reassigns, 4031 - User data removing, 4032 - User connected tfa app, 4033 - User disconnected tfa app, 4034 - User logout active connections, 4035 - User logout active connection, 4036 - User logout active connections for user, 4037 - Send join invite, 5000 - File created, 5001 - File renamed, 5002 - File updated, 5003 - File created version, 5004 - File deleted version, 5005 - File updated revision comment, 5006 - File locked, 5007 - File unlocked, 5008 - File updated access, 5009 - File downloaded, 5010 - File downloaded as, 5011 - File uploaded, 5012 - File imported, 5013 - File copied, 5014 - File copied with overwriting, 5015 - File moved, 5016 - File moved with overwriting, 5017 - File moved to trash, 5018 - File deleted, 5019 - Folder created, 5020 - Folder renamed, 5021 - Folder updated access, 5022 - Folder copied, 5023 - Folder copied with overwriting, 5024 - Folder moved, 5025 - Folder moved with overwriting, 5026 - Folder moved to trash, 5027 - Folder deleted, 5028 - ThirdParty created, 5029 - ThirdParty updated, 5030 - ThirdParty deleted, 5031 - Documents ThirdParty settings updated, 5032 - Documents overwriting settings updated, 5033 - Documents uploading formats settings updated, 5034 - User file updated, 5035 - File converted, 5036 - File send access link, 5037 - Document service location setting, 5038 - Authorization keys setting, 5039 - Full text search setting, 5040 - Start transfer setting, 5041 - Backup started, 5042 - License key uploaded, 5043 - File change owner, 5044 - File restore version, 5045 - Document send to sign, 5046 - Document sign complete, 5047 - User updated email, 5048 - Documents store forcesave, 5049 - Documents forcesave, 5050 - Start storage encryption, 5053 - Start storage decryption, 5054 - File opened for change, 5055 - File marked as favorite, 5056 - File removed from favorite, 5057 - Folder downloaded, 5058 - File removed from list, 5059 - Folder removed from list, 5060 - File external link access updated, 5061 - Trash emptied, 5062 - File revision downloaded, 5063 - File marked as read, 5064 - File readed, 5065 - Folder marked as read, 5066 - Folder updated access for, 5068 - File updated access for, 5069 - Documents external share settings updated, 5070 - Room created, 5071 - Room renamed, 5072 - Room archived, 5073 - Room unarchived, 5074 - Room deleted, 5075 - Room update access for user, 5076 - Tag created, 5077 - Tags deleted, 5078 - Added room tags, 5079 - Deleted room tags, 5080 - Room logo created, 5081 - Room logo deleted, 5082 - Room invitation link updated, 5083 - Documents keep new file name settings updated, 5084 - Room remove user, 5085 - Room create user, 5086 - Room invitation link created, 5087 - Room invitation link deleted, 5088 - Room external link created, 5089 - Room external link updated, 5090 - Room external link deleted, 5091 - File external link created, 5092 - File external link updated, 5093 - File external link deleted, 5094 - Room group added, 5095 - Room update access for group, 5096 - Room group remove, 5097 - Room external link revoked, 5098 - Room external link renamed, 5099 - File uploaded with overwriting, 5100 - Room copied, 5101 - Documents display file extension updated, 5102 - Room color changed, 5103 - Room cover changed, 5104 - Room indexing changed, 5105 - Room deny download changed, 5106 - Room index export saved, 5107 - Folder index changed, 5108 - Folder index reordered, 5109 - Room deny download enabled, 5110 - Room deny download disabled, 5111 - File index changed, 5112 - Room watermark set, 5113 - Room watermark disabled, 5114 - Room index export saved, 5115 - Room indexing disabled, 5116 - Room life time set, 5117 - Room life time disabled, 5118 - Room invite resend, 5119 - File version deleted, 5120 - File custom filter enabled, 5121 - File custom filter disabled, 5122 - Folder external link created, 5123 - Folder external link updated, 5124 - Folder external link deleted, 5125 - Backup completed, 5126 - Backup failed, 5127 - Scheduled backup started, 5128 - Scheduled backup completed, 5129 - Scheduled backup failed, 5130 - Scheduled backup deleted, 5131 - Backup cancelled, 5132 - Restore started, 5133 - Restore cancelled, 5150 - Form started to fill, 5151 - Form partially filled, 5152 - Form completely filled, 5153 - Form stopped, 5154 - AI agent created, 5155 - AI agent renamed, 5156 - AI agent deleted, 5157 - MCP server added to AI agent, 5158 - MCP server deleted from AI agent, 5159 - Room change owner, 5160 - Documents default templates settings updated, 5161 - Private room encryption key created, 5162 - Private room encryption key updated, 5163 - Private room encryption key deleted, 5201 - File saved, user quota exceeded, 5202 - File not saved due to user quota exceeded, 5203 - File saved, room quota exceeded, 5204 - File not saved due to room quota exceeded, 5205 - File saved, tenant quota exceeded, 5206 - File not saved due to tenant quota exceeded, 5207 - Documents show quick actions updated, 5208 - File opened by a document builder script, 5300 - Metadata template created, 5301 - Metadata template updated, 5302 - Metadata template deleted, 5303 - Metadata field created, 5304 - Metadata field updated, 5305 - Metadata field deleted, 5306 - Metadata template assigned, 5307 - Metadata template unassigned, 5308 - Metadata values updated, 5309 - Metadata cascade assignment started, 5501 - Ldap enabled, 5502 - Ldap disabled, 5503 - LDAP synchronization completed, 6000 - Language settings updated, 6001 - Time zone settings updated, 6002 - Dns settings updated, 6003 - Trusted mail domain settings updated, 6004 - Password strength settings updated, 6005 - Two factor authentication settings updated, 6006 - Administrator message settings updated, 6007 - Default start page settings updated, 6008 - Products list updated, 6009 - Administrator added, 6010 - Administrator opened full access, 6011 - Administrator deleted, 6012 - Users opened product access, 6013 - Groups opened product access, 6014 - Product access opened, 6015 - Product access restricted, 6016 - Product added administrator, 6017 - Product deleted administrator, 6018 - Greeting settings updated, 6019 - Team template changed, 6020 - Color theme changed, 6021 - Owner sent change owner instructions, 6022 - Owner updated, 6023 - Owner sent portal deactivation instructions, 6024 - Owner sent portal delete instructions, 6025 - Portal deactivated, 6026 - Portal deleted, 6027 - Login history report downloaded, 6028 - Audit trail report downloaded, 6029 - SSO enabled, 6030 - SSO disabled, 6031 - Portal access settings updated, 6032 - Cookie settings updated, 6033 - Mail service settings updated, 6034 - Custom navigation settings updated, 6035 - Audit settings updated, 6036 - Two factor authentication disabled, 6037 - Two factor authentication enabled by sms, 6038 - Two factor authentication enabled by tfa app, 6039 - Portal renamed, 6040 - Quota per room changed, 6041 - Quota per room disabled, 6042 - Quota per user changed, 6043 - Quota per user disabled, 6044 - Quota per portal changed, 6045 - Quota per portal disabled, 6046 - Form submit, 6047 - Form opened for filling, 6048 - Custom quota per room default, 6049 - Custom quota per room changed, 6050 - Custom quota per room disabled, 6051 - Custom quota per user default, 6052 - Custom quota per user changed, 6053 - Custom quota per user disabled, 6054 - DevTools access settings changed, 6055 - Webhook created, 6056 - Webhook updated, 6057 - Webhook deleted, 6058 - Created api key, 6059 - Update api key, 6060 - Deleted User api key, 6061 - Customer wallet topped up, 6062 - Customer operation performed, 6063 - Customer operations report downloaded, 6064 - Customer wallet top up settings updated, 6065 - Customer subscription updated, 6066 - Promotional banners visibility settings changed, 6067 - Customer wallet services settings updated, 6068 - Quota per AI agent changed, 6069 - Quota per AI agent disabled, 6070 - Custom quota per AI agent default, 6071 - Custom quota per AI agent changed, 6072 - Custom quota per AI agent disabled, 6073 - AI provider created, 6074 - AI provider updated, 6075 - AI provider deleted, 6076 - MCP server created, 6077 - MCP server updated, 6078 - MCP server enabled, 6079 - MCP server disabled, 6080 - MCP server deleted, 6081 - WebSearch settings configured, 6082 - WebSearch settings reset, 6083 - Vectorization settings configured, 6084 - Vectorization settings reset, 6085 - Webplugin uploaded, 6086 - Webplugin updated, 6087 - Webplugin deleted, 6088 - Whitelabel settings logo text updated, 6089 - Whitelabel settings logos updated, 6090 - Whitelabel company settings updated, 6091 - Whitelabel additional settings updated, 6092 - Whitelabel mail settings updated, 6093 - Invitation settings updated, 6094 - IP restrictions settings updated, 6095 - Login settings updated, 6096 - AI default provider set, 6097 - AI access enabled, 6098 - AI access disabled, 6099 - User AI settings updated, 6100 - Subscription balance moved to wallet, 6101 - Docs Cloud config updated, 6102 - Docs Cloud quota report downloaded, 6103 - AI model profile created, 6104 - AI model profile updated, 6105 - AI model profile deleted, 6106 - AI model profile assigned to action, 6107 - AI model profile unassigned from action, 6108 - AI model profile assigned to AI agent action, 6109 - MCP server of AI agent updated, 6110 - Portal blocked, 6111 - Portal unblocked, 6112 - Service spending limit created, 6113 - Service spending limit updated, 6114 - Personal service spending limits set, 6115 - Personal service spending limits disabled, 6116 - Service spending limit deleted, 6117 - Webhook delivery retried, 6119 - App enabled, 6120 - App disabled, 6121 - Rooms linked to AI project, 6122 - Rooms unlinked from AI project, 6123 - AI project model changed, 6124 - AI model BYOK key set, 6125 - AI model BYOK key deleted, 6126 - AI document agent settings updated, 6127 - Promo code applied, 7000 - Contact admin mail sent, 7001 - Room invite link used, 7002 - User created and added to room, 7003 - Guest created and added to room, 7004 - Contact sales mail sent, 7005 - Suspicious login detected, 9901 - Create client, 9902 - Update client, 9903 - Regenerate secret, 9904 - Delete client, 9905 - Change client activation, 9906 - Change client visibility, 9907 - Revoke user client, 9908 - Generate authorization code token, 9909 - Generate personal access token, -1 - None]",
+            "description": "[1000 - Login success, 1001 - Login success via social account, 1002 - Login fail invalid combination, 1003 - Login fail social account not found, 1004 - Login fail disabled profile, 1005 - Login fail, 1006 - Logout, 1007 - Login success via sms, 1008 - Login fail via sms, 1009 - Login fail ip security, 1010 - Login success via api, 1011 - Login success via social app, 1012 - Login success via api sms, 1013 - Login fail via api, 1014 - Login fail via api sms, 1015 - Login success via SSO, 1016 - Session started, 1017 - Session completed, 1018 - Login fail via SSO, 1019 - Login success via api social account, 1020 - Login fail via api social account, 1021 - Login succes via tfa app, 1022 - Login fail via Tfa app, 1023 - Login fail brute force, 1024 - Login success via api tfa, 1025 - Login fail via api tfa, 1026 - Login fail recaptcha, 1027 - Authorization link activated, 1028 - Login success via OAuth 2.0, 1029 - Login success via login and password, 4000 - User created, 4001 - Guest created, 4002 - User created via invite, 4003 - Guest created via invite, 4004 - User activated, 4005 - Guest activated, 4006 - User updated, 4007 - User updated language, 4008 - User added avatar, 4009 - User deleted avatar, 4010 - User updated avatar thumbnails, 4011 - User linked social account, 4012 - User unlinked social account, 4013 - User sent activation instructions, 4014 - User sent email change instructions, 4015 - User sent password change instructions, 4016 - User sent delete instructions, 4017 - User updated password, 4018 - User deleted, 4019 - Users updated type, 4020 - Users updated status, 4021 - Users sent activation instructions, 4022 - Users deleted, 4023 - Sent invite instructions, 4024 - User imported, 4025 - Guest imported, 4026 - Group created, 4027 - Group updated, 4028 - Group deleted, 4029 - User updated mobile number, 4030 - User data reassigns, 4031 - User data removing, 4032 - User connected tfa app, 4033 - User disconnected tfa app, 4034 - User logout active connections, 4035 - User logout active connection, 4036 - User logout active connections for user, 4037 - Send join invite, 5000 - File created, 5001 - File renamed, 5002 - File updated, 5003 - File created version, 5004 - File deleted version, 5005 - File updated revision comment, 5006 - File locked, 5007 - File unlocked, 5008 - File updated access, 5009 - File downloaded, 5010 - File downloaded as, 5011 - File uploaded, 5012 - File imported, 5013 - File copied, 5014 - File copied with overwriting, 5015 - File moved, 5016 - File moved with overwriting, 5017 - File moved to trash, 5018 - File deleted, 5019 - Folder created, 5020 - Folder renamed, 5021 - Folder updated access, 5022 - Folder copied, 5023 - Folder copied with overwriting, 5024 - Folder moved, 5025 - Folder moved with overwriting, 5026 - Folder moved to trash, 5027 - Folder deleted, 5028 - ThirdParty created, 5029 - ThirdParty updated, 5030 - ThirdParty deleted, 5031 - Documents ThirdParty settings updated, 5032 - Documents overwriting settings updated, 5033 - Documents uploading formats settings updated, 5034 - User file updated, 5035 - File converted, 5036 - File send access link, 5037 - Document service location setting, 5038 - Authorization keys setting, 5039 - Full text search setting, 5040 - Start transfer setting, 5041 - Backup started, 5042 - License key uploaded, 5043 - File change owner, 5044 - File restore version, 5045 - Document send to sign, 5046 - Document sign complete, 5047 - User updated email, 5048 - Documents store forcesave, 5049 - Documents forcesave, 5050 - Start storage encryption, 5053 - Start storage decryption, 5054 - File opened for change, 5055 - File marked as favorite, 5056 - File removed from favorite, 5057 - Folder downloaded, 5058 - File removed from list, 5059 - Folder removed from list, 5060 - File external link access updated, 5061 - Trash emptied, 5062 - File revision downloaded, 5063 - File marked as read, 5064 - File readed, 5065 - Folder marked as read, 5066 - Folder updated access for, 5068 - File updated access for, 5069 - Documents external share settings updated, 5070 - Room created, 5071 - Room renamed, 5072 - Room archived, 5073 - Room unarchived, 5074 - Room deleted, 5075 - Room update access for user, 5076 - Tag created, 5077 - Tags deleted, 5078 - Added room tags, 5079 - Deleted room tags, 5080 - Room logo created, 5081 - Room logo deleted, 5082 - Room invitation link updated, 5083 - Documents keep new file name settings updated, 5084 - Room remove user, 5085 - Room create user, 5086 - Room invitation link created, 5087 - Room invitation link deleted, 5088 - Room external link created, 5089 - Room external link updated, 5090 - Room external link deleted, 5091 - File external link created, 5092 - File external link updated, 5093 - File external link deleted, 5094 - Room group added, 5095 - Room update access for group, 5096 - Room group remove, 5097 - Room external link revoked, 5098 - Room external link renamed, 5099 - File uploaded with overwriting, 5100 - Room copied, 5101 - Documents display file extension updated, 5102 - Room color changed, 5103 - Room cover changed, 5104 - Room indexing changed, 5105 - Room deny download changed, 5106 - Room index export saved, 5107 - Folder index changed, 5108 - Folder index reordered, 5109 - Room deny download enabled, 5110 - Room deny download disabled, 5111 - File index changed, 5112 - Room watermark set, 5113 - Room watermark disabled, 5114 - Room index export saved, 5115 - Room indexing disabled, 5116 - Room life time set, 5117 - Room life time disabled, 5118 - Room invite resend, 5119 - File version deleted, 5120 - File custom filter enabled, 5121 - File custom filter disabled, 5122 - Folder external link created, 5123 - Folder external link updated, 5124 - Folder external link deleted, 5125 - Backup completed, 5126 - Backup failed, 5127 - Scheduled backup started, 5128 - Scheduled backup completed, 5129 - Scheduled backup failed, 5130 - Scheduled backup deleted, 5131 - Backup cancelled, 5132 - Restore started, 5133 - Restore cancelled, 5150 - Form started to fill, 5151 - Form partially filled, 5152 - Form completely filled, 5153 - Form stopped, 5154 - AI agent created, 5155 - AI agent renamed, 5156 - AI agent deleted, 5157 - MCP server added to AI agent, 5158 - MCP server deleted from AI agent, 5159 - Room change owner, 5160 - Documents default templates settings updated, 5161 - Private room encryption key created, 5162 - Private room encryption key updated, 5163 - Private room encryption key deleted, 5201 - File saved, user quota exceeded, 5202 - File not saved due to user quota exceeded, 5203 - File saved, room quota exceeded, 5204 - File not saved due to room quota exceeded, 5205 - File saved, tenant quota exceeded, 5206 - File not saved due to tenant quota exceeded, 5207 - Documents show quick actions updated, 5208 - File opened by a document builder script, 5209 - Documents deep link settings updated, 5300 - Metadata template created, 5301 - Metadata template updated, 5302 - Metadata template deleted, 5303 - Metadata field created, 5304 - Metadata field updated, 5305 - Metadata field deleted, 5306 - Metadata template assigned, 5307 - Metadata template unassigned, 5308 - Metadata values updated, 5309 - Metadata cascade assignment started, 5501 - Ldap enabled, 5502 - Ldap disabled, 5503 - LDAP synchronization completed, 6000 - Language settings updated, 6001 - Time zone settings updated, 6002 - Dns settings updated, 6003 - Trusted mail domain settings updated, 6004 - Password strength settings updated, 6005 - Two factor authentication settings updated, 6006 - Administrator message settings updated, 6007 - Default start page settings updated, 6008 - Products list updated, 6009 - Administrator added, 6010 - Administrator opened full access, 6011 - Administrator deleted, 6012 - Users opened product access, 6013 - Groups opened product access, 6014 - Product access opened, 6015 - Product access restricted, 6016 - Product added administrator, 6017 - Product deleted administrator, 6018 - Greeting settings updated, 6019 - Team template changed, 6020 - Color theme changed, 6021 - Owner sent change owner instructions, 6022 - Owner updated, 6023 - Owner sent portal deactivation instructions, 6024 - Owner sent portal delete instructions, 6025 - Portal deactivated, 6026 - Portal deleted, 6027 - Login history report downloaded, 6028 - Audit trail report downloaded, 6029 - SSO enabled, 6030 - SSO disabled, 6031 - Portal access settings updated, 6032 - Cookie settings updated, 6033 - Mail service settings updated, 6034 - Custom navigation settings updated, 6035 - Audit settings updated, 6036 - Two factor authentication disabled, 6037 - Two factor authentication enabled by sms, 6038 - Two factor authentication enabled by tfa app, 6039 - Portal renamed, 6040 - Quota per room changed, 6041 - Quota per room disabled, 6042 - Quota per user changed, 6043 - Quota per user disabled, 6044 - Quota per portal changed, 6045 - Quota per portal disabled, 6046 - Form submit, 6047 - Form opened for filling, 6048 - Custom quota per room default, 6049 - Custom quota per room changed, 6050 - Custom quota per room disabled, 6051 - Custom quota per user default, 6052 - Custom quota per user changed, 6053 - Custom quota per user disabled, 6054 - DevTools access settings changed, 6055 - Webhook created, 6056 - Webhook updated, 6057 - Webhook deleted, 6058 - Created api key, 6059 - Update api key, 6060 - Deleted User api key, 6061 - Customer wallet topped up, 6062 - Customer operation performed, 6063 - Customer operations report downloaded, 6064 - Customer wallet top up settings updated, 6065 - Customer subscription updated, 6066 - Promotional banners visibility settings changed, 6067 - Customer wallet services settings updated, 6068 - Quota per AI agent changed, 6069 - Quota per AI agent disabled, 6070 - Custom quota per AI agent default, 6071 - Custom quota per AI agent changed, 6072 - Custom quota per AI agent disabled, 6073 - AI provider created, 6074 - AI provider updated, 6075 - AI provider deleted, 6076 - MCP server created, 6077 - MCP server updated, 6078 - MCP server enabled, 6079 - MCP server disabled, 6080 - MCP server deleted, 6081 - WebSearch settings configured, 6082 - WebSearch settings reset, 6083 - Vectorization settings configured, 6084 - Vectorization settings reset, 6085 - Webplugin uploaded, 6086 - Webplugin updated, 6087 - Webplugin deleted, 6088 - Whitelabel settings logo text updated, 6089 - Whitelabel settings logos updated, 6090 - Whitelabel company settings updated, 6091 - Whitelabel additional settings updated, 6092 - Whitelabel mail settings updated, 6093 - Invitation settings updated, 6094 - IP restrictions settings updated, 6095 - Login settings updated, 6096 - AI default provider set, 6097 - AI access enabled, 6098 - AI access disabled, 6099 - User AI settings updated, 6100 - Subscription balance moved to wallet, 6101 - Docs Cloud config updated, 6102 - Docs Cloud quota report downloaded, 6103 - AI model profile created, 6104 - AI model profile updated, 6105 - AI model profile deleted, 6106 - AI model profile assigned to action, 6107 - AI model profile unassigned from action, 6108 - AI model profile assigned to AI agent action, 6109 - MCP server of AI agent updated, 6110 - Portal blocked, 6111 - Portal unblocked, 6112 - Service spending limit created, 6113 - Service spending limit updated, 6114 - Personal service spending limits set, 6115 - Personal service spending limits disabled, 6116 - Service spending limit deleted, 6117 - Webhook delivery retried, 6119 - App enabled, 6120 - App disabled, 6121 - Rooms linked to AI project, 6122 - Rooms unlinked from AI project, 6123 - AI project model changed, 6124 - AI model BYOK key set, 6125 - AI model BYOK key deleted, 6126 - AI document agent settings updated, 6127 - Promo code applied, 6130 - Personal web plugin of a user updated, 6131 - Personal web plugin of a user deleted, 7000 - Contact admin mail sent, 7001 - Room invite link used, 7002 - User created and added to room, 7003 - Guest created and added to room, 7004 - Contact sales mail sent, 7005 - Suspicious login detected, 9901 - Create client, 9902 - Update client, 9903 - Regenerate secret, 9904 - Delete client, 9905 - Change client activation, 9906 - Change client visibility, 9907 - Revoke user client, 9908 - Generate authorization code token, 9909 - Generate personal access token, -1 - None]",
             "x-enum-varnames": [
               "LoginSuccess",
               "LoginSuccessViaSocialAccount",
@@ -41246,6 +41874,7 @@
               "PrivacyRoomKeyDeleted",
               "FileKeysSet",
               "RoomFileKeysRevoked",
+              "PrivateLinkOpened",
               "FileSavedButUserQuotaExceeded",
               "FileNotSavedDueToUserQuota",
               "FileSavedButRoomQuotaExceeded",
@@ -41254,6 +41883,7 @@
               "FileNotSavedDueToTenantQuota",
               "DocumentsShowQuickActionsUpdated",
               "FileOpenedByDocumentBuilder",
+              "DocumentsDeepLinkSettingsUpdated",
               "MetadataTemplateCreated",
               "MetadataTemplateUpdated",
               "MetadataTemplateDeleted",
@@ -41394,6 +42024,8 @@
               "AiByokKeyDeleted",
               "AiDocumentAgentSettingsUpdated",
               "CustomerPromoCodeApplied",
+              "PersonalWebPluginUpdated",
+              "PersonalWebPluginDeleted",
               "ContactAdminMailSent",
               "RoomInviteLinkUsed",
               "UserCreatedAndAddedToRoom",
@@ -43149,21 +43781,28 @@
               true
             ],
             "type": "boolean",
-            "description": "Whether web plugins run on this portal at all. While it is `false` the operations under\r\n`api/2.0/settings/webplugins` are of no use, whatever the other two flags say. All three are `false`\r\nunless the installation switched plugins on in its configuration."
+            "description": "Whether web plugins run on this portal at all. While it is `false` the operations under\r\n`api/2.0/settings/webplugins` and `api/2.0/settings/personalwebplugins` are of no use, whatever the other\r\nflags say. It is `false`, and so are\r\n`upload` and `delete`, unless the installation switched them on in its configuration."
           },
           "upload": {
             "examples": [
               true
             ],
             "type": "boolean",
-            "description": "Whether an administrator may add a plugin of their own through\r\n`POST api/2.0/settings/webplugins`. While it is `false` only the plugins that ship with the installation\r\nare available."
+            "description": "Whether a plugin may be added through `POST api/2.0/settings/webplugins`: for the portal by an\r\nadministrator, or for themselves by a member while `personal` is `true` and, if the portal limits developer\r\ntools to DocSpace admins, only by them. While it is `false` nothing new can be added, and the plugins\r\ninstalled before stay available."
           },
           "delete": {
             "examples": [
               true
             ],
             "type": "boolean",
-            "description": "Whether an added plugin may be removed again through `DELETE api/2.0/settings/webplugins/{name}`. The\r\nplugins that ship with the installation cannot be removed regardless of this flag."
+            "description": "Whether a portal plugin may be removed again through `DELETE api/2.0/settings/webplugins/{name}`. A member\r\nremoves their own personal plugins whatever this flag says."
+          },
+          "personal": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether a portal member other than a guest may install plugins for themselves alone through\r\n`POST api/2.0/settings/webplugins?personal=true`. It is `true` unless the installation switched personal\r\nplugins off in its configuration or keeps no storage for them. It is of no use while `enabled` is `false`, and\r\nuploading one still needs `upload`; while the portal limits developer tools to DocSpace admins, only they can.\r\nWhile it is `false`, the personal plugins installed before are neither\r\nlisted for nor loaded by their members, and the calls with `personal=true` are refused."
           }
         },
         "description": "What the installation allows to be done with web plugins."
@@ -45680,6 +46319,19 @@
         },
         "description": "The lifetimes of the portal's two security logs: how long login events are kept, and how far back the recent audit\r\nevents and the audit trail report reach."
       },
+      "SetMemberWebPluginRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the plugin is switched on for the member."
+          }
+        },
+        "description": "The state an administrator sets for a personal web plugin of a member."
+      },
       "SetParticipantServiceLimitsRequestDto": {
         "required": [
           "userIds"
@@ -46149,7 +46801,7 @@
             "format": "int32"
           },
           "plugins": {
-            "description": "What the installation allows to be done with web plugins. Filled in for a signed-in caller only, with all\r\nthree flags `false` unless the installation switched plugins on.",
+            "description": "What the installation allows to be done with web plugins. Filled in for a signed-in caller only, with\r\n`enabled`, `upload` and `delete` `false` unless the installation switched them on.",
             "$ref": "#/components/schemas/PluginsDto"
           },
           "deepLink": {
@@ -50268,7 +50920,7 @@
         "type": "object",
         "properties": {
           "type": {
-            "description": "The second factor the portal demands. The two methods are mutually exclusive, so switching one on switches\r\nthe other off, and any value outside the defined set is read as switching TFA off rather than refused.",
+            "description": "The second factor the portal demands.",
             "$ref": "#/components/schemas/TfaType"
           },
           "id": {
@@ -51442,11 +52094,12 @@
         },
         "description": "The successful API response containing the list of WebPluginDto objects."
       },
-      "WebPluginDto": {
+      "WebPluginBaseDto": {
         "required": [
           "author",
           "createBy",
           "createOn",
+          "cspDomains",
           "cssUrl",
           "description",
           "enabled",
@@ -51454,9 +52107,9 @@
           "image",
           "license",
           "name",
+          "personal",
           "pluginName",
           "scopes",
-          "settings",
           "system",
           "url",
           "version"
@@ -51465,13 +52118,13 @@
         "properties": {
           "name": {
             "examples": [
-              "Example Plugin"
+              "example-plugin"
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The plugin's manifest name, which is what every other operation of this group addresses it by and what\r\nmakes it unique within the portal - an installation-wide plugin wins the name over a portal one."
+            "description": "The plugin's manifest name, which is what the other operations of this group address it by; the operations\r\non a member's plugin take the member's `createBy.id` with it. A name is unique among the installation-wide\r\nand portal plugins and among the personal plugins of one member: an installation-wide plugin wins the name\r\nover a portal one, and a portal plugin over a member's personal one."
           },
           "version": {
             "examples": [
@@ -51481,7 +52134,7 @@
               "null",
               "string"
             ],
-            "description": "The plugin's own version from its manifest. The portal does not compare it against anything; it is there\r\nfor a person to read."
+            "description": "The plugin's own version from its manifest. It is part of the `hash` of `url`, and\r\n`PUT api/2.0/settings/webplugins/{name}/refresh` compares it to find a plugin replaced in storage."
           },
           "minDocSpaceVersion": {
             "examples": [
@@ -51531,7 +52184,7 @@
               "null",
               "string"
             ],
-            "description": "The plugin's own page, for a person to read more about it. It is empty when the manifest names none."
+            "description": "The plugin's own page, for a person to read more about it. It is an http or https address, left out when the\r\nmanifest names none or an address of another kind."
           },
           "pluginName": {
             "examples": [
@@ -51561,10 +52214,10 @@
               "null",
               "string"
             ],
-            "description": "The plugin's icon exactly as its manifest declares it, which is normally a file name inside the plugin's\r\nown package rather than an absolute address - resolve it against the directory `url` points into."
+            "description": "The plugin's icon, as a path inside the `assets` folder of the package. Resolve it against `assets/` in the\r\ndirectory `url` points into. It is left out when the manifest names none or anything but a plain path inside\r\nthe package."
           },
           "createBy": {
-            "description": "The portal member who uploaded the plugin. For a plugin that ships with the installation it is an empty\r\nprofile, since no member put it there.",
+            "description": "The portal member who uploaded the plugin, and for a personal plugin the member who owns it. For a plugin that\r\nships with the installation it is an empty profile, since no member put it there.",
             "$ref": "#/components/schemas/EmployeeDto"
           },
           "createOn": {
@@ -51580,28 +52233,35 @@
               true
             ],
             "type": "boolean",
-            "description": "Whether the portal loads the plugin. It is the state this portal stored, so an installation-wide plugin\r\ncan be on for one portal and off for another."
+            "description": "Whether the plugin is switched on. It is the state this portal stored, so an installation-wide plugin can be on\r\nfor one portal and off for another; for a personal plugin it is the state stored for its owner, by the owner or\r\nby an administrator."
           },
           "system": {
             "examples": [
               false
             ],
             "type": "boolean",
-            "description": "Whether the plugin ships with the installation rather than having been uploaded here. A system plugin\r\ncannot be deleted through `DELETE api/2.0/settings/webplugins/{name}`, only switched off."
+            "description": "Whether the plugin is installation-wide and serves every portal of the installation, whether it ships with\r\nthe installation or a self-hosted installation uploaded it with `system`."
+          },
+          "personal": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the plugin is a member's personal plugin rather than a portal or installation-wide one. Its owner\r\naddresses it with `personal=true`."
           },
           "url": {
             "examples": [
-              "https://example.com/plugin.js"
+              "https://portal.example.com/storage/webplugins/example-plugin/plugin.js?hash=638685601234567890-1.0.0"
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The address of the plugin's script, which a client loads to run it. It ends in a `hash` query taken from\r\n`version`, so the address changes whenever the plugin is updated and an old one may be cached."
+            "description": "The address of the plugin's script, which a client loads to run it. It ends in a `hash` query built from the\r\nupload time and `version`, so it changes with every upload and every new version, and a browser never runs a\r\ncopy cached from an earlier one; a plugin whose manifest carries no upload time takes it from `version` alone,\r\nand one with neither has no `hash`.\r\nThe files of a personal plugin are served to its owner only."
           },
           "cssUrl": {
             "examples": [
-              "https://example.com/plugin.css"
+              "https://portal.example.com/storage/webplugins/example-plugin/plugin.css?hash=638685601234567890-1.0.0"
             ],
             "type": [
               "null",
@@ -51609,15 +52269,15 @@
             ],
             "description": "The absolute address of the plugin's stylesheet, empty for a plugin that ships none."
           },
-          "settings": {
+          "cspDomains": {
             "examples": [
-              "{\"theme\":\"dark\"}"
+              "https://api.example.com,https://cdn.example.com"
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "The settings string the portal keeps for the plugin, stored and returned verbatim - only the plugin knows\r\nits shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one."
+            "description": "The domains the plugin's manifest declares for the Content Security Policy, comma-separated as the manifest\r\nlists them, and an empty string for a plugin that declares none."
           },
           "nameLocale": {
             "examples": [
@@ -51668,7 +52328,33 @@
             "description": "How the script at `url` is to be loaded - as an ES module or as a classic script. It is empty for a\r\nplugin whose manifest does not say, which a client treats as a classic script."
           }
         },
-        "description": "One web plugin available to the portal: its manifest, where to load it from, and the state the portal keeps."
+        "description": "The fields every web plugin answer shares: the manifest, where to load the plugin from, and its state."
+      },
+      "WebPluginDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WebPluginBaseDto"
+          },
+          {
+            "required": [
+              "settings"
+            ],
+            "type": "object",
+            "properties": {
+              "settings": {
+                "examples": [
+                  "{\"theme\":\"dark\"}"
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The settings string saved for the plugin, by the portal or, for a personal plugin, by its owner. Only the\r\nplugin knows its shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one, and the settings\r\nof a personal plugin are returned to its owner only."
+              }
+            }
+          }
+        ],
+        "description": "One web plugin available to the caller: its manifest, where to load it from, and the state kept for it."
       },
       "WebPluginRequest": {
         "required": [
@@ -51681,7 +52367,7 @@
               true
             ],
             "type": "boolean",
-            "description": "Whether the plugin runs in this portal. Switching it on adds the domains its manifest declares to the portal\r\nContent Security Policy and switching it off takes them away again; connected clients are told of the new\r\nstate without a reload."
+            "description": "Whether the plugin runs: for the whole portal, or for its owner alone when it is a personal plugin."
           },
           "settings": {
             "examples": [
@@ -51693,10 +52379,10 @@
               "null",
               "string"
             ],
-            "description": "The configuration the plugin reads at run time, as a JSON document serialised into a string. Its shape is\r\ndefined by the plugin and not by the portal, which stores it encrypted for this portal alone. It replaces\r\nwhatever was stored rather than merging into it, so send `{}` when there is nothing to keep."
+            "description": "The configuration the plugin reads at run time, as a JSON document serialised into a string. Its shape is\r\ndefined by the plugin and not by the portal. It replaces whatever was stored rather than merging into it, so\r\nsend `{}` when there is nothing to keep."
           }
         },
-        "description": "The state the portal keeps for an installed web plugin: whether it runs, and its own settings blob."
+        "description": "The state kept for an installed web plugin: whether it runs, and its own settings blob."
       },
       "WebPluginWrapper": {
         "type": "object",

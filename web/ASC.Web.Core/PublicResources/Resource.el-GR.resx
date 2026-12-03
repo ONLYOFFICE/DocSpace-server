@@ -1596,4 +1596,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Ο προορισμός του webhook δεν είναι υπάρχων χρήστης ή ομάδα</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

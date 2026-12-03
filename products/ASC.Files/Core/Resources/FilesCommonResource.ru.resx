@@ -652,4 +652,10 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Имя навыка должно содержать от 1 до 64 символов, только строчные буквы, цифры и одиночные дефисы, и не должно начинаться или заканчиваться дефисом</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Сервер документов, подключённый к этому порталу, не может работать с зашифрованными файлами</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Приватную комнату нельзя создать в стороннем хранилище</value>
+  </data>
 </root>

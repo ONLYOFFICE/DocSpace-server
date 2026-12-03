@@ -6827,6 +6827,16 @@ public class FileStorageService //: IFileStorageService
 
             options.ExpirationDate = expirationDateUtc;
         }
+        else if (expirationDateUtc != DateTime.MinValue && linkId != Guid.Empty)
+        {
+            // A date in the past leaves the stored date of the link as it is. A client that sends back the settings it
+            // read sends the past date of an expired link, and treating it as "no date" would revive the link for good.
+            var stored = await fileSecurity.GetPureSharesAsync(entry, [linkId]).FirstOrDefaultAsync();
+            if (stored?.Options != null)
+            {
+                options.ExpirationDate = stored.Options.ExpirationDate;
+            }
+        }
 
         if (!string.IsNullOrEmpty(password))
         {

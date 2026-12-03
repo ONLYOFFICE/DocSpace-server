@@ -1596,4 +1596,7 @@
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>El destino del webhook no es un usuario o grupo existente</value>
   </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
+  </data>
 </root>

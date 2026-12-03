@@ -191,8 +191,8 @@ public class CachedUserService : IUserService
     {
         await _service.SetUserPhotoAsync(tenant, id, photo);
 
-        var tag = CacheExtention.GetUserPhotoTag(tenant, id);
-        await _cache.RemoveAndNotifyAsync(tag);
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserPhotoTag(tenant, id));
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, id));
     }
 
     public async Task SaveUsersRelationAsync(int tenantId, Guid sourceUserId, Guid targetUserId)

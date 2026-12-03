@@ -872,7 +872,7 @@ public abstract class VirtualRoomsController<T>(
     /// a call with `linkId`, but each call without it creates another link. The `password`, `denyDownload`, and
     /// `internal` fields apply only to external links, and `maxUseCount` only to invitation links. Without `linkId`, an
     /// `internal` of false gives the portal default. In a public room, external links are never internal. There, a
-    /// change with `internal` true saves nothing. The call reads a past `expirationDate` of an external link as none.
+    /// change with `internal` true saves nothing. A past `expirationDate` of an external link leaves its date as it is.
     /// It ignores the date for the primary link of a public or form-filling room. For an invitation link, a past date
     /// returns 400. Only custom, public, and form-filling rooms take external links, and a form-filling room only its
     /// primary one. A room has at most one invitation link, and a second one returns 403. While an admin restricts

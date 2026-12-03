@@ -672,7 +672,7 @@ naming another account requires the DocSpace owner or a DocSpace admin.
 ### Requirement: Logging out everywhere with a password reset
 
 `PUT /api/2.0/security/activeconnections/logoutallchangepassword` (`logOutAllActiveConnectionsChangePassword`) SHALL close every connection of the
-calling account, record `UserSentPasswordChangeInstructions` and answer 200 with the confirmation URL
+calling account, record `UserSentPasswordChangeInstructions` in the caller's name and answer 200 with the confirmation URL
 the caller has to open to set a new password (`/confirm/PasswordChange` with `type=PasswordChange`,
 `key` and `uid`). The password itself is not changed. Any signed-in user may call it for their own
 account.

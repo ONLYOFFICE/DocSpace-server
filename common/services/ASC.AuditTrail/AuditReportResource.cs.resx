@@ -1362,4 +1362,16 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručení webhooku bylo opakováno: {0}</value>
   </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo kód byl použit: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Klíče souborů vydány pro {0} uživatelům: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Soukromá místnost</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Klíče souborů v místnosti {0} odebrány pro: {1}</value>
+  </data>
 </root>
