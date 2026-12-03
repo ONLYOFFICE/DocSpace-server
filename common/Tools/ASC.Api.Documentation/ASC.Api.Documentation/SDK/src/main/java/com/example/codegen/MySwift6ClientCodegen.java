@@ -108,12 +108,15 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
     /** Set on a model that modelObject.mustache declares as a final class rather than a struct. */
     static final String SWIFT_CLASS = "x-swift-class";
 
+    /** Set on each stored property of such a class: modelObject.mustache declares its setter private(set). */
+    static final String SWIFT_PRIVATE_SET = "x-swift-private-set";
+
     /**
-     * Marks the models that contain themselves through stored properties (AiChatErrorPayload.cause is an
-     * AiChatErrorPayload), so modelObject.mustache declares them as final classes: a struct that holds
-     * itself, even as an optional, has infinite size and does not compile, nor does a struct that holds
-     * such a struct. A reference breaks the cycle. An array or a dictionary keeps its elements on the
-     * heap and breaks it too, so only a property of a model type counts. Every other model stays a struct.
+     * Marks the models that reach themselves through properties of a model type (AiChatErrorPayload.cause
+     * is an AiChatErrorPayload), so that modelObject.mustache declares them as final classes with
+     * private(set) properties; why, see commit aa88247a6f. A property that is an array or a dictionary
+     * is not followed. A oneOf model is followed into its variants, but is not made a class itself
+     * (modelOneOf.mustache does not read the mark), so a cycle made of oneOf models alone stays as it is.
      */
     @Override
     public Map<String, ModelsMap> postProcessAllModels(Map<String, ModelsMap> objs) {
@@ -126,17 +129,28 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
             }
         }
 
-        for (CodegenModel model : models.values()) {
-            if (reachesItself(model.classname, models)) {
-                model.vendorExtensions.put(SWIFT_CLASS, true);
-            }
-        }
-
+        markClasses(models);
         return result;
     }
 
-    /** Whether a model reaches itself through the stored properties of a model type, the way a struct holds them inline. */
-    private static boolean reachesItself(String start, Map<String, CodegenModel> models) {
+    /** Puts SWIFT_CLASS on each model that reaches itself and SWIFT_PRIVATE_SET on its properties. */
+    static void markClasses(Map<String, CodegenModel> models) {
+        for (CodegenModel model : models.values()) {
+            if (!reachesItself(model.classname, models)) {
+                continue;
+            }
+
+            model.vendorExtensions.put(SWIFT_CLASS, true);
+            for (List<CodegenProperty> properties : Arrays.asList(model.allVars, model.vars)) {
+                if (properties != null) {
+                    properties.forEach(property -> property.vendorExtensions.put(SWIFT_PRIVATE_SET, true));
+                }
+            }
+        }
+    }
+
+    /** Whether a model reaches itself through the models inlineModels names. */
+    static boolean reachesItself(String start, Map<String, CodegenModel> models) {
         Deque<String> pending = new ArrayDeque<>(inlineModels(models.get(start), models));
         Set<String> seen = new HashSet<>();
 
@@ -153,14 +167,28 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
         return false;
     }
 
-    /** The object models a model holds inline: properties of a model type, not arrays, dictionaries or enums. */
-    private static List<String> inlineModels(CodegenModel model, Map<String, CodegenModel> models) {
+    /**
+     * The models a model holds: for a oneOf model, its variants of a model type; otherwise its
+     * properties of a model type (with those of its allOf parents), not arrays, dictionaries or
+     * string enums.
+     */
+    static List<String> inlineModels(CodegenModel model, Map<String, CodegenModel> models) {
         List<String> names = new ArrayList<>();
         if (model == null) {
             return names;
         }
 
-        // allVars: the struct stores the properties of its allOf parents as well
+        if (model.oneOf != null && !model.oneOf.isEmpty()) {
+            for (String variant : model.oneOf) {
+                CodegenModel target = models.get(variant);
+                if (target != null && !target.isEnum) {
+                    names.add(target.classname);
+                }
+            }
+
+            return names;
+        }
+
         List<CodegenProperty> properties = model.allVars != null && !model.allVars.isEmpty() ? model.allVars : model.vars;
         if (properties == null) {
             return names;
@@ -168,7 +196,7 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
 
         for (CodegenProperty property : properties) {
             CodegenModel target = property.isContainer ? null : models.get(property.complexType);
-            if (target != null && !target.isEnum && target.oneOf.isEmpty()) {
+            if (target != null && !target.isEnum) {
                 names.add(target.classname);
             }
         }
@@ -215,11 +243,10 @@ public class MySwift6ClientCodegen extends Swift6ClientCodegen {
     }
 
     /**
-     * The name a oneOf case carries for the type of its variant. The base generator handles an array
-     * only ([Item] gives ArrayOfItem) and leaves the key of a dictionary in the name, so a variant
-     * [String: String] gave the case "typeArrayOfString: String", which does not compile. A dictionary
-     * is named after its values: [String: String] gives DictionaryOfString, [String: [Item]] gives
-     * DictionaryOfArrayOfItem.
+     * The name a oneOf case carries for the type of its variant: [Item] gives ArrayOfItem, a dictionary
+     * is named after its values, [String: String] gives DictionaryOfString and [String: [Item]] gives
+     * DictionaryOfArrayOfItem (MySwift6ClientCodegenTest). The base generator keeps the key of a
+     * dictionary in the name (MySwift6ClientCodegenTest.testBaseKeepsTheKeyOfADictionary).
      */
     @Override
     public String transformArrayTypeName(String name) {

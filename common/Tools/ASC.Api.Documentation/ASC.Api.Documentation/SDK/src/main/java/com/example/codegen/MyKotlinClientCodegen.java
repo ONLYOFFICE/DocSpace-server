@@ -560,8 +560,9 @@ public class MyKotlinClientCodegen extends KotlinClientCodegen {
      * for them, whatever the document states for the body as a whole. A model value inside it, or an
      * item of an array body, that is built from an object example also gets every field that example
      * names, with the example's values. The request body, an optional file and the first field of a
-     * form whose every field is optional (see firstPart) are passed all the same; any other optional
-     * parameter of a call and optional field of a model has a default in the SDK, so it is left out.
+     * multipart form that has no file and whose every field is optional (see firstPart) are passed all
+     * the same; any other optional parameter of a call and optional field of a model has a default in
+     * the SDK, so it is left out.
      */
     private static final class Snippets {
 

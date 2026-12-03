@@ -566,10 +566,10 @@ public class MyPythonClientCodegen extends PythonClientCodegen {
         static final String CREDENTIAL = "x-snippet-credential";
 
         /**
-         * The cookie the API client is created with, for an operation that takes an API key in a cookie,
-         * such as the x-signature of the OAuth client operations. The client sends it as it is. The SDK's
-         * own way, Configuration(api_key=...), writes the value in double quotes (api_client.py,
-         * _apply_auth_params), and the identity service refuses a quoted x-signature with 403.
+         * The cookie the API client is created with, ApiClient(configuration, cookie=...), for an
+         * operation that takes an API key in a cookie, such as the x-signature of the OAuth client
+         * operations; the snippet does not set the key through Configuration(api_key=...). Why, see
+         * commit aa88247a6f.
          */
         static final String COOKIE = "x-snippet-cookie";
 
