@@ -218,7 +218,8 @@ Anthropic, and OpenAI over the Responses API. On every other profile, the ONLYOF
 included, nothing changes.
 
 - **Deferred tools.** Once a round carries 10 tools or more, the engine holds the tools of MCP
-  servers back and adds a built-in `search_tools` tool that loads them on demand. Here that is the
+  servers back, and the provider's own tool search finds and loads them on demand; the reply keeps
+  each search as a `search_tools` tool-call part. Here that is the
   system MCP servers (`ai.mcp`), their read-only tools included (`deferLoading: true` in
   `app/tools/systemTools.ts`, since `requireApproval: false` would otherwise keep them loaded), and
   the custom servers of the portal. The DocSpace integration tools stay loaded
