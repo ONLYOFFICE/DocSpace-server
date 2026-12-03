@@ -1360,12 +1360,12 @@
     <value>Promotiecode toegepast: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Bestandssleutels uitgegeven voor “{0}” aan: {1}</value>
+    <value>Bestandssleutels uitgegeven voor {0} aan: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Privékamer</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Bestandssleutels in de kamer “{0}” verwijderd voor: {1}</value>
+    <value>Bestandssleutels in de kamer {0} verwijderd voor: {1}</value>
   </data>
 </root>

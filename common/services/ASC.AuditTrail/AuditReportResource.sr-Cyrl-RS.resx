@@ -1360,12 +1360,12 @@
     <value>Промо код је примењен: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Кључеви фајлова издати за „{0}“ за: {1}</value>
+    <value>Кључеви фајлова издати за {0} за: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Приватна соба</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Кључеви фајлова у соби „{0}“ уклоњени за: {1}</value>
+    <value>Кључеви фајлова у соби {0} уклоњени за: {1}</value>
   </data>
 </root>

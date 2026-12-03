@@ -1360,12 +1360,12 @@
     <value>プロモーションコードが適用されました: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>「{0}」のファイルキーを次のユーザーに発行しました: {1}</value>
+    <value>{0}のファイルキーを次のユーザーに発行しました: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>プライベートルーム</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>ルーム「{0}」のファイルキーを次のユーザーから削除しました: {1}</value>
+    <value>ルーム{0}のファイルキーを次のユーザーから削除しました: {1}</value>
   </data>
 </root>

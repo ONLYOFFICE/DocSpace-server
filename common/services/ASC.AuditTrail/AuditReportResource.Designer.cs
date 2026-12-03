@@ -1159,7 +1159,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys issued for &quot;{0}&quot; to: {1}.
+        ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {
             get {
@@ -2761,7 +2761,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys in the room &quot;{0}&quot; removed for: {1}.
+        ///   Looks up a localized string similar to File keys in the room {0} removed for: {1}.
         /// </summary>
         public static string RoomFileKeysRevoked {
             get {

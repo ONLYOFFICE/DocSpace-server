@@ -1360,12 +1360,12 @@
     <value>Promosyon kodu uygulandı: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>“{0}” için dosya anahtarları şu kişilere verildi: {1}</value>
+    <value>{0} için dosya anahtarları şu kişilere verildi: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Özel oda</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>“{0}” odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>
+    <value>{0} odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>
   </data>
 </root>

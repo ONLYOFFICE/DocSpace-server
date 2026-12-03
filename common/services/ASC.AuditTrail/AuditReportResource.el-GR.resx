@@ -1360,12 +1360,12 @@
     <value>Ο κωδικός προσφοράς εφαρμόστηκε: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Τα κλειδιά αρχείων εκδόθηκαν για το «{0}» προς: {1}</value>
+    <value>Τα κλειδιά αρχείων εκδόθηκαν για το {0} προς: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Ιδιωτικό δωμάτιο</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Τα κλειδιά αρχείων στο δωμάτιο «{0}» αφαιρέθηκαν για: {1}</value>
+    <value>Τα κλειδιά αρχείων στο δωμάτιο {0} αφαιρέθηκαν για: {1}</value>
   </data>
 </root>

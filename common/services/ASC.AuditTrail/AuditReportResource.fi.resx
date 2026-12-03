@@ -1360,12 +1360,12 @@
     <value>Kampanjakoodi otettu käyttöön: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Tiedostoavaimet myönnetty kohteelle ”{0}” käyttäjille: {1}</value>
+    <value>Tiedostoavaimet myönnetty kohteelle {0} käyttäjille: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Yksityinen huone</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Huoneen ”{0}” tiedostoavaimet poistettu käyttäjiltä: {1}</value>
+    <value>Huoneen {0} tiedostoavaimet poistettu käyttäjiltä: {1}</value>
   </data>
 </root>

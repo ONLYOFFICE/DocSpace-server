@@ -1360,12 +1360,12 @@
     <value>Промокод применён: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Ключи файлов для «{0}» выданы: {1}</value>
+    <value>Ключи файлов для {0} выданы: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Приватная комната</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Ключи файлов в комнате «{0}» удалены для: {1}</value>
+    <value>Ключи файлов в комнате {0} удалены для: {1}</value>
   </data>
 </root>

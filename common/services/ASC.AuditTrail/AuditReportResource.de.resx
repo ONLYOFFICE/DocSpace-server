@@ -1360,12 +1360,12 @@
     <value>Aktionscode angewendet: {0}</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>Dateischlüssel für „{0}“ ausgestellt an: {1}</value>
+    <value>Dateischlüssel für {0} ausgestellt an: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
     <value>Privater Raum</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>Dateischlüssel im Raum „{0}“ entfernt für: {1}</value>
+    <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>
   </data>
 </root>
