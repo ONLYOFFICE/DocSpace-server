@@ -241,18 +241,15 @@ function positiveInteger(value: unknown): number | undefined {
  * never taken for a scope: the check guards who may put code into a browser of the portal, so
  * it fails closed (ts-ai-failure-paths.md §1), and the failure is logged.
  */
-async function callerScope(): Promise<PluginInstaller | "unknown"> {
-  let caller: PluginInstaller | "unknown";
+async function callerScope(consequence: string): Promise<PluginInstaller | "unknown"> {
   try {
-    caller = await pluginInstallScope();
+    return await pluginInstallScope();
   } catch (err) {
     logger.warn(
-      `pluginAgent: who may install a plugin was not read, the tools are off: ${String(err)}`,
+      `pluginAgent: who may install a plugin was not read, ${consequence}: ${String(err)}`,
     );
-    caller = "unknown";
+    return "unknown";
   }
-  setPluginScope(caller === "unknown" ? caller : caller.scope);
-  return caller;
 }
 
 /** Whether an upstream answered with a refusal: a 4xx says that the thing asked for was not done. */
@@ -286,9 +283,13 @@ async function offeredScope(): Promise<"portal" | "personal" | undefined> {
   // The composed adapter asks every adapter for its tools on each call of any tool, to find the
   // one that owns the name: within a request the scope is read once for that, a failed read
   // included, so that a portal that does not answer is not waited for again. `callTool` reads it
-  // anew.
-  const caller = getPluginScope() ?? (await callerScope());
-  const scope = typeof caller === "string" ? caller : caller.scope;
+  // anew and keeps what it read, but not a failed read: the call it refuses can be repeated.
+  let scope = getPluginScope();
+  if (scope === undefined) {
+    const caller = await callerScope("the tools are off");
+    scope = caller === "unknown" ? caller : caller.scope;
+    setPluginScope(scope);
+  }
   return scope === "portal" || scope === "personal" ? scope : undefined;
 }
 
@@ -328,10 +329,11 @@ export const pluginAgentTools: ToolsAdapter = {
       }
       // The tools are offered by the caller's scope; it is read again where the work starts, as
       // an offer made in one round does not vouch for the call of another.
-      const caller = await callerScope();
+      const caller = await callerScope("the call is refused");
       if (caller === "unknown") {
         return SCOPE_NOT_READ;
       }
+      setPluginScope(caller.scope);
       const { scope, memberId } = caller;
       if (scope === "none") {
         return NOT_ALLOWED;

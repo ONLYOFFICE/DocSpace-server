@@ -269,7 +269,7 @@ describe("who is offered the plugin agent", () => {
     });
   });
 
-  it("answers for install_plugin itself when the role cannot be read at the call", async () => {
+  it("answers for install_plugin itself when the role cannot be read at the call, and takes the call again", async () => {
     const composed = composeToolsAdapters(pluginAgentTools, {
       getTools: () => Promise.resolve({}),
       callTool: (name) => Promise.resolve(`Unknown tool "${name}"`),
@@ -280,6 +280,22 @@ describe("who is offered the plugin agent", () => {
       expect(await composed.callTool("install_plugin", { fileId: 101 }, "folder-7")).toBe(
         SCOPE_NOT_READ,
       );
+      self = () => docspace(ADMIN);
+      expect(Object.keys(await composed.getTools())).toContain("plugin-install");
+      expect(await composed.callTool("install_plugin", {}, "folder-7")).toContain(
+        "install_plugin requires 'fileId'",
+      );
+    });
+  });
+
+  it("offers nothing for the rest of a request once a call reads that the caller may install no plugin", async () => {
+    await inRequestContext({ authorization: "Bearer user" }, async () => {
+      expect(Object.keys(await pluginAgentTools.getTools())).toContain("plugin-install");
+      settings = () => portalSettings({ plugins: { ...PLUGINS, upload: false } });
+      expect(await pluginAgentTools.callTool("install_plugin", { fileId: 101 }, "folder-7")).toBe(
+        NOT_ALLOWED,
+      );
+      expect(await pluginAgentTools.getTools()).toEqual({});
     });
   });
 
@@ -1245,11 +1261,9 @@ describe("install_plugin", () => {
   });
 
   it("says that nothing was installed for a package the portal refuses with 400", async () => {
-    upstream.use(
-      http.post(WEBPLUGINS, () => docspaceError(400, "Wrong plugin archive. Plugin already exist")),
-    );
+    upstream.use(http.post(WEBPLUGINS, () => docspaceError(400, "Plugin already exist")));
     expect(await install({ fileId: 101 })).toBe(
-      'Nothing was installed: the portal answered 400 "Wrong plugin archive. Plugin already exist".',
+      'Nothing was installed: the portal answered 400 "Plugin already exist".',
     );
   });
 

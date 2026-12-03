@@ -89,8 +89,7 @@ describe("a refused answer of the Files and People clients", () => {
     expect(refused.bodyUsed).toBe(true);
   });
 
-  // GET settings (SettingsController.GetPortalSettings) is read only after the caller turned out
-  // to be a member who is no admin.
+  // GET settings (SettingsController.GetPortalSettings) is read for every caller but a Guest.
   it.each([403, 404, 500])(
     "pluginInstallScope leaves no unread body of the portal's settings behind a %i",
     async (status) => {

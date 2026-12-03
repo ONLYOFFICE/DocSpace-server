@@ -1474,7 +1474,7 @@ public class WebPluginManager(
     private sealed class WebPluginRefusedException(string message) : ArgumentException(message);
 
     private sealed class WebPluginUploadIncompleteException(Exception inner)
-        : Exception("The upload of the web plugin failed after its package reached the storage, so the plugin may or may not be installed", inner);
+        : Exception("The upload of the web plugin failed after it started to store the package, so the plugin may or may not be installed", inner);
 
     private sealed class WebPluginOwnerBusyException()
         : CustomHttpException(HttpStatusCode.Conflict, "Another change of these personal web plugins is in progress");

@@ -34,10 +34,11 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What a failed upload of a web plugin answers (<c>WebPluginManager.UploadFailure</c>): a failure before the package
-/// reached the storage is the caller's archive and answers 400 with nothing installed; a failure once the copy into the
-/// storage began answers 500, since the storage may then hold the old, the new or a partial plugin, and a 400 would
-/// tell the caller nothing was installed.
+/// What a failed upload of a web plugin answers (<c>WebPluginManager.UploadFailure</c>), run through the real
+/// <see cref="CustomExceptionHandler"/>: a failure in the archive steps, before the upload starts to store the package,
+/// answers 400 "Wrong plugin archive" and leaves the stored plugins as they were; a failure once it started to store the
+/// package answers 500, since the storage may then hold the old, the new, a partial or no plugin, and a 400 would tell
+/// the caller that nothing was installed.
 /// </summary>
 public class WebPluginUploadFailureTests
 {
@@ -52,27 +53,41 @@ public class WebPluginUploadFailureTests
 
     [Theory]
     [MemberData(nameof(Failures))]
-    public void UploadFailure_BeforeTheStorageChanged_IsAWrongArchive(Exception failure)
+    public async Task UploadFailure_BeforeTheStorageChanged_IsAWrongArchive(Exception failure)
     {
         // Act
         var result = WebPluginManager.UploadFailure(failure, false);
 
         // Assert
-        result.Should().BeOfType<ArgumentException>();
+        (await StatusTheApiAnswersAsync(result)).Should().Be(StatusCodes.Status400BadRequest);
         result.Message.Should().Be($"{ASC.Web.Core.PublicResources.Resource.ErrorWebPluginArchive}. {failure.Message}");
         result.InnerException.Should().BeSameAs(failure);
     }
 
     [Theory]
     [MemberData(nameof(Failures))]
-    public void UploadFailure_AfterTheStorageChanged_IsAServerErrorThatMayHaveInstalled(Exception failure)
+    public async Task UploadFailure_AfterTheStorageChanged_IsAServerErrorThatMayHaveInstalled(Exception failure)
     {
         // Act
         var result = WebPluginManager.UploadFailure(failure, true);
 
         // Assert
-        result.GetType().BaseType.Should().Be(typeof(Exception));
-        result.Message.Should().Contain("may or may not be installed");
+        (await StatusTheApiAnswersAsync(result)).Should().Be(StatusCodes.Status500InternalServerError);
+        result.Message.Should().Be(
+            "The upload of the web plugin failed after it started to store the package, so the plugin may or may not be installed");
         result.InnerException.Should().BeSameAs(failure);
+    }
+
+    private static async Task<int> StatusTheApiAnswersAsync(Exception exception)
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+
+        var handled = await new CustomExceptionHandler(NullLogger<CustomExceptionHandler>.Instance)
+            .TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
+
+        handled.Should().BeTrue();
+
+        return context.Response.StatusCode;
     }
 }

@@ -132,7 +132,8 @@ not followed (a mirror has to serve its archives itself), at most four requests 
 a document or an archive is held in memory while it is served (up to 64 and 128 MiB). The limit of
 concurrent tasks is per instance of the service, for all its portals together; a task of a member
 who builds a plugin for themselves is refused while only one place is left, which stays for the
-admins (under a limit of 1 there is none to keep), and while that member runs a task already.
+admins (under a limit of 1 there is none to keep), and while that member runs a task already in
+the same instance.
 
 **The skill** is the git submodule `skills/agent-skills` (`ONLYOFFICE/agent-skills`), pinned by
 its commit: run `git submodule update --init` before `docker build`, as the image copies it. Its

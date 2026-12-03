@@ -117,9 +117,9 @@ groups 9-11, the two `Category=Bug` tests of P2 and P8 left out.
 - [x] 11.24 Disconnect the sockets of a user when all their sessions are logged out (`logout-session` without a login event: a disabled user, a log-out of all connections), so a reconnect reads the session and role again; the log-out of one session leaves the other devices connected; not proven: no suite logs a user out with a socket open
 - [x] 11.25 Decide the size refusal of a personal change from the domains the header is written with, and let a warning about an evicted host take its turn per portal rather than per member; CODE-ONLY: a concurrent change between the two reads cannot be timed on the stand, and the warning's turn needs a `CspSettingsHelper` with the tenant, authentication and lock services, which `ASC.Core.Common.Tests` does not build
 
-## 12. Failed upload after the storage changed
+## 12. Failed upload while the package is stored
 
-- [x] 12.1 Answer 500, not 400 "Wrong plugin archive. …", for a failure once the copy of the package into the storage began, since the storage may then hold the old, the new or a partial plugin; verified by `WebPluginUploadFailureTests.cs` (red when the failure after the copy is an `ArgumentException` again); CODE-ONLY: the flag that marks the copy as begun, since no test can make the storage fail midway
+- [x] 12.1 Answer 500, not 400 "Wrong plugin archive. …", for a failure once the upload started to store the package, since the storage may then hold the old, the new, a partial or no plugin; document the 500 on `addWebPluginFromFile` (`[SwaggerResponse(500)]`, remarks) and regenerate that operation in `api_2.0.json`; verified by `WebPluginUploadFailureTests.cs` through the real `CustomExceptionHandler`, status and exact message (red when the failure after the copy is an `ArgumentException` again); CODE-ONLY: the flag that marks the storing as begun, since no test can make the storage fail midway
 
 ## Workflow follow-up
 

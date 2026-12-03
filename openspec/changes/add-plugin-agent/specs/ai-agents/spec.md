@@ -247,7 +247,7 @@ Each instance of the service SHALL run at most 2 plugin tasks at a time, whateve
 unless the installation sets another number. A call that would start one more SHALL return an error that says
 the plugin agent is busy and start no task; it SHALL NOT wait for a free place. A task of a member who is
 neither the owner nor a DocSpace admin SHALL NOT take the last free place while the limit is above 1, nor
-start while that member's previous task runs.
+start while that member's previous task runs in the same instance.
 
 #### Scenario: Limit reached
 
@@ -346,10 +346,10 @@ caller's session and returns the plugin's name, version and `enabled`.
 
 ### Requirement: Installing a plugin for one member
 
-For a caller offered the tools for themselves alone, `install_plugin` SHALL upload with `personal=true`, so
-that the plugin is the caller's alone; for the owner and DocSpace admins it SHALL upload without it. It SHALL
-return `forCurrentUserOnly` as the portal's answer says whom the plugin was installed for. A caller who may
-install no plugin when the call runs SHALL get an error, and nothing SHALL be uploaded.
+For a caller who may install plugins for themselves alone when the call runs, `install_plugin` SHALL upload
+with `personal=true`, so that the plugin is the caller's alone; for the owner and DocSpace admins it SHALL upload
+without it. It SHALL return `forCurrentUserOnly` as the portal's answer says whom the plugin was installed for.
+For a caller who may install no plugin by then nothing SHALL be uploaded.
 
 #### Scenario: Installation for one member
 
@@ -361,14 +361,14 @@ install no plugin when the call runs SHALL get an error, and nothing SHALL be up
 - **WHEN** a DocSpace admin approves `install_plugin` for the package a task saved
 - **THEN** the upload has no `personal`, and the call returns `forCurrentUserOnly` false
 
-#### Scenario: Member no longer allowed when the call runs
+#### Scenario: Member no longer allowed when the call is approved
 
-- **WHEN** a user was offered the tools, the portal limits its developer tools to admins, and the user then approves `install_plugin`
-- **THEN** the call returns that the user may not install plugins, and nothing is uploaded
+- **WHEN** a user was offered the tools, the portal then limits its developer tools to admins, and the user approves `install_plugin`
+- **THEN** the call is not run, and nothing is uploaded
 
 #### Scenario: Admin no longer allowed when the call runs
 
-- **WHEN** a DocSpace admin was offered the tools, the installation then switches uploads off, and the admin approves `install_plugin`
+- **WHEN** a DocSpace admin who always allows `install_plugin` was offered the tools, and the installation switches uploads off before the call runs
 - **THEN** the call returns that the user may not install plugins, and nothing is uploaded
 
 ### Requirement: Refusals and unknown answers of an installation
@@ -381,7 +381,7 @@ call SHALL say that the plugin may have been installed.
 
 #### Scenario: Portal refuses the package
 
-- **WHEN** `addWebPluginFromFile` answers 400 "Wrong plugin archive. Plugin already exist"
+- **WHEN** `addWebPluginFromFile` answers 400 "Plugin already exist"
 - **THEN** the call returns that status and message and that nothing was installed
 
 #### Scenario: Member's upload while another change runs

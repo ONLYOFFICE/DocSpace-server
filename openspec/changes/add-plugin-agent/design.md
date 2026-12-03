@@ -235,8 +235,8 @@ switches and the portal's limit of the developer tools (`getPortalSettings`: `pl
 for every scope, `personal` and `limitedAccessDevToolsForUsers` for a member's), and refuses a caller they
 leave without a scope, so an admin is not offered a build whose installation the portal would refuse; whom the plugin was
 installed for is then taken from the `personal` of the portal's answer; it checks nothing else the portal checks (archive, name, limit). A 4xx
-but 403 says that nothing was installed (a 400 for the package, which the portal answers only before the
-package reaches its storage, a member's 409 while another change of their
+but 403 says that nothing was installed (a 400 for the package, which the portal answers only before it
+starts to store the package, a member's 409 while another change of their
 personal plugins runs). A 403 does not: the portal answers it before the installation (no right, uploads off)
 and after it, for either scope (the plugin's domains do not fit into the CSP header), so the answer relays
 the status and message and says that it is not known.
