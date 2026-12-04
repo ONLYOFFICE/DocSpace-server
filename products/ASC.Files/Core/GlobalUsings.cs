@@ -64,6 +64,7 @@ global using System.Web;
 global using System.Xml;
 
 global using ASC.AI.Integration.Assignments;
+global using ASC.AI.Integration.Database;
 global using ASC.AI.Integration.Database.Models;
 global using ASC.AI.Integration.Profiles;
 global using ASC.Api.Core;

@@ -174,6 +174,11 @@ public class BaseTest(
     protected virtual bool PlantsAiProfile => false;
 
     /// <summary>
+    /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
+    /// </summary>
+    protected Guid PlantedAiProfileId { get; private set; }
+
+    /// <summary>
     /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>. Runs before anything
     /// asks whether the portal has a profile: that answer is cached for three minutes.
     /// </summary>
@@ -188,10 +193,13 @@ public class BaseTest(
             VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
             """;
 
-        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
+        var profileId = Guid.NewGuid();
+        command.Parameters.AddWithValue("@id", profileId.ToString());
         command.Parameters.AddWithValue("@tenantId", TenantId);
 
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        PlantedAiProfileId = profileId;
     }
 
     public virtual ValueTask DisposeAsync()

@@ -2121,6 +2121,102 @@
         },
         "description": "The successful API response containing the AiSettingsDto object."
       },
+      "AiSummaryDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "The chat model chosen for the project itself. Null when the project has no model of its own and chats with the\r\nportal's default one, and also when the model chosen for it is no longer available, so that the project chats\r\nwith the default one as well. While the list of available models cannot be read, a model of its own is reported\r\nwith a null `name`, whether it is still available or not.",
+            "$ref": "#/components/schemas/AiSummaryModelDto"
+          },
+          "skillSets": {
+            "examples": [
+              [
+                {
+                  "id": 17001,
+                  "title": "Brand voice"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Instructions rooms linked to the project, all of them, sorted by title and then by ID. Empty when no\r\nInstructions room is linked."
+          },
+          "knowledgeBases": {
+            "examples": [
+              [
+                {
+                  "id": 17005,
+                  "title": "Product docs"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Knowledge rooms linked to the project, all of them, sorted by title and then by ID. Empty when no Knowledge\r\nroom is linked."
+          }
+        },
+        "description": "What an AI project works with: its own chat model and the rooms linked to it."
+      },
+      "AiSummaryModelDto": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "examples": [
+              "0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10"
+            ],
+            "type": "string",
+            "description": "ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the project.",
+            "format": "uuid"
+          },
+          "name": {
+            "examples": [
+              "GPT-4.1"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The display name of the model. Null when the list of available models could not be read, because of an error\r\nor no answer within the wait; the profile ID is reported all the same."
+          }
+        },
+        "description": "The chat model chosen for an AI project."
+      },
+      "AiSummaryRoomDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              17001
+            ],
+            "type": "integer",
+            "description": "ID of the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Brand voice"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Title of the room."
+          }
+        },
+        "description": "A room linked to an AI project."
+      },
       "AiUserSettingsDto": {
         "type": "object",
         "properties": {
@@ -4484,6 +4580,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }
@@ -6285,6 +6385,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }
