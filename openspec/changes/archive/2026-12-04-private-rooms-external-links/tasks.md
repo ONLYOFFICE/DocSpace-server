@@ -380,8 +380,9 @@ fields, they call the operations through `RawApiClient`.
 
 ## Workflow follow-up
 
-- Refresh `verification.md` of `private-rooms`, `shared-links` and `files-settings` for the requirements the archive
-  brought in (`openspec-maintain`); none of them has a row yet.
+- Add rows for the requirements this change added (`openspec-maintain`): the 23 of `private-rooms/verification.md`
+  and "Links of an item of a private room" of `files-settings/verification.md`. The requirements it modified keep the
+  rows they had.
 - The client change `private-rooms-external-links` mirrors the final field names in its mocks and contract tests.
 - Moved from task 8.2 (not done): run every suite of `ASC.Tests.slnx` through the `run-tests` skill, one by one, and check
   that `08_Private` and `04_Security` pass. No run of every suite followed the last fix batch. The last runs of

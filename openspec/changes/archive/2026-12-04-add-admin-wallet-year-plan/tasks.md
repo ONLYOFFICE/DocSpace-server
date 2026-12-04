@@ -65,4 +65,7 @@
 - Commit the regenerated SDK sources and the published contract in their submodules and move the pointers.
 - Renumber the Business tools quota in `feature/business-tools` when it meets this branch.
 - Archived on 2026-12-04.
-- Add rows to `openspec/specs/billing/verification.md` for the requirements this change added (`openspec-maintain`).
+- Add rows to `openspec/specs/billing/verification.md` for the four requirements this change added ("Yearly administrators
+  plan paid from the wallet", "An administrators plan is bought on the billing service's own answer", "Moving a
+  subscription keeps its period", "Yearly administrators plan as a wallet service"); the two it modified have rows
+  (`openspec-maintain`).
