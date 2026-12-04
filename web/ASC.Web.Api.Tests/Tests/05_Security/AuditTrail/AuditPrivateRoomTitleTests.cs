@@ -35,7 +35,9 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.AuditTrail;
 
 /// <summary>
 /// The audit trail is read by administrators who may not be in a private room: it keeps the record of what happened
-/// there and names the room neutrally. Its members still read the real titles in the history of the room.
+/// there and names the room neutrally. Its members still read the real titles in the history of the room. Bug 85753:
+/// the neutral name was "Private room" after the room type had been renamed "Encrypted room", and a short title was cut
+/// out of a member's name; the name is now "Encrypted room", and a title glued to letters is left in place.
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]

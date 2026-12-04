@@ -60,6 +60,10 @@ public class PrivateLinkAuditTests(AspireAppFixture fixture) : PrivateLinkTestBa
         ? e.GetProperty("actionId").GetInt32()
         : -1;
 
+    /// <summary>
+    /// Bug 85753: the location of these events read "Rooms: Private room" after the room type had been renamed
+    /// "Encrypted room"; it now reads "Rooms: Encrypted room".
+    /// </summary>
     [Fact]
     [Trait("Bug", "85753")]
     public async Task TheLinkIsOnRecordWhenCreatedAndOpened_OnceForTheSession_WithoutTheTitles()

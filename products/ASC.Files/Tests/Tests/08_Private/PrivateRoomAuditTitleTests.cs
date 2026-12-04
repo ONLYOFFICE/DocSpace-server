@@ -35,7 +35,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 
 /// <summary>
 /// The audit trail hides the title of a private room in its events, and nothing around the title: an event that lists
-/// the recipients of file keys keeps their ids whole, also when the title is a piece of one of them.
+/// the recipients of file keys keeps their ids whole, also when the title is a piece of one of them. Bug 85753: such an
+/// id read "...aaf4Private roomac2e2"; the mask now leaves a title glued to letters or digits in place.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]

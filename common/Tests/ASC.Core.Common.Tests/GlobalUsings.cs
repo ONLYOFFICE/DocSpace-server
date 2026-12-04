@@ -54,6 +54,7 @@ global using ASC.AI.Worker.Extensions;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Api.Core.Webhook.Payloads;
+global using ASC.AuditTrail.Models.Mappings;
 global using ASC.Common.Caching;
 global using ASC.Common.Notify.Patterns;
 global using ASC.Common.Threading.DistributedLock.Abstractions;

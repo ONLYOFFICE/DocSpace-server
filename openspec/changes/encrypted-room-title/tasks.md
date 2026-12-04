@@ -53,6 +53,15 @@
   With the change's files added, the gate's one hit is an untracked file of the working copy that is not part of the
   branch (`chore-openspec-archive-2026-12-review.md`); no other section has an open hint.
 
+## 5. Hand-over fixes
+
+- [x] 5.1 Pin the mask by a unit table, `common/Tests/ASC.Core.Common.Tests/PrivateTitleMaskTests.cs`: each end of the
+  title, letters, combining marks, digits and characters outside the BMP, a title that is a word of a name, short titles,
+  the title fields. Verify: green; red under a mutation that drops the lookbehind, the lookahead, `\p{M}` or `\p{Cs}`.
+- [x] 5.2 Pin the English letter title by a literal
+  (`PrivateRoomTitleInLettersTests.cs::NeutralTitle_InEnglish_IsEncryptedRoom`) and narrow the texts of the change to what
+  the mask does. Verify: the letter and audit classes green.
+
 ## Workflow follow-up
 
 - Archive the change after merge (`openspec-archive-change`), which folds the delta into `private-rooms/spec.md`.

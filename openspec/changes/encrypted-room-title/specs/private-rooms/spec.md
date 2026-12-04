@@ -5,7 +5,7 @@
 ### Requirement: Titles in the audit trail
 
 The audit trail MUST keep the record of a private room's events while naming the room "Encrypted room" and hiding folder titles, for an administrator
-outside it as well. Names of users stay. Ordinary rooms keep their titles. Everything else about the audit trail is in `history-and-audit`.
+outside it as well. Names of users stay, except a word of one that is a title itself. Ordinary rooms keep their titles. Everything else about the audit trail is in `history-and-audit`.
 
 #### Scenario: Created, renamed and moved
 
@@ -25,10 +25,15 @@ outside it as well. Names of users stay. Ordinary rooms keep their titles. Every
 
 #### Scenario: Short title inside a user id or a name
 
-- **WHEN** a private room's title is three characters that occur inside a recipient's user id or a member's name, and
-  `setEncryptionInfo` issues file keys to that recipient or the member is invited
+- **WHEN** a private room's title is three characters that occur inside a recipient's user id or a member's name, glued
+  to a letter or digit on both sides, and `setEncryptionInfo` issues file keys to that recipient or the member is invited
 - **THEN** the `action` of the `FileKeysSet` event holds the recipient's id unchanged, and the invitation event holds the
   member's name unchanged
+
+#### Scenario: Title that is a word of a name
+
+- **WHEN** a private room's title is a whole word of a member's name, and the member is invited
+- **THEN** that word of the name reads "Encrypted room"
 
 ### Requirement: Titles in letters
 

@@ -3,7 +3,8 @@
 ## Why
 
 The web client renamed the private room type to "Encrypted room" (`../client/public/locales/*/Common.json`: "New encrypted
-room", "Encrypted rooms"), but the server still says "Private room" in every text it writes itself. So the audit trail
+room", "Encrypted rooms"), but the server still says "Private room" in the texts it writes for users: the audit trail, letters and pushes, and
+error messages. So the audit trail
 names every encrypted room "Rooms: Private room" (bug 85753). The same bug's screenshot also shows a second defect: the
 title mask of the audit trail replaced a three-character room title inside a recipient's user id
 (`…-351d336cPrivate roomb`), although the requirement says names of users stay.
@@ -21,10 +22,13 @@ title mask of the audit trail replaced a three-character room title inside a rec
   say "encrypted room(s)".
 - Every one of these texts that has translations gets the new term in all 29 server cultures, from the client's own
   terms in each language. Seven of the nine error messages have no translation in any culture and change in English only.
-- The audit title mask replaces a title of three or more characters only where it is not glued to a letter or digit, so
-  it no longer cuts into user ids, names or other words.
+- The audit title mask replaces a title of three or more characters only where neither of its ends is glued to a
+  letter, a combining mark or a digit, so it no longer cuts into user ids, names or other words. A title that stands as a
+  word of its own is still replaced, also inside a name ("Ann" in "Ann Smith").
 - Not changed: the title of the legacy desktop `Privacy` folder (`FolderType.Privacy`, "Private Room"), which is a
-  different feature; the API names (`private`, `PrivateRooms`, `files/@private`) and the stored events.
+  different feature; the API names (`private`, `PrivateRooms`, `files/@private`) and the stored events; the API
+  documentation texts (the `[Description]` of the `PrivacyRoomKey*` members of `MessageAction`, enum and tag texts) and
+  log messages, which name the API's `private` feature.
 
 ## Capabilities
 
@@ -59,4 +63,5 @@ None.
 - Resources: `AuditReportResource` (4 keys), `FilesPatternResource` and `WebstudioNotifyPatternResource` (1 key each),
   `FilesCommonResource` (the error messages that name the type), English and 29 cultures each.
 - Code: the title mask of `ASC.AuditTrail` (the matching rule); no API, DTO or schema change.
-- Tests: the audit title tests, the private link audit test, the private room letter tests of the notify suite.
+- Tests: the audit title tests, the private link audit test, the private room letter tests of the notify suite, and a
+  unit table of the mask (`PrivateTitleMaskTests`).
