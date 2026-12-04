@@ -229,6 +229,10 @@ describe("who is offered the plugin agent", () => {
     // request no plugin can serve is answered before a task is spent on it.
     expect(description).toContain("a page of its own in the left sidebar");
     expect(description).toContain("a handler of a file extension");
+    expect(description).toContain(
+      "install_plugin installs for the whole portal: when the user wants the plugin for " +
+        "themselves alone, do not call it",
+    );
     // The places portal 4.1 added.
     expect(description).toContain("a card on the Dashboard (the home page) that opens it");
     expect(description).toContain("a widget at the top of the sidebar, under the logo");
@@ -364,7 +368,11 @@ describe("who is offered the plugin agent", () => {
       );
       expect(install).toContain(
         "an admin who wants one for themselves downloads the package, uploads it on that page " +
-          "and chooses personal",
+          "and chooses personal: give these steps to a user who wants the plugin for themselves " +
+          "alone",
+      );
+      expect(install).toContain(
+        "unless the user said not to install or wants the plugin for themselves alone",
       );
       expect(upstream.seen.find((r) => r.path.endsWith("/settings"))?.headers).toMatchObject({
         authorization: "Bearer user",
@@ -429,6 +437,7 @@ describe("who is offered the plugin agent", () => {
       expect(build).toContain("which file types); for an external service");
       expect(build).toContain("It cannot: change anything inside an open document");
       expect(build).toContain("a block of its own on the Dashboard");
+      expect(build).not.toContain("whole portal");
       expect(tools["plugin-install"]?.[0]).toMatchObject({
         name: "install_plugin",
         requireApproval: true,
@@ -440,6 +449,7 @@ describe("who is offered the plugin agent", () => {
       expect(tools["plugin-install"]?.[0]?.description).not.toContain("every user of the portal");
       expect(tools["plugin-install"]?.[0]?.description).not.toContain("whole portal");
       expect(tools["plugin-install"]?.[0]?.description).not.toContain("admin");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("themselves alone");
     },
   );
 

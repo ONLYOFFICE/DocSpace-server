@@ -156,10 +156,16 @@ const BUILD_A_PLUGIN =
   "the reply first, unless the user said not to install. The user confirms the installation in " +
   "the dialog of that call.";
 
+const FOR_THE_PORTAL =
+  `${INSTALL_PLUGIN_TOOL_NAME} installs for the whole portal: when the user wants the plugin for ` +
+  "themselves alone, do not call it, and tell them how to install the package as a personal " +
+  "plugin, as its description says.";
+
 const PLUGIN_AGENT_TOOL: TMCPItem = {
   name: PLUGIN_AGENT_TOOL_NAME,
   description:
-    `${BUILD_A_PLUGIN} ${pluginCan("a settings form for admins")} ${PLUGIN_CANNOT} ` +
+    `${BUILD_A_PLUGIN} ${FOR_THE_PORTAL} ${pluginCan("a settings form for admins")} ` +
+    `${PLUGIN_CANNOT} ` +
     clarifyFirst("who sees it (everyone, admins, which roles); ", "what an admin configures"),
   inputSchema: {
     type: "object",
@@ -188,14 +194,15 @@ const INSTALL_PLUGIN_TOOL: TMCPItem = {
   name: INSTALL_PLUGIN_TOOL_NAME,
   description:
     "Install a plugin package into this portal: the .zip file a plugin task saved, by its file id. " +
-    "Call it right after a plugin task saved a package, unless the user said not to install: the " +
-    "plugin then runs for every user of the portal, and the user confirms that in the dialog of " +
-    "this call, so do not ask in the reply first. A package with the name of an installed plugin " +
-    "replaces that plugin. This tool installs for the whole portal only. Where the portal offers " +
-    "personal plugins, a plugin can also be installed for one user alone: other members but " +
-    "Guests install theirs from this chat or on the Plugin SDK page of Developer Tools, unless " +
-    "the developer tools are limited to admins, and an admin who wants one for themselves " +
-    "downloads the package, uploads it on that page and chooses personal.",
+    "Call it right after a plugin task saved a package, unless the user said not to install or " +
+    "wants the plugin for themselves alone: the plugin then runs for every user of the portal, " +
+    "and the user confirms that in the dialog of this call, so do not ask in the reply first. A " +
+    "package with the name of an installed plugin replaces that plugin. This tool installs for " +
+    "the whole portal only. Where the portal offers personal plugins, a plugin can also be " +
+    "installed for one user alone: other members but Guests install theirs from this chat or on " +
+    "the Plugin SDK page of Developer Tools, unless the developer tools are limited to admins, and " +
+    "an admin who wants one for themselves downloads the package, uploads it on that page and " +
+    "chooses personal: give these steps to a user who wants the plugin for themselves alone.",
   inputSchema: {
     type: "object",
     properties: {
