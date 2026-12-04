@@ -159,12 +159,31 @@ public class BackgroundServiceFaultWatchTests
     public void FlushAndExit_FlushThrows_RunsTheNextFlushShutsLoggingDownAndExits()
     {
         var steps = new List<string>();
+        var logger = new RecordingLogger();
 
-        BackgroundServiceFaultWatch.FlushAndExit(NullLogger.Instance,
+        BackgroundServiceFaultWatch.FlushAndExit(logger,
             [() => { steps.Add("tracer"); throw new InvalidOperationException("tracer flush failed"); }, () => steps.Add("meter")],
             () => steps.Add("logging"), () => steps.Add("exit"));
 
         steps.Should().Equal("tracer", "meter", "logging", "exit");
+        logger.Errors.Should().ContainSingle().Which.Message.Should().Be("tracer flush failed");
+    }
+
+    // characterization: the tracer and meter providers flush through these SDK calls, which catch a failing processor or exporter themselves; the catch in FlushAndExit guards the rest of a flush step, such as resolving the provider
+    [Fact]
+    public void OpenTelemetryFlush_ProcessorOrExporterThrows_ReturnsFalseWithoutThrowing()
+    {
+        using var processor = new ThrowingProcessor();
+        var exporter = new ThrowingMetricExporter();
+        using var reader = new OpenTelemetry.Metrics.PeriodicExportingMetricReader(exporter, int.MaxValue);
+
+        var flushProcessor = () => processor.ForceFlush(1000);
+        var collectMetrics = () => reader.Collect(1000);
+
+        flushProcessor.Should().NotThrow().Which.Should().BeFalse();
+        collectMetrics.Should().NotThrow().Which.Should().BeFalse();
+        processor.Flushes.Should().Be(1);
+        exporter.Exports.Should().Be(1);
     }
 
     [Fact]
@@ -177,6 +196,47 @@ public class BackgroundServiceFaultWatchTests
 
         flushAndExit.Should().Throw<InvalidOperationException>();
         exited.Should().BeTrue();
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<Exception> Errors { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error && exception is not null)
+            {
+                Errors.Add(exception);
+            }
+        }
+    }
+
+    private sealed class ThrowingProcessor : OpenTelemetry.BaseProcessor<System.Diagnostics.Activity>
+    {
+        public int Flushes { get; private set; }
+
+        protected override bool OnForceFlush(int timeoutMilliseconds)
+        {
+            Flushes++;
+
+            throw new InvalidOperationException("trace exporter failed");
+        }
+    }
+
+    private sealed class ThrowingMetricExporter : OpenTelemetry.BaseExporter<OpenTelemetry.Metrics.Metric>
+    {
+        public int Exports { get; private set; }
+
+        public override OpenTelemetry.ExportResult Export(in OpenTelemetry.Batch<OpenTelemetry.Metrics.Metric> batch)
+        {
+            Exports++;
+
+            throw new InvalidOperationException("metric exporter failed");
+        }
     }
 
     private sealed class RunningService : BackgroundService

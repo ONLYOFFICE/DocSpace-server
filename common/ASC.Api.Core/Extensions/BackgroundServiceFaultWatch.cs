@@ -76,7 +76,7 @@ public sealed class BackgroundServiceFaultWatch
     /// <summary>
     /// Runs every flush, then <paramref name="shutdownLogging"/>, then <paramref name="exit"/>; a step that throws skips none of the later ones.
     /// </summary>
-    /// <remarks>A flush that throws is logged; an exception of <paramref name="shutdownLogging"/> reaches the caller after <paramref name="exit"/>.</remarks>
+    /// <remarks>A flush that throws is logged as an error; <paramref name="exit"/> runs even if <paramref name="shutdownLogging"/> throws.</remarks>
     public static void FlushAndExit(ILogger logger, IEnumerable<System.Action> flushes, System.Action shutdownLogging, System.Action exit)
     {
         foreach (var flush in flushes)
