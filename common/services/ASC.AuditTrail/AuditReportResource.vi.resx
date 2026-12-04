@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Dịch vụ AI đã bị vô hiệu hóa</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã được cập nhật</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã bị xóa</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Dịch vụ AI đã được kích hoạt</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Đã thử gửi lại webhook: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Đã áp dụng mã khuyến mãi: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Đã cấp khóa tệp cho {0} cho: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Phòng riêng tư</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Đã xóa khóa tệp trong phòng {0} của: {1}</value>
   </data>
 </root>

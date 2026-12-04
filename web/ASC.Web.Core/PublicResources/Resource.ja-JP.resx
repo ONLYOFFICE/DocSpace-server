@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>このプラグインアーカイブは正しくありません</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomainsの値に無効なアドレスが含まれているか、値が長すぎます</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>このプラグインはすでに存在しています</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>システムプラグインの変更は禁止されています</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>同じ名前またはpluginNameのプラグインが、ポータル全体にすでにインストールされています</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>プラグインの数が制限を超えています</value>
@@ -1589,5 +1595,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook のターゲットが既存のユーザーまたはグループではありません</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

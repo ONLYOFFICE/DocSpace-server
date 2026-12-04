@@ -652,4 +652,10 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Tên kỹ năng phải dài từ 1 đến 64 ký tự, chỉ chứa chữ thường, chữ số và dấu gạch nối đơn, và không được bắt đầu hoặc kết thúc bằng dấu gạch nối</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Máy chủ tài liệu được kết nối với cổng thông tin này không thể làm việc với các tệp được mã hóa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Không thể tạo phòng riêng tư trên dịch vụ lưu trữ của bên thứ ba</value>
+  </data>
 </root>

@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>MI pakalpojumi ir atspējoti</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} atjaunināts</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} dzēsts</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>MI pakalpojumi ir iespējoti</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Tika mēģināts atkārtoti piegādāt tīmekļa āķi: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Akcijas kods lietots: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Failu atslēgas izsniegtas {0} lietotājiem: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privāta telpa</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Failu atslēgas telpā {0} noņemtas lietotājiem: {1}</value>
   </data>
 </root>

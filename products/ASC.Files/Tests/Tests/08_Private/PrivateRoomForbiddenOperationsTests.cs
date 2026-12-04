@@ -387,9 +387,10 @@ public class PrivateRoomForbiddenOperationsTests(AspireAppFixture fixture) : Pri
             (await call(kit.DocxPriv.Id)).Should().BeLessThan(500, $"{name}: private file, a server error");
         }
 
-        // Only the single version exists, and the content, flag and name are what they were.
+        // Only the single version exists, and the content, flag and name are what they were. The version list itself is
+        // closed for an encrypted file, to its owner too, so the version number of `State` is what shows it.
         (await State(kit.DocxPriv.Id)).Should().Be(before);
-        (await _filesApi.GetFileVersionInfoAsync(kit.DocxPriv.Id, TestContext.Current.CancellationToken)).Response.Should().HaveCount(1);
+        (await StatusOf(() => _filesApi.GetFileVersionInfoWithHttpInfoAsync(kit.DocxPriv.Id, TestContext.Current.CancellationToken))).Should().Be(403);
 
         // A second version of a private file through the upload route: refused, and nothing changed.
         var bytes = MarkedBytes("FORB-V2", 40);
@@ -404,7 +405,6 @@ public class PrivateRoomForbiddenOperationsTests(AspireAppFixture fixture) : Pri
         // Whatever the session did, the private file keeps its single version, name and bytes.
         (await State(kit.DocxPriv.Id)).Should().Be(before);
         (await DownloadVia(kit.DocxPriv.Id)).Bytes.Should().Equal(kit.DocxPriv.Bytes);
-        (await _filesApi.GetFileVersionInfoAsync(kit.DocxPriv.Id, TestContext.Current.CancellationToken)).Response.Should().HaveCount(1, "no second version appeared");
     }
 
     [Fact]

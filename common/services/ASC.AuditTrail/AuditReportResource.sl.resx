@@ -1188,6 +1188,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Storitve AI so bile onemogočene</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Osebni vtičnik {0} uporabnika {1} posodobljen</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Osebni vtičnik {0} uporabnika {1} izbrisan</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Storitve AI so bile omogočene</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dostava webhooka je bila ponovno poskusena: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promocijska koda je uporabljena: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ključi datotek so bili izdani za {0} uporabnikom: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Zasebna soba</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Ključi datotek v sobi {0} so bili odstranjeni za: {1}</value>
   </data>
 </root>

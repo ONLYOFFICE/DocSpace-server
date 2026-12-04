@@ -1146,6 +1146,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Shërbimet AI janë çaktivizuar</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u përditësua</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u fshi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Shërbimet AI janë aktivizuar</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dërgimi i webhook-ut u riprovua: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Kodi promocional u aplikua: {0}</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Çelësat e skedarit në dhomën {0} u hoqën për: {1}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Çelësat e skedarit u lëshuan për {0} te: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Dhomë private</value>
   </data>
 </root>

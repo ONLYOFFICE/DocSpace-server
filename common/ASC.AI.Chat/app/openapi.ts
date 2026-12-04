@@ -533,7 +533,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Web search - the portal's provider configuration, plus the editor passthrough.
   aiWebSearchGetActiveConfig:
-    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. The provider key is not part of the answer, so a client cannot read it back after storing it.",
+    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. Only a DocSpace admin, whose settings edit it, gets the provider key in the answer; every other caller gets the configuration without it.",
   aiWebSearchIsConfigured:
     "Tells whether web search is available in a scope, as a bare boolean, which is the cheap check for hiding or showing the feature. `entityId` picks a room and has to name one the caller can open. It reports the same state as `GET api/2.0/ai/web-search/get-active-config` without transferring the configuration itself. A true answer means a provider is stored, not that the provider is currently reachable - probe that with `POST api/2.0/ai/web-search/test-connection`.",
   aiWebSearchTestConnection:
@@ -1717,7 +1717,7 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Confirms the indexing was queued. It carries no job handle, so there is nothing to poll.",
 
   aiWebSearchGetActiveConfig:
-    "The configuration in force for the scope, without the provider key, or an empty result when " +
+    "The configuration in force for the scope, with the provider key for a DocSpace admin only, or an empty result when " +
     "web search is not configured.",
   aiWebSearchIsConfigured: "Whether a web-search provider is stored for the scope.",
   aiWebSearchTestConnection:

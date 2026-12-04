@@ -9705,10 +9705,10 @@
         ],
         "operationId": "aiWebSearchGetActiveConfig",
         "summary": "Get active config",
-        "description": "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. The provider key is not part of the answer, so a client cannot read it back after storing it.",
+        "description": "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. Only a DocSpace admin, whose settings edit it, gets the provider key in the answer; every other caller gets the configuration without it.",
         "responses": {
           "200": {
-            "description": "The configuration in force for the scope, without the provider key, or an empty result when web search is not configured.",
+            "description": "The configuration in force for the scope, with the provider key for a DocSpace admin only, or an empty result when web search is not configured.",
             "content": {
               "application/json": {
                 "schema": {

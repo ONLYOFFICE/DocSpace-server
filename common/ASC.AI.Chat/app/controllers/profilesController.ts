@@ -247,7 +247,7 @@ export function withByokProvider<T extends ProfileAnswer>(
 // The profile as the settings cards read it: the listed fields and the provider key. The answer
 // of a write goes to the DocSpace admin who sent the key, and the widget puts it into its list as
 // it came; the list carries the key for an administrator alone, since the AI service reads it
-// `forClient` and drops the key for everyone else (spec ai-agents, "Key in the list for an
+// in `secureMode` and drops the key for everyone else (spec ai-agents, "Key in the list for an
 // administrator"). `headers` and whatever else the object carries do not leave.
 export function profileForSettings(profile: Profile): ProfileAnswer & { key?: string } {
   const answer: ProfileAnswer & { key?: string } = profileForResponse(profile);

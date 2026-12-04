@@ -11,7 +11,7 @@ OpenAPI document, no FFR test), **LIVE-CONFIRMED** (only the live run of 2026-10
 test, code or live evidence found — flagged).
 
 The FFR role set is the Form filling room entry of `AvailableRoomAccesses`
-(`products/ASC.Files/Core/Core/Security/FileSecurity.cs:200-210`: Room manager, Content creator, Form
+(`products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses`: Room manager, Content creator, Form
 Filler for users; filling and read for links). The "only PDF" rule and its message ("The file cannot be
 uploaded to this room. Please try to upload the ONLYOFFICE PDF form.", `FilesCommonResource.resx:433`) are
 in the file DAO and the copy permission check (`deviations.md` D13 evidence); no test asserts the text.
@@ -28,12 +28,12 @@ matrix"; the prose about editing a started form became the scenario "Content cre
 form"; no requirement or scenario renamed).
 
 Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): bug 84849 (commit `0fa0ac3f4c`) changed
-the Form filling room PDF branch of `FileSecurity.cs:1307-1320` — the check that hides a not-started form
+the Form filling room PDF branch of `FileSecurity.cs::FilterEntryAsync` — the check that hides a not-started form
 from a Form Filler now skips the room's owner, whose access record can be a link's or a group's — and
 brought `03_Rooms/FormFilling/FormFillingRoomOwnerAccessTests.cs`; the scenario "Room owner keeps a
 not-started form whatever record decides their access" was added and "Form Filler does not see a form that
 is not started" got the 403-by-id bullet. The spreadsheet report tests are no longer skipped. The role set
-moved from `FileSecurity.cs:199-209` to `:199-209`. D8 and D13 are unchanged.
+is in `FileSecurity.cs::AvailableRoomAccesses`. D8 and D13 are unchanged.
 
 Revision 2026-11-11: the ten CODE-ONLY rows got Form filling room tests and ran green (the role matrices `03_Rooms/Permissions/FormFillingRoomManagementRolesTests.cs`, `01_Files/FormFilling/FormFillingRoomFileRolesTests.cs`, two cases in `ManageFormFillingPermissionsTests.cs`, two rows in `RoomShareAccessLevelTests.cs`). A Form Filler's 403 on `getFileInfo` of a not-started form is the intended rule of "Form Filler does not see a form that is not started", already asserted by `FormFillingRoomOwnerAccessTests.cs:120-137`; no spec change, no new defect.
 
@@ -43,7 +43,7 @@ Revision 2026-11-11: the ten CODE-ONLY rows got Form filling room tests and ran 
 |---|---|---|
 | **Form filling room role set** | | |
 | Form Filler accepted (access echoed); Editor, Viewer → 403; Room manager for a User → 403 (user-type rule) | `03_Rooms/Sharing/RoomShareAccessLevelTests.cs:52-59, 106-116` | TEST-CONFIRMED [run: PASS] |
-| Reviewer, Commentator → 403 | `03_Rooms/Sharing/RoomShareAccessLevelTests.cs:60-61` (rows of the theory at `:87-115`); `FileSecurity.cs:200-210` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| Reviewer, Commentator → 403 | `03_Rooms/Sharing/RoomShareAccessLevelTests.cs:60-61` (rows of the theory at `:87-115`); `FileSecurity.cs::AvailableRoomAccesses` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | Content creator and Room manager (Room admin / DocSpace admin) land in the member list | `05_Features/ExternalDbSync/ExternalDbSyncTestBase.cs:61-68`; `ExternalDbSyncPermissionsTests.cs:85, 114`; `03_Rooms/Invitations/RoomInvitationResendTests.cs:320-331` | TEST-CONFIRMED [run: PASS] |
 | **Form filling room management by role** | | |
 | Edit the room: owner switches spreadsheet collection and database sync on / off | `03_Rooms/Update/RoomUpdateVdrFieldsTests.cs:170-200` | TEST-CONFIRMED [run: PASS] (owner) |
@@ -78,8 +78,8 @@ Revision 2026-11-11: the ten CODE-ONLY rows got Form filling room tests and ran 
 | Content creator cancels own: a form they created and started; a form they started on the owner's upload (bug 81470) | `ManageFormFillingPermissionsTests.cs:88-126` | TEST-CONFIRMED [run: PASS] |
 | Room manager cancels the owner's collection | `01_Files/FormFilling/ManageFormFillingPermissionsTests.cs:147-167` (Room admin as Room manager stops the owner's started form) | TEST-CONFIRMED [run: PASS] |
 | Form Filler cannot start or cancel | `01_Files/FormFilling/ManageFormFillingPermissionsTests.cs:169-196` (Start of a not-started form and Stop of a started one: 403 each, the form stays started) | TEST-CONFIRMED [run: PASS] |
-| Form Filler sees started forms, not not-started ones; `getFileInfo` of a not-started form → 403 for a Form Filler member | `03_Rooms/FormFilling/FormFillingRoomOwnerAccessTests.cs:120-137` (403 by id); submissions read `FormSubmissionsPermissionsTests.cs:47-65`; the VDR analogue `04_Security/RoomShareTests.cs:1058-1066`; the listing: `FileSecurity.cs:1307-1320` | TEST-CONFIRMED [run: PASS] (by id) / CODE-ONLY (listing) |
-| Room owner keeps a not-started form whatever record decides their access (link token on the request; owner in a Form Filler group; a Room admin owner): `security.delete` true | `03_Rooms/FormFilling/FormFillingRoomOwnerAccessTests.cs:55-114` [Bug 84849]; `FileSecurity.cs:1307-1320` (`HasFullAccessAsync` exemption), `FileSecurity.cs::GetUserOrderedSubjectsAsync` | TEST-CONFIRMED [run: PASS] |
+| Form Filler sees started forms, not not-started ones; `getFileInfo` of a not-started form → 403 for a Form Filler member | `03_Rooms/FormFilling/FormFillingRoomOwnerAccessTests.cs:120-137` (403 by id); submissions read `FormSubmissionsPermissionsTests.cs:47-65`; the VDR analogue `04_Security/RoomShareTests.cs:1058-1066`; the listing: `FileSecurity.cs::FilterEntryAsync` | TEST-CONFIRMED [run: PASS] (by id) / CODE-ONLY (listing) |
+| Room owner keeps a not-started form whatever record decides their access (link token on the request; owner in a Form Filler group; a Room admin owner): `security.delete` true | `03_Rooms/FormFilling/FormFillingRoomOwnerAccessTests.cs:55-114` [Bug 84849]; `FileSecurity.cs::FilterEntryAsync` (`HasFullAccessAsync` exemption), `FileSecurity.cs::GetUserOrderedSubjectsAsync` | TEST-CONFIRMED [run: PASS] |
 | Results folders: every role sees them; Content creator and Form Filler see and delete only own results | `deviations.md` matrix row "A Form Filler does not … delete 'Complete' forms / deletes own results in both folders (delete: code only)" | LIVE-CONFIRMED |
 | Results folder exists after the first spreadsheet run; the report completes and `resultFileId` resolves to the form | `FormXlsxTests.cs:52-114` (`resultsFolderId` > 0 at `:64-65`; no longer skipped since the host runs a document server) | TEST-CONFIRMED [run: PASS] |
 

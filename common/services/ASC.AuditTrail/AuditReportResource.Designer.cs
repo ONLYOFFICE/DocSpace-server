@@ -203,7 +203,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiAgentProfileAssigned", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to BYOK key deleted for AI model: {0}.
         /// </summary>
@@ -212,7 +212,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiByokKeyDeleted", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to BYOK key set for AI model: {0}.
         /// </summary>
@@ -221,16 +221,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiByokKeySet", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Document agent settings updated.
-        /// </summary>
-        public static string AiDocumentAgentSettingsUpdated {
-            get {
-                return ResourceManager.GetString("AiDocumentAgentSettingsUpdated", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Default provider deleted.
         /// </summary>
@@ -246,6 +237,15 @@ namespace ASC.AuditTrail {
         public static string AIDefaultProviderSet {
             get {
                 return ResourceManager.GetString("AIDefaultProviderSet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Document agent settings updated.
+        /// </summary>
+        public static string AiDocumentAgentSettingsUpdated {
+            get {
+                return ResourceManager.GetString("AiDocumentAgentSettingsUpdated", resourceCulture);
             }
         }
         
@@ -1159,23 +1159,14 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
-        /// </summary>
-        public static string PrivateRoomTitle {
-            get {
-                return ResourceManager.GetString("PrivateRoomTitle", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to File keys issued for &quot;{0}&quot; to: {1}.
+        ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {
             get {
                 return ResourceManager.GetString("FileKeysSet", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to File Locked: {0}.
         /// </summary>
@@ -2345,7 +2336,25 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PasswordStrengthSettingsUpdated", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} deleted.
+        /// </summary>
+        public static string PersonalWebPluginDeleted {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginDeleted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} updated.
+        /// </summary>
+        public static string PersonalWebPluginUpdated {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginUpdated", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Platform.
         /// </summary>
@@ -2433,6 +2442,15 @@ namespace ASC.AuditTrail {
         public static string PrivacyRoomKeyUpdated {
             get {
                 return ResourceManager.GetString("PrivacyRoomKeyUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Private room.
+        /// </summary>
+        public static string PrivateRoomTitle {
+            get {
+                return ResourceManager.GetString("PrivateRoomTitle", resourceCulture);
             }
         }
         
@@ -2761,14 +2779,23 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys in the room &quot;{0}&quot; removed for: {1}.
+        ///   Looks up a localized string similar to External link &quot;{1}&quot; of &quot;{0}&quot; opened.
+        /// </summary>
+        public static string PrivateLinkOpened {
+            get {
+                return ResourceManager.GetString("PrivateLinkOpened", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File keys in the room {0} removed for: {1}.
         /// </summary>
         public static string RoomFileKeysRevoked {
             get {
                 return ResourceManager.GetString("RoomFileKeysRevoked", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Added group: {0}. Role: {1}.
         /// </summary>

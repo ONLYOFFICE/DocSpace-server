@@ -52,7 +52,7 @@ public class EditorToolListTests(AspireAppFixture fixture) : EditorToolTestBase(
     {
         await RequireGeneratorsAsync();
         var reply = await ListAsync();
-        var typed = await SdkEditorTools.AiEditorToolsListAsync(TestContext.Current.CancellationToken);
+        var typed = await SdkEditorTools.AiEditorToolsListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         reply.Status.Should().Be(200, reply.ToString());
         reply.ContentType.Should().Be("application/json");

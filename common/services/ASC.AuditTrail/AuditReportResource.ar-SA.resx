@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>تم تعطيل خدمات الذكاء الاصطناعي</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>تم تحديث الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>تم حذف الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>تم تفعيل خدمات الذكاء الاصطناعي</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>تمت إعادة محاولة تسليم الخطاف التلقائي (Webhook): {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>تم تطبيق رمز العرض الترويجي: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>تم إصدار مفاتيح الملف لـ {0} إلى: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة خاصة</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>تمت إزالة مفاتيح الملف في الغرفة {0} لـ: {1}</value>
   </data>
 </root>

@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>Server je već dodat agentu</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Izabrani model nije dostupan kod ovog provajdera. Izaberite drugi model ili provajdera</value>
+  </data>
 </root>

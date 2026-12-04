@@ -310,10 +310,13 @@
     <value>Customer wallet top up settings updated</value>
   </data>
   <data name="FileKeysSet" xml:space="preserve">
-    <value>File keys issued for "{0}" to: {1}</value>
+    <value>File keys issued for {0} to: {1}</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
-    <value>File keys in the room "{0}" removed for: {1}</value>
+    <value>File keys in the room {0} removed for: {1}</value>
+  </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>External link "{1}" of "{0}" opened</value>
   </data>
   <data name="SubscriptionBalanceMovedToWallet" xml:space="preserve">
     <value>Subscription balance moved to wallet: {0}</value>
@@ -1307,6 +1310,12 @@
   </data>
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI services have been disabled</value>
+  </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Personal plugin {0} of user {1} updated</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Personal plugin {0} of user {1} deleted</value>
   </data>
   <data name="DocumentsExternalShareSettingsUpdated" xml:space="preserve">
     <value>Access settings for external links updated</value>

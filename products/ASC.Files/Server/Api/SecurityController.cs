@@ -204,8 +204,8 @@ public abstract class SecurityController<T>(
     /// room, a repeated `None` for an account emails a room invitation if `notify` is true. An empty `share` or an
     /// unknown folder changes nothing and returns an empty list. For a room, use `PUT api/2.0/files/rooms/{id}/share`,
     /// which also invites people by email. The call returns 400 for an invalid or too long `email`, too many email
-    /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access, or lacks
-    /// encryption keys for a private room.
+    /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access. In a
+    /// private room, a new member without encryption keys or a group also returns 403. Removing a group works.
     /// </remarks>
     /// <summary>Share a folder</summary>
     /// <path>api/2.0/files/folder/{id}/share</path>
@@ -213,7 +213,7 @@ public abstract class SecurityController<T>(
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The rights the listed subjects hold on the folder after the change", typeof(IAsyncEnumerable<FileShareDto>))]
     [SwaggerResponse(400, "The request body cannot be read, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, or `sharingMessage` is longer than 255 characters")]
-    [SwaggerResponse(403, "The caller may not change the sharing of the folder, a listed subject cannot be given the requested access on it, or the folder is a private room and a listed account has not set up its encryption keys")]
+    [SwaggerResponse(403, "The caller may not change the sharing of the folder, a listed subject cannot be given the requested access on it, or the folder is a private room and a listed account gets access for the first time without encryption keys or a listed group is given access")]
     [HttpPut("folder/{id}/share")]
     public IAsyncEnumerable<FileShareDto> SetFolderSecurityInfo(FolderSecurityInfoSimpleRequestDto<T> inDto)
     {
@@ -237,14 +237,21 @@ public abstract class SecurityController<T>(
     /// then someone issues their file key. Requires read access to the file. Other callers get 403. The call is
     /// read-only. Members can add or change keys at any time. So request the keys again before each use. If the file
     /// does not exist, the call returns 404. If the file is outside a private room and the encrypted section, the call
-    /// returns 415.
+    /// returns 415. A visitor of an external link who is not a room member first opens the link with `POST
+    /// api/2.0/files/share/{key}/password`. The visitor may be signed in or not. Send the link token in the
+    /// `Request-Token` header. The visitor gets one entry with `isLink` true. It holds the public key of the link and,
+    /// in `fileKeyEnc`, the file key wrapped for it. The visitor also gets the public keys of the room members, to find
+    /// the member who made the wrap. A null `fileKeyEnc` means that no member has wrapped the key for the link yet. For
+    /// a file the link does not open, the call returns 403.
     /// </remarks>
     /// <summary>Get file encryption keys</summary>
     /// <path>api/2.0/files/file/{fileId}/publickeys</path>
     /// <collection>list</collection>
+    /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Sharing")]
-    [SwaggerResponse(200, "The keys of the members who can open the file, the private half only for the caller", typeof(List<EncryptionKeyDto>))]
-    [SwaggerResponse(403, "The caller may not read the file")]
+    [SwaggerResponse(200, "The keys of the members who can open the file, the private half only for the caller; for a visitor of a link, the link's entry with the file key wrapped for it and the members' public keys", typeof(List<EncryptionKeyDto>))]
+    [SwaggerResponse(403, "The caller may not read the file, or a visitor's link does not open it")]
+    [AllowAnonymous]
     [SwaggerResponse(404, "The file does not exist")]
     [SwaggerResponse(415, "The file lies neither in a private room nor in the encrypted section")]
     [HttpGet("file/{fileId}/publickeys")]
@@ -384,17 +391,17 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
 {
     /// <remarks>
     /// Changes the owner of the listed rooms and files to one account. Requires the owner of each listed entry, or a
-    /// DocSpace admin. Other callers get 403. The call changes data, one entry at a time. It stops at the first entry
-    /// it may not change, and earlier entries stay changed. An entry that the account already owns stays unchanged,
-    /// so you can repeat the call. The previous owner stays in a transferred room as its room manager. A transferred
-    /// file gets a new version by the new owner. The call skips third-party files. The call returns 403 if the
-    /// new owner is not an active DocSpace admin or room admin. It also returns 403 for a private room if the new
-    /// owner has no encryption keys. It also returns 403 for a folder that is not a room, or a file outside the
-    /// common section. A file that is locked or being edited also returns 403. If the new owner lacks keys to some
-    /// encrypted files of a private room, the call returns 409. To find these files, use
-    /// `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat the call. Without
-    /// `userId`, the call returns 400. It also returns 400 if a string file id points to a storage account that is
-    /// not connected.
+    /// DocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role
+    /// works. The call changes data, one entry at a time. It stops at the first entry it may not change, and earlier
+    /// entries stay changed. An entry that the account already owns stays unchanged, so you can repeat the call. The
+    /// previous owner stays in a transferred room as its room manager. A transferred file gets a new version by the new
+    /// owner. The call skips third-party files. The call returns 403 if the new owner is not an active DocSpace admin
+    /// or room admin. It also returns 403 for a private room if the new owner has no encryption keys. It also returns
+    /// 403 for a folder that is not a room, or a file outside the common section. A file that is locked or being edited
+    /// also returns 403. If the new owner lacks keys to some encrypted files of a private room, the call returns 409.
+    /// To find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat
+    /// the call. Without `userId`, the call returns 400. It also returns 400 if a string file id points to a storage
+    /// account that is not connected.
     /// </remarks>
     /// <summary>Change the room or file owner</summary>
     /// <path>api/2.0/files/owner</path>
@@ -497,8 +504,8 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// nothing but returns the rights of the other listed subjects on that entry. In a listed room, a repeated `None`
     /// for an account emails a room invitation if `notify` is true. For one room, use
     /// `PUT api/2.0/files/rooms/{id}/share`. The call returns 400 for an invalid or too long `email`, too many email
-    /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access, or lacks
-    /// encryption keys for a private room.
+    /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access. In a
+    /// private room, a new member without encryption keys or a group also returns 403. Removing a group works.
     /// </remarks>
     /// <summary>Set sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
@@ -506,7 +513,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The rights of the listed accounts and groups on every entry that was processed", typeof(IAsyncEnumerable<FileShareDto>))]
     [SwaggerResponse(400, "The request body cannot be read, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, or `sharingMessage` is longer than 255 characters")]
-    [SwaggerResponse(403, "The caller may not change the sharing of a listed entry, a listed subject cannot be given the requested access on it, or a listed private room has an account in `share` that has not set up its encryption keys")]
+    [SwaggerResponse(403, "The caller may not change the sharing of a listed entry, a listed subject cannot be given the requested access on it, or a listed private room has an account in `share` that gets access for the first time without encryption keys, or a group")]
     [HttpPut("share")]
     public async IAsyncEnumerable<FileShareDto> SetSecurityInfo(SecurityInfoRequestDto inDto)
     {
@@ -539,7 +546,9 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// `status` first. The status is invalid for an unknown token, and for a link to an archived or trashed entry. It
     /// is expired for a link past its expiration date. For a protected link, the status asks for a password. To send
     /// it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room gets no password
-    /// request. If the portal forbids sharing outside it, a public link is denied to an anonymous visitor.
+    /// request. If the portal forbids sharing outside it, a public link is denied to an anonymous visitor. A link of an
+    /// item in a private room has `isPrivate` true. It asks for a proof until the visitor sends one, with or without a
+    /// password. Until then, only room members get its ids and titles.
     /// </remarks>
     /// <summary>Resolve an external share link</summary>
     /// <path>api/2.0/files/share/{key}</path>
@@ -556,14 +565,18 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     }
 
     /// <remarks>
-    /// Checks the password of a protected external share link, and returns the same data as
-    /// `GET api/2.0/files/share/{key}`. Call it after that operation reports that the link requires a password.
-    /// Anyone can call it without signing in. A signed-in caller who can read the room does not need the password.
-    /// The call changes data but not the entry. The portal remembers a correct password for the caller, so later
-    /// requests with the token skip it. The portal counts only wrong passwords for each link and calling address. So
-    /// you can repeat the call with the correct password. A wrong password gives an invalid-password `status`, not an
-    /// HTTP error. The portal then forgets the remembered password. After too many attempts, the call returns 403 until
-    /// the block expires, even with the correct password.
+    /// Checks the password of a protected external share link, and returns the same data as `GET
+    /// api/2.0/files/share/{key}`. Call it after that operation reports that the link requires a password. Anyone can
+    /// call it without signing in. A signed-in caller who can read the room does not need the password. The call
+    /// changes data but not the entry. The portal remembers a correct password for the caller, so later requests with
+    /// the token skip it. The portal counts only wrong passwords for each link and calling address. So you can repeat
+    /// the call with the correct password. A wrong password gives an invalid-password `status`, not an HTTP error. The
+    /// portal then forgets the remembered password. After too many attempts, the call returns 403 until the block
+    /// expires, even with the correct password. A link of an item in a private room takes `proof` instead of `password`
+    /// and ignores a password. The call compares SHA-256 of the 32 decoded bytes of `proof` with the link's stored
+    /// hash. A proof that does not decode to 32 bytes is wrong. Other links ignore `proof`. A correct proof also
+    /// returns the sealed key of the link in `linkPrivateKeyEnc`. Wrong proofs count as wrong passwords. A new password
+    /// or a revoked link ends the remembered proof.
     /// </remarks>
     /// <summary>Unlock a password-protected link</summary>
     /// <path>api/2.0/files/share/{key}/password</path>
@@ -580,7 +593,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
 
         await bruteForceLoginManager.IncrementAsync(inDto.Key, ip, true, FilesCommonResource.ErrorMessage_SharePasswordManyAttempts);
 
-        var validationInfo = await externalLinkHelper.ValidateAsync(inDto.Key, inDto.RequestParam.Password);
+        var validationInfo = await externalLinkHelper.ValidateAsync(inDto.Key, inDto.RequestParam.Password, proof: inDto.RequestParam.Proof);
 
         if (validationInfo.Status != Status.InvalidPassword)
         {

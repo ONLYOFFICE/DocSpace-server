@@ -58,14 +58,19 @@ public class ProfileStorageController(ProfileStorageService profileStorageServic
     public async Task<ProfileDto> ReadByIdAsync(ReadProfileRequestDto inDto)
     {
         var profile = await profileStorageService.ReadByIdAsync(inDto.Id);
-        return ProfileMapper.MapToDto(profile);
+        return await profileStorageService.MayReadSecretsAsync(inDto.SecureMode)
+            ? ProfileMapper.MapToDto(profile)
+            : ProfileMapper.MapToDtoWithoutKey(profile);
     }
 
     [HttpGet("profiles")]
-    public async Task<List<ProfileDto>> ReadAllAsync()
+    public async Task<List<ProfileDto>> ReadAllAsync(ReadProfilesRequestDto inDto)
     {
         var profiles = await profileStorageService.ReadAllAsync();
-        return [.. profiles.Select(ProfileMapper.MapToDto)];
+        Func<Profile, ProfileDto> map = await profileStorageService.MayReadSecretsAsync(inDto.SecureMode)
+            ? ProfileMapper.MapToDto
+            : ProfileMapper.MapToDtoWithoutKey;
+        return [.. profiles.Select(map)];
     }
 
     [HttpPut("profiles/{id}")]

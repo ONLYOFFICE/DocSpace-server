@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Օգտվողների միգրացիա {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Բաց թողնվել է {0}՝ {1} տեսակի տարրերը չեն բացվում</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Բաց թողնվել է {0}-ի լուսանկարը՝ {1}x{2} պիքսելը գերազանցում է պրոֆիլի լուսանկարի թույլատրելի չափը</value>
+  </data>
 </root>

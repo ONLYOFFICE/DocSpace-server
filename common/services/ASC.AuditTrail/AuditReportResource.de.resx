@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>KI-Dienste wurden deaktiviert</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Persönliches Plugin {0} des Benutzers {1} aktualisiert</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Persönliches Plugin {0} des Benutzers {1} gelöscht</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>KI-Dienste wurden aktiviert</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-Zustellung wiederholt: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Aktionscode angewendet: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Dateischlüssel für {0} ausgestellt an: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privater Raum</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>
   </data>
 </root>

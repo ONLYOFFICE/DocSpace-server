@@ -71,7 +71,7 @@ const upstream = useUpstream();
 
 // A profile as `HttpProfilesStorage.dtoToProfile` maps it from the AI service's
 // `ProfileDto` (products/ASC.AI/Server/Models/ResponseDto/ProfileDto.cs), read
-// with forClient=true; `key` and `headers` carry markers to prove they are dropped.
+// with secureMode=true; `key` and `headers` carry markers to prove they are dropped.
 const storedProfile = {
   id: "11111111-1111-1111-1111-111111111111",
   name: "OpenAI GPT-4o",

@@ -60,6 +60,16 @@ public static class LockKeyHelper
         return $"free_backups_count_check_{tenantId}";
     }
 
+    public static string GetPersonalWebPluginsKey(int tenantId, Guid owner)
+    {
+        return $"personal_webplugins_{tenantId}_{owner}";
+    }
+
+    public static string GetPersonalCspHostsKey(int tenantId)
+    {
+        return $"personal_csp_hosts_{tenantId}";
+    }
+
     public static string GetAIAgentsCountCheckKey(int tenantId)
     {
         return $"aiagents_count_check_{tenantId}";

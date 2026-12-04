@@ -1496,7 +1496,9 @@ public class PaymentController(
     /// the response arrives. The body takes the filters of `GET api/2.0/portal/payment/customer/operations`. An empty
     /// body covers the time from the creation of the portal until now. If `serviceName` has a name that the
     /// installation does not sell, the call returns 404. The file marks the AI services paid with the portal's own
-    /// provider keys, `ai-tools-byok` and `ai-search-byok`, as BYOK. Repeat
+    /// provider keys, `ai-tools-byok` and `ai-search-byok`, as BYOK. A file built with a name in `serviceName` has
+    /// the debit columns and no credit columns. Top-ups and bonus credits are not movements of a service. To see
+    /// them, build the file without `serviceName`. Repeat
     /// `GET api/2.0/portal/payment/customer/operationsreport` until `isCompleted` is true. Then take the file from
     /// `resultFileUrl` or `resultFileId`. The portal saves the file in the My documents section of the caller. The
     /// file counts against the portal storage. Each user has one report of this kind at a time. While it runs, a

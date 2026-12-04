@@ -652,4 +652,10 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Bacarığın adı 1 ilə 64 simvol arasında olmalı, yalnız kiçik hərflərdən, rəqəmlərdən və tək defislərdən ibarət olmalı, defislə başlamamalı və bitməməlidir</value>
   </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Bu portala qoşulmuş sənəd serveri şifrələnmiş fayllarla işləyə bilmir</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Özəl otaq üçüncü tərəf yaddaşında yaradıla bilməz</value>
+  </data>
 </root>

@@ -1232,6 +1232,9 @@ internal class FileDao(
             }
 
             await context.DeleteTagsAsync(tenantId);
+            // The key material of the links of these files goes first: their share records tell which links they are.
+            await context.DeleteShareLinkSecretWrapsOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
+            await context.DeleteShareLinkKeysOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
             await context.DeleteSecurityByFileIdsAsync(tenantId, fileIds);
             await context.DeleteOrderByFileIdsAsync(tenantId, fileIds);
 
@@ -2641,12 +2644,36 @@ internal class FileDao(
             .ToListAsync();
     }
 
-    public async Task DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public async Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+        var holders = await filesDbContext.FileKeyHoldersAsync(tenantId, fileIds, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, holders);
+        }
+
+        return holders;
+    }
+
+    /// <summary>
+    /// Removes the keys the users hold for the files of a room, at any depth, and returns the users who held one when it
+    /// looked: a removal that runs at the same moment may have taken a holder's rows first.
+    /// </summary>
+    public async Task<List<Guid>> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var holders = await filesDbContext.FileKeyHoldersInRoomAsync(tenantId, roomId, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, holders);
+        }
+
+        return holders;
     }
 
     public async Task DeleteFileKeysAsync(Guid userId)

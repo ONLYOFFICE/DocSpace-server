@@ -2061,4 +2061,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Требуется действие: Автоматическое пополнение недоступно для вашего кошелька ${LetterLogoText}</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Приватная комната</value>
+  </data>
 </root>

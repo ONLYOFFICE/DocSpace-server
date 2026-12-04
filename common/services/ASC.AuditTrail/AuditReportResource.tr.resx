@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI hizmetleri devre dışı bırakıldı</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi güncellendi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi silindi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI hizmetleri etkinleştirildi</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook teslimatı yeniden denendi: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promosyon kodu uygulandı: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>{0} için dosya anahtarları şu kişilere verildi: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Özel oda</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>{0} odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>
   </data>
 </root>

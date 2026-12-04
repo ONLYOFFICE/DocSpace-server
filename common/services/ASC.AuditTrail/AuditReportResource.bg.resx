@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI услугите са деактивирани</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Актуализиран личен плъгин {0} на потребител {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Изтрит личен плъгин {0} на потребител {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI услугите са активирани</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Доставката на уеб куката е повторена: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Промоционалният код е приложен: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ключовете за файлове са издадени за {0} на: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Частна стая</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Ключовете за файлове в стая {0} са премахнати за: {1}</value>
   </data>
 </root>

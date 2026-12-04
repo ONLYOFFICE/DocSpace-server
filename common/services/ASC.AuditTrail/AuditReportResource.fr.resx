@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Les services IA ont été désactivés</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin personnel {0} de l'utilisateur {1} mis à jour</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin personnel {0} de l'utilisateur {1} supprimé</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Les services IA ont été activés</value>
   </data>
@@ -1355,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Nouvelle tentative de livraison du webhook : {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Code promo appliqué : {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Clés de fichier émises pour {0} à : {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Salle privée</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Clés de fichier de la salle {0} supprimées pour : {1}</value>
   </data>
 </root>
