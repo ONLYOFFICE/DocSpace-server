@@ -2062,6 +2062,6 @@ $TrulyYours</value>
     <value>조치 필요: ${LetterLogoText} Wallet에서는 자동 충전을 사용할 수 없습니다</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>비공개 룸</value>
+    <value>암호화된 방</value>
   </data>
 </root>

@@ -61,6 +61,7 @@ public class PrivateLinkAuditTests(AspireAppFixture fixture) : PrivateLinkTestBa
         : -1;
 
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task TheLinkIsOnRecordWhenCreatedAndOpened_OnceForTheSession_WithoutTheTitles()
     {
         var proof = Proof.New();
@@ -89,11 +90,11 @@ public class PrivateLinkAuditTests(AspireAppFixture fixture) : PrivateLinkTestBa
         ofThisLink.Count(e => ActionIdOf(e) == FileExternalLinkCreated).Should().Be(1);
         ofThisLink.Count(e => ActionIdOf(e) == PrivateLinkOpened).Should().Be(1);
 
-        // The room is named "Private room"; a file of a private room carries a generated title, which says nothing.
+        // The room is named "Encrypted room"; a file of a private room carries a generated title, which says nothing.
         foreach (var e in ofThisLink)
         {
             e.GetRawText().Should().NotContain(room.Title);
-            e.GetProperty("context").GetString().Should().Contain("Private room");
+            e.GetProperty("context").GetString().Should().Contain("Encrypted room");
         }
     }
 }

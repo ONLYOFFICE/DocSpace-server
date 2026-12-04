@@ -2062,6 +2062,6 @@ $TrulyYours</value>
     <value>Acțiune necesară: Reîncărcarea automată nu este disponibilă pentru ${LetterLogoText} Wallet-ul dvs.</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Cameră privată</value>
+    <value>Sală criptată</value>
   </data>
 </root>

@@ -1297,13 +1297,13 @@
     <value>Профиль ИИ-модели обновлён: {0}</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} создан</value>
+    <value>Ключ шифрования {0} создан</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} удалён</value>
+    <value>Ключ шифрования {0} удалён</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} обновлён</value>
+    <value>Ключ шифрования {0} обновлён</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Обнаружен подозрительный вход: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Ключи файлов для {0} выданы: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватная комната</value>
+    <value>Зашифрованная комната</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Ключи файлов в комнате {0} удалены для: {1}</value>

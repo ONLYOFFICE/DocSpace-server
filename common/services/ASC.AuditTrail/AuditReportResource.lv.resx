@@ -1297,13 +1297,13 @@
     <value>Mapes [{0}]. Atzīmētas kā lasītas</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Privātās telpas šifrēšanas atslēga {0} izveidota</value>
+    <value>Šifrēšanas atslēga {0} izveidota</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Privātās telpas šifrēšanas atslēga {0} dzēsta</value>
+    <value>Šifrēšanas atslēga {0} dzēsta</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Privātās telpas šifrēšanas atslēga {0} atjaunināta</value>
+    <value>Šifrēšanas atslēga {0} atjaunināta</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Atklāta aizdomīga pieteikšanās: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Failu atslēgas izsniegtas {0} lietotājiem: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privāta telpa</value>
+    <value>Šifrētā telpa</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Failu atslēgas telpā {0} noņemtas lietotājiem: {1}</value>

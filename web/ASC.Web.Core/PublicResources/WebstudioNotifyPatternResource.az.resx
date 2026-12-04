@@ -2061,6 +2061,6 @@ $TrulyYours</value>
     <value>Tələb olunan əməliyyat: ${LetterLogoText} Cüzdanınız üçün avtomatik əlavə doldurma mövcud deyil</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Özəl otaq</value>
+    <value>Şifrələnmiş otaq</value>
   </data>
 </root>

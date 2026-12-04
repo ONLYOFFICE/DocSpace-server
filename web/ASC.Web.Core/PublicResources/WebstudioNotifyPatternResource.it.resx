@@ -2061,6 +2061,6 @@ $TrulyYours</value>
     <value>Azione richiesta: Il ricarico automatico non è disponibile per il tuo ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Stanza privata</value>
+    <value>Stanza crittografata</value>
   </data>
 </root>

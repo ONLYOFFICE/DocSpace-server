@@ -41,7 +41,7 @@ namespace ASC.AuditTrail.Models.Mappings;
 /// </summary>
 public static class PrivateTitleMask
 {
-    // A title this short would match inside other words, so it counts only as a whole item of a list.
+    // A title this short would match words of the text itself ("a", "to"), so it counts only as a whole item of a list.
     private const int MinTitleLengthToMatchInsideText = 3;
 
     private static readonly TimeSpan _matchTimeout = TimeSpan.FromSeconds(1);
@@ -110,10 +110,26 @@ public static class PrivateTitleMask
             .Distinct()
             .OrderByDescending(title => title.Length)
             .Select(title => title.Length >= MinTitleLengthToMatchInsideText
-                ? Regex.Escape(title)
+                ? NotGlued(title)
                 : $@"(?<=^|,\s*){Regex.Escape(title)}(?=\s*,|$)")
             .ToList();
 
         return alternatives.Count == 0 ? null : string.Join('|', alternatives);
+    }
+
+    // A title that starts or ends with a letter or digit is not taken where that end is glued to another letter or
+    // digit: there it is a part of a user id, a name or another word, which have to stay whole.
+    private static string NotGlued(string title)
+    {
+        var before = IsLetterOrNumber(title[0]) ? @"(?<![\p{L}\p{N}])" : "";
+        var after = IsLetterOrNumber(title[^1]) ? @"(?![\p{L}\p{N}])" : "";
+
+        return before + Regex.Escape(title) + after;
+    }
+
+    // The same characters as [\p{L}\p{N}] in the pattern.
+    private static bool IsLetterOrNumber(char c)
+    {
+        return char.IsLetter(c) || char.IsNumber(c);
     }
 }

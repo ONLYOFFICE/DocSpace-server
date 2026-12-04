@@ -2063,6 +2063,6 @@ $TrulyYours</value>
     <value>Потрібна дія: Автоматичне поповнення недоступне для вашого ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватна кімната</value>
+    <value>Зашифрована кімната</value>
   </data>
 </root>

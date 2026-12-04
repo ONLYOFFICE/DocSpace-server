@@ -2062,6 +2062,6 @@ $TrulyYours</value>
     <value>Требуется действие: Автоматическое пополнение недоступно для вашего кошелька ${LetterLogoText}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватная комната</value>
+    <value>Зашифрованная комната</value>
   </data>
 </root>

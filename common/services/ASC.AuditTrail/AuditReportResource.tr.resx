@@ -1327,13 +1327,13 @@
     <value>Klasörler [{0}]. Okundu olarak işaretlendi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} oluşturuldu</value>
+    <value>Şifreleme anahtarı {0} oluşturuldu</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} silindi</value>
+    <value>Şifreleme anahtarı {0} silindi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} güncellendi</value>
+    <value>Şifreleme anahtarı {0} güncellendi</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Şüpheli giriş tespit edildi: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>{0} için dosya anahtarları şu kişilere verildi: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Özel oda</value>
+    <value>Şifreli oda</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>

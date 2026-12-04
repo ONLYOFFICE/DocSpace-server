@@ -130,7 +130,7 @@ public class PrivateRoomTitleInLettersTests
 
         foreach (var tags in new[] { room.Tags, agent.Tags, existingAgent.Tags })
         {
-            tags.Single(tag => tag.Tag == CommonTags.Message).Value.Should().Be(WebstudioNotifyPatternResource.PrivateRoomTitle);
+            tags.Single(tag => tag.Tag == CommonTags.Message).Value.Should().Be(NeutralTitle(scope));
         }
     }
 
@@ -154,8 +154,15 @@ public class PrivateRoomTitleInLettersTests
 
         foreach (var tags in new[] { room.Tags, agent.Tags })
         {
-            tags.Single(tag => tag.Tag == "RoomTitle").Value.Should().Be(WebstudioNotifyPatternResource.PrivateRoomTitle);
+            tags.Single(tag => tag.Tag == "RoomTitle").Value.Should().Be(NeutralTitle(scope));
         }
+    }
+
+    // The title in the culture of the letter, not of the thread that runs the test.
+    private static string NeutralTitle(LetterScope scope)
+    {
+        return WebstudioNotifyPatternResource.ResourceManager.GetString(nameof(WebstudioNotifyPatternResource.PrivateRoomTitle), scope.Culture)
+            ?? throw new InvalidOperationException("Resource key 'PrivateRoomTitle' is missing.");
     }
 
     [Theory]

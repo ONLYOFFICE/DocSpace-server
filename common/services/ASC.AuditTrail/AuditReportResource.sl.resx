@@ -1327,13 +1327,13 @@
     <value>Mape [{0}]. Označene kot prebrane</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Šifrirni ključ zasebne sobe {0} je bil ustvarjen</value>
+    <value>Šifrirni ključ {0} je bil ustvarjen</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Šifrirni ključ zasebne sobe {0} je bil izbrisan</value>
+    <value>Šifrirni ključ {0} je bil izbrisan</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Šifrirni ključ zasebne sobe {0} je bil posodobljen</value>
+    <value>Šifrirni ključ {0} je bil posodobljen</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Zaznana je bila sumljiva prijava: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Ključi datotek so bili izdani za {0} uporabnikom: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Zasebna soba</value>
+    <value>Šifrirana soba</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Ključi datotek v sobi {0} so bili odstranjeni za: {1}</value>

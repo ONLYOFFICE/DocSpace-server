@@ -2057,6 +2057,6 @@ $TrulyYours</value>
     <value>Необходимо е действие: Автоматичното попълване не е налично за вашия ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Частна стая</value>
+    <value>Криптирана стая</value>
   </data>
 </root>

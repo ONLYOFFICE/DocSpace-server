@@ -316,6 +316,6 @@ $Message</value>
     <value>Yksityinen kansio</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Yksityinen huone</value>
+    <value>Salattu huone</value>
   </data>
 </root>

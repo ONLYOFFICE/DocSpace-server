@@ -2061,6 +2061,6 @@ $TrulyYours</value>
     <value>Vyžadována akce: Automatické doplňování není pro váš ${LetterLogoText} Wallet k dispozici</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Soukromá místnost</value>
+    <value>Šifrovaná místnost</value>
   </data>
 </root>

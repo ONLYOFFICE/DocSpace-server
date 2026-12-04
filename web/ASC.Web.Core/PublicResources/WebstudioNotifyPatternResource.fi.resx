@@ -2060,6 +2060,6 @@ $TrulyYours</value>
     <value>Toiminto vaaditaan: Automaattinen täydennys ei ole käytettävissä ${LetterLogoText} Walletillesi</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Yksityinen huone</value>
+    <value>Salattu huone</value>
   </data>
 </root>

@@ -1297,13 +1297,13 @@
     <value>Папки [{0}]. Маркирани като прочетени</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Ключът за криптиране на частна стая {0} е създаден</value>
+    <value>Ключът за криптиране {0} е създаден</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Ключът за криптиране на частна стая {0} е изтрит</value>
+    <value>Ключът за криптиране {0} е изтрит</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Ключът за криптиране на частна стая {0} е актуализиран</value>
+    <value>Ключът за криптиране {0} е актуализиран</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Открит е подозрителен вход: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Ключовете за файлове са издадени за {0} на: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Частна стая</value>
+    <value>Криптирана стая</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Ключовете за файлове в стая {0} са премахнати за: {1}</value>

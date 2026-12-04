@@ -2419,7 +2419,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} created.
+        ///   Looks up a localized string similar to Encryption key {0} created.
         /// </summary>
         public static string PrivacyRoomKeyCreated {
             get {
@@ -2428,7 +2428,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} deleted.
+        ///   Looks up a localized string similar to Encryption key {0} deleted.
         /// </summary>
         public static string PrivacyRoomKeyDeleted {
             get {
@@ -2437,7 +2437,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} updated.
+        ///   Looks up a localized string similar to Encryption key {0} updated.
         /// </summary>
         public static string PrivacyRoomKeyUpdated {
             get {
@@ -2446,7 +2446,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
+        ///   Looks up a localized string similar to Encrypted room.
         /// </summary>
         public static string PrivateRoomTitle {
             get {

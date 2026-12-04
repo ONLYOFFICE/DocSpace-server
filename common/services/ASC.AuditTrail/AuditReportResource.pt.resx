@@ -1297,13 +1297,13 @@
     <value>Pastas [{0}]. Marcadas como lidas</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Chave de encriptação da sala privada {0} criada</value>
+    <value>Chave de encriptação {0} criada</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Chave de encriptação da sala privada {0} eliminada</value>
+    <value>Chave de encriptação {0} eliminada</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Chave de encriptação da sala privada {0} atualizada</value>
+    <value>Chave de encriptação {0} atualizada</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Início de sessão suspeito detetado: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Chaves de ficheiros emitidas para {0} a: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala encriptada</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Chaves de ficheiros na sala {0} removidas para: {1}</value>

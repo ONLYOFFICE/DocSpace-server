@@ -1297,13 +1297,13 @@
     <value>Pastas [{0}]. Marcadas como lidas</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} criada</value>
+    <value>Chave de criptografia {0} criada</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} excluída</value>
+    <value>Chave de criptografia {0} excluída</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} atualizada</value>
+    <value>Chave de criptografia {0} atualizada</value>
   </data>
   <data name="MetadataCascadeStarted" xml:space="preserve">
     <value>Atribuição em cascata de metadados iniciada: {0}</value>
@@ -1369,7 +1369,7 @@
     <value>Chaves de arquivos emitidas para {0} a: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala criptografada</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Chaves de arquivos na sala {0} removidas para: {1}</value>

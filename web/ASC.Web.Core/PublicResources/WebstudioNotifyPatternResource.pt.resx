@@ -2061,6 +2061,6 @@ $TrulyYours</value>
     <value>Ação necessária: O carregamento automático não está disponível para a sua ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala encriptada</value>
   </data>
 </root>

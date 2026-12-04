@@ -829,13 +829,13 @@
     <value>Portal Renamed</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Private room encryption key {0} created</value>
+    <value>Encryption key {0} created</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Private room encryption key {0} deleted</value>
+    <value>Encryption key {0} deleted</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Private room encryption key {0} updated</value>
+    <value>Encryption key {0} updated</value>
   </data>
   <data name="ProductAccessOpened" xml:space="preserve">
     <value>Products [{0}]. Access Opened</value>
@@ -991,7 +991,7 @@
     <value>Room renamed: {0}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Private room</value>
+    <value>Encrypted room</value>
   </data>
   <data name="RoomsModule" xml:space="preserve">
     <value>Rooms</value>
