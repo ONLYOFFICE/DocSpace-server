@@ -634,6 +634,25 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return _app.CreateHttpClient(resourceName, endpointName);
     }
 
+    /// <summary>The router (OpenResty) of this run, the address a browser of the stand opens.</summary>
+    public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
+
+    /// <summary>
+    /// A client of the router that asks for the given portal by its host, as a browser does: <c>Host</c> and
+    /// <c>Origin</c> name <c>&lt;alias&gt;.docspace.localhost</c> on a server installation, where the portal name is
+    /// the alias, and the name itself on SaaS. It follows no redirect: what the router itself answers is what a test
+    /// of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// </summary>
+    public HttpClient CreateRouterClient(string portalName)
+    {
+        var host = Standalone ? $"{portalName}.{BaseDomain}" : portalName;
+        var client = new HttpClient(_noRedirectHandler, disposeHandler: false) { BaseAddress = RouterAddress };
+        client.DefaultRequestHeaders.Host = host;
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", $"http://{host}");
+
+        return client;
+    }
+
     /// <summary>
     /// A client for a service a test drives directly, outside the portals — a third-party storage's own
     /// API, such as the Nextcloud provisioning API. It runs on the fixture's shared connection pool, so
@@ -752,7 +771,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
-        var probe = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/api/2.0/people/@self");
+        var probe = new Uri(RouterAddress, "api/2.0/people/@self");
 
         try
         {

@@ -38,13 +38,23 @@ public static class NginxConfiguration
     /// <summary>Where buildtools/config/nginx/includes is mounted; the router reads the copy in /etc/nginx/includes.</summary>
     private const string IncludesSource = "/etc/nginx/includes-src";
 
+    /// <summary>Where buildtools/config/nginx is mounted when the router runs on its own copy of conf.d.</summary>
+    private const string ConfSource = "/etc/nginx/conf-src";
+
+    /// <summary>The Redis address the CSP block of onlyoffice.conf is pointed at in the router's own copy.</summary>
+    public const string CspRedisHostVariable = "CSP_REDIS_HOST";
+
+    /// <inheritdoc cref="CspRedisHostVariable"/>
+    public const string CspRedisPortVariable = "CSP_REDIS_PORT";
+
     public static IResourceBuilder<ContainerResource> ConfigureOpenResty(
         IDistributedApplicationBuilder builder,
         string basePath,
         string clientBasePath,
         IResourceBuilder<ExecutableResource>? startPackages,
         bool isDocker,
-        bool isPreview = false)
+        bool isPreview = false,
+        bool cspFromRedis = false)
     {
         var isArm64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
 
@@ -78,8 +88,13 @@ public static class NginxConfiguration
         var otelConfPath = Path.Combine(builder.AppHostDirectory, "nginx", "otel.conf");
         var otelEnvPath = Path.Combine(builder.AppHostDirectory, "nginx", "otel.main");
 
+        // With cspFromRedis the router reads a copy of conf.d made at its start, in which the CSP block of
+        // onlyoffice.conf names the Redis of this run (CspRedisHostVariable, CspRedisPortVariable, set by the caller)
+        // instead of 127.0.0.1:6379, the container itself, where no Redis runs and the block sets no header. The
+        // address is written into the copy only, never into the buildtools folder every checkout and run shares.
+        // Without it conf.d is that folder, as before, and the router sets no CSP header.
         var openResty = builder.AddContainer(Constants.OpenRestyContainer, "openresty/openresty", restyTag)
-            .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx"), "/etc/nginx/conf.d/")
+            .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx"), cspFromRedis ? ConfSource : "/etc/nginx/conf.d/", isReadOnly: cspFromRedis)
             // Read-only and copied into the container at start (see the command below): the upstream map is rendered
             // there, so a run never writes it into the buildtools folder every checkout and every other run shares.
             .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx", "includes"), IncludesSource, isReadOnly: true)
@@ -179,6 +194,7 @@ public static class NginxConfiguration
             // the -fat image the otel path runs on already carries envsubst
             (otel ? "" : "apk add --no-cache gettext && ") +
             otelInstall +
+            (cspFromRedis ? OwnConfCopyCommand : "") +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
             $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
             (keepAliveUpstreams is null ? "" : RouterKeepAlive.AppendCommand("/etc/nginx/includes/onlyoffice-upstream-map.conf")) +
@@ -195,6 +211,21 @@ public static class NginxConfiguration
 
         return openResty;
     }
+
+    /// <summary>
+    /// Fills conf.d from <see cref="ConfSource"/> and points the CSP block at the Redis of the run. The image's own
+    /// default.conf goes first, since the bind mount hid it before. The otel files are left out: with telemetry on
+    /// they are bound into conf.d read-only, and writing over them would fail the start. tar, because busybox's
+    /// cp -Rn copies nothing from a "dir/." source and still exits 0. Both lines the sed rewrites are checked
+    /// first: a changed line in onlyoffice.conf fails the start instead of leaving a router without the header.
+    /// </summary>
+    private const string OwnConfCopyCommand =
+        "rm -f /etc/nginx/conf.d/default.conf && " +
+        "tar -C " + ConfSource + " --exclude=./00-otel.conf --exclude=./00-otel.main -cf - . | tar -C /etc/nginx/conf.d -xf - && " +
+        "grep -q '^[[:space:]]*local redis_host = \"127.0.0.1\"' /etc/nginx/conf.d/onlyoffice.conf && " +
+        "grep -q '^[[:space:]]*local redis_port = 6379' /etc/nginx/conf.d/onlyoffice.conf && " +
+        "sed -i -e \"s~local redis_host = \\\"127.0.0.1\\\"~local redis_host = \\\"$" + CspRedisHostVariable + "\\\"~\" " +
+        "-e \"s~local redis_port = 6379~local redis_port = $" + CspRedisPortVariable + "~\" /etc/nginx/conf.d/onlyoffice.conf && ";
 
     private static string BackendUrl<TProject>(int port, bool isDocker, bool isPreview) where TProject : IProjectMetadata, new()
     {

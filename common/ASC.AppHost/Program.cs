@@ -283,7 +283,15 @@ if (storybook)
 if (launchProfile is not ("notify-test" or "integration-test-billing"))
 {
     var isPreview = launchProfile == "preview";
-    var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview);
+    // Only the integration-test router sets the CSP header from Redis: the suites test it through the proxy, while a
+    // development browser keeps getting pages without one, as before.
+    var cspFromRedis = isIntegrationTest;
+    var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview, cspFromRedis);
+
+    if (cspFromRedis)
+    {
+        connectionManager.WithCspRedis(openresty);
+    }
 
     playwright?.WaitFor(openresty);
 }
