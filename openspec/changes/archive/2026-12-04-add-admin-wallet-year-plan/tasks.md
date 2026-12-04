@@ -5,7 +5,6 @@
 - [x] 1.1 Add the `adminwalletyear` row (id -19) to the quota seed and `AdminYear` to the wallet service enum; verify `ASC.Core.Common` builds with `--no-incremental` and no new warnings
 - [x] 1.2 Add the title resource `Tariffs_adminwalletyear` (resx, hand-edited designer, the locales that have `Tariffs_adminwallet`); verify the `WalletServiceTextsTests` class of `ASC.Notify.Tests` passes
 - [x] 1.3 Create the MySQL SaaS migration that inserts the row and the MySQL Standalone migration that deletes it (`db-migrations` skill); verify that both migration projects build, and that the SaaS one, applied with `ASC.Migration.Runner` before it was committed, leaves the row in `tenants_quota` (read back with the product id it had then, `1017`; the id was changed twice afterwards, in the migration and by hand in that database, and the migration was not applied again)
-- [ ] 1.6 Apply the Standalone migration on a standalone database and verify the row is gone. Not done: no standalone database on the development stand
 - [x] 1.4 Add a unit test over the seed: unique non-empty product ids, unique service names of wallet rows; verify by hand that both uniqueness tests fail when the new row is given product id `1013` and service name `admin`
 - [x] 1.5 Add a unit test that the merged quota of the yearly wallet plan carries its price and the `year` feature; verify it passes in `ASC.Core.Common.Tests`
 
@@ -59,6 +58,7 @@
 
 ## Workflow follow-up
 
+- Moved from task 1.6 (not done): apply the Standalone migration on a standalone database and verify the `adminwalletyear` row is gone. The development stand has no standalone database; whether a standalone run of the `integration-test` stack applies the Standalone migrations was not checked.
 - The billing product 1021 and the accounting service `adminyear` are registered; an environment with its own payment system needs both before the migration.
 - Tell the frontend: the product name `adminwalletyear`, the enum member `AdminYear`, the `year` feature as the sign of the yearly plan, the 400 "Quota is already set", and that `movetowallet` takes the plan of the subscription's own period only.
 - Check the web client (`../client`) for the wallet service enum and the list of wallet plans.
