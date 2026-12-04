@@ -68,7 +68,7 @@ public class BackgroundServiceFaultWatchTests
         var exitCodeBefore = Environment.ExitCode;
         try
         {
-            var app = CreateWebApplication(services => services.AddHostedService<FailingService>());
+            var app = CreateWebApplication(services => services.AddHostedService<FailingAfterStartService>());
 
             await app.RunWithTasksAsync(cancellationToken: TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
 
@@ -165,6 +165,21 @@ public class BackgroundServiceFaultWatchTests
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             await Task.Yield();
+
+            throw new InvalidOperationException("background service failed");
+        }
+    }
+
+    // fails only once the host has started, so that the failure cannot cancel the Kestrel start
+    private sealed class FailingAfterStartService(IHostApplicationLifetime lifetime) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
+            {
+                await started.Task.WaitAsync(stoppingToken);
+            }
 
             throw new InvalidOperationException("background service failed");
         }
