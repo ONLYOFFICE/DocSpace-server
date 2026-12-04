@@ -74,6 +74,35 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task OpenCustomerSession_WithAParticipant_PostsTheNameSoItsLimitsAreChecked()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"sessionId":42,"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10, "3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+
+        handler.LastMethod.Should().Be(HttpMethod.Post);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/open");
+
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        body.RootElement.GetProperty("customerName").GetString().Should().Be("portal-1");
+        body.RootElement.GetProperty("customerParticipantName").GetString().Should().Be("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+    }
+
+    [Fact]
+    public async Task OpenCustomerSession_WithoutAParticipant_OmitsTheName()
+    {
+        // A scheduled backup has no user; an absent field is "no participant".
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"sessionId":42,"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        body.RootElement.TryGetProperty("customerParticipantName", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CloseCustomerSession_PostsToSessionClosePathWithTheIdInIt()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NoContent, ""));

@@ -62,11 +62,12 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     }
 
     public async Task<Session> OpenCustomerSessionAsync(string portalId, string serviceName, string externalRef,
-        int quantity, int duration)
+        int quantity, int duration, string customerParticipantName = null)
     {
         EnsureConfigured();
 
-        return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration));
+        return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration,
+            customerParticipantName));
     }
 
     public async Task CloseCustomerSessionAsync(long sessionId)
@@ -1917,7 +1918,8 @@ public record SessionOpenOperation(
     string ServiceName,
     string ExternalRef,
     int Quantity,
-    int Duration);
+    int Duration,
+    string CustomerParticipantName);
 
 public record SessionExtendOperation(int Duration);
 
