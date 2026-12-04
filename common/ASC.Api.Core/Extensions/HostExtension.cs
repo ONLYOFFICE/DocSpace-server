@@ -63,23 +63,32 @@ public static class HostExtension
                 // SCM runs the recovery actions only for a process that ends before it reports SERVICE_STOPPED, which the Windows service lifetime does after this callback
                 if (WindowsServiceHelpers.IsWindowsService())
                 {
-                    // a failed flush must not skip the exit, so the exit is in finally
+                    // a failed flush must skip neither the NLog shutdown, which writes the Critical line above, nor the exit
                     try
                     {
-                        // the container is not disposed on this path, so the exporters are flushed here, each for at most 5 s
-                        var tracerProvider = webHost.Services.GetService<OpenTelemetry.Trace.TracerProvider>();
-                        if (tracerProvider is not null)
+                        try
                         {
-                            OpenTelemetry.Trace.TracerProviderExtensions.ForceFlush(tracerProvider, 5000);
-                        }
+                            // the container is not disposed on this path, so the exporters are flushed here, each for at most 5 s
+                            var tracerProvider = webHost.Services.GetService<OpenTelemetry.Trace.TracerProvider>();
+                            if (tracerProvider is not null)
+                            {
+                                OpenTelemetry.Trace.TracerProviderExtensions.ForceFlush(tracerProvider, 5000);
+                            }
 
-                        var meterProvider = webHost.Services.GetService<OpenTelemetry.Metrics.MeterProvider>();
-                        if (meterProvider is not null)
+                            var meterProvider = webHost.Services.GetService<OpenTelemetry.Metrics.MeterProvider>();
+                            if (meterProvider is not null)
+                            {
+                                OpenTelemetry.Metrics.MeterProviderExtensions.ForceFlush(meterProvider, 5000);
+                            }
+                        }
+                        catch (Exception e)
                         {
-                            OpenTelemetry.Metrics.MeterProviderExtensions.ForceFlush(meterProvider, 5000);
+                            logger.ErrorTelemetryFlushBeforeExitFailed(e);
                         }
-
-                        NLog.LogManager.Shutdown();
+                        finally
+                        {
+                            NLog.LogManager.Shutdown();
+                        }
                     }
                     finally
                     {
