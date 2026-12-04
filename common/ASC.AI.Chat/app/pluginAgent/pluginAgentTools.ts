@@ -106,10 +106,13 @@ const ZIP_SIGNATURES = ["PK\u0003\u0004", "PK\u0005\u0006"];
 
 // What the chat's model has to know to talk a request through before the call: the agent that
 // builds the plugin works alone and cannot ask anybody, and a task takes many minutes. The three
-// texts retell the plugin skill (`SKILL.md` "Pick scopes", `references/plugins/scopes.md`,
-// `references/portal.md` "Limits", `references/items/event-listener-item.md`) in the words of the
-// product, not of the SDK: read them again when the skill's submodule is moved. The parts that
-// differ for a plugin of one member are passed in: who configures it, and who else sees it.
+// texts and the end of `INSTALL_PLUGIN_TOOL` retell the plugin skill (`SKILL.md` "Pick scopes",
+// `references/plugins/scopes.md`, `references/portal.md` "Limits" and "The switches",
+// `references/items/*.md` of the places named) in the words of the product, not of the SDK: read
+// them again when the skill's submodule is moved. The end of `INSTALL_PLUGIN_TOOL` also retells
+// `pluginInstallScope` and the upload dialog of the Plugin SDK page: read it again when either
+// changes. The parts that differ for a plugin of one member are passed in: who configures it,
+// and who else sees it.
 const pluginCan = (settingsForm: string): string =>
   "A plugin here is a plugin of the portal itself - its files, rooms and the interface around " +
   "them - never a plugin of the document, spreadsheet or presentation editors: do not ask which " +
@@ -117,7 +120,11 @@ const pluginCan = (settingsForm: string): string =>
   "action on a selected file, folder or room (context menu, also for a multi-selection); a " +
   "'create new' entry in the main button; a profile menu entry; a tab in the info panel about the " +
   "selected file or room; a page of its own in the left sidebar (the place for a list, a table or " +
-  "a large form); a small button in the sidebar; a handler of a file extension (its icon and what " +
+  "a large form), also with a card on the Dashboard (the home page) that opens it; a small " +
+  "button in the sidebar; a widget at the top of the sidebar, under the logo (a search box, a " +
+  "quick filter); a block of its own on the Dashboard (a summary, a short list, a chart); a row " +
+  "or a button in the user's profile card; a tab on the user's profile page (the user's own " +
+  "settings, a connected account); a handler of a file extension (its icon and what " +
   `opening it does); a reaction to the user starting an action; ${settingsForm}. A ` +
   "click can open a small dialog, a side panel, a file, room or people picker, a viewer or the " +
   "plugin's page. It can read and write files and call the portal's API, and call external " +
@@ -184,7 +191,11 @@ const INSTALL_PLUGIN_TOOL: TMCPItem = {
     "Call it right after a plugin task saved a package, unless the user said not to install: the " +
     "plugin then runs for every user of the portal, and the user confirms that in the dialog of " +
     "this call, so do not ask in the reply first. A package with the name of an installed plugin " +
-    "replaces that plugin.",
+    "replaces that plugin. This tool installs for the whole portal only. Where the portal offers " +
+    "personal plugins, a plugin can also be installed for one user alone: other members but " +
+    "Guests install theirs from this chat or on the Plugin SDK page of Developer Tools, unless " +
+    "the developer tools are limited to admins, and an admin who wants one for themselves " +
+    "downloads the package, uploads it on that page and chooses personal.",
   inputSchema: {
     type: "object",
     properties: {

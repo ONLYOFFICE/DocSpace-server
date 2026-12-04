@@ -229,6 +229,12 @@ describe("who is offered the plugin agent", () => {
     // request no plugin can serve is answered before a task is spent on it.
     expect(description).toContain("a page of its own in the left sidebar");
     expect(description).toContain("a handler of a file extension");
+    // The places portal 4.1 added.
+    expect(description).toContain("a card on the Dashboard (the home page) that opens it");
+    expect(description).toContain("a widget at the top of the sidebar, under the logo");
+    expect(description).toContain("a block of its own on the Dashboard");
+    expect(description).toContain("a row or a button in the user's profile card");
+    expect(description).toContain("a tab on the user's profile page");
     expect(description).toContain("It cannot: change anything inside an open document");
     expect(description).toContain("offer the closest thing above instead of calling this tool");
     // A plugin of the portal: the questions of its audience and of its admin settings.
@@ -348,6 +354,18 @@ describe("who is offered the plugin agent", () => {
       expect(tools["plugin-install"]?.[0]?.description).toContain(
         "runs for every user of the portal",
       );
+      const install = tools["plugin-install"]?.[0]?.description;
+      expect(install).toContain(
+        "This tool installs for the whole portal only. Where the portal offers personal plugins",
+      );
+      expect(install).toContain(
+        "other members but Guests install theirs from this chat or on the Plugin SDK page of " +
+          "Developer Tools, unless the developer tools are limited to admins",
+      );
+      expect(install).toContain(
+        "an admin who wants one for themselves downloads the package, uploads it on that page " +
+          "and chooses personal",
+      );
       expect(upstream.seen.find((r) => r.path.endsWith("/settings"))?.headers).toMatchObject({
         authorization: "Bearer user",
       });
@@ -410,6 +428,7 @@ describe("who is offered the plugin agent", () => {
       expect(build).not.toContain("who sees it (");
       expect(build).toContain("which file types); for an external service");
       expect(build).toContain("It cannot: change anything inside an open document");
+      expect(build).toContain("a block of its own on the Dashboard");
       expect(tools["plugin-install"]?.[0]).toMatchObject({
         name: "install_plugin",
         requireApproval: true,
@@ -419,6 +438,8 @@ describe("who is offered the plugin agent", () => {
         "Install a plugin package for the current user alone",
       );
       expect(tools["plugin-install"]?.[0]?.description).not.toContain("every user of the portal");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("whole portal");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("admin");
     },
   );
 
