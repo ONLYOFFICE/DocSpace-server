@@ -433,7 +433,7 @@ public class DocumentBuilderScriptRunner(
     /// sends no such header. The temporary address is authorised by its key alone, and the portal drops the copy as
     /// soon as it has been read.
     /// </summary>
-    private async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
+    internal async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
     {
         await using var stream = await fileDao.GetFileStreamAsync(file);
 
@@ -442,8 +442,17 @@ public class DocumentBuilderScriptRunner(
         return documentServiceConnector.ReplaceCommunityAddress(url);
     }
 
-    private async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs the script and answers with the address of each file it saved, keyed by the name it saved it under. An
+    /// error -3 of the document service names no cause; <paramref name="failureHint"/> is added to it, and without one
+    /// the usual causes of an error in a caller's script are.
+    /// </summary>
+    internal async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken, string failureHint = null, BuilderSign sign = null)
     {
+        failureHint ??= "The script may have an error. A loop cannot create or close a document: create or open " +
+                        "one before the loop, clear it with Api.GetDocument().RemoveAllElements() where each file needs new " +
+                        "content, and save each file under a name of its own";
+
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(script));
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -455,7 +464,7 @@ public class DocumentBuilderScriptRunner(
         {
             // Started asynchronously and polled by the issued key, as DocumentBuilderTask does. No key of our own: the
             // service reads it as a poll for a build it never started and answers "cannot read run file".
-            (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument) });
+            (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument), Sign = sign });
 
             while (urls == null)
             {
@@ -477,11 +486,7 @@ public class DocumentBuilderScriptRunner(
         catch (Exception ex) when (ex.InnerException is DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert })
         {
             // error -3 names neither a cause nor a line, so the answer keeps it and adds the usual causes
-            throw new InvalidOperationException(
-                ex.Message + ". The script may have an error. A loop cannot create or close a document: create or open " +
-                "one before the loop, clear it with Api.GetDocument().RemoveAllElements() where each file needs new " +
-                "content, and save each file under a name of its own",
-                ex);
+            throw new InvalidOperationException(ex.Message + ". " + failureHint, ex);
         }
 
         CheckProducedFiles(urls.Count);

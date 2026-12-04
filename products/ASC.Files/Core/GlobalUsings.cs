@@ -299,6 +299,7 @@ global using CommandMethod = ASC.Files.Core.Helpers.DocumentService.CommandMetho
 global using Constants = ASC.Core.Users.Constants;
 global using DeletedThread = ASC.AI.Integration.Threads.DeletedThread;
 global using DocumentBuilderFailedException = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderFailedException;
+global using DocumentBuilderFormFiller = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderFormFiller;
 global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderScriptRunner;
 global using EnumMemberAttribute = System.Runtime.Serialization.EnumMemberAttribute;
 global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;

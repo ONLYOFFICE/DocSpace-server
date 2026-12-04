@@ -234,19 +234,13 @@ public class DocumentServiceTrackerHelper(
                     await socketManager.StopEditAsync(fileId);
                 }
                 var fileDao = daoFactory.GetFileDao<T>();
-                var folderDao = daoFactory.GetFolderDao<T>();
                 var properties = await fileDao.GetProperties(fileId);
                 if (properties?.FormFilling != null)
                 {
                     var fileForDeletion = await documentServiceHelper.CheckNeedDeletion(fileDao, fileId, properties.FormFilling);
                     if (fileForDeletion != null)
                     {
-                        await fileTracker.RemoveAsync(fileForDeletion.Id);
-                        await socketManager.StopEditAsync(fileForDeletion.Id);
-                        await fileDao.SaveProperties(fileForDeletion.Id, null);
-                        await socketManager.DeleteFileAsync(fileForDeletion);
-                        await folderDao.ChangeTreeFolderSizeAsync(fileForDeletion.ParentId, -1 * fileForDeletion.ContentLength);
-                        await fileDao.DeleteFileAsync(fileForDeletion.Id, ASC.Core.Configuration.Constants.CoreSystem.ID);
+                        await entryManager.DeleteFillFormDraftAsync(fileForDeletion);
                     }
                     else if (fileData.Status == TrackerStatus.MustSave)
                     {

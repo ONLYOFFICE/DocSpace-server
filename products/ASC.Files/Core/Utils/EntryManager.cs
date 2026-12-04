@@ -1519,6 +1519,23 @@ public class EntryManager(IDaoFactory daoFactory,
 
     }
 
+    /// <summary>
+    /// Deletes a fill-form draft for good, once its form has been submitted or the draft is no longer wanted, together
+    /// with its editing session, its properties and its share of the folder size.
+    /// </summary>
+    public async Task DeleteFillFormDraftAsync<T>(File<T> draft)
+    {
+        var fileDao = daoFactory.GetFileDao<T>();
+        var folderDao = daoFactory.GetFolderDao<T>();
+
+        await fileTracker.RemoveAsync(draft.Id);
+        await socketManager.StopEditAsync(draft.Id);
+        await fileDao.SaveProperties(draft.Id, null);
+        await socketManager.DeleteFileAsync(draft);
+        await folderDao.ChangeTreeFolderSizeAsync(draft.ParentId, -1 * draft.ContentLength);
+        await fileDao.DeleteFileAsync(draft.Id, ASC.Core.Configuration.Constants.CoreSystem.ID);
+    }
+
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
         bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null)
     {
@@ -2452,7 +2469,15 @@ public class EntryManager(IDaoFactory daoFactory,
                     }
                 }
             }
-            await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            try
+            {
+                await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            }
+            catch (Exception e)
+            {
+                // the completed form is saved: a failed letter must not report the submission as failed
+                logger.WarnFormSubmittedNotNotified(e, originalForm.Id.ToString());
+            }
 
             if (fillingSessionId != null)
             {

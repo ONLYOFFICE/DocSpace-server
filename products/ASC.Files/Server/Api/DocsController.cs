@@ -138,4 +138,44 @@ public class DocsController(
 
         return await fileOperationDtoHelper.GetAsync(tasks.FirstOrDefault());
     }
+
+    /// <remarks>
+    /// Queues the fill of a PDF form with field values. The fill changes data. It saves a new version or submits the
+    /// form. The form can lie in "My documents", in a form filling room or in a virtual data room. Requires the right to
+    /// fill it. Other callers get 403. The owner of a form in "My documents" can fill it too. Only the fields in
+    /// `fields` change. Without `submit`, the values are saved as a new version, and required fields may stay empty.
+    /// With `submit`, the form is then submitted as the Submit button of the editor does. The fill asks the document
+    /// service to sign the completed PDF. A form in "My documents" cannot be submitted. In a form filling room, the
+    /// portal fills your draft of the form. It creates the draft in "In progress" when you have none. Name the form or
+    /// your draft. A submission adds a completed form to the room. The portal then deletes the draft when it is not open
+    /// in the editor. In a virtual data room with roles, only a role whose turn it is can fill. It fills only its own
+    /// fields. The submission of the last role completes the form. A caller runs one fill or builder script at a time.
+    /// Poll `GET api/2.0/files/fileops` with the returned `id` until `finished` is true. Then `files` holds the filled
+    /// form, or `error` gives the reason. A fill fails for an unknown key or a field of another role. A value that does
+    /// not fit its field fails it too. It also fails if the form changes or is opened in the editor during the fill. Do
+    /// not repeat a submission that succeeded. The call returns 400 for empty or too long `fields`, more than 1000
+    /// values, or a blank key. In "My documents", it also returns 400 for `submit`, a filled-out form or a non-PDF file.
+    /// It returns 403 when you cannot fill the file where it lies. That covers another room type and a submitted or
+    /// completed form. It covers filling that has not started or was stopped. It also covers another role's turn, the
+    /// trash, a private room, and a locked or edited form. It covers an obsolete draft or one not yours, and another
+    /// fill of yours still running. It returns 404 for an unknown file.
+    /// </remarks>
+    /// <summary>Fill a form</summary>
+    /// <path>api/2.0/docs/fillForm</path>
+    [RaisesWebhook(WebhookTrigger.FileUpdated, When = "when the queued fill saves the values without `submit`, or before a submission in a virtual data room that does not complete the form")]
+    [RaisesWebhook(WebhookTrigger.FormSubmit, When = "when the queued fill submits the form with `submit`")]
+    [RaisesWebhook(WebhookTrigger.FormFilledOut, When = "when the last role of a form in a virtual data room submits it with `submit`")]
+    [Tags("Docs")]
+    [SwaggerResponse(200, "The queued form filling operation to poll", typeof(FileOperationDto))]
+    [SwaggerResponse(400, "`fields` is empty or too long, has more than 1000 values or a blank key, or a form in \"My documents\" is to be submitted, is filled out already or is not a PDF")]
+    [SwaggerResponse(403, "You cannot fill the file where it lies: another room type, a submitted or completed form, filling not started or stopped, another role's turn, the trash, a private room, a locked or edited form, an obsolete draft or one not yours, or another fill or script of yours still queued or running")]
+    [SwaggerResponse(404, "The form does not exist")]
+    [HttpPost("fillForm")]
+    public async Task<FileOperationDto> FillForm(FillFormRequestDto inDto)
+    {
+        var taskId = await fileBuilderOperationsManager.PublishFormFilling(inDto.FileId, inDto.Fields, inDto.Submit, commonLinkUtility.ServerRootPath);
+        var tasks = await fileBuilderOperationsManager.GetOperationResults(taskId);
+
+        return await fileOperationDtoHelper.GetAsync(tasks.FirstOrDefault());
+    }
 }

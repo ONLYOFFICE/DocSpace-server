@@ -1,0 +1,338 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// What a fill of a form with field values accepts before it is queued, and what the fill script's report refuses
+/// after the build: the editor submits no form with a required field empty, and a value the form has no place for
+/// would otherwise be dropped without a word.
+/// </summary>
+public class DocumentBuilderFormFillerTests
+{
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void SerializeFields_UpToTheLimit_IsAccepted(int count)
+    {
+        var fields = Enumerable.Range(0, count).ToDictionary(i => $"field{i}", i => $"value {i}");
+
+        var serialized = DocumentBuilderFormFiller.SerializeFields(fields);
+
+        JsonSerializer.Deserialize<Dictionary<string, string>>(serialized).Should().BeEquivalentTo(fields);
+    }
+
+    [Fact]
+    public void SerializeFields_OverTheLimit_IsRefused()
+    {
+        var fields = Enumerable.Range(0, 1001).ToDictionary(i => $"field{i}", i => "x");
+
+        var serialize = () => DocumentBuilderFormFiller.SerializeFields(fields);
+
+        serialize.Should().Throw<ArgumentException>().Which.Message.Should().Contain("At most 1000 fields");
+    }
+
+    [Fact]
+    public void SerializeFields_NoneOrNull_IsRefused()
+    {
+        ((Action)(() => DocumentBuilderFormFiller.SerializeFields(null))).Should().Throw<ArgumentException>();
+        ((Action)(() => DocumentBuilderFormFiller.SerializeFields([]))).Should().Throw<ArgumentException>()
+            .Which.Message.Should().Contain("at least one field");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void SerializeFields_BlankKey_IsRefused(string key)
+    {
+        var serialize = () => DocumentBuilderFormFiller.SerializeFields(new Dictionary<string, string> { [key] = "x" });
+
+        serialize.Should().Throw<ArgumentException>().Which.Message.Should().Contain("must not be empty");
+    }
+
+    // {"text":"…"} adds 11 characters to the value
+    private const int MaxSerializedLength = 2 * 1024 * 1024;
+
+    [Fact]
+    public void SerializeFields_AtTheLengthLimit_IsAccepted()
+    {
+        var serialized = DocumentBuilderFormFiller.SerializeFields(new Dictionary<string, string> { ["text"] = new('a', MaxSerializedLength - 11) });
+
+        serialized.Length.Should().Be(MaxSerializedLength);
+    }
+
+    [Fact]
+    public void SerializeFields_OneOverTheLengthLimit_IsRefused()
+    {
+        var serialize = () => DocumentBuilderFormFiller.SerializeFields(new Dictionary<string, string> { ["text"] = new('a', MaxSerializedLength - 10) });
+
+        serialize.Should().Throw<ArgumentException>().Which.Message.Should().Contain("too long");
+    }
+
+    [Fact]
+    public void CheckFilled_NothingReported_IsAccepted()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Unknown = [], Unsupported = [], Unmatched = [], Missing = [] }, true);
+
+        check.Should().NotThrow();
+    }
+
+    [Fact]
+    public void CheckFilled_ListsLeftOut_IsAccepted()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult(), true);
+
+        check.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData("unknown", "has no field with the key \"a\", \"b\"")]
+    [InlineData("unsupported", "picture or a signature cannot be filled this way: \"a\", \"b\"")]
+    [InlineData("unmatched", "No radio button of \"a\", \"b\" has the choice given")]
+    [InlineData("missing", "Required fields are left empty: \"a\", \"b\"")]
+    public void CheckFilled_AnyKeyReported_IsRefusedWithTheKeys(string list, string message)
+    {
+        List<string> keys = ["a", "b"];
+        var result = list switch
+        {
+            "unknown" => new FillResult { Unknown = keys },
+            "unsupported" => new FillResult { Unsupported = keys },
+            "unmatched" => new FillResult { Unmatched = keys },
+            _ => new FillResult { Missing = keys }
+        };
+
+        var check = () => DocumentBuilderFormFiller.CheckFilled(result, true);
+
+        check.Should().Throw<ArgumentException>().Which.Message.Should().Contain(message);
+    }
+
+    [Fact]
+    public void CheckFilled_FieldsOfAnotherRole_AreRefusedWithTheKeys()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Foreign = ["a", "b"] }, true);
+
+        check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("The fields of another role cannot be filled: \"a\", \"b\"");
+    }
+
+    [Fact]
+    public void CheckFilled_RolesUnsupported_IsRefused()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { RolesUnsupported = true }, true);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("cannot tell which fields belong to a role");
+    }
+
+    private static readonly Guid _me = Guid.NewGuid();
+    private static readonly Guid _other = Guid.NewGuid();
+
+    private static FormRole Role(string name, int sequence, Guid user, bool submitted = false) =>
+        new() { RoleName = name, Sequence = sequence, UserId = user, Submitted = submitted };
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_NoRoles_FillsWithoutRoleAndCompletesNothing()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([], _me, null)
+            .Should().Be(new RoleTurn(RoleTurnRefusal.None, null, false));
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_Stopped_IsRefused()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me)], _me, DateTime.UtcNow)
+            .Refusal.Should().Be(RoleTurnRefusal.Stopped);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_StopDateMinValue_IsNotStopped()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me)], _me, DateTime.MinValue)
+            .Refusal.Should().Be(RoleTurnRefusal.None);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_EveryRoleSubmitted_IsCompleted()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me, true), Role("B", 2, _other, true)], _me, null)
+            .Refusal.Should().Be(RoleTurnRefusal.Completed);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_MyRoleAtALaterStep_IsNotMyTurn()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other), Role("B", 2, _me)], _me, null)
+            .Refusal.Should().Be(RoleTurnRefusal.NotYourTurn);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_NoRoleOfMine_IsNotMyTurn()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other)], _me, null)
+            .Refusal.Should().Be(RoleTurnRefusal.NotYourTurn);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_MyRoleAtTheStepWithARoleAfterIt_FillsWithoutCompleting()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _other), Role("A", 1, _me)], _me, null)
+            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "A", false));
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_LastRole_Completes()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other, true), Role("B", 2, _me)], _me, null)
+            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "B", true));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void DecideVirtualDataRoomTurn_LastRoleSharedWithAnotherUser_CompletesOnlyAfterThem(bool otherSubmitted, bool completes)
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _other, otherSubmitted), Role("B", 2, _me)], _me, null)
+            .Completes.Should().Be(completes);
+    }
+
+    [Fact]
+    public void DecideVirtualDataRoomTurn_TwoRolesOfMine_TakesTheEarlierOne()
+    {
+        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _me), Role("A", 1, _me)], _me, null)
+            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "A", false));
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheckFilled_RequiredFieldsEmpty_AreRefusedOnlyOnSubmit(bool submit)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Missing = ["a"] }, submit);
+
+        if (submit)
+        {
+            check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("Required fields are left empty: \"a\"");
+        }
+        else
+        {
+            check.Should().NotThrow();
+        }
+    }
+
+    [Fact]
+    public void CheckFilled_SavedWithoutSubmit_StillRefusesAnUnknownKey()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Unknown = ["a"] }, false);
+
+        check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("has no field with the key \"a\"");
+    }
+
+    [Theory]
+    [InlineData(FolderType.FillingFormsRoom)]
+    [InlineData(FolderType.VirtualDataRoom)]
+    public void CheckSubmittable_RoomForms_CanBeSubmitted(FolderType roomType)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckSubmittable(roomType, true);
+
+        check.Should().NotThrow();
+    }
+
+    [Fact]
+    public void CheckSubmittable_MyDocuments_IsRefusedOnSubmitOnly()
+    {
+        ((Action)(() => DocumentBuilderFormFiller.CheckSubmittable(FolderType.USER, true))).Should().Throw<ArgumentException>()
+            .Which.Message.Should().Contain("cannot be submitted");
+        ((Action)(() => DocumentBuilderFormFiller.CheckSubmittable(FolderType.USER, false))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void CreateSubmitSign_NamesTheReasonAndThePortalHost()
+    {
+        var sign = DocumentBuilderFormFiller.CreateSubmitSign("https://portal.example.com/");
+
+        sign.Reason.Should().Be("Form submitted");
+        sign.Location.Should().Be("portal.example.com");
+    }
+    [Fact]
+    public void CheckFilled_ValueThatDoesNotFitItsField_IsRefusedWithTheKeys()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Invalid = ["approved", "start"] }, false);
+
+        check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("A value does not fit its field: \"approved\", \"start\"");
+    }
+
+    [Fact]
+    public void CheckUnchanged_SameVersionAndRole_IsAccepted()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true);
+
+        check.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void CheckUnchanged_AnotherVersionSavedDuringTheBuild_IsRefused(int currentVersion)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, currentVersion, null, null, false, false);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("changed while it was being filled");
+    }
+
+    [Theory]
+    [InlineData("Manager", "Accountant")]
+    [InlineData("Manager", null)]
+    [InlineData(null, "Manager")]
+    public void CheckUnchanged_TurnOfTheRolesMoved_IsRefused(string? builtRole, string? currentRole)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, builtRole, currentRole, false, false);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CheckUnchanged_SubmissionNoLongerCompletesOrNowCompletes_IsRefused(bool builtCompletes, bool currentCompletes)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", builtCompletes, currentCompletes);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
+    }
+
+    [Theory]
+    [InlineData(null, "null")]
+    [InlineData("", "String.fromCharCode()")]
+    [InlineData("A\"\b", "String.fromCharCode(65,34,92,98)")]
+    public void ToScriptString_WritesNoQuoteOrBackslashIntoTheScript(string? value, string expected)
+    {
+        DocumentBuilderFormFiller.ToScriptString(value).Should().Be(expected);
+    }
+}
