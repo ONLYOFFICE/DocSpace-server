@@ -59,7 +59,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-denied", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-denied", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
@@ -76,7 +76,7 @@ public class WebPluginStateTests(
         await _webApiClient.Authenticate(admin);
 
         // Act
-        var result = await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-admin", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken);
+        var result = await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-admin", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -92,7 +92,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-anonymous", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-anonymous", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(401);
@@ -169,7 +169,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-4097", new WebPluginRequest(true, new string('s', 4097)), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-4097", new WebPluginRequest(true, new string('s', 4097)), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(400);
@@ -213,7 +213,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-unknown", new WebPluginRequest(true, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-unknown", new WebPluginRequest(true, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);
