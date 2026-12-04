@@ -462,7 +462,12 @@ public class BackupService(
             : await InnerGetScheduleAsync(tenantManager.GetCurrentTenantId(), dump);
     }
 
-    public async Task<Session> OpenCustomerSessionForBackupAsync(int tenantId)
+    /// <summary>
+    /// Opens the paid session of one backup. <paramref name="customerParticipantName"/> is the user the backup is
+    /// charged to when the session completes, null for a scheduled backup. It is sent with the opening request, so
+    /// that the accounting service can refuse the session by that user's spending limits.
+    /// </summary>
+    public async Task<Session> OpenCustomerSessionForBackupAsync(int tenantId, string customerParticipantName)
     {
         if (!tariffService.IsConfigured())
         {
@@ -478,7 +483,7 @@ public class BackupService(
         var serviceName = await GetBackupServiceName();
         var externalRef = Guid.NewGuid().ToString();
 
-        var result = await tariffService.OpenCustomerSessionAsync(tenantId, serviceName, externalRef, 1, BackupCustomerSessionDuration);
+        var result = await tariffService.OpenCustomerSessionAsync(tenantId, serviceName, externalRef, 1, BackupCustomerSessionDuration, customerParticipantName);
 
         return result;
     }

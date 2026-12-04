@@ -159,7 +159,7 @@ public class BaseTest(
 
         if (PlantsAiProfile)
         {
-            await fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
+            PlantedAiProfileId = await fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
         }
 
         // NOTE: the owner's root folder tree is provisioned lazily on first access. We intentionally
@@ -172,6 +172,11 @@ public class BaseTest(
     /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
     /// </summary>
     protected virtual bool PlantsAiProfile => false;
+
+    /// <summary>
+    /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
+    /// </summary>
+    protected Guid PlantedAiProfileId { get; private set; }
 
     public virtual ValueTask DisposeAsync()
     {

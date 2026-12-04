@@ -120,7 +120,7 @@ public sealed class BackupSchedulerService(
                                 throw;
                             }
 
-                            var customerSession = await backupService.OpenCustomerSessionForBackupAsync(schedule.TenantId);
+                            var customerSession = await backupService.OpenCustomerSessionForBackupAsync(schedule.TenantId, null);
                             if (customerSession == null)
                             {
                                 throw new BillingException(Resource.ErrorNotAllowedOption);

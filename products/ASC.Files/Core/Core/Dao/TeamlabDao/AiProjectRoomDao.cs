@@ -50,6 +50,13 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.AiProjectLinkedRoomsAsync(tenantId, projectId, roomsFolderId).ToDictionaryAsync(f => f.Id, f => f.FolderType);
     }
 
+    public async Task<List<AiProjectLinkedRoom>> GetLinkedRoomsAsync(int tenantId, IEnumerable<int> projectIds, int roomsFolderId)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AiProjectsLinkedRoomsAsync(tenantId, projectIds, roomsFolderId).ToListAsync();
+    }
+
     public async Task<Dictionary<int, FolderType>> GetLinkableRoomsAsync(int tenantId, int roomsFolderId, IEnumerable<int> roomIds)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();

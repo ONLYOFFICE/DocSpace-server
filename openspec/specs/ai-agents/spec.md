@@ -2784,6 +2784,33 @@ an AI project included, SHALL NOT carry the field.
 - **WHEN** a room is linked to two projects, the owner of the first unlinks it with `unlinkProjectSources`, and the second project is then deleted with `deleteRoom`
 - **THEN** `getRoomInfo` of the room carries `linkedProjectsCount` 1 after the unlink and 0 after the deletion has completed
 
+### Requirement: Model and linked rooms of an AI project
+
+An AI project SHALL carry `aiSummary` in `getRoomsFolder`, `getRootFolders`, `getRoomInfo`, `createRoom`, `updateRoom`
+and the `current` of `getFolderByFolderId`: `model`, its own chat model, null when it has none or, while the models
+can be read, its profile is gone; `skillSets` and `knowledgeBases`, every linked Instructions or Knowledge room, by
+title, then id. A room of another type SHALL NOT carry the field.
+
+#### Scenario: Model and linked rooms in the list
+
+- **WHEN** the owner links the Instructions rooms "Beta skills" and "alpha skills" to a project, chooses its model with `setProjectModel` and lists the section with `getRoomsFolder` and `searchArea=AiHub`
+- **THEN** the project carries the profile's `profileId` and `name`, `skillSets` "alpha skills" then "Beta skills", and an empty `knowledgeBases`
+
+#### Scenario: Linked rooms with one title
+
+- **WHEN** a project is linked to two Instructions rooms with the same title
+- **THEN** `skillSets` lists them by id
+
+#### Scenario: Project without a model and links
+
+- **WHEN** the owner lists the section with a project that has no model of its own and no linked room
+- **THEN** the project carries a null `model` and empty `skillSets` and `knowledgeBases`
+
+#### Scenario: Gateway that does not answer
+
+- **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
+- **THEN** a project with a model of its own carries its `profileId` with a null `name`
+
 ### Requirement: Listing the projects that use a room
 
 `getRoomProjects` SHALL answer one page of the AI projects a Knowledge or an Instructions room is linked to, each

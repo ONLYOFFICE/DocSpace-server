@@ -168,7 +168,19 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Rooms of other types (scenario) | `Hub/AiRoomLinkedProjectsCountTests.cs:80` | TEST-CONFIRMED (not run yet) |
 | Reader of the room outside the projects (scenario) | `Hub/AiRoomLinkedProjectsCountTests.cs:96` | TEST-CONFIRMED (not run yet) |
 | Number follows the links (scenario) | `Hub/AiRoomLinkedProjectsCountTests.cs:109` | TEST-CONFIRMED (not run yet) |
-| The same for a Knowledge room: the tests use an Instructions room, the stand has no vectorization | `products/ASC.Files/Core/ApiModels/ResponseDto/FolderDto.cs` (`CarriesLinkedProjectsCount`) | CODE-ONLY |
+| The same for a Knowledge room: the tests use an Instructions room, the stand has no vectorization | `products/ASC.Files/Core/Core/AI/AiHubRoomsInfoProvider.cs::CarriesLinkedProjectsCount` | CODE-ONLY |
+| **Model and linked rooms of an AI project** | | |
+| Model and linked rooms in the list (scenario) | `Hub/AiSummaryTests.cs::RoomsList_Project_CarriesModelAndLinkedRoomsSortedByTitle` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| The same in `getRoomInfo`, `getRootFolders`, `createRoom` and the `current` of `getFolderByFolderId` | `Hub/AiSummaryTests.cs::RoomInfo_Project_CarriesTheSameSummaryAsTheList, RootFolders_AiHubSection_ProjectCarriesSummary, CreateRoom_Project_CarriesAnEmptySummary, FolderContent_Project_CurrentCarriesSummary` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| The same in `updateRoom`: the per-room path of `getRoomInfo` and `createRoom` | `products/ASC.Files/Core/ApiModels/ResponseDto/FolderDto.cs::GetAsync` | CODE-ONLY |
+| Sorted by title ignoring case, then by id; linked rooms with one title (scenario) | `CoreTests/AiHubRoomsInfoProviderTests.cs::GetSorted_RoomsOfTheType_SortedByTitleIgnoringCaseThenById`; `Hub/AiSummaryTests.cs::RoomsList_LinkedRoomsWithTheSameTitle_SortedById` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| Instructions and Knowledge rooms in their own lists: the integration tests use Instructions rooms, the stand has no vectorization | `CoreTests/AiHubRoomsInfoProviderTests.cs::GetSorted_RoomsOfAnotherType_LeftOut` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| Project without a model and links (scenario) | `Hub/AiSummaryTests.cs::RoomsList_ProjectWithoutOwnModelOrLinks_HasNullModelAndEmptyLists` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| Each project of a page its own summary; a member reads the linked rooms | `Hub/AiSummaryTests.cs::RoomsList_TwoProjects_EachCarriesItsOwnSummary, RoomsList_ProjectMember_SeesTheLinkedRooms` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| A room of another type carries no field | `Hub/AiSummaryTests.cs::RoomsList_InstructionsRoom_HasNoSummary` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| Profile no longer available, while the models can be read | `CoreTests/AiHubRoomsInfoProviderTests.cs::ResolveModels_DatabaseProfileDeleted_ReturnsNoModel, ResolveModels_GatewayNoLongerOffersTheModel_ReturnsNoModel` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| Gateway list that cannot be read (scenario): no answer within the wait, an error, an unreadable answer, any other failure | `CoreTests/AiHubRoomsInfoProviderTests.cs::ReadNamesAsync_NoAnswerWithinTheWait_ReturnsUnknown, ReadNamesAsync_ServerError_ReturnsUnknown, ReadNamesAsync_UnreadableAnswer_ReturnsUnknown, ReadNamesAsync_AnyOtherFailure_ReturnsUnknown, ResolveModels_GatewayDidNotAnswer_KeepsTheProfileIdWithoutAName` | TEST-CONFIRMED (run 2026-12-04: PASS) |
+| The wait for the gateway's models, 2 seconds | `products/ASC.Files/Core/Core/AI/AiHubRoomsInfoProvider.cs::_gatewayTimeout` | CODE-ONLY |
 | **Listing the projects that use a room** | | |
 | Projects sorted by title (scenario) | `Hub/AiRoomProjectsListTests.cs:45` | TEST-CONFIRMED (not run yet) |
 | Projects with one title (scenario) | `Hub/AiRoomProjectsListTests.cs:58` | TEST-CONFIRMED (not run yet) |
