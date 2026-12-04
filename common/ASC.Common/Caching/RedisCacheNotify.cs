@@ -77,22 +77,34 @@ public class RedisCacheNotify<T>(IRedisClient redisCacheClient, ILogger<RedisCac
 
     public async Task SubscribeAsync(Action<T> onChange, CacheNotifyAction action)
     {
-        await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
-        {
-            if (i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
-            {
-                try
-                {
-                    onChange(i.Object);
-                }
-                catch (Exception e)
-                {
-                    logger.ErrorRedisCacheNotifySubscribe(e);
-                }
-            }
+        // a call that failed leaves its handler with Redis, which subscribes it once the connection is up; that handler must not deliver, or a retried subscribe gets each message twice
+        var failed = 0;
 
-            return Task.FromResult(true);
-        });
+        try
+        {
+            await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
+            {
+                if (Volatile.Read(ref failed) == 0 && i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
+                {
+                    try
+                    {
+                        onChange(i.Object);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.ErrorRedisCacheNotifySubscribe(e);
+                    }
+                }
+
+                return Task.FromResult(true);
+            });
+        }
+        catch
+        {
+            Volatile.Write(ref failed, 1);
+
+            throw;
+        }
 
         AddToInInvocationList(onChange, action);
     }

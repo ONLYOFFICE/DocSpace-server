@@ -129,7 +129,67 @@ public class CacheNotifySubscribeRetryTests
         received.Should().BeSameAs(published);
     }
 
+    [Fact]
+    public async Task SubscribeWithRetryAsync_RedisAttemptFailed_DeliversEachMessageOnce()
+    {
+        var database = DispatchProxy.Create<IRedisDatabase, FakeRedisDatabase>();
+        var fake = (FakeRedisDatabase)database;
+        fake.FailingSubscribes = 1;
+        var client = DispatchProxy.Create<IRedisClient, FakeRedisClient>();
+        ((FakeRedisClient)client).Database = database;
+        var notify = new RedisCacheNotify<FlakyItem>(client, NullLogger<RedisCacheNotify<FlakyItem>>.Instance);
+        var received = 0;
+
+        await notify.SubscribeWithRetryAsync(_ => received++, CacheNotifyAction.Remove, NullLogger.Instance, TimeSpan.Zero,
+            TestContext.Current.CancellationToken);
+        await fake.DeliverAsync(new RedisCacheNotify<FlakyItem>.RedisCachePubSubItem<FlakyItem>
+        {
+            Id = Guid.NewGuid(), Object = new FlakyItem(), Action = CacheNotifyAction.Remove
+        });
+
+        fake.Handlers.Should().HaveCount(2);
+        received.Should().Be(1);
+    }
+
     public sealed class FlakyItem;
+
+    // keeps the handler of a failed subscribe, as StackExchange.Redis did on the VM: it subscribed it once Redis came up
+    public class FakeRedisDatabase : DispatchProxy
+    {
+        public List<Delegate> Handlers { get; } = [];
+
+        public int FailingSubscribes { get; set; }
+
+        public async Task DeliverAsync(object message)
+        {
+            foreach (var handler in Handlers)
+            {
+                await (Task)handler.DynamicInvoke(message)!;
+            }
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != nameof(IRedisDatabase.SubscribeAsync))
+            {
+                throw new NotSupportedException(targetMethod?.Name);
+            }
+
+            Handlers.Add((Delegate)args![1]!);
+
+            return FailingSubscribes-- > 0
+                ? Task.FromException(new StackExchange.Redis.RedisTimeoutException("subscribe timed out", StackExchange.Redis.CommandStatus.WaitingToBeSent))
+                : Task.CompletedTask;
+        }
+    }
+
+    public class FakeRedisClient : DispatchProxy
+    {
+        public IRedisDatabase? Database { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name == nameof(IRedisClient.GetDefaultDatabase) ? Database : throw new NotSupportedException(targetMethod?.Name);
+    }
 
     private sealed class FlakyCacheNotify(int failures, Action? onAttempt = null, Func<int, Exception>? error = null) : ICacheNotify<FlakyItem>
     {

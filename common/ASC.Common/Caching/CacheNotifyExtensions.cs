@@ -47,8 +47,8 @@ public static class CacheNotifyExtensions
     /// Only a <see cref="RedisException"/> or a <see cref="TimeoutException"/> (a <see cref="RedisTimeoutException"/> among them) is
     /// retried; any other exception reaches the caller at once, and so does the exception of the last attempt. The wait before
     /// attempt N + 1 is N times <paramref name="retryDelay"/>, and a cancellation of <paramref name="cancellationToken"/> ends the
-    /// retries at once. Whether a failed attempt leaves its handler registered with Redis is not verified, so
-    /// <paramref name="onChange"/> should tolerate the same message twice.
+    /// retries at once. A failed attempt of <see cref="RedisCacheNotify{T}"/> leaves its handler registered with Redis, but that
+    /// handler delivers nothing, so <paramref name="onChange"/> gets each message once.
     /// </remarks>
     public static async Task SubscribeWithRetryAsync<T>(this ICacheNotify<T> cacheNotify, Action<T> onChange, CacheNotifyAction action,
         ILogger logger, TimeSpan retryDelay, CancellationToken cancellationToken) where T : new()
