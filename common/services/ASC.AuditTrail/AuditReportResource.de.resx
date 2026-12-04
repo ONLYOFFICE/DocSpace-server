@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Einstellungen der Formate beim Hochladen wurden aktualisiert</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Einstellungen zum Öffnen von Dateien auf Mobilgeräten wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Einstellungen zur Anzeige der Dateierweiterung wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Einstellungen für den Namen neuer Dateien wurden aktualisiert</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Einstellungen für Schnellaktionen wurden aktualisiert</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Herunterladen</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>KI-Dienste wurden deaktiviert</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Persönliches Plugin {0} des Benutzers {1} aktualisiert</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Persönliches Plugin {0} des Benutzers {1} gelöscht</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>KI-Dienste wurden aktiviert</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-Zustellung wiederholt: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Aktionscode angewendet: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Dateischlüssel für {0} ausgestellt an: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privater Raum</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>
   </data>
 </root>

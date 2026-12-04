@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Uploadformaten Instellingen Geüpdatet</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Instellingen voor het openen van bestanden op mobiel bijgewerkt</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Instellingen voor het weergeven van de bestandsextensie bijgewerkt</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Instellingen voor de naam van nieuwe bestanden bijgewerkt</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Instellingen voor snelle acties bijgewerkt</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Downloaden</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI-services zijn uitgeschakeld</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Persoonlijke plug-in {0} van gebruiker {1} bijgewerkt</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Persoonlijke plug-in {0} van gebruiker {1} verwijderd</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI-services zijn ingeschakeld</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-levering opnieuw geprobeerd: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promotiecode toegepast: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Bestandssleutels uitgegeven voor {0} aan: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privékamer</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Bestandssleutels in de kamer {0} verwijderd voor: {1}</value>
   </data>
 </root>

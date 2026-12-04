@@ -62,40 +62,10 @@ public class OperationsReportBuilder(
         // AI search is billed by results, not tokens, so only AI tools get the token columns.
         var tokenColumns = tenantWalletService is TenantWalletService.AITools ? GetTokenColumns() : null;
 
-        var columns = new List<ReportColumn>
-        {
-            new(Resource.AccountingCustomerOperationDate),
-            new(Resource.AccountingCustomerOperationType),
-            new(Resource.AccountingCustomerOperationDetails),
-            new(Resource.AccountingCustomerOperationContact),
-            new(Resource.AccountingCustomerOperationQuantity, ReportColumnAlign.Right)
-        };
+        // One layout for the header and for every row, so the two cannot disagree on a column.
+        var layout = new ReportLayout(HasCreditColumns(taskData.ServiceName), isAiService, tokenColumns);
 
-        if (tokenColumns != null)
-        {
-            // The breakdown of the quantity, which for AI operations already is the total tokens.
-            columns.AddRange(tokenColumns.Select(x => new ReportColumn(x.Header, ReportColumnAlign.Right)));
-        }
-
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationServiceUnit));
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCredit, ReportColumnAlign.Right, Sum: true));
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusCredit, ReportColumnAlign.Right, Sum: true));
-
-        if (isAiService)
-        {
-            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationProviderCost, ReportColumnAlign.Right, Sum: true));
-        }
-
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationDebit, ReportColumnAlign.Right, Sum: true));
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusDebit, ReportColumnAlign.Right, Sum: true));
-        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCurrency, Currency: true));
-
-        if (isAiService)
-        {
-            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceType));
-            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceTitle));
-            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceId));
-        }
+        var columns = layout.GetColumns();
 
         var dateFormat = context.Header.LongDateFormat;
 
@@ -149,7 +119,7 @@ public class OperationsReportBuilder(
                         continue;
                     }
 
-                    await writer.WriteAsync(SerializeOperations(records, dateFormat, context.Options, isAiService, tokenColumns));
+                    await writer.WriteAsync(SerializeOperations(records, dateFormat, context.Options, layout));
                 }
             },
             pivot);
@@ -216,7 +186,7 @@ public class OperationsReportBuilder(
     // The token breakdown, as the header each column carries and the count it reads. Declared once so
     // that the header row and the data rows cannot fall out of step: a column added, removed or
     // reordered here moves both at the same time.
-    private static List<(string Header, Func<OperationTokenUsage, long?> Tokens)> GetTokenColumns()
+    internal static List<(string Header, Func<OperationTokenUsage, long?> Tokens)> GetTokenColumns()
     {
         return
         [
@@ -229,55 +199,135 @@ public class OperationsReportBuilder(
         ];
     }
 
-    private static string SerializeOperations(List<Operation> records, string dateFormat, JsonSerializerOptions jsonSerializerOptions, bool isAiService, List<(string Header, Func<OperationTokenUsage, long?> Tokens)> tokenColumns)
+    // A top-up and a bonus credit are not movements of a service, so the filter by service leaves them
+    // out and the report shows no credit columns. A credit that does carry a service keeps its row
+    // there, without its amount; the report without the filter shows it in full.
+    internal static bool HasCreditColumns(List<string> serviceName)
+    {
+        return serviceName is not { Count: > 0 };
+    }
+
+    // Which optional columns a report has. The header row and the values of a row are built from the
+    // same layout, in the same order and under the same conditions: a column added, removed or made
+    // conditional in GetColumns changes in GetRowValues too.
+    internal sealed record ReportLayout(bool WithCreditColumns, bool IsAiService, List<(string Header, Func<OperationTokenUsage, long?> Tokens)> TokenColumns)
+    {
+        internal List<ReportColumn> GetColumns()
+        {
+            return OperationsReportBuilder.GetColumns(WithCreditColumns, IsAiService, TokenColumns);
+        }
+
+        internal List<PropertyValue> GetRowValues(Operation record, string dateFormat)
+        {
+            return OperationsReportBuilder.GetRowValues(record, dateFormat, WithCreditColumns, IsAiService, TokenColumns);
+        }
+    }
+
+    private static List<ReportColumn> GetColumns(bool withCreditColumns, bool isAiService, List<(string Header, Func<OperationTokenUsage, long?> Tokens)> tokenColumns)
+    {
+        var columns = new List<ReportColumn>
+        {
+            new(Resource.AccountingCustomerOperationDate),
+            new(Resource.AccountingCustomerOperationType),
+            new(Resource.AccountingCustomerOperationDetails),
+            new(Resource.AccountingCustomerOperationContact),
+            new(Resource.AccountingCustomerOperationQuantity, ReportColumnAlign.Right)
+        };
+
+        if (tokenColumns != null)
+        {
+            // The breakdown of the quantity, which for AI operations already is the total tokens.
+            columns.AddRange(tokenColumns.Select(x => new ReportColumn(x.Header, ReportColumnAlign.Right)));
+        }
+
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationServiceUnit));
+
+        if (withCreditColumns)
+        {
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCredit, ReportColumnAlign.Right, Sum: true));
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusCredit, ReportColumnAlign.Right, Sum: true));
+        }
+
+        if (isAiService)
+        {
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationProviderCost, ReportColumnAlign.Right, Sum: true));
+        }
+
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationDebit, ReportColumnAlign.Right, Sum: true));
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationBonusDebit, ReportColumnAlign.Right, Sum: true));
+        columns.Add(new ReportColumn(Resource.AccountingCustomerOperationCurrency, Currency: true));
+
+        if (isAiService)
+        {
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceType));
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceTitle));
+            columns.Add(new ReportColumn(Resource.AccountingCustomerOperationSourceId));
+        }
+
+        return columns;
+    }
+
+    // The values of one row, in the order of GetColumns.
+    private static List<PropertyValue> GetRowValues(Operation record, string dateFormat, bool withCreditColumns, bool isAiService, List<(string Header, Func<OperationTokenUsage, long?> Tokens)> tokenColumns)
+    {
+        var properties = new List<PropertyValue>
+        {
+            new(record.Date.ConvertNumerals("G"), dateFormat),
+            new(record.Description, "@"),
+            new(record.Details, "@"),
+            new(record.ParticipantDisplayName, "@"),
+            CountValue(record.Quantity)
+        };
+
+        if (tokenColumns != null)
+        {
+            // One value per token column even when the operation carries no token counts at all,
+            // or every column after this block would shift left by six.
+            foreach (var tokenColumn in tokenColumns)
+            {
+                properties.Add(CountValue(tokenColumn.Tokens(record.TokenUsage)));
+            }
+        }
+
+        // Credit and debit stay the whole amount of the operation; the bonus columns say how much of it
+        // was put on or taken from the bonuses, so the money of the wallet itself is the difference.
+        // The direction is already given by whether the operation is a credit or a debit.
+        var bonus = OperationSource.BonusPartsOf(record.Credit, record.Debit, record.Sources);
+
+        properties.Add(new PropertyValue(record.ServiceUnit, "@"));
+
+        if (withCreditColumns)
+        {
+            properties.Add(MoneyValue(record.Credit));
+            properties.Add(MoneyValue(bonus.Credit));
+        }
+
+        if (isAiService)
+        {
+            properties.Add(MoneyValue(WalletServiceDescriptionManager.GetProviderCost(record.Metadata)));
+        }
+
+        properties.Add(MoneyValue(record.Debit));
+        properties.Add(MoneyValue(bonus.Debit));
+        properties.Add(new PropertyValue(record.Currency, "@"));
+
+        if (isAiService)
+        {
+            properties.Add(new PropertyValue(WalletServiceDescriptionManager.GetSourceTypeTitle(record.SourceType), "@"));
+            properties.Add(new PropertyValue(record.SourceTitle, "@"));
+            properties.Add(new PropertyValue(record.SourceId, "@"));
+        }
+
+        return properties;
+    }
+
+    private static string SerializeOperations(List<Operation> records, string dateFormat, JsonSerializerOptions jsonSerializerOptions, ReportLayout layout)
     {
         var sb = new StringBuilder();
 
         foreach (var record in records)
         {
-            var properties = new List<PropertyValue>
-            {
-                new(record.Date.ConvertNumerals("G"), dateFormat),
-                new(record.Description, "@"),
-                new(record.Details, "@"),
-                new(record.ParticipantDisplayName, "@"),
-                CountValue(record.Quantity)
-            };
-
-            if (tokenColumns != null)
-            {
-                // One value per token column even when the operation carries no token counts at all,
-                // or every column after this block would shift left by six.
-                foreach (var tokenColumn in tokenColumns)
-                {
-                    properties.Add(CountValue(tokenColumn.Tokens(record.TokenUsage)));
-                }
-            }
-
-            // Credit and debit stay the whole amount of the operation; the bonus columns say how much of it
-            // was put on or taken from the bonuses, so the money of the wallet itself is the difference.
-            // The direction is already given by whether the operation is a credit or a debit.
-            var bonus = OperationSource.BonusPartsOf(record.Credit, record.Debit, record.Sources);
-
-            properties.Add(new PropertyValue(record.ServiceUnit, "@"));
-            properties.Add(MoneyValue(record.Credit));
-            properties.Add(MoneyValue(bonus.Credit));
-
-            if (isAiService)
-            {
-                properties.Add(MoneyValue(WalletServiceDescriptionManager.GetProviderCost(record.Metadata)));
-            }
-
-            properties.Add(MoneyValue(record.Debit));
-            properties.Add(MoneyValue(bonus.Debit));
-            properties.Add(new PropertyValue(record.Currency, "@"));
-
-            if (isAiService)
-            {
-                properties.Add(new PropertyValue(WalletServiceDescriptionManager.GetSourceTypeTitle(record.SourceType), "@"));
-                properties.Add(new PropertyValue(record.SourceTitle, "@"));
-                properties.Add(new PropertyValue(record.SourceId, "@"));
-            }
+            var properties = layout.GetRowValues(record, dateFormat);
 
             _ = sb.AppendLine(JsonSerializer.Serialize(properties, jsonSerializerOptions) + ",");
         }

@@ -90,16 +90,17 @@ public class VirtualRoomsInternalController(
     /// adds the tag names that the portal does not have yet. A public room and a form filling room get a primary
     /// external link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400
     /// if `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set
-    /// together with `indexing`, a lifetime, or a watermark. A room of the AI rooms section also returns 400 with
-    /// settings that do not apply to its type. The call returns 402 if the portal reached the room limit of its plan.
-    /// It also returns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms
-    /// count toward the AI agent limit instead. A logo that does not fit into the storage quota also returns 402. The
-    /// call returns 403 if `quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms,
-    /// the AI agent quota decides. It also returns 403 for a public room while the portal forbids external sharing. A
-    /// private room also returns 403 if the caller has no encryption keys. A Knowledge room returns 403 while
-    /// vectorization is turned off. An AI project returns 403 while the portal has no AI service and no AI provider. It
-    /// also returns 403 while AI features are turned off. If `logo.tmpFile` names no uploaded picture, or one already
-    /// used, the call returns 404.
+    /// together with `indexing`, a lifetime, or a watermark. A private public room, form filling room, or AI agent also
+    /// returns 400. Nothing is created then. A room of the AI rooms section also returns 400 with settings that do not
+    /// apply to its type. The call returns 402 if the portal reached the room limit of its plan. It also returns 402 if
+    /// the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms count toward the AI
+    /// agent limit instead. A logo that does not fit into the storage quota also returns 402. The call returns 403 if
+    /// `quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms, the AI agent quota
+    /// decides. It also returns 403 for a public room while the portal forbids external sharing. A private room also
+    /// returns 403 if the caller has no encryption keys. It also returns 403 while the end-to-end encrypted rooms app
+    /// is off. A Knowledge room returns 403 while vectorization is turned off. An AI project returns 403 while the
+    /// portal has no AI service and no AI provider. It also returns 403 while AI features are turned off. If
+    /// `logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.
     /// </remarks>
     /// <summary>Create a room</summary>
     /// <path>api/2.0/files/rooms</path>
@@ -107,9 +108,9 @@ public class VirtualRoomsInternalController(
     [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The created room with its id, type, settings, logo and tags", typeof(FolderDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, or for a public room, a form filling room or an AI agent, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
     [SwaggerResponse(402, "The portal has reached the room limit of its pricing plan (for a room of the AI rooms section, the AI agent limit), its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
-    [SwaggerResponse(403, "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for rooms (for a room of the AI rooms section, for AI agents) is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded")]
+    [SwaggerResponse(403, "The caller is a user or a guest, `roomType` is a public room while the portal forbids external sharing, `private` is set while the caller has no encryption keys, the connected document server cannot work with encrypted files or the end-to-end encrypted rooms app is off, `quota` is set while the storage quota for rooms (for a room of the AI rooms section, for AI agents) is turned off or exceeds the portal storage limit, `roomType` is a Knowledge room while vectorization is turned off, `roomType` is an AI project while the portal has no AI service and no AI provider or while AI features are turned off, or `logo.tmpFile` is not a picture the caller uploaded")]
     [SwaggerResponse(404, "`logo.tmpFile` names no uploaded picture, or one already used")]
     [HttpPost("")]
     public async Task<FolderDto<int>> CreateRoom(CreateRoomRequestDto inDto)
@@ -156,8 +157,9 @@ public class VirtualRoomsInternalController(
     /// tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The portal keeps one job record per
     /// account. Starting a new job deletes the record of a finished one. Wait for the running job to end before you
     /// start the next one. Settings that the body leaves out come from the template. With `copyLogo`, the call ignores
-    /// `logo`. The call returns 400 if `title` is blank. It returns 403 if `quota` is set while the quota for this kind
-    /// of room is turned off. If no room template has the `templateId`, the call returns 404.
+    /// `logo`. The call returns 400 if `title` is blank or `private` is true. No private room is made from a template.
+    /// It returns 403 if `quota` is set while the quota for this kind of room is turned off. If no room template has
+    /// the `templateId`, the call returns 404.
     /// </remarks>
     /// <summary>Create a room from the template</summary>
     /// <path>api/2.0/files/rooms/fromtemplate</path>
@@ -167,7 +169,7 @@ public class VirtualRoomsInternalController(
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for such a room with `quota`")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The progress record of the room creation job", typeof(RoomFromTemplateStatusDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `templateId` or `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 or `cover` longer than 50 characters, `logo` has no `tmpFile`, a position outside 0-1280 or a size outside 1-1280, `lifetime` has an unknown `period` or a `value` outside 1-999, or the `watermark` text is longer than 255 characters")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `templateId` or `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 or `cover` longer than 50 characters, `logo` has no `tmpFile`, a position outside 0-1280 or a size outside 1-1280, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, or `private` is true")]
     [SwaggerResponse(403, "The caller cannot read the template or is a user or a guest, or `quota` is set while the storage quota for rooms (for an AI agent template, for agents) is turned off")]
     [SwaggerResponse(404, "No room template with `templateId` exists")]
     [HttpPost("fromTemplate")]
@@ -211,7 +213,7 @@ public class VirtualRoomsInternalController(
         // The room is built by a background operation, so both the access to the template and the
         // right to create rooms at all have to be verified here — otherwise the caller is told the
         // request succeeded and only finds out later, from the operation status, that it could not.
-        await _fileStorageService.CheckCanCreateRoomFromTemplateAsync(dto.TemplateId, dto.Quota);
+        await _fileStorageService.CheckCanCreateRoomFromTemplateAsync(dto.TemplateId, dto.Quota, dto.Private);
 
         var taskId = await roomTemplatesWorker.StartCreateRoomAsync(tenantManager.GetCurrentTenantId(), _authContext.CurrentAccount.ID,
             dto.TemplateId,
@@ -736,15 +738,16 @@ public abstract class VirtualRoomsController<T>(
     /// call does not remove a member who has a form role. It reports this in `error` instead. The answer can also carry
     /// a `warning`. The call returns 400 for an invalid or too long `email`, too many email invitations, or an invalid
     /// `culture`. It returns 403 if an entry has an email and the portal forbids guest invitations. It also returns 403
-    /// if a subject cannot get the access, such as a user or guest as room manager. In a private room, a subject
-    /// without encryption keys also returns 403. If the room does not exist, the call returns 404.
+    /// if a subject cannot get the access, such as a user or guest as room manager. In a private room, a new member
+    /// without encryption keys also returns 403. A group also returns 403 there, but removing a group works. Such a
+    /// refusal changes nothing. If the room does not exist, the call returns 404.
     /// </remarks>
     /// <summary>Set the room access rights</summary>
     /// <path>api/2.0/files/rooms/{id}/share</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The access entries of the named subjects, plus a warning or an error when something was not applied", typeof(RoomSecurityDto))]
     [SwaggerResponse(400, "The request body cannot be read, an `email` in `invitations` is malformed or longer than 255 characters, `invitations` invites more addresses by email than the portal allows at once, `culture` is not a valid culture name while an invitation email is sent, or a third-party identifier refers to a storage account that is not connected")]
-    [SwaggerResponse(403, "Email invitations are sent while the portal forbids inviting guests, the caller may not read the room or change its members, a listed subject cannot be given the requested access in this room, or the room is private and a listed account or invited address has no encryption keys")]
+    [SwaggerResponse(403, "Email invitations are sent while the portal forbids inviting guests, the caller may not read the room or change its members, a listed subject cannot be given the requested access in this room, or the room is private and a listed account or invited address gets access for the first time without encryption keys or a listed group is given access")]
     [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
     [HttpPut("{id}/share")]
     [EnableRateLimiting(RateLimiterPolicy.EmailInvitationApi)]
@@ -865,33 +868,51 @@ public abstract class VirtualRoomsController<T>(
     /// <remarks>
     /// Sets one link of a room and returns it. The call creates, changes, or deletes the link. The `linkType` field
     /// selects the type. An invitation link makes each person who opens it a member with `access`. An external link
-    /// opens the room without an account. Without `linkId`, the call creates a link. With the ID of a link, it
-    /// changes that link. An unknown ID creates a link with this ID. A change replaces all settings, so send every
-    /// field to keep. A change keeps the link type. An `access` of `None` deletes the link. Deleting the primary
-    /// external link of a public or form-filling room creates and returns a new one. After any other deletion, the
-    /// body is empty. Requires the right to manage the links of the room. Other callers get 403. The call changes
-    /// data. You can repeat a call with `linkId`, but each call without it creates another link. The `password`,
-    /// `denyDownload`, and `internal` fields apply only to external links, and `maxUseCount` only to invitation
-    /// links. Without `linkId`, an `internal` of false gives the portal default. In a public room, external links
-    /// are never internal. There, a change with `internal` true saves nothing. The call reads a past
-    /// `expirationDate` of an external link as none. It ignores the date for the primary link of a public or
-    /// form-filling room. For an invitation link, a past date returns 400. Only custom, public, and form-filling
-    /// rooms take external links, and a form-filling room only its primary one. A room has at most one invitation
-    /// link, and a second one returns 403. While an admin restricts external links, the call makes each external link
-    /// it sets internal. Then, setting an external link in a public room or deleting its primary link returns 403. Deleting the
-    /// primary link of a form-filling room also returns 403 if that link is not internal. The call also returns 403
-    /// for a private room, a room template, or too many links. It also returns 403 for a link type or access level
-    /// the room does not take. The call returns 400 for a too long title or password, a weak password, or an invalid
-    /// `maxUseCount` or `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an
-    /// account. If the room does not exist, the call returns 404.
+    /// opens the room without an account. Without `linkId`, the call creates a link. With the ID of a link, it changes
+    /// that link. An unknown ID creates a link with this ID. A change replaces all settings, so send every field to
+    /// keep. A change keeps the link type. An `access` of `None` deletes the link. Deleting the primary external link
+    /// of a public or form-filling room creates and returns a new one. After any other deletion, the body is empty.
+    /// Requires the right to manage the links of the room. Other callers get 403. The call changes data. You can repeat
+    /// a call with `linkId`, but each call without it creates another link. The `password`, `denyDownload`, and
+    /// `internal` fields apply only to external links, and `maxUseCount` only to invitation links. Without `linkId`, an
+    /// `internal` of false gives the portal default. In a public room, external links are never internal. There, a
+    /// change with `internal` true saves nothing. A past `expirationDate` of an external link leaves its date as it is.
+    /// It ignores the date for the primary link of a public or form-filling room. For an invitation link, a past date
+    /// returns 400. Only custom, public, and form-filling rooms take external links, and a form-filling room only its
+    /// primary one. A room has at most one invitation link, and a second one returns 403. While an admin restricts
+    /// external links, the call makes each external link it sets internal. Then, setting an external link in a public
+    /// room or deleting its primary link returns 403. Deleting the primary link of a form-filling room also returns 403
+    /// if that link is not internal. The call also returns 403 for an invitation link of a private room, a room
+    /// template, or too many links. It also returns 403 for a link type or access level the room does not take. The
+    /// call returns 400 for a too long title or password, a weak password, or an invalid `maxUseCount` or
+    /// `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an account. If the room
+    /// does not exist, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`,
+    /// `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave them out. It may send only
+    /// `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends a new `linkPrivateKeyEnc`
+    /// and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes `passwordRequired` instead
+    /// of `password`. A new link without `passwordRequired` asks for a password. A changed link keeps its value, and
+    /// only new key fields may change it. Only a file link with `expirationDate` may set `passwordRequired` to false.
+    /// On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such
+    /// a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a private room, only the room
+    /// owner and room managers set and revoke links. Other callers get 403. A new such link without key fields also
+    /// returns 403. One with other access or with `denyDownload` also returns 403. It also returns 403 if
+    /// `passwordRequired` is false on any other link. Such links are closed while the portal setting for them or the
+    /// encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also close them.
+    /// Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is off. It
+    /// returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
+    /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
+    /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
+    /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
+    /// `passwordRequired` without new key fields also returns 400. A change that meets a revocation of the link under
+    /// way returns 404. A change sent after the revocation sets a new link under that id.
     /// </remarks>
     /// <summary>Set the room external or invitation link</summary>
     /// <path>api/2.0/files/rooms/{id}/links</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The link as it is after the call, the new primary link that replaced a deleted one, or an empty body after any other deletion", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, or a third-party identifier refers to a storage account that is not connected")]
-    [SwaggerResponse(403, "The caller may not manage the links of this room, the room is private or a room template, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room")]
-    [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
+    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, a third-party identifier refers to a storage account that is not connected, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, `linkSecretWraps` names anybody but the room owner and room managers, or a new `linkId` belongs to a user, a group, or another link")]
+    [SwaggerResponse(403, "The caller may not manage the links of this room, the room is a room template, an invitation link is requested on a private room, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
+    [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type, or a revocation of the link took effect while the change was under way")]
     [HttpPut("{id}/links")]
     public async Task<FileShareDto> SetRoomLink(RoomLinkRequestDto<T> inDto)
     {
@@ -907,7 +928,9 @@ public abstract class VirtualRoomsController<T>(
                 inDto.RoomLink.ExpirationDate,
                 inDto.RoomLink.Password?.Trim(),
                 inDto.RoomLink.DenyDownload,
-                inDto.RoomLink.Internal),
+                inDto.RoomLink.Internal,
+                keyMaterial: LinkKeyMaterial.From(inDto.RoomLink.LinkPublicKey, inDto.RoomLink.LinkPrivateKeyEnc, inDto.RoomLink.LinkProofHash, inDto.RoomLink.LinkSecretWraps.Map()),
+                passwordRequired: inDto.RoomLink.PasswordRequired),
             _ => throw new InvalidOperationException()
         };
 
@@ -978,14 +1001,15 @@ public abstract class VirtualRoomsController<T>(
     /// includes the request token that must go with the address. The call also returns 403 if the room type takes no
     /// external links. An admin rule that allows external links only in public rooms also returns 403. If the link was
     /// revoked, the call returns 404 and creates no new link. If the room does not exist, the call also returns 404. If
-    /// a string `id` points to a storage account that is not connected, the call returns 400.
+    /// a string `id` points to a storage account that is not connected, the call returns 400. For a private room, the
+    /// call returns 403 and creates no link.
     /// </remarks>
     /// <summary>Get the room primary external link</summary>
     /// <path>api/2.0/files/rooms/{id}/link</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The primary external link of the room", typeof(FileShareDto))]
     [SwaggerResponse(400, "A third-party identifier refers to a storage account that is not connected")]
-    [SwaggerResponse(403, "The caller may not read the room, or the room has no primary link yet and the caller may not manage its links, its type takes no external links, or the admin restricts external links to public rooms")]
+    [SwaggerResponse(403, "The caller may not read the room, or the room has no primary link yet and the caller may not manage its links, its type takes no external links, or the admin restricts external links to public rooms, or the room is private, where no primary link exists")]
     [SwaggerResponse(404, "The room does not exist or its primary link was revoked, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
     [HttpGet("{id}/link")]
     public async Task<FileShareDto> GetRoomsPrimaryExternalLink(RoomIdRequestDto<T> inDto)
@@ -1342,10 +1366,11 @@ public class VirtualRoomsCommonController(
 {
     /// <remarks>
     /// Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the
-    /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota, privacy,
-    /// and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read the
-    /// section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin
-    /// sees all rooms. So an empty list means that the caller sees no matching room. The call is read-only, except
+    /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,
+    /// privacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read
+    /// the section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace
+    /// admin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has
+    /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
     /// that it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the
     /// stored order. The rooms come in `folders`, and `files` stays empty. The `current` field describes the section,
     /// and `total` counts all matching rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The

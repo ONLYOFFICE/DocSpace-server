@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Ajustes de formatos subidos actualizados</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Configuración de apertura de archivos en móviles actualizada</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Configuración de visualización de la extensión de archivo actualizada</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Configuración del nombre de los archivos nuevos actualizada</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Configuración de acciones rápidas actualizada</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Descargar</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Los servicios de IA han sido desactivados</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin personal {0} del usuario {1} actualizado</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin personal {0} del usuario {1} eliminado</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Los servicios de IA han sido activados</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega del webhook reintentada: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Código promocional aplicado: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Claves de archivo emitidas para {0} a: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sala privada</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Claves de archivo de la sala {0} eliminadas para: {1}</value>
   </data>
 </root>

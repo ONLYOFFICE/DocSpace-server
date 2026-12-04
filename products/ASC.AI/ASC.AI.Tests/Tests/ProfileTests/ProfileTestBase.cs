@@ -126,6 +126,20 @@ public abstract class ProfileTestBase(AspireAppFixture fixture) : BaseTest(fixtu
         return result.Profile;
     }
 
+    /// <summary>
+    /// The single profile of the catalogue as a <c>profiles/update</c> body: the list returns
+    /// <see cref="AiDocspaceProfile"/>, the update takes <see cref="AiProfile"/>, which has every listed field but
+    /// <c>byokProvider</c>.
+    /// </summary>
+    protected async Task<AiProfile> SingleListedForUpdateAsync()
+    {
+        var p = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+
+        return new AiProfile(p.Id, p.Name, p.ProviderType, p.BasedOn, p.BaseUrl, p.Key, p.Headers, p.ModelId, p.Reasoning,
+            p.ReasoningSupport, p.ContextWindow, p.Capabilities, p.CanUseTool, p.UseResponsesApi, p.StrictTools,
+            p.IsCloudProvider, p.UseProxy, p.CreatedAt);
+    }
+
     /// <summary>The catalogue as the owner reads it, serialised in a stable order so two reads compare as text.</summary>
     protected async Task<string> CatalogueSnapshotAsync()
     {

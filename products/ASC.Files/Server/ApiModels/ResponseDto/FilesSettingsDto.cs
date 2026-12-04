@@ -283,6 +283,13 @@ public class FilesSettingsDto
     public bool ExternalShare { get; set; }
 
     /// <summary>
+    /// Whether external links of items in private rooms may be created and opened in this portal. Set portal-wide by a
+    /// DocSpace admin, separately from `externalShare`; while it is false, the links stored before stay and open nothing.
+    /// </summary>
+    /// <example>true</example>
+    public bool PrivateRoomLinks { get; set; }
+
+    /// <summary>
     /// Whether the share-to-network buttons are offered next to an external link. It is reported as false whenever
     /// external sharing itself is off.
     /// </summary>
@@ -315,6 +322,15 @@ public class FilesSettingsDto
     /// </summary>
     /// <example>true</example>
     public bool ShowQuickActions { get; set; }
+
+    /// <summary>
+    /// How the caller chose to open documents in a mobile browser: ask each time, stay in the browser, or open the
+    /// mobile app. `ProvideChoice` for an account that never chose and for an external-link visitor without a session.
+    /// The value is the caller's own, whatever the portal mode of `GET api/2.0/settings/deeplink`; the app applies it
+    /// only while that mode is `ProvideChoice`.
+    /// </summary>
+    /// <example>0</example>
+    public DeepLinkHandlingMode DeepLinkHandlingMode { get; set; }
 
     /// <summary>
     /// Whether the caller is told about the result of a conversion. There is no operation in this document that
@@ -533,11 +549,13 @@ public class FilesSettingsDtoConverter(
             ConfirmDelete = await filesSettingsHelper.GetConfirmDelete(),
             EnableThirdParty = await filesSettingsHelper.GetEnableThirdParty(),
             ExternalShare = await filesSettingsHelper.GetExternalShare(),
+            PrivateRoomLinks = await filesSettingsHelper.GetPrivateRoomLinks(),
             ExternalShareSocialMedia = await filesSettingsHelper.GetExternalShareSocialMedia(),
             StoreOriginalFiles = await filesSettingsHelper.GetStoreOriginalFiles(),
             KeepNewFileName = await filesSettingsHelper.GetKeepNewFileName(),
             DisplayFileExtension = await filesSettingsHelper.GetDisplayFileExtension(),
             ShowQuickActions = await filesSettingsHelper.GetShowQuickActions(),
+            DeepLinkHandlingMode = await filesSettingsHelper.GetDeepLinkHandlingMode(),
             HideConfirmCancelOperation = await filesSettingsHelper.GetHideConfirmCancelOperation(),
             HideConfirmConvertSave = await filesSettingsHelper.GetHideConfirmConvertSave(),
             HideConfirmConvertOpen = await filesSettingsHelper.GetHideConfirmConvertOpen(),

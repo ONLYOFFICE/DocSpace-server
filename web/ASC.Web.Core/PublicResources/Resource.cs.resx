@@ -903,6 +903,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Špatný archiv zásuvných modulů</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Hodnota cspDomains obsahuje neplatnou adresu nebo je příliš dlouhá</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin již existuje</value>
   </data>
@@ -914,6 +917,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Změny systémových zásuvných modulů jsou zakázány</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Plugin se stejným názvem nebo pluginName je již nainstalován pro celý portál</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Počet pluginů překračuje limit</value>
@@ -1589,5 +1595,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Cíl webhooku není existující uživatel ani skupina</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

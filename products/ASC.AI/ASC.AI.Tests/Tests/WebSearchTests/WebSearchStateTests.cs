@@ -185,22 +185,39 @@ public class WebSearchStateTests(AspireAppFixture fixture) : WebSearchTestBase(f
     /// The configuration is readable by every non-guest role, so what it returns must not carry the provider's key.
     /// </summary>
     /// <remarks>
-    /// The chat service answers <c>get-active-config</c> with the stored record as it is, key included, and the
-    /// store keeps it in clear. A User who reads the configuration thereby reads the key an administrator entered.
-    /// Not filed; the TypeScript header expects "the stored key comes back masked".
+    /// The chat service answered <c>get-active-config</c> with the stored record as it was, key included, so a User
+    /// read the key an administrator entered. Not filed. It now reads the config with <c>secureMode=true</c>, on
+    /// which the AI service keeps the key for a DocSpace admin only.
     /// </remarks>
-    [Fact]
+    [Theory]
+    [InlineData(EmployeeType.User)]
+    [InlineData(EmployeeType.RoomAdmin)]
     [Trait("Category", "Bug")]
-    public async Task GetActiveConfig_AsAUser_DoesNotReturnTheKey()
+    public async Task GetActiveConfig_AsAMember_DoesNotReturnTheKey(EmployeeType role)
     {
         using var stub = new WebSearchProviderStub();
         await StoreStubAsync(stub);
-        await ActAsAsync(EmployeeType.User);
+        await ActAsAsync(role);
 
         var active = await GetActiveConfigAsync();
 
         active.Status.Should().Be(200, active.ToString());
-        active.Text.Should().NotContain(StubKey, "a plain member must not read the provider's key");
+        active.Str("provider").Should().Be(StubProvider, active.ToString());
+        active.Text.Should().NotContain(StubKey, "a member who is not a DocSpace admin must not read the provider's key");
+    }
+
+    /// <summary>The settings of a DocSpace admin edit the key, so the configuration it reads carries it.</summary>
+    [Fact]
+    public async Task GetActiveConfig_AsAnAdministrator_ReturnsTheKey()
+    {
+        using var stub = new WebSearchProviderStub();
+        await StoreStubAsync(stub);
+        await ActAsAsync(EmployeeType.DocSpaceAdmin);
+
+        var active = await GetActiveConfigAsync();
+
+        active.Status.Should().Be(200, active.ToString());
+        active.Str("key").Should().Be(StubKey, active.ToString());
     }
 
     [Fact]

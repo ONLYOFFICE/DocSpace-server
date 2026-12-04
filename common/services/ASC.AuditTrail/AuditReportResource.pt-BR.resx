@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Configurações dos formatos de upload atualizadas</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Configurações de abertura de arquivos no celular atualizadas</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Configurações de exibição da extensão do arquivo atualizadas</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Configurações do nome de novos arquivos atualizadas</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Configurações de ações rápidas atualizadas</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Baixar</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Os serviços de IA foram desativados</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin pessoal {0} do usuário {1} atualizado</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin pessoal {0} do usuário {1} excluído</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Os serviços de IA foram ativados</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega do webhook tentada novamente: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Código promocional aplicado: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Chaves de arquivos emitidas para {0} a: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sala privada</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Chaves de arquivos na sala {0} removidas para: {1}</value>
   </data>
 </root>

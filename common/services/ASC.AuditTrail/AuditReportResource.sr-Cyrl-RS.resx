@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Отпремање образаца подешавања ажурирана</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Подешавања отварања фајлова на мобилним уређајима су ажурирана</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Подешавања приказа екстензије фајла су ажурирана</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Подешавања назива нових фајлова су ажурирана</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Подешавања брзих акција су ажурирана</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Преузми</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ВИ услуге су онемогућене</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је ажуриран</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је обрисан</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ВИ услуге су омогућене</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Испорука webhook-а је поново покушана: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Промо код је примењен: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Кључеви фајлова издати за {0} за: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Приватна соба</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Кључеви фајлова у соби {0} уклоњени за: {1}</value>
   </data>
 </root>

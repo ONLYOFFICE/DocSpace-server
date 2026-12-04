@@ -172,6 +172,12 @@ anonymous 401; malformed or empty id 400, unknown id 404. `aiProfilesGetById` SH
 nor the headers. Hosted, the catalogue SHALL be the gateway's model list without embedding and restricted
 models, served whole inside an AI project too.
 
+#### Scenario: BYOK model marked
+
+- **WHEN** a member calls `aiProfilesList` or `aiProfilesGetById` and a model runs on the portal's own
+  provider key
+- **THEN** that profile carries the provider as `byokProvider`, and a model on the gateway's key carries none
+
 #### Scenario: Guest cannot read the catalogue
 
 - **WHEN** a Guest calls `aiProfilesList` or `aiProfilesGetById` with a real id
@@ -744,6 +750,12 @@ message is appended.
 - **WHEN** the owner creates a thread without a `profileId`
 - **THEN** the thread has no model until a send brings one
 
+#### Scenario: Thread in an AI project on another model
+
+- **WHEN** a member creates a thread in an AI project, through `aiThreadsCreate` or `aiThreadsOpenOrCreate`,
+  naming a profile other than the project's model
+- **THEN** the thread is stored on the project's model and the title is generated on it
+
 ### Requirement: Where a thread may be started
 
 `entityId` of `aiThreadsCreate` SHALL be checked and, an AI project excepted, never used as a partition: omitted, null, empty or 0 is
@@ -870,6 +882,18 @@ a `threadId` it SHALL create a thread titled from `firstMessage`, storing the me
 - **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile and a `firstMessage` but no `threadId`
 - **THEN** a thread is created and listed, with nothing stored in it
 
+#### Scenario: Opened without a first message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` with a profile but neither a `threadId` nor a
+  `firstMessage`
+- **THEN** an empty thread titled `New chat` is created and listed
+
+#### Scenario: First message that is not a message
+
+- **WHEN** the owner calls `aiThreadsOpenOrCreate` without a `threadId` and with a `firstMessage` that is
+  not a message object with a known role
+- **THEN** the system answers 400 and creates nothing
+
 ### Requirement: Regenerating a thread title
 
 `aiThreadsRegenerateTitle` SHALL take `threadId` and the resolved `profile` object (either missing, or a
@@ -990,8 +1014,22 @@ neither the question nor an answer.
 
 #### Scenario: Project without a usable model
 
-- **WHEN** the owner sends into an AI project whose model is gone or cannot chat
+- **WHEN** the owner sends into an AI project that has no model configured, or whose model cannot chat
 - **THEN** the system answers 409 with `code` `projectModelUnavailable` before any stream
+
+#### Scenario: Project model no profile carries
+
+- **WHEN** the owner sends into an AI project whose model was restricted out of the catalogue after it was
+  chosen, and the portal's Chat binding the round falls back to names no usable profile either
+- **THEN** the system answers 400 `unknown profileId: <id>` with `code` `projectModelUnavailable` before
+  any stream, the same for `aiSend`, and the restricted model does not answer
+
+#### Scenario: Project model restricted, portal model usable
+
+- **WHEN** the owner sends into an AI project whose own model was restricted out of the catalogue while the
+  portal's Chat binding names a usable profile
+- **THEN** the round runs on the portal's model, since the Files service reports the restricted model as
+  no model, and the restricted model does not answer
 
 ### Requirement: The model of a chat
 
@@ -1494,6 +1532,12 @@ chat completions, image generation, search and contents (others 404).
 - **WHEN** a Guest posts a completion or an image generation
 - **THEN** the system answers 403
 
+#### Scenario: Image body that is not a JSON object
+
+- **WHEN** the owner posts an image generation whose body is empty, malformed or not a JSON object, sent
+  with any `Content-Type`
+- **THEN** the system answers 400 and the provider is not called
+
 ### Requirement: Editor tools catalogue
 
 `aiEditorToolsList` SHALL publish the tool catalogue — unique names, a description, an object input schema
@@ -1615,6 +1659,23 @@ background pass and be gone after it; a linked attachment SHALL stay.
 - **WHEN** the AI Tools service is off on a hosted portal
 - **THEN** the whole draft lifecycle still works
 
+### Requirement: Files of drafts dropped in a chat of an AI project
+
+`aiAttachmentsDelete` and `aiAttachmentsDeleteMany` SHALL also delete, at once and past the trash, the caller's
+file that a deleted draft brought into an AI project and no message names yet. A failure SHALL leave the draft
+deleted and the file to the background pass. A file in a thread's folder or anywhere else SHALL stay, and so
+SHALL a draft or a file of another user.
+
+#### Scenario: Draft dropped in a chat of an AI project
+
+- **WHEN** the owner uploads a file into the project, attaches it and deletes the attachment, before the background pass
+- **THEN** `getFileInfo` of the file answers 404
+
+#### Scenario: Draft of another user named in the delete
+
+- **WHEN** a member deletes their own draft and the owner's draft of a project file in one `aiAttachmentsDeleteMany`
+- **THEN** only the member's file is gone; the owner still reads their draft and `getFileInfo` of their file
+
 ### Requirement: Linking attachments to a message
 
 `aiAttachmentsLinkToMessage` SHALL bind the caller's drafts to a message of the caller's thread so they are
@@ -1718,7 +1779,12 @@ exports with different titles each land in their folder.
 otherwise) and answer 200 with no job handle: a missing file fails the whole request (404), a file outside an
 agent's Knowledge folder or a Knowledge room is refused even for its owner (403), a Guest 403, anonymous 401,
 AI off 403. Repeats and duplicates are accepted; an indexed file is skipped. `vectorizationStatus` and a
-socket update report progress.
+socket update report progress; a file that yields no text ends `Failed`.
+
+#### Scenario: File without text
+
+- **WHEN** a damaged DOCX or PDF, or an empty document, is vectorized
+- **THEN** its `vectorizationStatus` becomes `Failed`
 
 #### Scenario: File in My documents
 
@@ -2132,7 +2198,7 @@ picture nor a document text can be read from. `moveBatchItems` into a project SH
 #### Scenario: Same file twice
 
 - **WHEN** the owner copies one file into the project twice, both times with the overwrite conflict type
-- **THEN** the project holds two copies with different ids and different titles
+- **THEN** the project holds two copies with different ids, both under the title of the source
 
 #### Scenario: Caller outside the project
 
@@ -2213,6 +2279,22 @@ that a message of another thread already holds.
 
 - **WHEN** the creator uploads a file into the project, attaches it, deletes the attachment and links it to a message of a project thread
 - **THEN** the link answers 204 and `getThreadAttachments` lists nothing with total 0
+
+### Requirement: Titles of attachments in a project
+
+A file uploaded or copied into an AI project SHALL keep its own title even when a file of the project already
+has it. Linking it to a message SHALL move it into the thread's attachments under that title, or under a
+numbered one (`name (1).ext`) when a file there already has it.
+
+#### Scenario: Same title uploaded twice
+
+- **WHEN** the owner uploads `notes.txt` into the project through two chunked sessions
+- **THEN** both files are titled `notes.txt` and have different ids
+
+#### Scenario: Same title sent in one thread
+
+- **WHEN** the creator uploads two files titled `notes.txt` into the project, attaches both and links them to messages of one thread
+- **THEN** `getThreadAttachments` lists `notes.txt` and `notes (1).txt`
 
 ### Requirement: Privacy of the contents of a project
 
@@ -2701,6 +2783,33 @@ an AI project included, SHALL NOT carry the field.
 
 - **WHEN** a room is linked to two projects, the owner of the first unlinks it with `unlinkProjectSources`, and the second project is then deleted with `deleteRoom`
 - **THEN** `getRoomInfo` of the room carries `linkedProjectsCount` 1 after the unlink and 0 after the deletion has completed
+
+### Requirement: Model and linked rooms of an AI project
+
+An AI project SHALL carry `aiSummary` in `getRoomsFolder`, `getRootFolders`, `getRoomInfo`, `createRoom`, `updateRoom`
+and the `current` of `getFolderByFolderId`: `model`, its own chat model, null when it has none or, while the models
+can be read, its profile is gone; `skillSets` and `knowledgeBases`, every linked Instructions or Knowledge room, by
+title, then id. A room of another type SHALL NOT carry the field.
+
+#### Scenario: Model and linked rooms in the list
+
+- **WHEN** the owner links the Instructions rooms "Beta skills" and "alpha skills" to a project, chooses its model with `setProjectModel` and lists the section with `getRoomsFolder` and `searchArea=AiHub`
+- **THEN** the project carries the profile's `profileId` and `name`, `skillSets` "alpha skills" then "Beta skills", and an empty `knowledgeBases`
+
+#### Scenario: Linked rooms with one title
+
+- **WHEN** a project is linked to two Instructions rooms with the same title
+- **THEN** `skillSets` lists them by id
+
+#### Scenario: Project without a model and links
+
+- **WHEN** the owner lists the section with a project that has no model of its own and no linked room
+- **THEN** the project carries a null `model` and empty `skillSets` and `knowledgeBases`
+
+#### Scenario: Gateway that does not answer
+
+- **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
+- **THEN** a project with a model of its own carries its `profileId` with a null `name`
 
 ### Requirement: Listing the projects that use a room
 

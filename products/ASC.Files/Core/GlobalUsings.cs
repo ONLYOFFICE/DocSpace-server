@@ -64,6 +64,7 @@ global using System.Web;
 global using System.Xml;
 
 global using ASC.AI.Integration.Assignments;
+global using ASC.AI.Integration.Database;
 global using ASC.AI.Integration.Database.Models;
 global using ASC.AI.Integration.Profiles;
 global using ASC.Api.Core;
@@ -96,6 +97,7 @@ global using ASC.Core.Common;
 global using ASC.Core.Common.AI;
 global using ASC.Core.Common.Configuration;
 global using ASC.Core.Common.Core;
+global using ASC.Core.Common.Data;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Context;
 global using ASC.Core.Common.EF.Model;

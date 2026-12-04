@@ -33,7 +33,7 @@ Revision 2026-11-20 (`ecb2d0849a`): an AI project's member role is Content creat
 Room manager access is lowered to Content creator for a User, and Read is refused with 403
 (`AiProjectRolesTests.cs:46-60`). The AI-project guest check of FS is now at `:285-291`.
 
-Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs:255-261`, 403 asserted by
+Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`, 403 asserted by
 `AiProjectInvitationLinkTests.cs:44-63`) and offers Content creator only; the scenario "Joining an AI project
 through its link" is removed.
 
@@ -130,9 +130,9 @@ through its link" is removed.
 | Room manager role for User / Guest → 403, not added | RoomSharePermissionsTests.cs:218-237 | TEST-CONFIRMED [run: PASS] |
 | Room admin inviting a foreign guest → empty result — referenced from `room-role-permissions` | RoomSharePermissionsTests.cs:143-161 | TEST-CONFIRMED [run: PASS] |
 | Guest to an AI agent as Room manager / Content creator → 403 | FS:278-283; release notes v3.6 | CODE-ONLY |
-| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs:255-261` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
+| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
 | Invisible subjects and notification: subject the caller cannot see is dropped | VRC `SetRoomSecurity` wrappers filter (`CanUserViewAnotherUserAsync`); yaml `setRoomSecurity` | CODE-ONLY |
-| Group as subject | FS:154-167 (subject type resolved to Group), 460-466 (group members); `products/ASC.People/Tests/Tests/BaseTest.cs::InviteToRoom` helper "user or a group"; release notes v2.5; an AI project refuses a group with any access (403): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:64 | CODE-ONLY (the AI project refusal: TEST-CONFIRMED, not run yet) |
+| Group as subject | `FS::SetAceObjectAsync` (subject type resolved to Group, group members); `products/ASC.People/Tests/Tests/BaseTest.cs::InviteToRoom` helper "user or a group"; release notes v2.5; an AI project refuses a group with any access (403): `FT/03_Rooms/AiHub/AiProjectRolesTests.cs::Share_Group_Returns403AndGroupIsNotAdded` | CODE-ONLY (the AI project refusal: TEST-CONFIRMED, not run yet) |
 | `notify` emails existing accounts that gained access, with `message` | FS:449-479 (`SendEmailRoomInviteExistingUserAsync`); yaml `RoomInvitationRequest.notify/message` | CODE-ONLY |
 
 ## Everyone system group as a share subject
@@ -186,7 +186,7 @@ The AI-project test above is the only integration test that sends an `email` ent
 | Missing `linkType` → invitation link | RoomLinkCreateTests.cs:201-214 | TEST-CONFIRMED [run: PASS] |
 | Missing access → no link | RoomLinkCreateTests.cs:218-231 | TEST-CONFIRMED [run: PASS] |
 | Custom / Public / Collaboration / VDR lifecycle | RoomLinkCreateTests.cs:297-324 | TEST-CONFIRMED [run: PASS] |
-| AI project: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiHub/AiProjectInvitationLinkTests.cs:44-63; `FileSecurity.cs:255-261` (no `InvitationLink` entry for the AI project); FS:196-200 | TEST-CONFIRMED [run: PASS] |
+| AI project: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiHub/AiProjectInvitationLinkTests.cs:44-63; `FileSecurity.cs::AvailableRoomAccesses` (no `InvitationLink` entry for the AI project); FS:196-200 | TEST-CONFIRMED [run: PASS] |
 | Form filling room: invitation link with FillForms / ContentCreator created (200), second one 403 "exceed 1", Read 403 "role not available" | live run 2026-10-04 (scratchpad live-roles/report.md, scenario 13); the test RoomLinkCreateTests.cs:387-404 sends access Read only, so its 403 is the role check, not a ban on invitation links | TEST-CONFIRMED [run: PASS] (Read half) / LIVE-RUN (FillForms half) |
 | Not the primary link | FT/03_Rooms/Links/RoomLinkPrimaryTests.cs:118-134 | TEST-CONFIRMED [run: PASS] |
 
@@ -218,9 +218,9 @@ itself writes the share (IS:183, `ProcessShare`) and the audit event. The spec f
 | Claim | Source | Status |
 |---|---|---|
 | Defaults both on | WT/02_Settings/Common/InvitationSettingsTests.cs:45-55; `common/ASC.Core.Common/Tenants/TenantUserInvitationSettings.cs:43-50` | TEST-CONFIRMED [run: PASS] |
-| Anonymous read (200), 304 on `If-Modified-Since` | InvitationSettingsTests.cs:57-68 (anonymous 200); `web/ASC.Web.Api/Api/Settings/SettingsController.cs::GetTenantUserInvitationSettings`; yaml | TEST-CONFIRMED [run: PASS] (anonymous read) / CODE-ONLY (304) |
-| Update needs the portal-settings right: Owner and DocSpace admin 200 and the read reflects the values, User 403, anonymous 401 | InvitationSettingsTests.cs:70-83, 109-153; `web/ASC.Web.Api/Api/Settings/SettingsController.cs::UpdateInvitationSettings` | TEST-CONFIRMED [run: PASS] |
-| Omitted switch is stored as off (a body with `allowInvitingGuests` only resets `allowInvitingMembers` to false) | InvitationSettingsTests.cs:85-107 (raw body); `web/ASC.Web.Api/Api/Settings/SettingsController.cs::UpdateInvitationSettings` (a new settings object from the two booleans, no merge) | TEST-CONFIRMED [run: PASS] |
+| Anonymous read (200), 304 on `If-Modified-Since` | InvitationSettingsTests.cs::GetInvitationSettings_Anonymous_ReturnsSettings (anonymous 200); `SettingsController.cs::GetTenantUserInvitationSettings`; yaml | TEST-CONFIRMED [run: PASS] (anonymous read) / CODE-ONLY (304) |
+| Update needs the portal-settings right: Owner and DocSpace admin 200 and the read reflects the values, User 403, anonymous 401 | InvitationSettingsTests.cs::UpdateInvitationSettings_OwnerDisablesBoth_ReadBackConfirms, UpdateInvitationSettings_DocSpaceAdmin_Succeeds, UpdateInvitationSettings_User_ThrowsForbidden, UpdateInvitationSettings_Anonymous_ThrowsUnauthorized; `SettingsController.cs::UpdateInvitationSettings` | TEST-CONFIRMED [run: PASS] |
+| Omitted switch is stored as off (a body with `allowInvitingGuests` only resets `allowInvitingMembers` to false) | InvitationSettingsTests.cs::UpdateInvitationSettings_FieldOmitted_ResetsItToFalse (raw body); `SettingsController.cs::UpdateInvitationSettings` (a new settings object from the two booleans, no merge) | TEST-CONFIRMED [run: PASS] |
 | Members off blocks invite by email, direct add, invitation links (CRUD), legacy link | UC:467-471, 302-307; PC:188-192, 234-238, 311-315, 366-370, 434-438 ; links create, update, delete: web/ASC.Web.Api.Tests/Tests/04_Portal/Users/InvitationLinkRulesTests.cs:73-105; invite by email: products/ASC.People/Tests/Tests/01_Profiles/InviteUsersRulesTests.cs:84-95 | TEST-CONFIRMED [run: PASS] (invite by email; link create, update, delete) / CODE-ONLY (direct add, legacy link) |
 | Guests off blocks email entries in a room invitation and guest creation | VRC `SetRoomSecurity`; UC:148-152, 295-300 ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:99-123 | TEST-CONFIRMED [run: PASS] (email entries in a room invitation) / CODE-ONLY (guest creation) |
 | Stored link cannot be accepted while its type is blocked | UC:292-312 (settings checked after the link resolved the type) | CODE-ONLY |

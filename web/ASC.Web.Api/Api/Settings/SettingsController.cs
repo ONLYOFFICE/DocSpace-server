@@ -73,7 +73,8 @@ public partial class SettingsController(
     CustomQuota customQuota,
     UserSocketManager userSocketManager,
     QuotaSocketManager quotaSocketManager,
-    ExternalDatabaseClient externalDatabaseClient)
+    ExternalDatabaseClient externalDatabaseClient,
+    WebPluginConfigSettings webPluginConfigSettings)
     : BaseSettingsController(fusionCache, webItemManager)
 {
     [GeneratedRegex("^[a-z0-9]([a-z0-9-.]){1,253}[a-z0-9]$")]
@@ -178,22 +179,7 @@ public partial class SettingsController(
                 settings.DebugInfo = debugInfo;
             }
 
-            settings.Plugins = new PluginsDto();
-
-            if (bool.TryParse(configuration["plugins:enabled"], out var pluginsEnabled))
-            {
-                settings.Plugins.Enabled = pluginsEnabled;
-            }
-
-            if (bool.TryParse(configuration["plugins:upload"], out var pluginsUpload))
-            {
-                settings.Plugins.Upload = pluginsUpload;
-            }
-
-            if (bool.TryParse(configuration["plugins:delete"], out var pluginsDelete))
-            {
-                settings.Plugins.Delete = pluginsDelete;
-            }
+            settings.Plugins = webPluginConfigSettings.Map();
 
             var formGallerySettings = configuration.GetSection("files:oform").Get<OFormSettings>();
             settings.FormGallery = formGallerySettings.Map();

@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>Սերվերն արդեն ավելացվել է գործակալին</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Ընտրված մոդելը հասանելի չէ այս մատակարարի հետ։ Ընտրեք մեկ այլ մոդել կամ մատակարար</value>
+  </data>
 </root>

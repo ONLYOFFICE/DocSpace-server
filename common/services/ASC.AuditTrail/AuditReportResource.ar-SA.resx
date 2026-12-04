@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>تم تحديث إعدادات تحميل الصيغ</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>تم تحديث إعدادات فتح الملفات على الجوال</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>تم تحديث إعدادات عرض امتداد الملف</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>تم تحديث إعدادات اسم الملف الجديد</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>تم تحديث إعدادات الإجراءات السريعة</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>تنزيل</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>تم تعطيل خدمات الذكاء الاصطناعي</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>تم تحديث الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>تم حذف الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>تم تفعيل خدمات الذكاء الاصطناعي</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>تمت إعادة محاولة تسليم الخطاف التلقائي (Webhook): {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>تم تطبيق رمز العرض الترويجي: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>تم إصدار مفاتيح الملف لـ {0} إلى: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة خاصة</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>تمت إزالة مفاتيح الملف في الغرفة {0} لـ: {1}</value>
   </data>
 </root>

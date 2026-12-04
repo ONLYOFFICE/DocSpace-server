@@ -2061,4 +2061,7 @@ $TrulyYours</value>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Actie vereist: Automatisch aanvullen is niet beschikbaar voor uw ${LetterLogoText} Wallet</value>
   </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privékamer</value>
+  </data>
 </root>

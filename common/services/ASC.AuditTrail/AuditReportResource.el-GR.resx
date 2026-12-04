@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Έγινε ενημέρωση ρυθμίσεων μορφοτύπων μεταφόρτωσης</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις ανοίγματος αρχείων σε κινητές συσκευές ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις εμφάνισης επέκτασης αρχείου ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις ονόματος νέου αρχείου ενημερώθηκαν</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Οι ρυθμίσεις γρήγορων ενεργειών ενημερώθηκαν</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Λήψη</value>
   </data>
@@ -1158,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Οι υπηρεσίες AI έχουν απενεργοποιηθεί</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Το προσωπικό πρόσθετο {0} του χρήστη {1} ενημερώθηκε</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Το προσωπικό πρόσθετο {0} του χρήστη {1} διαγράφηκε</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Οι υπηρεσίες AI έχουν ενεργοποιηθεί</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Η παράδοση του webhook επαναλήφθηκε: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Ο κωδικός προσφοράς εφαρμόστηκε: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Τα κλειδιά αρχείων εκδόθηκαν για το {0} προς: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Ιδιωτικό δωμάτιο</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Τα κλειδιά αρχείων στο δωμάτιο {0} αφαιρέθηκαν για: {1}</value>
   </data>
 </root>

@@ -342,6 +342,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>アップロードフォーマット設定が更新されました</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>モバイルでファイルを開く設定が更新されました</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>ファイル拡張子の表示設定が更新されました</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>新規ファイル名の設定が更新されました</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>クイックアクションの設定が更新されました</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>ダウンロード</value>
   </data>
@@ -1059,6 +1071,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AIサービスが無効になりました</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>ユーザー{1}の個人用プラグイン{0}が更新されました</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>ユーザー{1}の個人用プラグイン{0}が削除されました</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AIサービスが有効になりました</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook の配信を再試行しました: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>プロモーションコードが適用されました: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>{0}のファイルキーを次のユーザーに発行しました: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>プライベートルーム</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>ルーム{0}のファイルキーを次のユーザーから削除しました: {1}</value>
   </data>
 </root>

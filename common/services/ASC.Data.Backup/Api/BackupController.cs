@@ -236,7 +236,8 @@ public class BackupController(
     /// the free backups of the month, it opens another payment session in the wallet. Once the job ends, a repeated
     /// call makes another backup. After the portal spends its free backups of the month, the call charges each backup
     /// to the portal wallet. It then also turns on the paid backup service. If the wallet cannot pay for the backup,
-    /// the call returns 402. It also returns 402 for a `Documents` backup if the portal is over its storage quota. The
+    /// the call returns 402. It also returns 402 if a spending limit of the caller refuses the charge. It also
+    /// returns 402 for a `Documents` backup if the portal is over its storage quota. The
     /// call returns 400 if `folderId` is missing or does not match `storageType`. It also returns 400 if an item of
     /// `storageParams` has no key or value, or repeats a key. If `Local` storage has no `filePath`, the call also
     /// returns 400. On a portal that is not a standalone installation, `Local` storage also returns 400. If the target
@@ -248,7 +249,7 @@ public class BackupController(
     [Tags("Backup")]
     [SwaggerResponse(200, "The state of the queued backup job", typeof(BackupProgressDto))]
     [SwaggerResponse(400, "The request body cannot be read, the folder ID does not match the storage type or is missing, an item of `storageParams` is null, has no key or no value, or repeats a key, `Local` storage has no `filePath`, or a dump or `Local` storage was requested on a portal that is not a standalone installation")]
-    [SwaggerResponse(402, "The portal already uses more storage than its plan allows and the backup goes to `Documents`, or the free backups of the current month are used up and the paid backup service is not available to this portal or cannot be charged")]
+    [SwaggerResponse(402, "The portal already uses more storage than its plan allows and the backup goes to `Documents`, or the free backups of the current month are used up and the paid backup service is not available to this portal, cannot be charged, or is refused by a spending limit of the caller")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [SwaggerResponse(404, "The target folder or the backup quota was not found")]
     [AllowNotPayment]
@@ -330,7 +331,8 @@ public class BackupController(
             }
             catch (TenantQuotaException)
             {
-                billingSession = await backupService.OpenCustomerSessionForBackupAsync(tenantId);
+                // The same user the finished backup is charged to (createBy of the event below).
+                billingSession = await backupService.OpenCustomerSessionForBackupAsync(tenantId, CurrentUserId.ToString());
                 if (billingSession == null)
                 {
                     throw new BillingException(Resource.ErrorNotAllowedOption);
@@ -637,7 +639,8 @@ public class BackupController(
     }
 
     /// <remarks>
-    /// Returns a path to the temporary folder with the stored backup.
+    /// Returns a path to the temporary folder with the stored backup. Requires the right to manage backups, as the
+    /// other backup calls do. Other callers get 403.
     /// </remarks>
     /// <summary>Get the temporary backup folder</summary>
     /// <path>api/2.0/backup/backuptmp</path>
@@ -645,8 +648,10 @@ public class BackupController(
     [Tags("Backup")]
     [HttpGet("backuptmp")]
     [SwaggerResponse(200, "Path to the temporary folder with the stored backup", typeof(object))]
-    public object GetTempPath()
+    public async Task<object> GetTempPath()
     {
+        await backupService.DemandPermissionsBackupAsync();
+
         return backupService.GetTmpFolder();
     }
 

@@ -535,12 +535,12 @@ internal class ProviderFileDao(
         throw new NotSupportedException();
     }
 
-    public IAsyncEnumerable<(string FileId, string ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds)
+    public IAsyncEnumerable<(string FileId, string ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
     {
         throw new NotSupportedException();
     }
 
-    public Task<string> MoveThreadFileAsync(string fileId, string toFolderId, Guid threadId)
+    public Task<string> MoveThreadFileAsync(string fileId, string toFolderId, Guid threadId, string title)
     {
         throw new NotSupportedException();
     }
@@ -797,9 +797,9 @@ internal class ProviderFileDao(
         return fileDao.GetFileKeys(selector.ConvertId(fileId), userId);
     }
 
-    public Task DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
+    public Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(new List<Guid>());
     }
 
     public Task DeleteFileKeysAsync(Guid userId)

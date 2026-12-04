@@ -71,6 +71,7 @@ public sealed class PortalClients : PortalClientsBase
     public CommonSettingsApi CommonSettingsApi { get; }
     public DocSpace.API.SDK.Api.Settings.QuotaApi SettingsQuotaApi { get; }
     public SettingsApi PortalSettingsApi { get; }
+    public SecurityApi SecurityApi { get; }
     public WebhooksApi WebhooksApi { get; }
     public ActiveConnectionsApi ActiveConnectionsApi { get; }
 
@@ -108,6 +109,7 @@ public sealed class PortalClients : PortalClientsBase
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
         PortalSettingsApi = new SettingsApi(WebApiHttpClient, webApiConfig);
         ActiveConnectionsApi = new ActiveConnectionsApi(WebApiHttpClient, webApiConfig);
+        SecurityApi = new SecurityApi(WebApiHttpClient, webApiConfig);
 
         // Webhooks live in ASC.Web.Api (hence webApiConfig, which is what decides the request URI),
         // but the tests drive them with the People client's token — keep it on that client.

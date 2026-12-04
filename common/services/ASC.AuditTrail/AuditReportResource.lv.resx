@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Augšupielādējamo formāta uzstādījumu atjaunināšana veikta</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Failu atvēršanas iestatījumi mobilajās ierīcēs atjaunināti</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Faila paplašinājuma rādīšanas iestatījumi atjaunināti</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Jauna faila nosaukuma iestatījumi atjaunināti</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Ātro darbību iestatījumi atjaunināti</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Lejupielādēt</value>
   </data>
@@ -1182,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>MI pakalpojumi ir atspējoti</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} atjaunināts</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Lietotāja {1} personīgais spraudnis {0} dzēsts</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>MI pakalpojumi ir iespējoti</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Tika mēģināts atkārtoti piegādāt tīmekļa āķi: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Akcijas kods lietots: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Failu atslēgas izsniegtas {0} lietotājiem: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Privāta telpa</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Failu atslēgas telpā {0} noņemtas lietotājiem: {1}</value>
   </data>
 </root>

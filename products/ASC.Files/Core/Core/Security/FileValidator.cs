@@ -57,8 +57,8 @@ public class FileValidator(FileSecurity fileSecurity, IDaoFactory daoFactory) : 
             return true;
         }
 
-        var record = await daoFactory.GetSecurityDao<string>().GetSharesAsync([id]).FirstOrDefaultAsync();
-        if (record is { IsLink: true, Options: not null })
+        var record = await daoFactory.GetSecurityDao<string>().GetShareKeyLinksAsync([id]).FirstOrDefaultAsync();
+        if (record is { Options: not null })
         {
             return !record.Options.DenyDownload;
         }

@@ -78,6 +78,7 @@ public class BaseTest(
     protected CommonSettingsApi _commonSettingsApi = null!;
     protected DocSpace.API.SDK.Api.Settings.QuotaApi _settingsQuotaApi = null!;
     protected SettingsApi _portalSettingsApi = null!;
+    protected SecurityApi _securityApi = null!;
     protected WebhooksApi _webhooksApi = null!;
     protected ActiveConnectionsApi _activeConnectionsApi = null!;
 
@@ -117,6 +118,7 @@ public class BaseTest(
         _commonSettingsApi = _clients.CommonSettingsApi;
         _settingsQuotaApi = _clients.SettingsQuotaApi;
         _portalSettingsApi = _clients.PortalSettingsApi;
+        _securityApi = _clients.SecurityApi;
         _webhooksApi = _clients.WebhooksApi;
         _activeConnectionsApi = _clients.ActiveConnectionsApi;
 

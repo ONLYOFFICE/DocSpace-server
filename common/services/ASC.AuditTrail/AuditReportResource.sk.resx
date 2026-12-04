@@ -348,6 +348,18 @@
   <data name="DocumentsUploadingFormatsSettingsUpdated" xml:space="preserve">
     <value>Nahrávanie aktualizovaného nastavenia formátov</value>
   </data>
+  <data name="DocumentsDeepLinkSettingsUpdated" xml:space="preserve">
+    <value>Nastavenia otvárania súborov na mobile boli aktualizované</value>
+  </data>
+  <data name="DocumentsDisplayFileExtensionUpdated" xml:space="preserve">
+    <value>Nastavenia zobrazenia prípony súboru boli aktualizované</value>
+  </data>
+  <data name="DocumentsKeepNewFileNameSettingsUpdated" xml:space="preserve">
+    <value>Nastavenia názvu nového súboru boli aktualizované</value>
+  </data>
+  <data name="DocumentsShowQuickActionsUpdated" xml:space="preserve">
+    <value>Nastavenia rýchlych akcií boli aktualizované</value>
+  </data>
   <data name="DownloadActionType" xml:space="preserve">
     <value>Stiahnuť</value>
   </data>
@@ -1182,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Služby AI boli deaktivované</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Osobný plugin {0} používateľa {1} aktualizovaný</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Osobný plugin {0} používateľa {1} odstránený</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Služby AI boli aktivované</value>
   </data>
@@ -1343,5 +1361,17 @@
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručenie webhooku bolo zopakované: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo kód bol použitý: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Kľúče súborov boli vydané pre {0} používateľom: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Súkromná miestnosť</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Kľúče súborov v miestnosti {0} boli odstránené pre: {1}</value>
   </data>
 </root>
