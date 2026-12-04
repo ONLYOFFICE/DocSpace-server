@@ -77,6 +77,21 @@ public class CacheNotifySubscribeRetryTests
     }
 
     [Fact]
+    public async Task SubscribeWithRetryAsync_RedisTimeout_IsRetried()
+    {
+        // the exception of the reported failure; StackExchange.Redis derives it from TimeoutException, not from RedisException
+        var notify = new FlakyCacheNotify(failures: 1,
+            error: attempt => new StackExchange.Redis.RedisTimeoutException($"attempt {attempt}", StackExchange.Redis.CommandStatus.Sent));
+
+        await notify.SubscribeWithRetryAsync(_ => { }, CacheNotifyAction.Remove, NullLogger.Instance, TimeSpan.Zero, TestContext.Current.CancellationToken);
+
+        notify.Attempts.Should().Be(2);
+        notify.Subscribed.Should().BeTrue();
+        new StackExchange.Redis.RedisTimeoutException("timeout", StackExchange.Redis.CommandStatus.Sent).Should().BeAssignableTo<TimeoutException>()
+            .And.NotBeAssignableTo<StackExchange.Redis.RedisException>();
+    }
+
+    [Fact]
     public async Task SubscribeWithRetryAsync_ErrorThatIsNotTransient_IsNotRetried()
     {
         var notify = new FlakyCacheNotify(failures: int.MaxValue, error: attempt => new InvalidOperationException($"attempt {attempt}"));
