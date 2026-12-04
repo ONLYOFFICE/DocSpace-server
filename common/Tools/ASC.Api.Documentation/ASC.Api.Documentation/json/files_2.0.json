@@ -30060,7 +30060,7 @@
           "Rooms"
         ],
         "summary": "Archive a room",
-        "description": "Starts a background job that moves a room to the Archive section, and returns the job record. Members can still\r\nread an archived room. Only deleting or unarchiving the room changes it. No one can create, rename, or edit\r\nfiles in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other\r\ncallers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`\r\nfield sets only how long the finished record stays. Instructions and Knowledge rooms cannot be archived and\r\nreturn 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.\r\nA room with a file that is locked or being edited also returns 403. If the room does not exist or is a room\r\ntemplate, the call returns 404. If a string `id` points to a storage account that is not connected, the call\r\nreturns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.\n\nRaises the `room.archived` webhook once the queued operation moves the room to the archive, for an AI agent as well.",
+        "description": "Starts a background job that moves a room to the Archive section, and returns the job record. Members can still\r\nread an archived room. Only deleting or unarchiving the room changes it. No one can create, rename, or edit\r\nfiles in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other\r\ncallers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`\r\nfield sets only how long the finished record stays. A room of the AI hub section cannot be archived and returns\r\n403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.\r\nA room with a file that is locked or being edited also returns 403. If the room does not exist or is a room\r\ntemplate, the call returns 404. If a string `id` points to a storage account that is not connected, the call\r\nreturns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.\n\nRaises the `room.archived` webhook once the queued operation moves the room to the archive, for an AI agent as well.",
         "operationId": "archiveRoom",
         "parameters": [
           {
@@ -30114,7 +30114,7 @@
             "description": "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected"
           },
           "403": {
-            "description": "The caller may not read or archive this room, the id names a folder that is not a room, the room is an Instructions or Knowledge room, which is never archived, or a file in the room is locked or being edited"
+            "description": "The caller may not read or archive this room, the id names a folder that is not a room, the room is in the AI hub section, whose rooms are never archived, or a file in the room is locked or being edited"
           },
           "404": {
             "description": "The room does not exist or is a room template, or the id is neither a 32-bit number nor a third-party identifier of a known storage type"
@@ -35158,7 +35158,7 @@
           "Rooms / AI"
         ],
         "summary": "Set the AI agent model",
-        "description": "Selects the AI model that answers in the chat of an AI agent.\r\nThe new choice replaces the previous one for every agent member.\r\nRequires the right to manage the agent. Other callers get 403, including members with read access only.\r\nThe call changes data, and you can repeat it with the same body.\r\nNo call clears the selection and returns the agent to the portal-wide model.\r\nThe call returns 400 for an invalid body or an unknown `profileId`.\r\nIt also returns 400 if the profile serves only other tasks, such as image generation.\r\nIf the ID is not an AI agent, the call returns 404.\r\nAI features turned off on the portal also return 403.\n\nRaises the `agent.updated` webhook for the AI agent on every successful call, even one that keeps the same model.",
+        "description": "Selects the AI model that answers in the chat of an AI agent.\r\nThe new choice replaces the previous one for every agent member.\r\nRequires the right to manage the agent. Other callers get 403, including members with read access only.\r\nThe call changes data, and a repeated call with the same body changes nothing.\r\nNo call clears the selection and returns the agent to the portal-wide model.\r\nThe call returns 400 for an invalid body or an unknown `profileId`.\r\nIt also returns 400 if the profile serves only other tasks, such as image generation.\r\nIf the ID is not an AI agent, the call returns 404.\r\nAI features turned off on the portal also return 403.\n\nRaises the `agent.updated` webhook for the AI agent, only when the call selects another model.",
         "operationId": "setProjectModel",
         "parameters": [
           {
@@ -35286,7 +35286,7 @@
         "x-docspace-webhooks": [
           {
             "trigger": "agent.updated",
-            "when": "for the AI agent on every successful call, even one that keeps the same model"
+            "when": "for the AI agent, only when the call selects another model"
           }
         ]
       }

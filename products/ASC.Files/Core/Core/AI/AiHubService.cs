@@ -254,6 +254,11 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(profileId));
         }
 
+        if (await assignmentsStorage.ReadByTypeAsync(tenantId, ActionType.Chat, projectId) == profile.Id)
+        {
+            return profile;
+        }
+
         await assignmentsStorage.UpsertManyAsync(tenantId, new Dictionary<ActionType, Guid> { [ActionType.Chat] = profile.Id }, projectId);
 
         await filesMessageService.SendAsync(MessageAction.AiProjectProfileAssigned, project, project.Title, profile.Name);

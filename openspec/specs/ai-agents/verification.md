@@ -147,7 +147,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Image profile refused (scenario) | `T/ChatTests/ChatProjectModelTests.cs:238,255` | TEST-CONFIRMED [run: PASS] |
 | Content creator reads the fixed model (scenario) | `Hub/AiProjectModelTests.cs:60` | TEST-CONFIRMED [run: PASS] (`ChatProjectModelTests.GetModel_ProjectMember_…` fails later, at the round on the project's model: A16, not this claim) |
 | Model moved (scenario) | `T/ChatTests/ChatProjectModelTests.cs:94` | TEST-CONFIRMED [run: PASS] |
-| Audited, pushed | `products/ASC.Files/Server/Api/VirtualRoomsController.cs` (`setProjectModel`) | CODE-ONLY |
+| Audited, pushed; "Same model again" (scenario) | `products/ASC.Files/Core/Core/AI/AiHubService.cs::SetModelAsync`; the repeat raises no `agent.updated`: `02_Settings/Webhooks/WebhookAiChatEventsTests.cs::SetModel_RaisesAgentUpdatedForTheProject_OnlyWhenTheModelChanges` | CODE-ONLY (audit and push) / TEST-CONFIRMED [run: NOT-IN-RUN] (webhook) |
 | **Sources of an AI project** | | |
 | Sorted; duplicates once (scenario) | `Hub/AiProjectSourcesLinkTests.cs::GetSources_NewProject_ReturnsEmptyLists, LinkSources_AsOwner_ReturnsRoomsSortedByTitle, LinkSources_AlreadyLinkedAndDuplicateIds_LinksEachRoomOnce` | TEST-CONFIRMED [run: PASS] |
 | Refused whole: other type, unknown, deleted, empty, over 40, unreadable, not a project (scenario "Room not linkable") | `Hub/AiProjectSourcesLinkTests.cs::LinkSources_RoomOfAnotherType_Returns400AndLinksNothing, LinkSources_AnotherProject_Returns400, LinkSources_UnknownRoom_Returns400, LinkSources_DeletedRoom_Returns400, LinkSources_EmptyRoomIds_Returns400, LinkSources_MoreThanFortyIds_Returns400, LinkSources_RoomTheCallerCannotRead_Returns400, LinkSources_InstructionsRoomInsteadOfProject_Returns404` | TEST-CONFIRMED [run: PASS] |
@@ -536,7 +536,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | **Activity digests leave out AI projects** |  |  |
 | Activity digests (scenario): the decision by room type | `CoreTests/DocSpaceHelperAnnouncementTests.cs:59,74` | TEST-CONFIRMED |
 | Activity digests (scenario): the decision is applied to every digest event of a room | `products/ASC.Files/Core/Configuration/ProductEntryPoint.cs` (`GetAuditEventsAsync`, call of `ReportsActivityInDigest`) | CODE-ONLY |
-| Activity digests (scenario): the created event of a project deleted before the daily digest, written by `FilesMessageService`, is left out for a DocSpace admin, that of a deleted ordinary room is listed | `common/Tests/ASC.Notify.Tests/Rooms/AiRoomsDigestTests.cs::CreatedEventOfDeletedAiProject_IsLeftOut` | TEST-CONFIRMED |
+| Activity digests (scenario): the created event of a project deleted before the daily digest, written by `FilesMessageService`, is left out for a DocSpace admin, that of a deleted ordinary room is listed | `common/Tests/ASC.Notify.Tests/Rooms/AiRoomsDigestTests.cs::CreatedEventOfDeletedAiProject_IsLeftOut`; the room type stored also for an action the history does not track: `UntrackedActionOfARoom_StoresTheTypeOfTheRoom` | TEST-CONFIRMED |
 | **Deleting a thread of a project** |  |  |
 | Gone at once (scenario) | `T/ThreadDeletionTests/ThreadDeletionTests.cs:41,61` | TEST-CONFIRMED |
 | Files removed by the background pass; other thread of the project; project deleted afterwards (scenarios) | `T/ThreadDeletionTests/ThreadDeletionTests.cs:90,111,135` | TEST-CONFIRMED |

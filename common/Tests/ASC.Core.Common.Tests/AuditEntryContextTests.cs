@@ -49,6 +49,7 @@ public class AuditEntryContextTests
     [InlineData(ASC.MessagingSystem.Core.MessageAction.FileUploaded, """{"RoomId":7,"RoomTitle":"Room","IsAgent":false,"ParentType":7}""", false, "Room")]
     [InlineData(ASC.MessagingSystem.Core.MessageAction.AgentRenamed, """{"RoomId":12,"RoomTitle":"New","RoomOldTitle":"Old","IsAgent":true}""", true, "Old")]
     [InlineData(ASC.MessagingSystem.Core.MessageAction.SkillSetRenamed, """{"RoomId":5,"RoomTitle":"New","RoomOldTitle":"Old","IsAiChat":true}""", true, "Old")]
+    [InlineData(ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseRenamed, """{"RoomId":6,"RoomTitle":"New","RoomOldTitle":"Old","IsAiChat":true}""", true, "Old")]
     [InlineData(ASC.MessagingSystem.Core.MessageAction.RoomRenamed, """{"RoomId":7,"RoomTitle":"New","RoomOldTitle":"Old"}""", false, "Old")]
     public void StoredDescription_GivesTheModuleAndTheTitle(ASC.MessagingSystem.Core.MessageAction action, string storedDescription, bool aiChat, string title)
     {

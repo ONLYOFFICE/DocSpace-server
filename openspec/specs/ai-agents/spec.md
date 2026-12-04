@@ -517,6 +517,11 @@ project (403) and a `profileId` naming a catalogue profile that can chat (missin
 400, the project keeping its model), replace the previous choice, be audited and pushed to clients. An
 Instructions room or an unknown id answers 404 on either route.
 
+#### Scenario: Same model again
+
+- **WHEN** the owner of the project sets the profile the project already runs on
+- **THEN** the system answers 200, and nothing is audited, pushed to clients or raised as `agent.updated`
+
 #### Scenario: Image profile refused
 
 - **WHEN** the owner of the project sets an image-only profile on a project that runs on a chat profile

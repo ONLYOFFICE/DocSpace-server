@@ -46,6 +46,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
     // the generated MessageAction of the SDK predates the skill set actions
     private const MessageAction SkillSetCreated = (MessageAction)5167;
     private const MessageAction SkillSetRenamed = (MessageAction)5168;
+    private const MessageAction SkillSetCopied = (MessageAction)5173;
 
     public static TheoryData<RoomType, string> HubRoomKinds => new()
     {
@@ -88,7 +89,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
     }
 
     [Fact]
-    public async Task Duplicate_OfASkillSet_IsAuditedAsSkillSetCopiedUnderAiChat()
+    public async Task Duplicate_OfASkillSet_IsAuditedAsSkillSetCopiedUnderAiChat_AndInTheHistoryOfTheCopy()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -103,7 +104,8 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         await WaitLongOperation(result.Response.FirstOrDefault()?.Id);
 
         // Assert
-        var copyTitle = (await GetAiHubFoldersAsync()).Single(f => f.Id != roomId && f.RoomType == RoomType.InstructionsRoom).Title;
+        var copy = (await GetAiHubFoldersAsync()).Single(f => f.Id != roomId && f.RoomType == RoomType.InstructionsRoom);
+        var copyTitle = copy.Title;
         var copiedText = $"Skill set copied: {copyTitle}";
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == copiedText));
 
@@ -112,6 +114,10 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         copiedEvent.Location.Should().Be(LocationType.Agents);
 
         events.Should().NotContain(e => e.Action == $"Room copied: {copyTitle}");
+
+        var history = await PollHistoryActionIdsAsync(copy.Id, ids => ids.Contains(SkillSetCopied));
+        history.Should().Contain(SkillSetCopied);
+        history.Should().NotContain(MessageAction.RoomCopied);
     }
 
     [Fact]
@@ -157,6 +163,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
         linkedEvent.Location.Should().Be(LocationType.Agents);
 
         var unlinkedEvent = events.Single(e => e.Action == unlinkedText);
+        unlinkedEvent.Context.Should().Be($"AI Chat: {projectTitle}");
         unlinkedEvent.Location.Should().Be(LocationType.Agents);
     }
 

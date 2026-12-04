@@ -256,7 +256,7 @@ Evidence column:
 | S4 | webhooks-and-api-keys | `PUT settings/webhook/enable` demands `name` and `uri` in a body it ignores. | static | OPEN |
 | S7 | webhooks-and-api-keys | OpenAPI: the `WebhookTrigger` description still stops at `form.stopped` while the enum lists all 38 members; the signature-header part is fixed. | static | OPEN, partly fixed |
 | S9 | webhooks-and-api-keys | Unlocking a file of the portal storage raises `file.updated` twice, and the lock call raises it even when nothing changes. | static (documented in the contract) | OPEN |
-| S10 | webhooks-and-api-keys | `room.updated`, `agent.updated`, `skillSet.updated`, `knowledgeBase.updated` and `user.updated` fire on every successful call even without a change (`agent.updated` also on `setProjectModel` with the model the project already has), while `group.updated` was narrowed to real changes. | static (test covers the group side) | OPEN |
+| S10 | webhooks-and-api-keys | `room.updated`, `agent.updated`, `skillSet.updated`, `knowledgeBase.updated` and `user.updated` fire on every successful call even without a change, while `group.updated` was narrowed to real changes. | static (test covers the group side) | OPEN |
 | S12 | webhooks-and-api-keys | `WebhooksLogDto.route` is the subscription's current URL, so the journal cannot show where a past delivery went. Design smell, documented. | static | OPEN |
 | H4 | history-and-audit | A missing body on `POST security/audit/settings/lifetime` is reported as "LoginHistoryLifeTime" 400. | red test, run 2026-11-18 | OPEN |
 | H5 | history-and-audit | Audit and login filters are silently dropped on a plan without the audit option: 20 most recent events, 200. Design smell, documented. | static | OPEN |

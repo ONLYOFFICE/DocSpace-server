@@ -1949,7 +1949,7 @@ webhooks:
         - `POST api/2.0/files/rooms/{id}/cover` (Change the room cover), instead when the room is an AI agent
         - `POST api/2.0/files/rooms/{id}/logo` (Set the room logo), instead when the room is an AI agent
         - `DELETE api/2.0/files/rooms/{id}/logo` (Remove a room logo), instead when the room is an AI agent
-        - `PUT api/2.0/files/rooms/{id}/model` (Set the AI agent model), for the AI agent on every successful call, even one that keeps the same model
+        - `PUT api/2.0/files/rooms/{id}/model` (Set the AI agent model), for the AI agent, only when the call selects another model
         - `POST api/2.0/files/rooms/{id}/sources` (Link sources to an AI agent), for the AI agent, only when the call links a new source
         - `DELETE api/2.0/files/rooms/{id}/sources` (Unlink sources from an AI agent), for the AI agent, only when the call unlinks a linked source
         - `POST api/2.0/files/roomtemplate` (Create a room template), instead for an AI agent template with `quota`
@@ -2563,9 +2563,9 @@ components:
           $ref: '#/components/schemas/WebhookEventInfo'
         payload:
           description: >-
-            The user, group, file, folder, room, agent or form submission the event is about. Its schema
-            follows from `event.trigger`: a user.* event carries a user, a file.* event a file, and so
-            on.
+            The user, group, file, folder, room, agent, skill set, knowledge base or form submission the
+            event is about. Its schema follows from `event.trigger`: a user.* event carries a user, a
+            file.* event a file, and so on.
         webhook:
           $ref: '#/components/schemas/WebhookConfigInfo'
     WebhookEventInfo:
@@ -2682,9 +2682,9 @@ components:
         type:
           type: string
           description: >-
-            The prefix of the trigger the delivery is for: user, group, file, folder, room, form or agent
-            today. Deliberately not an enum: every new trigger family adds a value, and a receiver built
-            against an older contract must keep parsing it.
+            The prefix of the trigger the delivery is for: user, group, file, folder, room, form, agent,
+            skillSet or knowledgeBase today. Deliberately not an enum: every new trigger family adds a
+            value, and a receiver built against an older contract must keep parsing it.
           example: "file"
     UserPayload:
       type: object

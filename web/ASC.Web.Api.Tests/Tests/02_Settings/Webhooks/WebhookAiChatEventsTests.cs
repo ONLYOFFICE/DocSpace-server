@@ -220,7 +220,7 @@ public class WebhookAiChatEventsTests(
     }
 
     [Fact]
-    public async Task SetModel_RaisesAgentUpdatedForTheProject()
+    public async Task SetModel_RaisesAgentUpdatedForTheProject_OnlyWhenTheModelChanges()
     {
         // Arrange
         var profileId = await PlantAiProfileAsync();
@@ -230,9 +230,14 @@ public class WebhookAiChatEventsTests(
         // Act
         await _filesClient.Authenticate(Owner);
         await _roomsAiApi.SetProjectModelAsync(projectId, new UpdateAiProjectModelRequest(profileId), TestContext.Current.CancellationToken);
+        var changed = await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1);
+
+        await _roomsAiApi.SetProjectModelAsync(projectId, new UpdateAiProjectModelRequest(profileId), TestContext.Current.CancellationToken);
+        await RaiseControlEventAsync(subscription.Id);
 
         // Assert
-        (await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1)).Should().Be(1, "the model of the agent changed");
+        changed.Should().Be(1, "the model of the agent changed");
+        (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "choosing the model already selected changes nothing");
     }
 
     private async Task<int> CreateHubRoomAsync(RoomType roomType, string title)

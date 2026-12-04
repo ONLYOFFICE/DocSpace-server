@@ -36,7 +36,11 @@ namespace ASC.Notify.Tests.Rooms;
 /// <summary>
 /// The daily feed digest names a skill set (an Instructions room) and a knowledge base (a Knowledge room) as such and
 /// links them to the AI rooms section, not to Rooms. The events are read from the audit trail the way
-/// <c>ProductEntryPoint.GetAuditEventsAsync</c> reads them; a created event is listed for a DocSpace admin only.
+/// <c>ProductEntryPoint.GetAuditEventsAsync</c> reads them; a created event is listed for a DocSpace admin only. A created
+/// event is written by <see cref="FilesMessageService"/>, with a <see cref="MessageInitiator"/>: the overload the product
+/// calls writes nothing without an HTTP request, which this stack has not. A renamed event is inserted: this stack runs no
+/// Web.Studio, the only subscriber that stores an action the repository does not save at once, and the description of a
+/// rename is read end to end by <c>AiChatAuditTests</c> of the Files suite.
 /// </summary>
 public class AiRoomsDigestTests
 {
@@ -49,11 +53,17 @@ public class AiRoomsDigestTests
         using var scope = await OpenScopeAsync();
 
         var actor = await CreateMemberAsync(scope);
-        var roomId = NewId();
-        var title = $"Digest {roomId}";
-        var scheduleDate = DateTime.UtcNow.Date.AddDays(Random.Shared.Next(400, 4000));
+        var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
+        var parentId = roomType == FolderType.CustomRoom ? await globalFolder.GetFolderVirtualRooms() : await globalFolder.GetFolderAiHubAsync();
+        var room = NewFolder(scope, roomType, parentId, actor.Id);
+        var roomId = room.Id;
+        var title = room.Title;
 
-        await AddAuditEventAsync(scope, actor.Id, action, scheduleDate.AddDays(-1).AddHours(12), roomId, title, roomType);
+        await AuthenticateAsync(scope, actor.Id);
+        await scope.Services.GetRequiredService<FilesMessageService>().SendAsync(action, room, MessageInitiator.System, room.Title);
+        await AuthenticateAsync(scope, scope.Tenant.OwnerId);
+
+        var scheduleDate = (await WaitForAuditEventsAsync(scope, [roomId])).Single().Date.AddDays(1);
 
         var activities = await scope.Services.GetRequiredService<FilesProductEntryPoint>()
             .GetAuditEventsAsync(scheduleDate, scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
@@ -70,8 +80,9 @@ public class AiRoomsDigestTests
 
     /// <summary>
     /// The created event of an AI project deleted before the digest was built is left out, for a DocSpace admin too,
-    /// while that of a deleted ordinary room is listed. The events are written by <see cref="FilesMessageService"/>,
-    /// which gives the digest the type of the room once the room itself is gone.
+    /// while that of a deleted ordinary room is listed: the digest takes the type of the room from the stored description
+    /// once the room itself is gone. Both actions are tracked by the history; that the type is stored for an action the
+    /// history does not track is <see cref="UntrackedActionOfARoom_StoresTheTypeOfTheRoom"/>.
     /// </summary>
     [Fact]
     public async Task CreatedEventOfDeletedAiProject_IsLeftOut()
@@ -83,14 +94,13 @@ public class AiRoomsDigestTests
         var room = NewFolder(scope, FolderType.CustomRoom, await globalFolder.GetFolderVirtualRooms(), actor.Id);
         var project = NewFolder(scope, FolderType.AiProjectRoom, await globalFolder.GetFolderAiHubAsync(), actor.Id);
 
-        var securityContext = scope.Services.GetRequiredService<SecurityContext>();
-        await securityContext.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, actor.Id);
+        await AuthenticateAsync(scope, actor.Id);
 
         var filesMessageService = scope.Services.GetRequiredService<FilesMessageService>();
         await filesMessageService.SendAsync(MessageAction.RoomCreated, room, MessageInitiator.System, room.Title);
         await filesMessageService.SendAsync(MessageAction.AgentCreated, project, MessageInitiator.System, project.Title);
 
-        await securityContext.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, scope.Tenant.OwnerId);
+        await AuthenticateAsync(scope, scope.Tenant.OwnerId);
 
         var dates = await WaitForAuditEventsAsync(scope, [room.Id, project.Id]);
         dates.Should().HaveCount(2);
@@ -146,6 +156,62 @@ public class AiRoomsDigestTests
 
         readerActivities.Should().NotContain(a => a.RoomTitle == newTitle);
         outsiderActivities.Should().NotContain(a => a.RoomTitle == newTitle);
+    }
+
+    /// <summary>
+    /// <see cref="FilesMessageService"/> stores the type of a room with every action on it, also one the history does
+    /// not track, such as joining a room by its invitation link, so the digest knows the type once the room is gone.
+    /// </summary>
+    [Fact]
+    public async Task UntrackedActionOfARoom_StoresTheTypeOfTheRoom()
+    {
+        using var scope = await OpenScopeAsync();
+
+        var actor = await CreateMemberAsync(scope);
+        var room = NewFolder(scope, FolderType.CustomRoom, await scope.Services.GetRequiredService<GlobalFolderHelper>().GetFolderVirtualRooms(), actor.Id);
+
+        await AuthenticateAsync(scope, actor.Id);
+        await scope.Services.GetRequiredService<FilesMessageService>().SendAsync(MessageAction.RoomInviteLinkUsed, room, MessageInitiator.System, room.Title);
+        await AuthenticateAsync(scope, scope.Tenant.OwnerId);
+
+        var stored = await WaitForDescriptionAsync(scope, room.Id);
+
+        stored.Should().NotBeNull("the action was written");
+        stored!.Type.Should().Be((int)FolderType.CustomRoom);
+    }
+
+    private static async Task AuthenticateAsync(LetterScope scope, Guid userId)
+    {
+        await scope.Services.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, userId);
+    }
+
+    /// <summary>The description stored with the audit event of the target, once it is there or the deadline has passed.</summary>
+    private static async Task<EventDescription<int>?> WaitForDescriptionAsync(LetterScope scope, int target)
+    {
+        var key = target.ToString(CultureInfo.InvariantCulture);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            await using var context = await scope.Services.GetRequiredService<IDbContextFactory<MessagesContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+
+            var raw = await context.AuditEvents
+                .Where(e => e.TenantId == scope.Tenant.Id && e.Target == key)
+                .Select(e => e.DescriptionRaw)
+                .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+
+            if (raw != null)
+            {
+                return JsonSerializer.Deserialize<EventDescription<int>>(JsonSerializer.Deserialize<string[]>(raw)![^1]);
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                return null;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
     }
 
     private static async Task<List<ActivityInfo>> DigestOfAsync(LetterScope scope, UserInfo recipient, DateTime scheduleDate)

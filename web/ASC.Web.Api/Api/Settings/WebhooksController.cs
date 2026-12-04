@@ -464,13 +464,13 @@ public class WebhooksController(
     }
 
     /// <remarks>
-    /// Returns the events that a webhook subscription can listen to. Any signed-in user can call it, including a
-    /// guest. The developer tools restriction does not apply here. The call is read-only. The list is the same for
-    /// every portal and has no paging. It shows user, group, file, folder, room, form, and agent events, in this
-    /// order. To build `triggers`, add the `id` values of the wanted events. The entry `*` has the value 0 and means
-    /// every event that the role of the creator allows. Use it alone. The `available` field shows whether your role
-    /// can subscribe to the event. The list also includes the events that your role cannot use. The portal refuses
-    /// such an event when you create or change a subscription.
+    /// Returns the events that a webhook subscription can listen to. Any signed-in user can call it, including a guest.
+    /// The developer tools restriction does not apply here. The call is read-only. The list is the same for every
+    /// portal and has no paging. It shows user, group, file, folder, room, form, agent, skill set, and knowledge base
+    /// events, in this order. To build `triggers`, add the `id` values of the wanted events. The entry `*` has the
+    /// value 0 and means every event that the role of the creator allows. Use it alone. The `available` field shows
+    /// whether your role can subscribe to the event. The list also includes the events that your role cannot use. The
+    /// portal refuses such an event when you create or change a subscription.
     /// </remarks>
     /// <summary>
     /// Get the webhook triggers
@@ -595,10 +595,10 @@ public class WebhooksController(
     /// A target of user or group events has to name a user or group <paramref name="ownerId"/> may see, by the same
     /// rules the events are filtered with when they are published; it is returned as the lowercase GUID the checkers
     /// compare with. One that does not exist and one the owner may not see are refused alike, so the answer tells
-    /// nothing about who is in the portal. A target of file, folder, room, agent or form events is not looked up
-    /// here: the Files service owns those entries, and the creator's read access to the entry is checked on every
-    /// event anyway. When such events are mixed with user or group ones, any target is accepted as it was before
-    /// the check existed: an entry ID then simply never matches the user and group events.
+    /// nothing about who is in the portal. A target of file, folder, room, form, agent, skillSet or knowledgeBase
+    /// events is not looked up here: the Files service owns those entries, and the creator's read access to the entry
+    /// is checked on every event anyway. When such events are mixed with user or group ones, any target is accepted as
+    /// it was before the check existed: an entry ID then simply never matches the user and group events.
     /// </summary>
     private async Task<string> CheckTargetAsync(string targetId, WebhookTrigger triggers, Guid ownerId)
     {

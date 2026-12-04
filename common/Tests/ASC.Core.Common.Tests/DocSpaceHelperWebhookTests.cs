@@ -37,14 +37,14 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The webhooks a room raises when it is created, updated, deleted and duplicated: an AI agent and an AI project raise
 /// the agent events, an Instructions room the skill set events, a Knowledge room the knowledge base events, every other
-/// room the room events. An AI agent and an AI project cannot be duplicated, so they have no copied event.
+/// room the room events. An AI agent and an AI project cannot be duplicated; the copied event of their kind is the room's.
 /// </summary>
 public class DocSpaceHelperWebhookTests
 {
-    public static TheoryData<FolderType, WebhookTrigger, WebhookTrigger, WebhookTrigger> AgentWebhooks => new()
+    public static TheoryData<FolderType, WebhookTrigger, WebhookTrigger, WebhookTrigger, WebhookTrigger> AgentWebhooks => new()
     {
-        { FolderType.AiRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted },
-        { FolderType.AiProjectRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted }
+        { FolderType.AiRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted, WebhookTrigger.RoomCopied },
+        { FolderType.AiProjectRoom, WebhookTrigger.AgentCreated, WebhookTrigger.AgentUpdated, WebhookTrigger.AgentDeleted, WebhookTrigger.RoomCopied }
     };
 
     public static TheoryData<FolderType, WebhookTrigger, WebhookTrigger, WebhookTrigger, WebhookTrigger> RoomWebhooks => new()
@@ -79,11 +79,13 @@ public class DocSpaceHelperWebhookTests
         FolderType roomType,
         WebhookTrigger created,
         WebhookTrigger updated,
-        WebhookTrigger deleted)
+        WebhookTrigger deleted,
+        WebhookTrigger copied)
     {
         roomType.RoomCreatedWebhook().Should().Be(created);
         roomType.RoomUpdatedWebhook().Should().Be(updated);
         roomType.RoomDeletedWebhook().Should().Be(deleted);
+        roomType.RoomCopiedWebhook().Should().Be(copied);
     }
 
     [Theory]

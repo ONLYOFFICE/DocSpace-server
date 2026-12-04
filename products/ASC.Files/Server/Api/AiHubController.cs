@@ -251,7 +251,7 @@ public class AiHubController(
     /// Selects the AI model that answers in the chat of an AI agent.
     /// The new choice replaces the previous one for every agent member.
     /// Requires the right to manage the agent. Other callers get 403, including members with read access only.
-    /// The call changes data, and you can repeat it with the same body.
+    /// The call changes data, and a repeated call with the same body changes nothing.
     /// No call clears the selection and returns the agent to the portal-wide model.
     /// The call returns 400 for an invalid body or an unknown `profileId`.
     /// It also returns 400 if the profile serves only other tasks, such as image generation.
@@ -260,7 +260,7 @@ public class AiHubController(
     /// </remarks>
     /// <summary>Set the AI agent model</summary>
     /// <path>api/2.0/files/rooms/{id}/model</path>
-    [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for the AI agent on every successful call, even one that keeps the same model")]
+    [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for the AI agent, only when the call selects another model")]
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The AI model profile now selected for the agent", typeof(AiProjectModelDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `profileId`, the portal has no AI model profile with this id, or the profile cannot be used for chat")]

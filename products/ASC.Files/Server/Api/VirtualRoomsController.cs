@@ -656,8 +656,8 @@ public abstract class VirtualRoomsController<T>(
     /// files in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other
     /// callers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET
     /// api/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`
-    /// field sets only how long the finished record stays. Instructions and Knowledge rooms cannot be archived and
-    /// return 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.
+    /// field sets only how long the finished record stays. A room of the AI hub section cannot be archived and returns
+    /// 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.
     /// A room with a file that is locked or being edited also returns 403. If the room does not exist or is a room
     /// template, the call returns 404. If a string `id` points to a storage account that is not connected, the call
     /// returns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.
@@ -668,7 +668,7 @@ public abstract class VirtualRoomsController<T>(
     [Tags("Rooms")]
     [SwaggerResponse(200, "The queued archive operation to poll", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
-    [SwaggerResponse(403, "The caller may not read or archive this room, the id names a folder that is not a room, the room is an Instructions or Knowledge room, which is never archived, or a file in the room is locked or being edited")]
+    [SwaggerResponse(403, "The caller may not read or archive this room, the id names a folder that is not a room, the room is in the AI hub section, whose rooms are never archived, or a file in the room is locked or being edited")]
     [SwaggerResponse(404, "The room does not exist or is a room template, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
     [HttpPut("{id}/archive")]
     public async Task<FileOperationDto> ArchiveRoom(ArchiveRoomRequestDto<T> inDto)
