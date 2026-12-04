@@ -138,6 +138,15 @@ public class RoomContentRequestDto
     public bool? WithAiFolder { get; set; }
 
     /// <summary>
+    /// IDs of the skill sets and knowledge bases, the Instructions and Knowledge rooms of the AI section, that an AI
+    /// project uses. Take them from the AI section listed with `searchArea` set to AiHub, or from
+    /// `GET api/2.0/files/rooms/{id}/sources` of a project. Repeat the parameter to pass more than one ID.
+    /// </summary>
+    /// <example>1234</example>
+    [FromQuery(Name = "linkedRoomIds")]
+    public IEnumerable<int> LinkedRoomIds { get; set; }
+
+    /// <summary>
     /// How many rooms one page may carry. Ask for the next page by raising the start index by the number of rooms
     /// already received.
     /// </summary>

@@ -64,6 +64,13 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.AiRoomProjectsCountsAsync(tenantId, roomIds).ToDictionaryAsync(r => r.RoomId, r => r.Count);
     }
 
+    public async Task<HashSet<int>> GetProjectIdsLinkedToAllAsync(int tenantId, IReadOnlyCollection<int> roomIds)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AiProjectIdsLinkedToAllAsync(tenantId, roomIds, roomIds.Count).ToHashSetAsync();
+    }
+
     public async Task<List<Folder<int>>> GetProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();

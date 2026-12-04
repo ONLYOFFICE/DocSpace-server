@@ -1362,8 +1362,10 @@ public class VirtualRoomsCommonController(
     /// <remarks>
     /// Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the
     /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,
-    /// privacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read
-    /// the section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace
+    /// privacy, and metadata. A room must match all filters. With `linkedRoomIds`, only the AI projects linked to every
+    /// listed Instructions or Knowledge room remain. An ID that is no such room matches no project. Any signed-in user
+    /// can call it. If the caller cannot read the section, the call returns 403. A caller sees only the rooms they
+    /// created or were invited to. A DocSpace
     /// admin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has
     /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
     /// that it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the
@@ -1405,7 +1407,7 @@ public class VirtualRoomsCommonController(
         return await GetRoomsAsync(parentId, inDto.Type, inDto.SearchArea, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter,
             inDto.SubjectId, inDto.SubjectOwnerId, inDto.WithoutTags ?? false, tagNames, inDto.ExcludeSubject ?? false, inDto.Provider ?? ProviderFilter.None,
             inDto.QuotaFilter ?? QuotaFilter.All, inDto.StorageFilter ?? StorageFilter.None, inDto.PrivacyFilter ?? RoomPrivacyFilter.None, inDto.GroupId,
-            inDto.WithAiFolder ?? false);
+            inDto.WithAiFolder ?? false, inDto.LinkedRoomIds?.Distinct().ToList());
     }
 
     /// <remarks>
@@ -1478,7 +1480,8 @@ public class VirtualRoomsCommonController(
         StorageFilter storageFilter = StorageFilter.None,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         int? groupId = null,
-        bool withAiFolder = false)
+        bool withAiFolder = false,
+        IReadOnlyCollection<int> linkedRoomIds = null)
     {
         var filter = RoomTypeExtensions.MapToFilterType(types);
 
@@ -1521,7 +1524,8 @@ public class VirtualRoomsCommonController(
             groupId: groupId,
             privacyFilter: privacyFilter,
             withAiFolder: withAiFolder,
-            metadataFilter: metadataFilter);
+            metadataFilter: metadataFilter,
+            linkedRoomIds: linkedRoomIds);
 
         var dto = await folderContentDtoHelper.GetAsync(parentId, content, startIndex, filterValue, metadataFilter?.IncludeHiddenTemplates ?? false);
 

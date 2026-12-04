@@ -185,6 +185,14 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Member who reads the room through a project (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_ProjectMemberWithNoRoleInTheRoom_Returns200WithOwnProjectOnly` | TEST-CONFIRMED (not run yet) |
 | DocSpace admin outside the projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_DocSpaceAdminOutsideTheProjects_EmptyPageAndTotal0` | TEST-CONFIRMED (not run yet) |
 | Creator of a project (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_RoomAdminWhoCreatedTheProject_ListsItAndNotTheProjectOfAnother` | TEST-CONFIRMED (not run yet) |
+| **Listing the projects linked to rooms** | | |
+| Projects linked to one room (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_LinkedToOneRoom_ListsOnlyTheProjectsLinkedToIt` | TEST-CONFIRMED |
+| Projects linked to two rooms (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_LinkedToTwoRooms_ListsOnlyTheProjectsLinkedToBoth` | TEST-CONFIRMED |
+| Same room twice (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_SameRoomTwice_CountsItOnce` | TEST-CONFIRMED |
+| Id no project is linked to (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_IdThatIsNoLinkedRoom_ListsNothing` | TEST-CONFIRMED |
+| Member of one of two linked projects (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_UserInOneOfTwoLinkedProjects_ListsOnlyThatProject` | TEST-CONFIRMED |
+| Room unlinked (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_RoomUnlinked_ProjectLeavesTheFilter` | TEST-CONFIRMED |
+| The same for a Knowledge room: the tests use Instructions rooms, the stand has no vectorization; the filter applies to what the listing already holds | `products/ASC.Files/Core/Utils/EntryManager.cs` (`GetEntriesAsync`, `linkedRoomIds`) | CODE-ONLY |
 | **Clients are told when the number of projects of a room changes** | | |
 | Room linked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:46` | TEST-CONFIRMED [run: PASS] |
 | Room unlinked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:62` | TEST-CONFIRMED [run: PASS] |

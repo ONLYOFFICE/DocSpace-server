@@ -2888,6 +2888,43 @@ of the page and of the total, while `linkedProjectsCount` of the room still coun
 - **WHEN** a Room admin creates a project and a Knowledge room, links the room to the project and calls `getRoomProjects` for the room
 - **THEN** the page holds the project, although its creator holds no share record on it
 
+### Requirement: Listing the projects linked to rooms
+
+`getRoomsFolder` SHALL take `linkedRoomIds`, ids of Knowledge and Instructions rooms, repeated to pass more than one.
+With it, the answer SHALL keep, of the rooms it would hold without the parameter, only the AI projects linked to every
+listed room; every other room SHALL be left out of the page and of the total. An id listed twice SHALL count once, and
+an id no project is linked to SHALL leave the answer empty. Without the parameter the answer SHALL stay as it was.
+
+#### Scenario: Projects linked to one room
+
+- **WHEN** the owner links one project to an Instructions room, another project to a second Instructions room, leaves a third project unlinked and lists the section with `searchArea=AiHub` and the first room in `linkedRoomIds`
+- **THEN** the answer holds the first project only and the total is 1, while the section without the parameter lists the three projects and both rooms
+
+#### Scenario: Projects linked to two rooms
+
+- **WHEN** the owner links one project to two Instructions rooms and two other projects to one of them each, and lists the section with both rooms in `linkedRoomIds`
+- **THEN** the answer holds the project linked to both rooms only and the total is 1
+
+#### Scenario: Same room twice
+
+- **WHEN** the owner lists the section with the id of the only room a project is linked to given twice in `linkedRoomIds`
+- **THEN** the answer holds that project
+
+#### Scenario: Id no project is linked to
+
+- **WHEN** the owner lists the section with an id no room has in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Member of one of two linked projects
+
+- **WHEN** a User who is a Content creator of one of the two projects linked to an Instructions room lists the section with the room in `linkedRoomIds`
+- **THEN** the answer holds that project only and the total is 1, while the owner gets both projects
+
+#### Scenario: Room unlinked
+
+- **WHEN** the owner unlinks the only project linked to a room with `unlinkProjectSources` and lists the section with the room in `linkedRoomIds`
+- **THEN** the answer is empty
+
 ### Requirement: Clients are told when the number of projects of a room changes
 
 When `linkProjectSources` links a room, `unlinkProjectSources` unlinks one or `deleteRoom` deletes a project, the

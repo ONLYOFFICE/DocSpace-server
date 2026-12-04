@@ -329,7 +329,8 @@ public class EntryManager(IDaoFactory daoFactory,
     ExternalShare externalShare,
     FileSharingAceHelper fileSharingAceHelper,
     DisplayUserSettingsHelper displayUserSettingsHelper,
-    WebhookManager webhookManager)
+    WebhookManager webhookManager,
+    AiProjectRoomDao aiProjectRoomDao)
 {
     private const string UpdateList = "filesUpdateList";
 
@@ -364,7 +365,8 @@ public class EntryManager(IDaoFactory daoFactory,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiHubRootProjects = false,
+        IReadOnlyCollection<int> linkedRoomIds = null)
     {
         int total;
         var withShared = true;
@@ -581,6 +583,13 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
                 provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter);
+
+            if (linkedRoomIds is { Count: > 0 })
+            {
+                var projectIds = await aiProjectRoomDao.GetProjectIdsLinkedToAllAsync(tenantManager.GetCurrentTenantId(), linkedRoomIds);
+
+                entries = [.. entries.Where(e => e is Folder<int> { FolderType: FolderType.AiProjectRoom } project && projectIds.Contains(project.Id))];
+            }
 
             CalculateTotal();
         }
