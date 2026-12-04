@@ -526,8 +526,8 @@ the license is neither trial nor time-limited, and SHALL set the tariff's `dueDa
 `refreshLicense` SHALL answer 403 to a caller who is not a DocSpace admin, 200 false on an installation that is not
 Enterprise or Developer, and otherwise re-read the license file and rewrite the quota and tariff from it, answering
 true; a missing or unreadable file or an editing-service refusal SHALL answer 402, a start date in the future 400. A
-re-read of the license in force SHALL run daily by default after acceptance, so a replaced file applies by itself;
-it SHALL NOT apply an uploaded one.
+background re-read SHALL run daily by default after acceptance, so a replaced file applies by itself; it SHALL NOT
+apply an uploaded license.
 
 #### Scenario: Open-source installation
 

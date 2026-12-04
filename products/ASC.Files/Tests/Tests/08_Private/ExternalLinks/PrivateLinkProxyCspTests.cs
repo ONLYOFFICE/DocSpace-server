@@ -34,11 +34,11 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 
 /// <summary>
-/// The router sets the Content-Security-Policy of a page from the value the portal caches in Redis: the one under
-/// <c>csp:&lt;host&gt;:private</c> on <c>share/private</c>, the page that opens a link of a private item, and the full
-/// one under <c>csp:&lt;host&gt;</c> elsewhere. Requested as a browser asks for a page, through the router of the stand.
-/// The stand runs no client, so the router answers with its error page, and the test also covers the policy of an error
-/// on <c>share/private</c>: it follows the page asked for, not the error page.
+/// The router sets the Content-Security-Policy of a page for the page asked for: <c>share/private</c>, the page that
+/// opens a link of a private item, gets the narrow value (cached under <c>csp:&lt;host&gt;:private</c>, or, when the key
+/// is missing, <c>privateLinkHeader</c> of <c>GET security/csp</c>), and another page the full one. Which of the two
+/// sources answered is not told apart here. Requested as a browser opens a page, through the router of the stand, whose
+/// client pages come from the router's own client server.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -46,27 +46,25 @@ public class PrivateLinkProxyCspTests(AspireAppFixture fixture) : PrivateLinkTes
 {
     private const string ExtraDomain = "https://cdn.example.com";
 
-    private RawApiClient WebApi => new(_webApiClient);
-
     [Fact]
     public async Task ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne()
     {
         await Fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
         await _webApiClient.Authenticate(Owner);
 
-        using var saved = await WebApi.PostAsync("api/2.0/security/csp", new { domains = new[] { ExtraDomain } }, TestContext.Current.CancellationToken);
-        ((int)saved.StatusCode).Should().Be(200);
+        var saved = await _cspApi.ConfigureCspAsync(new CspRequestDto([ExtraDomain]), TestContext.Current.CancellationToken);
+        saved.Response.Header.Should().Contain(ExtraDomain);
 
         using var router = Fixture.CreateRouterClient(PortalName);
 
         var privateLinkPage = await PageCspAsync(router, "share/private");
         var otherPage = await PageCspAsync(router, "rooms/shared");
 
-        privateLinkPage.Should().Contain("script-src").And.NotContain(ExtraDomain);
-        otherPage.Should().Contain(ExtraDomain);
+        privateLinkPage.Csp.Should().Contain("script-src").And.NotContain(ExtraDomain, "share/private answered {0}", privateLinkPage.Status);
+        otherPage.Csp.Should().Contain(ExtraDomain, "rooms/shared answered {0}", otherPage.Status);
     }
 
-    private static async Task<string> PageCspAsync(HttpClient router, string path)
+    private static async Task<(int Status, string Csp)> PageCspAsync(HttpClient router, string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Accept.ParseAdd("text/html");
@@ -76,6 +74,6 @@ public class PrivateLinkProxyCspTests(AspireAppFixture fixture) : PrivateLinkTes
         response.Headers.TryGetValues("Content-Security-Policy", out var values)
             .Should().BeTrue("the router sets the header on {0} (answered {1})", path, (int)response.StatusCode);
 
-        return string.Join(", ", values!);
+        return ((int)response.StatusCode, string.Join(", ", values!));
     }
 }

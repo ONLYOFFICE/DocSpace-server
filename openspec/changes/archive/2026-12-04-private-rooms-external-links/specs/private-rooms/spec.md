@@ -595,8 +595,7 @@ limit outside the link-setting path.
 The page that opens a link of a private item SHALL be served with a Content-Security-Policy whose script and connect sources
 are only the portal, its storage and its Document Server. The domains of the CSP settings, plugins, support chat and tag
 manager MUST NOT be in it. Every other page SHALL keep the portal's policy. `GET security/csp`
-SHALL return that value as `privateLinkHeader` beside `header`, and the proxy SHALL serve the page with it, an error page
-answered for the page included.
+SHALL return that value as `privateLinkHeader` beside `header`, and the proxy SHALL serve the page with it.
 
 #### Scenario: Portal with extra domains
 

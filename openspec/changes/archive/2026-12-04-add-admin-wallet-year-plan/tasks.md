@@ -64,4 +64,5 @@
 - Check the web client (`../client`) for the wallet service enum and the list of wallet plans.
 - Commit the regenerated SDK sources and the published contract in their submodules and move the pointers.
 - Renumber the Business tools quota in `feature/business-tools` when it meets this branch.
-- Archive the change after review.
+- Archived on 2026-12-04.
+- Add rows to `openspec/specs/billing/verification.md` for the requirements this change added (`openspec-maintain`).

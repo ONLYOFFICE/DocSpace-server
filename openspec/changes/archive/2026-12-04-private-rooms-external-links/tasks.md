@@ -169,15 +169,15 @@ fields, they call the operations through `RawApiClient`.
     serves the page with the portal's full policy; the requirement names that window.
   - 2026-12-04: the proxy part is in buildtools (`c97ec0706d`, the CSP block of `config/nginx/onlyoffice.conf` reads
     `csp:<host>:private` on `share/private`). The stand's router could not reach Redis (`127.0.0.1:6379` is the
-    container itself), so it set no header at all: in the `integration-test` profile it now runs on its own copy of
-    conf.d with the run's Redis written into that block (`NginxConfiguration.ConfigureOpenResty` with `cspFromRedis`,
-    `ConnectionStringManager.WithCspRedis`). The test then found that an error page (`error_page`; the stand runs no
-    client, so the router answers with one) ran the block again with `$uri` of the error page and replaced the narrow
-    value with the full one, reproduced in a bare OpenResty container; the block now decides by the requested page on an
-    internal pass (buildtools, uncommitted). `T/ExternalLinks/PrivateLinkProxyCspTests.cs`: through the router,
-    `share/private` gets a policy without a domain set by `POST security/csp`, `rooms/shared` one with it. Red before
-    the buildtools fix (the full value on `share/private`); prove-red.sh --mutate `cspFromRedis = false`: RED as
-    expected, 1 of 1 failed with the mutation; green without it.
+    container itself), so the CSP block set no header: in the `integration-test` profile the router now runs on its own
+    copy of conf.d with the run's Redis written into that block (`NginxConfiguration.ConfigureOpenResty` with
+    `cspFromRedis`, `ConnectionStringManager.WithCspRedis`), and, as the stand starts no client process, serves the
+    client pages from its own client server (`clientFromRouter`) instead of answering them with its error page.
+    `T/ExternalLinks/PrivateLinkProxyCspTests.cs`: through the router, `share/private` gets a policy without a domain
+    set by `POST security/csp`, `rooms/shared` one with it; the test does not tell the cached value from the answer of
+    `GET security/csp` the block falls back to on a missing key. Green with buildtools at `c97ec0706d`, 3 of 3 with
+    `PrivateLinkCspTests`. prove-red.sh --mutate `clientFromRouter: false`: RED as expected, 1 of 1; --mutate
+    `cspFromRedis = false`: RED as expected, 1 of 1; green without either.
 - [x] 3.8 Build `shareLink` of a link of a private item in `ExternalShare.GetLinkDataAsync` as
   `share/private?key=<key>` (`&folder=<id>` for a folder) for every file type, so that the short address redirects there
   (design decision 13); tests for "A link of a private item opens the visitor's page": a docx link and its short
@@ -380,8 +380,8 @@ fields, they call the operations through `RawApiClient`.
 
 ## Workflow follow-up
 
-- Refresh `verification.md` of `private-rooms` and `shared-links` for the requirements the archive brought in
-  (`openspec-maintain`).
+- Refresh `verification.md` of `private-rooms`, `shared-links` and `files-settings` for the requirements the archive
+  brought in (`openspec-maintain`); none of them has a row yet.
 - The client change `private-rooms-external-links` mirrors the final field names in its mocks and contract tests.
 - Moved from task 8.2 (not done): run every suite of `ASC.Tests.slnx` through the `run-tests` skill, one by one, and check
   that `08_Private` and `04_Security` pass. No run of every suite followed the last fix batch. The last runs of

@@ -638,17 +638,20 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
 
     /// <summary>
-    /// A client of the router that asks for the given portal by its host, as a browser does: <c>Host</c> and
-    /// <c>Origin</c> name <c>&lt;alias&gt;.docspace.localhost</c> on a server installation, where the portal name is
-    /// the alias, and the name itself on SaaS. It follows no redirect: what the router itself answers is what a test
-    /// of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// A client of the router that asks for the given portal as a browser opening one of its pages does: by the
+    /// <c>Host</c> <c>&lt;alias&gt;.docspace.localhost</c>, with no <c>Origin</c>. It follows no redirect: what the
+    /// router itself answers is what a test of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// Server installations only: no SaaS profile starts a router.
     /// </summary>
     public HttpClient CreateRouterClient(string portalName)
     {
-        var host = Standalone ? $"{portalName}.{BaseDomain}" : portalName;
+        if (!Standalone)
+        {
+            throw new InvalidOperationException("No SaaS profile starts a router.");
+        }
+
         var client = new HttpClient(_noRedirectHandler, disposeHandler: false) { BaseAddress = RouterAddress };
-        client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", $"http://{host}");
+        client.DefaultRequestHeaders.Host = $"{portalName}.{BaseDomain}";
 
         return client;
     }
@@ -808,7 +811,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         // The router port the services reach the document server through.
-        var healthCheck = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/ds-vpath/healthcheck");
+        var healthCheck = new Uri(RouterAddress, "ds-vpath/healthcheck");
 
         try
         {
