@@ -1,0 +1,209 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// <c>BackgroundServiceFaultWatch</c> and <c>RunWithTasksAsync</c>, which exits with code 1 after a background service stopped the
+/// host, on a real <see cref="IHost"/> with its default <see cref="BackgroundServiceExceptionBehavior.StopHost"/>: the host stops
+/// on the failure itself and leaves the exit code alone, a service that fails only during a requested stop is not reported, and
+/// the stopped callbacks run before the host lifetime stops, which the Windows exit path rests on. The tests that read the
+/// process-wide <see cref="Environment.ExitCode"/> stay in this one class, so that they never run in parallel.
+/// </summary>
+[Trait("Category", "Hosting")]
+public class BackgroundServiceFaultWatchTests
+{
+    private static readonly TimeSpan _hostTimeout = TimeSpan.FromSeconds(30);
+
+    private static IHost CreateHost(Action<IServiceCollection> configure)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        configure(builder.Services);
+
+        return builder.Build();
+    }
+
+    private static WebApplication CreateWebApplication(Action<IServiceCollection> configure)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions());
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        configure(builder.Services);
+
+        return builder.Build();
+    }
+
+    [Fact]
+    public async Task RunWithTasksAsync_BackgroundServiceFails_SetsExitCodeOne()
+    {
+        var exitCodeBefore = Environment.ExitCode;
+        try
+        {
+            var app = CreateWebApplication(services => services.AddHostedService<FailingService>());
+
+            await app.RunWithTasksAsync(cancellationToken: TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+            Environment.ExitCode.Should().Be(1);
+        }
+        finally
+        {
+            Environment.ExitCode = exitCodeBefore;
+        }
+    }
+
+    [Fact]
+    public async Task RunWithTasksAsync_RequestedStop_LeavesTheExitCodeAlone()
+    {
+        var exitCodeBefore = Environment.ExitCode;
+        try
+        {
+            var app = CreateWebApplication(services => services.AddHostedService<FailingOnStopService>());
+            app.Lifetime.ApplicationStarted.Register(app.Lifetime.StopApplication);
+
+            await app.RunWithTasksAsync(cancellationToken: TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+            Environment.ExitCode.Should().Be(exitCodeBefore);
+        }
+        finally
+        {
+            Environment.ExitCode = exitCodeBefore;
+        }
+    }
+
+    [Fact]
+    public async Task ServiceThrowsItsOwnCancellation_HostStopsAndTheServiceIsReported()
+    {
+        using var host = CreateHost(services => services.AddHostedService<SelfCancelingService>());
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        watch.FaultedServices.Should().Equal(typeof(SelfCancelingService).ToString());
+    }
+
+    [Fact]
+    public async Task StopAsync_StoppedCallbacksRunBeforeTheHostLifetimeStops()
+    {
+        var order = new ConcurrentQueue<string>();
+        using var host = CreateHost(services => services.AddSingleton<IHostLifetime>(new RecordingLifetime(order)));
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => order.Enqueue("stopped callback"));
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        order.Should().Equal("stopped callback", "lifetime stop");
+    }
+
+    [Fact]
+    public async Task BackgroundServiceFails_HostStopsWithoutAnExitCodeAndTheServiceIsReported()
+    {
+        var exitCodeBefore = Environment.ExitCode;
+        using var host = CreateHost(services =>
+        {
+            services.AddHostedService<RunningService>();
+            services.AddHostedService<FailingService>();
+        });
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        watch.StoppedByFault.Should().BeTrue();
+        watch.FaultedServices.Should().Equal(typeof(FailingService).ToString());
+        Environment.ExitCode.Should().Be(exitCodeBefore);
+    }
+
+    [Fact]
+    public async Task RequestedStop_ServiceFailsWhileStopping_IsNotReported()
+    {
+        using var host = CreateHost(services => services.AddHostedService<FailingOnStopService>());
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        host.Services.GetServices<IHostedService>().OfType<FailingOnStopService>().Single().ExecuteTask!.IsFaulted.Should().BeTrue();
+        watch.StoppedByFault.Should().BeFalse();
+        watch.FaultedServices.Should().BeEmpty();
+    }
+
+    private sealed class RunningService : BackgroundService
+    {
+        protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Delay(Timeout.Infinite, stoppingToken);
+    }
+
+    private sealed class FailingService : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await Task.Yield();
+
+            throw new InvalidOperationException("background service failed");
+        }
+    }
+
+    private sealed class SelfCancelingService : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await Task.Yield();
+
+            throw new TaskCanceledException("a call of the service timed out");
+        }
+    }
+
+    private sealed class RecordingLifetime(ConcurrentQueue<string> order) : IHostLifetime
+    {
+        public Task WaitForStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken)
+        {
+            order.Enqueue("lifetime stop");
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FailingOnStopService : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new InvalidOperationException("background service failed while stopping");
+            }
+        }
+    }
+}

@@ -193,16 +193,18 @@ public class DistributedTaskQueueService<T>(
 {
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellations = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
+    private static readonly TimeSpan _subscribeRetryDelay = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        cancelTaskNotify.Subscribe(c =>
+        // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
+        await cancelTaskNotify.SubscribeWithRetryAsync(c =>
         {
             if (_cancellations.TryGetValue(c.Id, out var s))
             {
                 s.Cancel();
             }
-        }, CacheNotifyAction.Remove);
+        }, CacheNotifyAction.Remove, logger, _subscribeRetryDelay, stoppingToken);
 
         var scope = serviceProvider.CreateAsyncScope();
         var queueFactory = scope.ServiceProvider.GetRequiredService<IDistributedTaskQueueFactory>();

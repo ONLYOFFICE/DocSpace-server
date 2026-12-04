@@ -48,8 +48,46 @@ public static class HostExtension
                 await t.ConfigureAwait(false);
             }
 
+            var faultWatch = BackgroundServiceFaultWatch.Start(webHost.Services);
+            var logger = webHost.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ASC.Api.Core.Extensions.HostExtension");
+
+            webHost.Lifetime.ApplicationStopped.Register(() =>
+            {
+                if (!faultWatch.StoppedByFault)
+                {
+                    return;
+                }
+
+                logger.CriticalBackgroundServiceStoppedHost(string.Join(", ", faultWatch.FaultedServices));
+
+                // SCM runs the recovery actions only for a process that ends before it reports SERVICE_STOPPED, which the Windows service lifetime does after this callback
+                if (WindowsServiceHelpers.IsWindowsService())
+                {
+                    // the container is not disposed on this path, so the exporters are flushed here, each for at most 5 s
+                    var tracerProvider = webHost.Services.GetService<OpenTelemetry.Trace.TracerProvider>();
+                    if (tracerProvider is not null)
+                    {
+                        OpenTelemetry.Trace.TracerProviderExtensions.ForceFlush(tracerProvider, 5000);
+                    }
+
+                    var meterProvider = webHost.Services.GetService<OpenTelemetry.Metrics.MeterProvider>();
+                    if (meterProvider is not null)
+                    {
+                        OpenTelemetry.Metrics.MeterProviderExtensions.ForceFlush(meterProvider, 5000);
+                    }
+
+                    NLog.LogManager.Shutdown();
+                    Environment.Exit(1);
+                }
+            });
+
             // Start the tasks as normal
             await webHost.RunAsync(cancellationToken);
+
+            if (faultWatch.StoppedByFault)
+            {
+                Environment.ExitCode = 1;
+            }
         }
 
         private async Task RunTasksAsync(CancellationToken cancellationToken = default)

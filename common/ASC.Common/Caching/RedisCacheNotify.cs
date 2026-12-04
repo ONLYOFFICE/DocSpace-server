@@ -72,7 +72,12 @@ public class RedisCacheNotify<T>(IRedisClient redisCacheClient, ILogger<RedisCac
 
     public void Subscribe(Action<T> onChange, CacheNotifyAction action)
     {
-        Task.Run(async () => await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
+        Task.Run(() => SubscribeAsync(onChange, action)).GetAwaiter().GetResult();
+    }
+
+    public async Task SubscribeAsync(Action<T> onChange, CacheNotifyAction action)
+    {
+        await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
         {
             if (i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
             {
@@ -87,11 +92,11 @@ public class RedisCacheNotify<T>(IRedisClient redisCacheClient, ILogger<RedisCac
             }
 
             return Task.FromResult(true);
-        })).GetAwaiter()
-          .GetResult();
+        });
 
         AddToInInvocationList(onChange, action);
     }
+
     public void Subscribe(Func<T, Task> onChange, CacheNotifyAction action)
     {
         Task.Run(async () => await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), async i =>
