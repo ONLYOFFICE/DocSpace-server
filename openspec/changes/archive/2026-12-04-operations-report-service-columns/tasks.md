@@ -18,4 +18,4 @@
 - Checked by hand on a stand with a document builder on 2026-12-03, the `xlsx` files read back: with `serviceName` (`ai-tools-byok`; `ai-tools` with `ai-tools-byok`; `ai-search`; `ai-search` with `ai-tools-byok`; `ai-tools` with no movements) the file has no credit columns and its debit totals equal those of the file built before the change; without `serviceName`, with an empty list and with one empty name it has all four columns. Repeated after the `ReportLayout` refactoring with the same result.
 - Not done, blocked: an integration test that builds the file with and without `serviceName` and reads its columns. It needs a stack that runs a document builder together with the payment stubs; the same test is task 3.3 of the change `wallet-bonus`.
 - Regenerate the OpenAPI documents with the next documentation run (the remarks of one operation change).
-- Archive the change after review.
+- Archived on 2026-12-04.

@@ -52,6 +52,9 @@ public class BaseTest(
     /// <summary>The id of this test's own portal.</summary>
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>The name this test's portal was registered under: its alias on a server installation.</summary>
+    protected string PortalName => _clients.PortalName;
+
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
 
@@ -69,6 +72,7 @@ public class BaseTest(
     protected RoomsApi _roomsApi = null!;
     protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
+    protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
@@ -134,6 +138,7 @@ public class BaseTest(
         _roomsApi = _clients.RoomsApi;
         _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
+        _cspApi = _clients.CspApi;
         _webhooksApi = _clients.WebhooksApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
