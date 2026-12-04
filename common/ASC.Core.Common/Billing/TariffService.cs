@@ -700,7 +700,7 @@ public class TariffService(
         return payments;
     }
 
-    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string partnerId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false)
+    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false)
     {
         List<TenantQuota> newQuotas = [];
 
@@ -734,10 +734,6 @@ public class TariffService(
         {
             keyBuilder.Append($"_{affiliateId}");
         }
-        if (!string.IsNullOrEmpty(partnerId))
-        {
-            keyBuilder.Append($"_{partnerId}");
-        }
 
         var key = keyBuilder.ToString();
         var url = cache.Get<string>(key);
@@ -755,7 +751,6 @@ public class TariffService(
                             "__Tenant__",
                             productIds,
                             affiliateId,
-                            partnerId,
                             null,
                             !string.IsNullOrEmpty(currency) ? "__Currency__" : null,
                             !string.IsNullOrEmpty(language) ? "__Language__" : null,
@@ -792,7 +787,7 @@ public class TariffService(
         return result;
     }
 
-    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(string partnerId, bool wallet, List<string> productIds)
+    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet, List<string> productIds)
     {
         ArgumentNullException.ThrowIfNull(productIds);
 
@@ -814,7 +809,7 @@ public class TariffService(
                 // so the keys are read, and later written, all at once rather than one after another.
                 var cached = await Task.WhenAll(ids.Select(async productId =>
                 {
-                    var key = GetProductPriceCacheKey(partnerId, wallet, productId);
+                    var key = GetProductPriceCacheKey(wallet, productId);
                     var price = await hybridCache.TryGetAsync<Dictionary<string, decimal>>(key,
                         SetProductPriceCacheOptions);
 
@@ -835,7 +830,7 @@ public class TariffService(
 
                 if (missing.Count > 0)
                 {
-                    var prices = await RequestProductPricesAsync(partnerId, wallet, missing);
+                    var prices = await RequestProductPricesAsync(wallet, missing);
                     var writes = new List<Task>(missing.Count);
 
                     foreach (var productId in missing)
@@ -843,7 +838,7 @@ public class TariffService(
                         if (prices.TryGetValue(productId, out var price))
                         {
                             result.Add(productId, price);
-                            var key = GetProductPriceCacheKey(partnerId, wallet, productId);
+                            var key = GetProductPriceCacheKey(wallet, productId);
                             writes.Add(hybridCache.SetAsync(key, price, SetProductPriceCacheOptions).AsTask());
                         }
                         else
@@ -871,13 +866,13 @@ public class TariffService(
     // The payment services price a whole list in one request, so the products missing from the cache are asked
     // for together: numeric ids are billing products, the other wallet ids are accounting services.
     // The answer holds every product of a service that answered; the products of a failed service are left out.
-    private async Task<Dictionary<string, Dictionary<string, decimal>>> RequestProductPricesAsync(string partnerId,
-        bool wallet, List<string> productIds)
+    private async Task<Dictionary<string, Dictionary<string, decimal>>> RequestProductPricesAsync(bool wallet,
+        List<string> productIds)
     {
         if (!wallet)
         {
             return await RequestServicePricesAsync(productIds,
-                ids => billingClient.GetProductPriceInfoAsync(partnerId, false, ids));
+                ids => billingClient.GetProductPriceInfoAsync(false, ids));
         }
 
         var accountingServices = new List<string>();
@@ -898,7 +893,7 @@ public class TariffService(
         // The two services do not depend on each other, so they are asked at the same time.
         var accountingTask = RequestServicePricesAsync(accountingServices, accountingClient.GetProductPriceInfoAsync);
         var billingTask = RequestServicePricesAsync(billingProducts,
-            ids => billingClient.GetProductPriceInfoAsync(partnerId, true, ids));
+            ids => billingClient.GetProductPriceInfoAsync(true, ids));
 
         await Task.WhenAll(accountingTask, billingTask);
 
@@ -946,11 +941,11 @@ public class TariffService(
         options.SetDuration(_productPriceCacheDuration).SetMemoryCacheDuration(_productPriceMemoryCacheDuration);
     }
 
-    // Prices depend on the partner and the payment system, not on the portal: the key carries no tenant id,
-    // and one entry serves every portal of the partner.
-    private static string GetProductPriceCacheKey(string partnerId, bool wallet, string productId)
+    // Prices depend on the payment system, not on the portal: the key carries no tenant id, and one entry serves
+    // every portal.
+    private static string GetProductPriceCacheKey(bool wallet, string productId)
     {
-        return $"billing-product-price-{partnerId}-{wallet}-{productId}";
+        return $"billing-product-price-{wallet}-{productId}";
     }
 
     public async Task<Uri> GetAccountLinkAsync(int tenant, string backUrl)
