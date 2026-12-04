@@ -155,6 +155,30 @@ public class BackgroundServiceFaultWatchTests
         watch.FaultedServices.Should().BeEmpty();
     }
 
+    [Fact]
+    public void FlushAndExit_FlushThrows_RunsTheNextFlushShutsLoggingDownAndExits()
+    {
+        var steps = new List<string>();
+
+        BackgroundServiceFaultWatch.FlushAndExit(NullLogger.Instance,
+            [() => { steps.Add("tracer"); throw new InvalidOperationException("tracer flush failed"); }, () => steps.Add("meter")],
+            () => steps.Add("logging"), () => steps.Add("exit"));
+
+        steps.Should().Equal("tracer", "meter", "logging", "exit");
+    }
+
+    [Fact]
+    public void FlushAndExit_LoggingShutdownThrows_StillExits()
+    {
+        var exited = false;
+
+        var flushAndExit = () => BackgroundServiceFaultWatch.FlushAndExit(NullLogger.Instance, [],
+            () => throw new InvalidOperationException("logging shutdown failed"), () => exited = true);
+
+        flushAndExit.Should().Throw<InvalidOperationException>();
+        exited.Should().BeTrue();
+    }
+
     private sealed class RunningService : BackgroundService
     {
         protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.Delay(Timeout.Infinite, stoppingToken);

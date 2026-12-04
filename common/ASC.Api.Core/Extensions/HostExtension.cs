@@ -63,37 +63,26 @@ public static class HostExtension
                 // SCM runs the recovery actions only for a process that ends before it reports SERVICE_STOPPED, which the Windows service lifetime does after this callback
                 if (WindowsServiceHelpers.IsWindowsService())
                 {
-                    // a failed flush must skip neither the NLog shutdown, which writes the Critical line above, nor the exit
-                    try
-                    {
-                        try
+                    // the container is not disposed on this path, so the exporters are flushed here, each for at most 5 s; NLog writes the Critical line above
+                    BackgroundServiceFaultWatch.FlushAndExit(logger,
+                    [
+                        () =>
                         {
-                            // the container is not disposed on this path, so the exporters are flushed here, each for at most 5 s
                             var tracerProvider = webHost.Services.GetService<OpenTelemetry.Trace.TracerProvider>();
                             if (tracerProvider is not null)
                             {
                                 OpenTelemetry.Trace.TracerProviderExtensions.ForceFlush(tracerProvider, 5000);
                             }
-
+                        },
+                        () =>
+                        {
                             var meterProvider = webHost.Services.GetService<OpenTelemetry.Metrics.MeterProvider>();
                             if (meterProvider is not null)
                             {
                                 OpenTelemetry.Metrics.MeterProviderExtensions.ForceFlush(meterProvider, 5000);
                             }
                         }
-                        catch (Exception e)
-                        {
-                            logger.ErrorTelemetryFlushBeforeExitFailed(e);
-                        }
-                        finally
-                        {
-                            NLog.LogManager.Shutdown();
-                        }
-                    }
-                    finally
-                    {
-                        Environment.Exit(1);
-                    }
+                    ], NLog.LogManager.Shutdown, () => Environment.Exit(1));
                 }
             });
 
