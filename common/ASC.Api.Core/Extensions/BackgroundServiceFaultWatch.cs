@@ -74,6 +74,47 @@ public sealed class BackgroundServiceFaultWatch
     }
 
     /// <summary>
+    /// Call from <see cref="IHostApplicationLifetime.ApplicationStopped"/>: if a background service failure stopped the host, logs the failed
+    /// services as Critical and, under a Windows service, flushes the telemetry providers registered in <paramref name="services"/>, then
+    /// runs <paramref name="shutdownLogging"/> and <paramref name="exit"/> through <see cref="FlushAndExit"/>.
+    /// </summary>
+    public void OnHostStopped(IServiceProvider services, ILogger logger, bool isWindowsService, System.Action shutdownLogging, System.Action exit)
+    {
+        if (!StoppedByFault)
+        {
+            return;
+        }
+
+        logger.CriticalBackgroundServiceStoppedHost(string.Join(", ", FaultedServices));
+
+        if (!isWindowsService)
+        {
+            return;
+        }
+
+        // the container is not disposed yet when the stopped callbacks run, so the exporters are flushed here, each for at most 5 s; the logging shutdown writes the Critical line above
+        FlushAndExit(logger,
+        [
+            () =>
+            {
+                var tracerProvider = services.GetService<OpenTelemetry.Trace.TracerProvider>();
+                if (tracerProvider is not null)
+                {
+                    OpenTelemetry.Trace.TracerProviderExtensions.ForceFlush(tracerProvider, 5000);
+                }
+            },
+            () =>
+            {
+                var meterProvider = services.GetService<OpenTelemetry.Metrics.MeterProvider>();
+                if (meterProvider is not null)
+                {
+                    OpenTelemetry.Metrics.MeterProviderExtensions.ForceFlush(meterProvider, 5000);
+                }
+            }
+        ], shutdownLogging, exit);
+    }
+
+    /// <summary>
     /// Runs every flush, then <paramref name="shutdownLogging"/>, then <paramref name="exit"/>; a step that throws skips none of the later ones.
     /// </summary>
     /// <remarks>A flush that throws is logged as an error; <paramref name="exit"/> runs even if <paramref name="shutdownLogging"/> throws.</remarks>

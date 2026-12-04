@@ -187,6 +187,73 @@ public class BackgroundServiceFaultWatchTests
     }
 
     [Fact]
+    public async Task OnHostStopped_FaultUnderWindowsService_FlushesTheRegisteredProvidersThenShutsLoggingDownAndExits()
+    {
+        using var processor = new CountingProcessor();
+        var exporter = new CountingMetricExporter();
+        using var tracerProvider = BuildTracerProvider(processor);
+        using var meterProvider = BuildMeterProvider(exporter);
+        var steps = new List<string>();
+        var logger = new RecordingLogger();
+        using var host = CreateHost(services =>
+        {
+            services.AddSingleton(tracerProvider);
+            services.AddSingleton(meterProvider);
+            services.AddHostedService<FailingService>();
+        });
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
+            isWindowsService: true, () => steps.Add($"logging after {processor.Flushes} trace and {exporter.Exports} metric flushes"), () => steps.Add("exit")));
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        steps.Should().Equal("logging after 1 trace and 1 metric flushes", "exit");
+        logger.Entries.Should().ContainSingle(entry => entry.Level == LogLevel.Critical)
+            .Which.Message.Should().Contain(typeof(FailingService).ToString());
+    }
+
+    [Fact]
+    public async Task OnHostStopped_FaultOutsideWindowsService_LogsWithoutFlushOrExit()
+    {
+        using var processor = new CountingProcessor();
+        using var tracerProvider = BuildTracerProvider(processor);
+        var steps = new List<string>();
+        var logger = new RecordingLogger();
+        using var host = CreateHost(services =>
+        {
+            services.AddSingleton(tracerProvider);
+            services.AddHostedService<FailingService>();
+        });
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
+            isWindowsService: false, () => steps.Add("logging"), () => steps.Add("exit")));
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        steps.Should().BeEmpty();
+        processor.Flushes.Should().Be(0);
+        logger.Entries.Should().ContainSingle(entry => entry.Level == LogLevel.Critical);
+    }
+
+    [Fact]
+    public async Task OnHostStopped_RequestedStop_DoesNothing()
+    {
+        var steps = new List<string>();
+        var logger = new RecordingLogger();
+        using var host = CreateHost(services => services.AddHostedService<RunningService>());
+        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+        lifetime.ApplicationStarted.Register(lifetime.StopApplication);
+        lifetime.ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger, isWindowsService: true,
+            () => steps.Add("logging"), () => steps.Add("exit")));
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        steps.Should().BeEmpty();
+        logger.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
     public void FlushAndExit_LoggingShutdownThrows_StillExits()
     {
         var exited = false;
@@ -198,9 +265,32 @@ public class BackgroundServiceFaultWatchTests
         exited.Should().BeTrue();
     }
 
+    // the OpenTelemetry instrumentation packages define builder extension classes of the same names, so the SDK ones are reached by reflection
+    private static OpenTelemetry.Trace.TracerProvider BuildTracerProvider(OpenTelemetry.BaseProcessor<System.Diagnostics.Activity> processor)
+    {
+        var extensions = typeof(OpenTelemetry.Sdk).Assembly.GetType("OpenTelemetry.Trace.TracerProviderBuilderExtensions", throwOnError: true)!;
+        var builder = OpenTelemetry.Sdk.CreateTracerProviderBuilder();
+        extensions.GetMethod("AddProcessor", [typeof(OpenTelemetry.Trace.TracerProviderBuilder), typeof(OpenTelemetry.BaseProcessor<System.Diagnostics.Activity>)])!
+            .Invoke(null, [builder, processor]);
+
+        return (OpenTelemetry.Trace.TracerProvider)extensions.GetMethod("Build", [typeof(OpenTelemetry.Trace.TracerProviderBuilder)])!.Invoke(null, [builder])!;
+    }
+
+    private static OpenTelemetry.Metrics.MeterProvider BuildMeterProvider(OpenTelemetry.BaseExporter<OpenTelemetry.Metrics.Metric> exporter)
+    {
+        var extensions = typeof(OpenTelemetry.Sdk).Assembly.GetType("OpenTelemetry.Metrics.MeterProviderBuilderExtensions", throwOnError: true)!;
+        var builder = OpenTelemetry.Sdk.CreateMeterProviderBuilder();
+        extensions.GetMethod("AddReader", [typeof(OpenTelemetry.Metrics.MeterProviderBuilder), typeof(OpenTelemetry.Metrics.MetricReader)])!
+            .Invoke(null, [builder, new OpenTelemetry.Metrics.PeriodicExportingMetricReader(exporter, int.MaxValue)]);
+
+        return (OpenTelemetry.Metrics.MeterProvider)extensions.GetMethod("Build", [typeof(OpenTelemetry.Metrics.MeterProviderBuilder)])!.Invoke(null, [builder])!;
+    }
+
     private sealed class RecordingLogger : ILogger
     {
-        public List<Exception> Errors { get; } = [];
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IEnumerable<Exception> Errors => Entries.Where(entry => entry is { Level: LogLevel.Error, Exception: not null }).Select(entry => entry.Exception!);
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -208,10 +298,34 @@ public class BackgroundServiceFaultWatchTests
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            if (logLevel == LogLevel.Error && exception is not null)
+            lock (Entries)
             {
-                Errors.Add(exception);
+                Entries.Add((logLevel, formatter(state, exception), exception));
             }
+        }
+    }
+
+    private sealed class CountingProcessor : OpenTelemetry.BaseProcessor<System.Diagnostics.Activity>
+    {
+        public int Flushes { get; private set; }
+
+        protected override bool OnForceFlush(int timeoutMilliseconds)
+        {
+            Flushes++;
+
+            return true;
+        }
+    }
+
+    private sealed class CountingMetricExporter : OpenTelemetry.BaseExporter<OpenTelemetry.Metrics.Metric>
+    {
+        public int Exports { get; private set; }
+
+        public override OpenTelemetry.ExportResult Export(in OpenTelemetry.Batch<OpenTelemetry.Metrics.Metric> batch)
+        {
+            Exports++;
+
+            return OpenTelemetry.ExportResult.Success;
         }
     }
 

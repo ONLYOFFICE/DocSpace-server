@@ -151,6 +151,35 @@ public class CacheNotifySubscribeRetryTests
         received.Should().Be(1);
     }
 
+    [Fact]
+    public async Task Subscribe_TaskHandlerAfterAFailedCall_DeliversEachMessageOnce()
+    {
+        var database = DispatchProxy.Create<IRedisDatabase, FakeRedisDatabase>();
+        var fake = (FakeRedisDatabase)database;
+        fake.FailingSubscribes = 1;
+        var client = DispatchProxy.Create<IRedisClient, FakeRedisClient>();
+        ((FakeRedisClient)client).Database = database;
+        var notify = new RedisCacheNotify<FlakyItem>(client, NullLogger<RedisCacheNotify<FlakyItem>>.Instance);
+        var received = 0;
+        Func<FlakyItem, Task> onChange = _ =>
+        {
+            received++;
+
+            return Task.CompletedTask;
+        };
+
+        var firstCall = () => notify.Subscribe(onChange, CacheNotifyAction.Remove);
+        firstCall.Should().Throw<StackExchange.Redis.RedisTimeoutException>();
+        notify.Subscribe(onChange, CacheNotifyAction.Remove);
+        await fake.DeliverAsync(new RedisCacheNotify<FlakyItem>.RedisCachePubSubItem<FlakyItem>
+        {
+            Id = Guid.NewGuid(), Object = new FlakyItem(), Action = CacheNotifyAction.Remove
+        });
+
+        fake.Handlers.Should().HaveCount(2);
+        received.Should().Be(1);
+    }
+
     public sealed class FlakyItem;
 
     // keeps the handler of a failed subscribe, as StackExchange.Redis did on the VM: it subscribed it once Redis came up
