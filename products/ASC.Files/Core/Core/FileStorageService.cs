@@ -299,7 +299,7 @@ public class FileStorageService //: IFileStorageService
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
         bool aiHubRootProjects = false,
-        IReadOnlyCollection<int> linkedRoomIds = null)
+        IReadOnlySet<int> linkedRoomIds = null)
     {
         var subjectId = subject ?? Guid.Empty;
         var subjectOwnerIdGuid = subjectOwnerId ?? Guid.Empty;

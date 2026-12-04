@@ -189,10 +189,17 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Projects linked to one room (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_LinkedToOneRoom_ListsOnlyTheProjectsLinkedToIt` | TEST-CONFIRMED |
 | Projects linked to two rooms (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_LinkedToTwoRooms_ListsOnlyTheProjectsLinkedToBoth` | TEST-CONFIRMED |
 | Same room twice (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_SameRoomTwice_CountsItOnce` | TEST-CONFIRMED |
-| Id no project is linked to (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_IdThatIsNoLinkedRoom_ListsNothing` | TEST-CONFIRMED |
 | Member of one of two linked projects (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_UserInOneOfTwoLinkedProjects_ListsOnlyThatProject` | TEST-CONFIRMED |
 | Room unlinked (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_RoomUnlinked_ProjectLeavesTheFilter` | TEST-CONFIRMED |
 | The same for a Knowledge room: the tests use Instructions rooms, the stand has no vectorization; the filter applies to what the listing already holds | `products/ASC.Files/Core/Utils/EntryManager.cs` (`GetEntriesAsync`, `linkedRoomIds`) | CODE-ONLY |
+| **Bounds of the linked rooms filter** | | |
+| Id no entry has, id 0, negative id (scenarios) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_IdThatIsNoRoom_ListsNothing` | TEST-CONFIRMED |
+| Id of a project or of a custom room (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_IdOfAProjectOrACustomRoom_ListsNothing` | TEST-CONFIRMED |
+| Unlinked room next to a linked one (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_UnlinkedRoomNextToALinkedOne_ListsNothing` | TEST-CONFIRMED |
+| Forty ids (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_MostIdsAllowed_Returns200`; the limit is `2 * AiHubService.MaxRoomsPerType` on `RoomContentRequestDto.LinkedRoomIds` | TEST-CONFIRMED |
+| Forty-one ids (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_OneIdOverTheLimit_Returns400` | TEST-CONFIRMED |
+| Empty id (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_EmptyId_Returns400` | TEST-CONFIRMED |
+| Outside the AI section (scenario) | `Hub/AiProjectsLinkedRoomsFilterTests.cs::GetRoomsFolder_OutsideTheAiSection_Returns400`; `VirtualRoomsController.cs::GetRoomsFolder` | TEST-CONFIRMED |
 | **Clients are told when the number of projects of a room changes** | | |
 | Room linked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:46` | TEST-CONFIRMED [run: PASS] |
 | Room unlinked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:62` | TEST-CONFIRMED [run: PASS] |

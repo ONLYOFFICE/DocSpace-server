@@ -366,7 +366,7 @@ public class EntryManager(IDaoFactory daoFactory,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
         bool aiHubRootProjects = false,
-        IReadOnlyCollection<int> linkedRoomIds = null)
+        IReadOnlySet<int> linkedRoomIds = null)
     {
         int total;
         var withShared = true;

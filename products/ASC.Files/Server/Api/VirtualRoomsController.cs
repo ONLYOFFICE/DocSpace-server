@@ -1362,26 +1362,32 @@ public class VirtualRoomsCommonController(
     /// <remarks>
     /// Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the
     /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,
-    /// privacy, and metadata. A room must match all filters. With `linkedRoomIds`, only the AI projects linked to every
-    /// listed Instructions or Knowledge room remain. An ID that is no such room matches no project. Any signed-in user
-    /// can call it. If the caller cannot read the section, the call returns 403. A caller sees only the rooms they
-    /// created or were invited to. A DocSpace
-    /// admin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has
-    /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
-    /// that it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the
-    /// stored order. The rooms come in `folders`, and `files` stays empty. The `current` field describes the section,
-    /// and `total` counts all matching rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The
-    /// call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or the metadata filter is invalid.
+    /// privacy, and metadata. A room must match all filters. In the AiHub section, `linkedRoomIds` keeps the AI
+    /// projects linked to every listed room. An ID that is no linked room matches no project. Any signed-in user can
+    /// call it. If the caller cannot read the section, the call returns 403. A caller sees only the rooms they created
+    /// or were invited to. A DocSpace admin sees all other rooms too. The exceptions are the private rooms and AI
+    /// projects the admin is not in. While the encrypted rooms app is off, the list has no private room. So an empty
+    /// list means that the caller sees no matching room. The call is read-only, except that it stores a `sortBy` value
+    /// as the default sort order of the account. Without `sortBy`, the call uses the stored order. The rooms come in
+    /// `folders`, and `files` stays empty. The `current` field describes the section, and `total` counts all matching
+    /// rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not
+    /// a JSON array, `sortBy` is unknown, or the metadata filter is invalid. It also returns 400 for more than 40
+    /// `linkedRoomIds`. The same goes for `linkedRoomIds` outside the AiHub section.
     /// </remarks>
     /// <summary>Get rooms</summary>
     /// <path>api/2.0/files/rooms</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The rooms of the selected section with the paging counters", typeof(FolderContentDto<int>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings")]
+    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, `tags` is not a JSON array of strings, or `linkedRoomIds` holds too many IDs or comes outside the AI section")]
     [SwaggerResponse(403, "The caller cannot read the selected section")]
     [HttpGet("rooms")]
     public async Task<FolderContentDto<int>> GetRoomsFolder(RoomContentRequestDto inDto)
     {
+        if (inDto.LinkedRoomIds is { Count: > 0 } && inDto.SearchArea != SearchArea.AiHub)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.LinkedRoomIds));
+        }
+
         var parentId = await GetRoomsSectionIdAsync(inDto.SearchArea);
 
         IEnumerable<string> tagNames = null;
@@ -1407,7 +1413,7 @@ public class VirtualRoomsCommonController(
         return await GetRoomsAsync(parentId, inDto.Type, inDto.SearchArea, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter,
             inDto.SubjectId, inDto.SubjectOwnerId, inDto.WithoutTags ?? false, tagNames, inDto.ExcludeSubject ?? false, inDto.Provider ?? ProviderFilter.None,
             inDto.QuotaFilter ?? QuotaFilter.All, inDto.StorageFilter ?? StorageFilter.None, inDto.PrivacyFilter ?? RoomPrivacyFilter.None, inDto.GroupId,
-            inDto.WithAiFolder ?? false, inDto.LinkedRoomIds?.Distinct().ToList());
+            inDto.WithAiFolder ?? false, inDto.LinkedRoomIds);
     }
 
     /// <remarks>
@@ -1481,7 +1487,7 @@ public class VirtualRoomsCommonController(
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         int? groupId = null,
         bool withAiFolder = false,
-        IReadOnlyCollection<int> linkedRoomIds = null)
+        IReadOnlySet<int> linkedRoomIds = null)
     {
         var filter = RoomTypeExtensions.MapToFilterType(types);
 

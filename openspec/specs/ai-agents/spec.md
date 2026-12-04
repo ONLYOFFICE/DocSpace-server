@@ -2890,10 +2890,10 @@ of the page and of the total, while `linkedProjectsCount` of the room still coun
 
 ### Requirement: Listing the projects linked to rooms
 
-`getRoomsFolder` SHALL take `linkedRoomIds`, ids of Knowledge and Instructions rooms, repeated to pass more than one.
-With it, the answer SHALL keep, of the rooms it would hold without the parameter, only the AI projects linked to every
-listed room; every other room SHALL be left out of the page and of the total. An id listed twice SHALL count once, and
-an id no project is linked to SHALL leave the answer empty. Without the parameter the answer SHALL stay as it was.
+`getRoomsFolder` with `searchArea=AiHub` SHALL take `linkedRoomIds`, ids of Knowledge and Instructions rooms, repeated
+to pass more than one. The answer SHALL keep, of the rooms it would hold without the parameter, only the AI projects
+linked to every listed room; every other room SHALL be left out of the page and of the total. An id listed twice SHALL
+count once. Without the parameter the answer SHALL stay as it was.
 
 #### Scenario: Projects linked to one room
 
@@ -2902,28 +2902,75 @@ an id no project is linked to SHALL leave the answer empty. Without the paramete
 
 #### Scenario: Projects linked to two rooms
 
-- **WHEN** the owner links one project to two Instructions rooms and two other projects to one of them each, and lists the section with both rooms in `linkedRoomIds`
+- **WHEN** the owner links one project to two Instructions rooms and two other projects to one of them each, and lists the section with `searchArea=AiHub` and both rooms in `linkedRoomIds`
 - **THEN** the answer holds the project linked to both rooms only and the total is 1
 
 #### Scenario: Same room twice
 
-- **WHEN** the owner lists the section with the id of the only room a project is linked to given twice in `linkedRoomIds`
+- **WHEN** the owner lists the section with `searchArea=AiHub` and the id of the only room a project is linked to given twice in `linkedRoomIds`
 - **THEN** the answer holds that project
-
-#### Scenario: Id no project is linked to
-
-- **WHEN** the owner lists the section with an id no room has in `linkedRoomIds`
-- **THEN** the answer is empty and the total is 0
 
 #### Scenario: Member of one of two linked projects
 
-- **WHEN** a User who is a Content creator of one of the two projects linked to an Instructions room lists the section with the room in `linkedRoomIds`
+- **WHEN** a User who is a Content creator of one of the two projects linked to an Instructions room lists the section with `searchArea=AiHub` and the room in `linkedRoomIds`
 - **THEN** the answer holds that project only and the total is 1, while the owner gets both projects
 
 #### Scenario: Room unlinked
 
-- **WHEN** the owner unlinks the only project linked to a room with `unlinkProjectSources` and lists the section with the room in `linkedRoomIds`
+- **WHEN** the owner unlinks the only project linked to a room with `unlinkProjectSources` and lists the section with `searchArea=AiHub` and the room in `linkedRoomIds`
 - **THEN** the answer is empty
+
+### Requirement: Bounds of the linked rooms filter
+
+An id in `linkedRoomIds` that is no Knowledge or Instructions room linked to a project of the list SHALL match no
+project: the answer SHALL then be empty with the total 0. This holds for an id no entry has, 0, a negative id, the id
+of an AI project or of another room, and a room listed next to a linked one that no project links. `linkedRoomIds` with
+more than 40 ids, with an empty value, or with a `searchArea` other than AiHub SHALL be refused with 400.
+
+#### Scenario: Id no entry has
+
+- **WHEN** the owner lists the section with `searchArea=AiHub` and an id no entry has in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Id 0
+
+- **WHEN** the owner lists the section with `searchArea=AiHub` and 0 in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Negative id
+
+- **WHEN** the owner lists the section with `searchArea=AiHub` and -1 in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Id of a project or of a custom room
+
+- **WHEN** the owner lists the section with `searchArea=AiHub` and the id of an AI project, or of a custom room, in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Unlinked room next to a linked one
+
+- **WHEN** a project is linked to one Instructions room and the owner lists the section with `searchArea=AiHub`, that room and a second Instructions room no project links in `linkedRoomIds`
+- **THEN** the answer is empty and the total is 0
+
+#### Scenario: Forty ids
+
+- **WHEN** a caller lists the section with `searchArea=AiHub` and 40 distinct ids in `linkedRoomIds`
+- **THEN** the call answers 200
+
+#### Scenario: Forty-one ids
+
+- **WHEN** a caller lists the section with `searchArea=AiHub` and 41 distinct ids in `linkedRoomIds`
+- **THEN** the call answers 400
+
+#### Scenario: Empty id
+
+- **WHEN** a caller lists the section with `searchArea=AiHub` and `linkedRoomIds=` with no value
+- **THEN** the call answers 400
+
+#### Scenario: Outside the AI section
+
+- **WHEN** a caller sends `linkedRoomIds` without `searchArea`, or with `searchArea` Active, Archive or Any
+- **THEN** the call answers 400
 
 ### Requirement: Clients are told when the number of projects of a room changes
 
