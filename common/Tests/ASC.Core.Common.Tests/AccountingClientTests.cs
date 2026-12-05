@@ -285,6 +285,32 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task BadRequestWithCustomerNotFoundCode_ThrowsAccountingCustomerNotFoundException()
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"title":"Bad request","status":400,"detail":"Customer account 'portal-1' not found.","code":"customer_not_found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        await act.Should().ThrowExactlyAsync<AccountingCustomerNotFoundException>();
+    }
+
+    [Theory]
+    [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found","code":"service_not_found"}""")]
+    [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found"}""")]
+    public async Task BadRequestOfAServiceNotApproved_IsNotACustomerNotFound(string body)
+    {
+        // A service that is a draft or rejected in the accounting service answers 400 "Service account '...' not found".
+        // The portal still has a customer: taking it for a missing one would make a scheduled backup drop the schedule.
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest, body));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingException>())
+            .Which.Message.Should().Contain("Service account 'backup' not found");
+    }
+
+    [Fact]
     public async Task OtherErrorResponse_ThrowsAccountingExceptionWithStatusAndBody()
     {
         var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.InternalServerError, "boom"));
@@ -328,7 +354,7 @@ public class AccountingClientTests
     [Fact]
     public async Task GetRequest_BadRequestThatNamesNothingMissing_IsRetried()
     {
-        // Only a 400 that says "not found" is definitive; any other 400 of a GET is asked again.
+        // Only a 400 that names a missing customer is definitive; any other 400 of a GET is asked again.
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
             """{"title":"Bad request","status":400,"detail":"The request is not valid"}"""));
 
