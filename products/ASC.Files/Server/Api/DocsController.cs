@@ -45,7 +45,8 @@ public class DocsController(
     FileBuilderOperationsManager fileBuilderOperationsManager,
     FileOperationDtoHelper fileOperationDtoHelper,
     FileDtoHelper fileDtoHelper,
-    CommonLinkUtility commonLinkUtility)
+    CommonLinkUtility commonLinkUtility,
+    DocumentBuilderFormFiller documentBuilderFormFiller)
     : ControllerBase
 {
     /// <remarks>
@@ -152,11 +153,12 @@ public class DocsController(
     /// fields. The submission of the last role completes the form. A caller runs one fill or builder script at a time.
     /// Poll `GET api/2.0/files/fileops` with the returned `id` until `finished` is true. Then `files` holds the filled
     /// form, or `error` gives the reason. A fill fails for an unknown key or a field of another role. A value that does
-    /// not fit its field fails it too. It also fails if the form changes or is opened in the editor during the fill. Do
-    /// not repeat a submission that succeeded. The call returns 400 for empty or too long `fields`, more than 1000
-    /// values, or a blank key. In "My documents", it also returns 400 for `submit`, a filled-out form or a non-PDF file.
-    /// It returns 403 when you cannot fill the file where it lies. That covers another room type and a submitted or
-    /// completed form. It covers filling that has not started or was stopped. It also covers another role's turn, the
+    /// not fit its field fails it too. So does a value for a button or a read-only field. It also fails if the form
+    /// changes or is opened in the editor during the fill. Do not repeat a submission that succeeded. A PDF form from
+    /// another editor is filled too. Its keys are the full names of its fields, and it has no roles. The call returns
+    /// 400 for empty or too long `fields`, more than 1000 values, or a blank key. In "My documents", it also returns 400
+    /// for `submit`, a filled-out form or a non-PDF file. It returns 403 when you cannot fill the file where it lies.
+    /// That covers another room type and a submitted or completed form. It covers filling that has not started or was stopped. It also covers another role's turn, the
     /// trash, a private room, and a locked or edited form. It covers an obsolete draft or one not yours, and another
     /// fill of yours still running. It returns 404 for an unknown file.
     /// </remarks>
@@ -177,5 +179,31 @@ public class DocsController(
         var tasks = await fileBuilderOperationsManager.GetOperationResults(taskId);
 
         return await fileOperationDtoHelper.GetAsync(tasks.FirstOrDefault());
+    }
+
+    /// <remarks>
+    /// Returns the fields of a PDF form, described the way `POST api/2.0/docs/fillForm` takes their values. Call it
+    /// before a fill to learn the keys. With `mine`, the call returns only the fields you are to fill. In a virtual data
+    /// room with assigned roles, these are the fields of your roles. Elsewhere, every field is yours. The answer names
+    /// your roles and says whether a fill would be accepted now. Requires read access to the form. Other callers get
+    /// 403. The call is read-only, and you can repeat it. The document service reads the form while the call waits,
+    /// which takes a few seconds. The values come from the file you name. In a form filling room, name your draft to see
+    /// your own values. A PDF from another editor has no ONLYOFFICE form layer, and a form signed on its final
+    /// submission loses it. Such a PDF lists its fields by their full names, with no roles and no date format. A
+    /// read-only field or a button cannot be filled. If the document service does not answer, the call fails. The call returns 400 for a file that is not a PDF. It also
+    /// returns 400 for a PDF that the document service cannot open. It returns 403 for a form in a private room. It
+    /// returns 404 for an unknown file.
+    /// </remarks>
+    /// <summary>Get form fields</summary>
+    /// <path>api/2.0/docs/formFields/{fileId}</path>
+    [Tags("Docs")]
+    [SwaggerResponse(200, "The fields of the form, your roles and whether you can fill it now", typeof(FormFieldsDto))]
+    [SwaggerResponse(400, "The file is not a PDF, or the document service cannot open it")]
+    [SwaggerResponse(403, "You cannot read the file, or it lies in a private room")]
+    [SwaggerResponse(404, "The file does not exist")]
+    [HttpGet("formFields/{fileId:int}")]
+    public async Task<FormFieldsDto> GetFormFields(GetFormFieldsRequestDto inDto)
+    {
+        return await documentBuilderFormFiller.GetFieldsAsync(inDto.FileId, inDto.Mine, HttpContext.RequestAborted);
     }
 }

@@ -117,7 +117,7 @@ public class DocumentBuilderFormFillerTests
 
     [Theory]
     [InlineData("unknown", "has no field with the key \"a\", \"b\"")]
-    [InlineData("unsupported", "picture or a signature cannot be filled this way: \"a\", \"b\"")]
+    [InlineData("unsupported", "A picture, a signature, a button or a read-only field cannot be filled this way: \"a\", \"b\"")]
     [InlineData("unmatched", "No radio button of \"a\", \"b\" has the choice given")]
     [InlineData("missing", "Required fields are left empty: \"a\", \"b\"")]
     public void CheckFilled_AnyKeyReported_IsRefusedWithTheKeys(string list, string message)
@@ -142,6 +142,14 @@ public class DocumentBuilderFormFillerTests
         var check = () => DocumentBuilderFormFiller.CheckFilled(new FillResult { Foreign = ["a", "b"] }, true);
 
         check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("The fields of another role cannot be filled: \"a\", \"b\"");
+    }
+
+    [Theory]
+    [InlineData(true, "filled.pdf")]
+    [InlineData(false, "form.docxf")]
+    public void GetFilledFileName_PlainPdfTakesTheSavedPdf_FormTakesTheFormForTheConversion(bool plainPdf, string expected)
+    {
+        DocumentBuilderFormFiller.GetFilledFileName(plainPdf).Should().Be(expected);
     }
 
     [Fact]
@@ -330,9 +338,79 @@ public class DocumentBuilderFormFillerTests
     [Theory]
     [InlineData(null, "null")]
     [InlineData("", "String.fromCharCode()")]
-    [InlineData("A\"\b", "String.fromCharCode(65,34,92,98)")]
+    [InlineData("A\"\\b", "String.fromCharCode(65,34,92,98)")]
     public void ToScriptString_WritesNoQuoteOrBackslashIntoTheScript(string? value, string expected)
     {
         DocumentBuilderFormFiller.ToScriptString(value).Should().Be(expected);
+    }
+
+    [Fact]
+    public void DecideOwnRoles_FormWithoutRoles_EveryFieldIsTheCallers()
+    {
+        DocumentBuilderFormFiller.DecideOwnRoles([], Guid.NewGuid()).Should().BeNull();
+        DocumentBuilderFormFiller.IsOwn("Manager", null).Should().BeTrue();
+        DocumentBuilderFormFiller.IsOwn(null, null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void DecideOwnRoles_RolesOfOthersOnly_LeavesTheCallerNoField()
+    {
+        var own = DocumentBuilderFormFiller.DecideOwnRoles([new FormRole { RoleName = "Manager", UserId = Guid.NewGuid() }], Guid.NewGuid());
+
+        own.Should().BeEmpty();
+        DocumentBuilderFormFiller.IsOwn("Manager", own).Should().BeFalse();
+    }
+
+    [Fact]
+    public void DecideOwnRoles_CallersRoles_AreTheFieldsOfThoseRolesOnly()
+    {
+        var user = Guid.NewGuid();
+        var roles = new List<FormRole>
+        {
+            new() { RoleName = "Employee", UserId = user },
+            new() { RoleName = "Manager", UserId = Guid.NewGuid() },
+            new() { RoleName = "Accountant", UserId = user }
+        };
+
+        var own = DocumentBuilderFormFiller.DecideOwnRoles(roles, user);
+
+        own.Should().BeEquivalentTo(["Employee", "Accountant"]);
+        DocumentBuilderFormFiller.IsOwn("Employee", own).Should().BeTrue();
+        DocumentBuilderFormFiller.IsOwn("employee", own).Should().BeFalse();
+        DocumentBuilderFormFiller.IsOwn("Manager", own).Should().BeFalse();
+        DocumentBuilderFormFiller.IsOwn(null, own).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("textForm", FormFieldType.Text, true)]
+    [InlineData("complexForm", FormFieldType.Complex, true)]
+    [InlineData("checkBoxForm", FormFieldType.CheckBox, true)]
+    [InlineData("radioButtonForm", FormFieldType.RadioButton, true)]
+    [InlineData("comboBoxForm", FormFieldType.ComboBox, true)]
+    [InlineData("dropDownForm", FormFieldType.DropDown, true)]
+    [InlineData("dateForm", FormFieldType.Date, true)]
+    [InlineData("pictureForm", FormFieldType.Picture, false)]
+    [InlineData("signatureForm", FormFieldType.Signature, false)]
+    [InlineData("labelForm", FormFieldType.Other, false)]
+    [InlineData(null, FormFieldType.Other, false)]
+    public void ToFieldType_BuilderType_IsMappedAndOnlyTheKindsTheFillSetsAreFillable(string? builderType, FormFieldType expected, bool fillable)
+    {
+        var type = DocumentBuilderFormFiller.ToFieldType(builderType);
+
+        type.Should().Be(expected);
+        DocumentBuilderFormFiller.IsFillable(type).Should().Be(fillable);
+    }
+
+    [Fact]
+    public void IsUnreadableForm_ErrorMinus3OfTheBuild_IsTheCallersFile_OtherFailuresAreNot()
+    {
+        // the chain DocumentBuilderScriptRunner.BuildAsync throws over the error DocumentServiceConnector customizes
+        static Exception Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode code) =>
+            new InvalidOperationException("build failed", new Exception("document service", new ASC.Files.Core.Helpers.DocumentService.DocumentServiceException(code, "error")));
+
+        DocumentBuilderFormFiller.IsUnreadableForm(Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.Convert)).Should().BeTrue();
+        DocumentBuilderFormFiller.IsUnreadableForm(Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.ConvertTimeout)).Should().BeFalse();
+        DocumentBuilderFormFiller.IsUnreadableForm(new InvalidOperationException("The document service did not return the fields of the form")).Should().BeFalse();
+        DocumentBuilderFormFiller.IsUnreadableForm(new TimeoutException("late", new Exception("x", new ASC.Files.Core.Helpers.DocumentService.DocumentServiceException(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.Convert, "error")))).Should().BeFalse();
     }
 }

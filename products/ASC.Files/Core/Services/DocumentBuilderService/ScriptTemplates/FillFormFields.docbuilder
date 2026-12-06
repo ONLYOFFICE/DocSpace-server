@@ -7,9 +7,12 @@ builder.OpenFile(${sourceFileUrl});
 // checked, and a value for a field of another role is reported back. A value that does not fit its field (a check box
 // takes true or false, a list one of its items, a date a valid date) is reported back too. Every lookup by key asks
 // for an own property, so that a key such as "constructor" is not read from Object.prototype.
+// A PDF without the ONLYOFFICE form layer (a PDF from another editor) opens as a plain PDF: its fields are filled as
+// the PDF stores them, keyed by their full names, and the field data are put together in the shape the editor posts.
 var role = ${roleName};
 var doc = Api.GetDocument();
-var forms = doc.GetAllForms();
+var plainPdf = typeof doc.GetAllForms != "function";
+var forms = plainPdf ? [] : doc.GetAllForms();
 var known = {};
 var ofRole = {};
 var rolesUnsupported = false;
@@ -85,6 +88,140 @@ for (var i = 0; i < forms.length; i++) {
     }
 }
 
+// The kinds of a plain PDF's fields, named as the form types above. A list field the user cannot type into is a
+// drop-down list.
+function pdfType(field) {
+    var kind = field.GetClassType();
+    if (kind == "textField") {
+        return "textForm";
+    }
+    if (kind == "checkboxField") {
+        return "checkBoxForm";
+    }
+    if (kind == "radiobuttonField") {
+        return "radioButtonForm";
+    }
+    if (kind == "comboboxField") {
+        return typeof field.IsEditable == "function" && field.IsEditable() === true ? "comboBoxForm" : "dropDownForm";
+    }
+    if (kind == "listboxField") {
+        return "dropDownForm";
+    }
+    return kind;
+}
+// The names a check box or a radio button stores when it is on: the export value of each of its widgets.
+function exportValues(field) {
+    var values = [];
+    var widgets = typeof field.GetAllWidgets == "function" ? field.GetAllWidgets() : [];
+    for (var w = 0; w < widgets.length; w++) {
+        var exported = typeof widgets[w].GetExportValue == "function" ? widgets[w].GetExportValue() : null;
+        if (exported !== null && exported !== undefined && exported !== "" && values.indexOf(String(exported)) < 0) {
+            values.push(String(exported));
+        }
+    }
+    return values;
+}
+// The items of a list: an item stored with a display text is a pair of the value and the text.
+function listItems(field) {
+    var items = [];
+    var stored = typeof field.GetOptions == "function" ? field.GetOptions() : [];
+    for (var o = 0; o < stored.length; o++) {
+        var pair = stored[o] instanceof Array;
+        var itemValue = String(pair ? stored[o][0] : stored[o]);
+        items.push({ value: itemValue, label: pair && stored[o].length > 1 ? String(stored[o][1]) : itemValue });
+    }
+    return items;
+}
+function itemValues(items) {
+    var values = [];
+    for (var v = 0; v < items.length; v++) {
+        values.push(items[v].value);
+    }
+    return values;
+}
+function pdfValue(field) {
+    var stored = typeof field.GetValue == "function" ? field.GetValue() : null;
+    if (stored instanceof Array) {
+        return stored.join(",");
+    }
+    return stored === null || stored === undefined ? "" : String(stored);
+}
+var pdfFields = plainPdf && typeof doc.GetAllFields == "function" ? doc.GetAllFields() : [];
+var pdfData = [];
+var pdfMissing = [];
+for (var p = 0; p < pdfFields.length; p++) {
+    var pdfField = pdfFields[p];
+    var pdfKey = pdfField.GetFullName();
+    var pdfKind = pdfType(pdfField);
+    known[pdfKey] = true;
+    if (!isOfRole(pdfField)) {
+        continue;
+    }
+    ofRole[pdfKey] = true;
+    var choices = pdfKind == "checkBoxForm" || pdfKind == "radioButtonForm" ? exportValues(pdfField) : [];
+    var items = pdfKind == "comboBoxForm" || pdfKind == "dropDownForm" ? listItems(pdfField) : [];
+    var pdfInput = has(Argument, pdfKey) ? Argument[pdfKey] : undefined;
+    if (pdfInput !== undefined && pdfInput !== null) {
+        pdfInput = String(pdfInput);
+        if (typeof pdfField.IsReadOnly == "function" && pdfField.IsReadOnly() === true) {
+            unsupported.push(pdfKey);
+        } else if (pdfKind == "textForm") {
+            var limit = typeof pdfField.GetCharLimit == "function" ? pdfField.GetCharLimit() : 0;
+            if (typeof limit == "number" && limit > 0 && pdfInput.length > limit) {
+                invalid.push(pdfKey);
+            } else {
+                pdfField.SetValue(pdfInput);
+            }
+        } else if (pdfKind == "checkBoxForm") {
+            // a check box is on when it holds its export value; SetValue(true) leaves it as it was
+            if ((pdfInput == "true" && choices.length > 0) || pdfInput == "false") {
+                pdfField.SetValue(pdfInput == "true" ? choices[0] : "Off");
+            } else {
+                invalid.push(pdfKey);
+            }
+        } else if (pdfKind == "radioButtonForm") {
+            radioKeys[pdfKey] = true;
+            if (choices.indexOf(pdfInput) >= 0) {
+                pdfField.SetValue(pdfInput);
+                radioMatched[pdfKey] = true;
+            }
+        } else if (pdfKind == "comboBoxForm") {
+            pdfField.SetValue(pdfInput);
+        } else if (pdfKind == "dropDownForm") {
+            if (itemValues(items).indexOf(pdfInput) < 0) {
+                invalid.push(pdfKey);
+            } else {
+                pdfField.SetValue(pdfInput);
+            }
+        } else {
+            unsupported.push(pdfKey);
+        }
+    }
+    var current = pdfValue(pdfField);
+    var entry = null;
+    if (pdfKind == "textForm") {
+        entry = { key: pdfKey, tag: "", value: current, type: "text" };
+    } else if (pdfKind == "checkBoxForm") {
+        current = current !== "" && current != "Off";
+        entry = { key: pdfKey, tag: "", value: current, type: "checkBox", options: [true, false] };
+    } else if (pdfKind == "radioButtonForm") {
+        current = current == "Off" ? "" : current;
+        var radioOptions = [];
+        for (var r = 0; r < choices.length; r++) {
+            radioOptions.push({ value: choices[r], label: choices[r] });
+        }
+        entry = { key: pdfKey, tag: "", value: current, type: "radio", options: radioOptions };
+    } else if (pdfKind == "comboBoxForm" || pdfKind == "dropDownForm") {
+        entry = { key: pdfKey, tag: "", value: current, type: pdfKind == "comboBoxForm" ? "comboBox" : "dropDownList", options: items };
+    }
+    if (entry !== null) {
+        pdfData.push(entry);
+        if (typeof pdfField.IsRequired == "function" && pdfField.IsRequired() === true && (current === false || current === "")) {
+            pdfMissing.push(pdfKey);
+        }
+    }
+}
+
 var unknown = [];
 var foreign = [];
 for (var argumentKey in Argument) {
@@ -105,8 +242,9 @@ for (var radioKey in radioKeys) {
     }
 }
 
-// GetFormsData() gives the shape the editor posts on submission, read after the values are set.
-var formsData = doc.GetFormsData();
+// GetFormsData() gives the shape the editor posts on submission, read after the values are set. A plain PDF has no
+// such call: its field data were put together above.
+var formsData = plainPdf ? pdfData : doc.GetFormsData();
 var filled = {};
 for (var k = 0; k < formsData.length; k++) {
     var entry = formsData[k];
@@ -116,7 +254,7 @@ for (var k = 0; k < formsData.length; k++) {
     }
 }
 
-var missing = [];
+var missing = pdfMissing;
 for (var m = 0; m < forms.length; m++) {
     var requiredKey = forms[m].GetFormKey();
     if (has(ofRole, requiredKey) && forms[m].IsRequired() && !has(filled, requiredKey) && missing.indexOf(requiredKey) < 0) {
@@ -124,7 +262,7 @@ for (var m = 0; m < forms.length; m++) {
     }
 }
 
-var json = JSON.stringify({ formsdata: formsData, unknown: unknown, foreign: foreign, rolesUnsupported: rolesUnsupported, unsupported: unsupported, unmatched: unmatched, invalid: invalid, missing: missing });
+var json = JSON.stringify({ plainPdf: plainPdf, formsdata: formsData, unknown: unknown, foreign: foreign, rolesUnsupported: rolesUnsupported, unsupported: unsupported, unmatched: unmatched, invalid: invalid, missing: missing });
 
 // The result travels as a text file, so non-ASCII characters are escaped.
 var escaped = "";
@@ -142,7 +280,12 @@ for (var c = 0; c < json.length; c++) {
 }
 
 GlobalVariable["formsData"] = escaped;
-builder.SaveFile("pdf", "form.pdf");
+// An ONLYOFFICE form is taken saved as a form: a PDF the builder saves reopens as a plain PDF, with no form fields left
+// to fill or read, so the server converts this file into a PDF form. A plain PDF is taken saved as a PDF, which keeps
+// its fields. The service runs a builder call as a command of its own, never inside a branch of the script, so both
+// are saved and plainPdf tells the server which one to take.
+builder.SaveFile("docxf", "form.docxf");
+builder.SaveFile("pdf", "filled.pdf");
 builder.CloseFile();
 
 builder.CreateFile("docx");

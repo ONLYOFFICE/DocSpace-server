@@ -148,6 +148,7 @@ global using ExampleTabs = ASC.Api.Documentation.ExampleTabs;
 global using FileSecurity = ASC.Files.Core.Security.FileSecurity;
 global using FilesSettings = ASC.Web.Files.Classes.FilesSettings;
 global using FilesSettingsHelper = ASC.Web.Files.Classes.FilesSettingsHelper;
+global using FormFieldType = ASC.Files.Core.ApiModels.ResponseDto.FormFieldType;
 global using FormRole = ASC.Files.Core.Core.Entries.FormRole;
 global using GoogleApiException = Google.GoogleApiException;
 global using GoogleRequestError = Google.Apis.Requests.RequestError;

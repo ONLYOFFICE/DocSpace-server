@@ -61,6 +61,8 @@ public class DocumentBuilderFormFiller(
     IDistributedLockProvider distributedLockProvider)
 {
     private const string ScriptName = "FillFormFields.docbuilder";
+    private const string FilledFormFileName = "form.docxf";
+    private const string FilledPdfFileName = "filled.pdf";
     private const string FormFileName = "form.pdf";
     private const string FormsDataFileName = "formsdata.txt";
 
@@ -73,6 +75,13 @@ public class DocumentBuilderFormFiller(
     private static readonly TimeSpan _formsDataReadTimeout = TimeSpan.FromMinutes(1);
 
     private const string BuildFailureHint = "The document service could not fill the form: it may be damaged or not an ONLYOFFICE form";
+
+    private const string ListScriptName = "ListFormFields.docbuilder";
+    private const string FieldsFileName = "fields.txt";
+    private const string ListFailureHint = "The document service could not open the file: it may be damaged";
+
+    // the fields are listed while the request waits, so the build gets less time than a queued one
+    private static readonly TimeSpan _listFieldsTimeout = TimeSpan.FromMinutes(2);
 
     private const string SubmitSignReason = "Form submitted";
 
@@ -147,6 +156,177 @@ public class DocumentBuilderFormFiller(
         return target.Mode == FillMode.FillingRoom
             ? await FillDraftAsync(target, fields, sign, headers, heartbeat, cancellationToken)
             : await FillInPlaceAsync(target, fields, sign, headers, heartbeat, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists the fields of a PDF form as the fill takes their values, marks the ones that are the caller's, and tells
+    /// whether the caller can fill the form now. The form is read by the document builder while the call waits.
+    /// </summary>
+    public async Task<FormFieldsDto> GetFieldsAsync(int fileId, bool mine, CancellationToken cancellationToken)
+    {
+        if (authContext.CurrentAccount.ID == ASC.Core.Configuration.Constants.Guest.ID)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        var fileDao = daoFactory.GetFileDao<int>();
+        var folderDao = daoFactory.GetFolderDao<int>();
+
+        var file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
+
+        // first, so that a caller without the right learns nothing more about the file
+        if (!await fileSecurity.CanReadAsync(file))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFile);
+        }
+
+        if (!file.IsPdf)
+        {
+            throw new ArgumentException("Only the fields of a PDF form can be listed", nameof(fileId));
+        }
+
+        var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(file);
+        var room = roomId == 0 ? null : await folderDao.GetFolderAsync(roomId);
+
+        // the document service cannot open the encrypted content of a private room
+        if (room != null && DocSpaceHelper.LocatedInPrivateRoom(room))
+        {
+            throw new InvalidOperationException("The fields of a form in a private room cannot be listed");
+        }
+
+        var ownRoles = roomType == FolderType.VirtualDataRoom
+            ? DecideOwnRoles(await fileDao.GetFormRoles(file.Id).ToListAsync(cancellationToken), authContext.CurrentAccount.ID)
+            : null;
+
+        var list = await ReadFieldsAsync(file, cancellationToken);
+
+        var fields = new List<FormFieldDto>();
+        foreach (var entry in list.Fields ?? [])
+        {
+            var field = entry.Map();
+            field.Fillable = !entry.ReadOnly && IsFillable(field.Type);
+            field.Mine = IsOwn(field.Role, ownRoles);
+
+            if (!mine || field.Mine)
+            {
+                fields.Add(field);
+            }
+        }
+
+        return new FormFieldsDto
+        {
+            YourRoles = ownRoles?.Order(StringComparer.Ordinal).ToList(),
+            CanFill = await CanFillNowAsync(fileId),
+            Fields = fields
+        };
+    }
+
+    /// <summary>
+    /// The roles assigned to the user in a form of a virtual data room, or null when the form has no roles assigned
+    /// and every field is the user's.
+    /// </summary>
+    public static IReadOnlySet<string> DecideOwnRoles(IReadOnlyCollection<FormRole> roles, Guid userId)
+    {
+        if (roles is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        return roles.Where(r => r.UserId == userId).Select(r => r.RoleName).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// A field is the caller's when the form has no roles assigned, or when it belongs to a role of the caller; a field
+    /// of no role is then nobody's, as the fill of a role leaves it alone.
+    /// </summary>
+    public static bool IsOwn(string fieldRole, IReadOnlySet<string> ownRoles)
+    {
+        return ownRoles == null || (fieldRole != null && ownRoles.Contains(fieldRole));
+    }
+
+    /// <summary>
+    /// The kind of a field from the form type the document builder reports.
+    /// </summary>
+    public static FormFieldType ToFieldType(string builderType)
+    {
+        return builderType switch
+        {
+            "textForm" => FormFieldType.Text,
+            "complexForm" => FormFieldType.Complex,
+            "checkBoxForm" => FormFieldType.CheckBox,
+            "radioButtonForm" => FormFieldType.RadioButton,
+            "comboBoxForm" => FormFieldType.ComboBox,
+            "dropDownForm" => FormFieldType.DropDown,
+            "dateForm" => FormFieldType.Date,
+            "pictureForm" => FormFieldType.Picture,
+            "signatureForm" => FormFieldType.Signature,
+            _ => FormFieldType.Other
+        };
+    }
+
+    /// <summary>
+    /// The kinds the fill script sets; it reports a picture, a signature and an unknown kind back instead.
+    /// </summary>
+    public static bool IsFillable(FormFieldType type)
+    {
+        return type is FormFieldType.Text or FormFieldType.Complex or FormFieldType.CheckBox or FormFieldType.RadioButton
+            or FormFieldType.ComboBox or FormFieldType.DropDown or FormFieldType.Date;
+    }
+
+    // the checks the fill makes before it is queued, so the answer matches what the fill call does now
+    private async Task<bool> CanFillNowAsync(int fileId)
+    {
+        try
+        {
+            await ResolveAsync(fileId, false);
+
+            return true;
+        }
+        catch (Exception e) when (e is SecurityException or InvalidOperationException or ArgumentException or ItemNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<FormFieldList> ReadFieldsAsync(File<int> file, CancellationToken cancellationToken)
+    {
+        var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource(ListScriptName)
+            ?? throw new InvalidOperationException($"{ListScriptName} template not found");
+
+        var sourceUrl = await scriptRunner.GetBuilderUrlAsync(daoFactory.GetFileDao<int>(), file);
+        var script = template.Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions));
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_listFieldsTimeout);
+
+        try
+        {
+            var urls = await scriptRunner.BuildAsync(script, null, () => Task.CompletedTask, deadline.Token, ListFailureHint);
+
+            if (!urls.TryGetValue(FieldsFileName, out var fieldsUrl))
+            {
+                throw new InvalidOperationException("The document service did not return the fields of the form");
+            }
+
+            return await ReadJsonAsync<FormFieldList>(fieldsUrl, deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The document service did not read the form within {_listFieldsTimeout.TotalMinutes} minutes");
+        }
+        catch (InvalidOperationException ex) when (IsUnreadableForm(ex))
+        {
+            throw new ArgumentException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>
+    /// Whether a failed build is the error -3 of the document service, which the builder gives for a PDF it cannot
+    /// open: the caller named a damaged file.
+    /// </summary>
+    public static bool IsUnreadableForm(Exception ex)
+    {
+        return ex is InvalidOperationException { InnerException.InnerException: DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert } };
     }
 
     /// <summary>
@@ -340,7 +520,9 @@ public class DocumentBuilderFormFiller(
     }
 
     /// <summary>
-    /// Runs the fill script over the file and checks what it reports. Answers with the filled form and its field data.
+    /// Runs the fill script over the file, checks what it reports and has the filled form converted into a PDF form; a
+    /// plain PDF, which has no ONLYOFFICE form layer, is taken as the script saved it. Answers with the filled form and
+    /// its field data.
     /// </summary>
     private async Task<(string FormUrl, string FormsDataUrl)> BuildAsync(File<int> source, string fields, string roleName, bool submit, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
     {
@@ -352,18 +534,84 @@ public class DocumentBuilderFormFiller(
             .Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions))
             .Replace("${roleName}", ToScriptString(roleName));
 
-        var urls = await scriptRunner.BuildAsync(script, fields, heartbeat, cancellationToken, BuildFailureHint, sign);
+        // the document service signs only a build that saves one PDF and nothing else, so the field data are read from
+        // an unsigned build and the filled form is signed by a second one
+        var urls = await scriptRunner.BuildAsync(script, fields, heartbeat, cancellationToken, BuildFailureHint);
 
-        if (!urls.TryGetValue(FormFileName, out var formUrl) || !urls.TryGetValue(FormsDataFileName, out var formsDataUrl))
+        if (!urls.TryGetValue(FormsDataFileName, out var formsDataUrl))
         {
             throw new InvalidOperationException("The document service did not return the filled form");
         }
 
-        CheckFilled(await ReadResultAsync(formsDataUrl, cancellationToken), submit);
+        var result = await ReadJsonAsync<FillResult>(formsDataUrl, cancellationToken);
+        CheckFilled(result, submit);
+
+        if (!urls.TryGetValue(GetFilledFileName(result.PlainPdf), out var filledUrl))
+        {
+            throw new InvalidOperationException("The document service did not return the filled form");
+        }
 
         await heartbeat();
 
+        // a plain PDF is filled as it is; an ONLYOFFICE form is converted back into a PDF form
+        var formUrl = result.PlainPdf
+            ? filledUrl
+            : await scriptRunner.ConvertToPdfFormAsync(await RepublishAsync(filledUrl, ".docxf", cancellationToken));
+
+        await heartbeat();
+
+        if (sign != null)
+        {
+            formUrl = await SignAsync(formUrl, sign, heartbeat, cancellationToken);
+        }
+
         return (formUrl, formsDataUrl);
+    }
+
+    /// <summary>
+    /// The file of the fill build that holds the filled form. The script saves both: a plain PDF keeps its fields only
+    /// in the PDF it saves, and an ONLYOFFICE form only in the form it saves for the conversion.
+    /// </summary>
+    public static string GetFilledFileName(bool plainPdf) => plainPdf ? FilledPdfFileName : FilledFormFileName;
+
+    /// <summary>
+    /// Has the document service sign the filled form: the form goes through the builder again, saved as the only file
+    /// of the build. Answers with the signed form.
+    /// </summary>
+    private async Task<string> SignAsync(string formUrl, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
+    {
+        var sourceUrl = await RepublishAsync(formUrl, ".pdf", cancellationToken);
+
+        var script = "builder.OpenFile(" + JsonSerializer.Serialize(sourceUrl, _scriptStringOptions) + ");\n" +
+                     "builder.SaveFile(\"pdf\", \"" + FormFileName + "\");\n" +
+                     "builder.CloseFile();\n";
+
+        var urls = await scriptRunner.BuildAsync(script, null, heartbeat, cancellationToken, BuildFailureHint, sign);
+
+        await heartbeat();
+
+        return urls.TryGetValue(FormFileName, out var signedUrl)
+            ? signedUrl
+            : throw new InvalidOperationException("The document service did not return the signed form");
+    }
+
+    /// <summary>
+    /// Copies a result of the document service to the portal temporary storage and answers with the address the
+    /// document service fetches it from. The service gives out its results at the address the portal called it by,
+    /// which it may not reach itself: from inside its container, "localhost" is not the service.
+    /// </summary>
+    private async Task<string> RepublishAsync(string url, string extension, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_formsDataReadTimeout);
+
+        var httpClient = httpClientFactory.CreateClient(GetHttpClientName(await filesLinkUtility.GetDocServiceSslVerificationAsync()));
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+
+        return await scriptRunner.GetBuilderUrlAsync(stream, extension);
     }
 
     // a form or a draft open in the editor would be submitted under the hands of whoever fills it there
@@ -388,7 +636,7 @@ public class DocumentBuilderFormFiller(
         var fileDao = daoFactory.GetFileDao<int>();
         var folderDao = daoFactory.GetFolderDao<int>();
 
-        var file = await fileDao.GetFileAsync(fileId).NotFoundIfNull("File not found");
+        var file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
         // first, so that a caller without the right learns nothing more about the file
         if (!await CanFillAsync(file))
@@ -432,7 +680,7 @@ public class DocumentBuilderFormFiller(
 
     private async Task<Folder<int>> GetRoomAsync(int roomId)
     {
-        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId).NotFoundIfNull("Folder not found");
+        var room = (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).NotFoundIfNull("Folder not found");
 
         // the document service cannot open the encrypted content of a private room
         if (DocSpaceHelper.LocatedInPrivateRoom(room))
@@ -445,7 +693,7 @@ public class DocumentBuilderFormFiller(
 
     private async Task<FormTarget> ResolveFillingRoomAsync(File<int> file, Folder<int> room)
     {
-        var parent = await daoFactory.GetFolderDao<int>().GetFolderAsync(file.ParentId).NotFoundIfNull("Folder not found");
+        var parent = (await daoFactory.GetFolderDao<int>().GetFolderAsync(file.ParentId)).NotFoundIfNull("Folder not found");
 
         switch (parent.FolderType)
         {
@@ -571,7 +819,7 @@ public class DocumentBuilderFormFiller(
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
-        var form = await fileDao.GetFileAsync(sourceId).NotFoundIfNull("File not found");
+        var form = (await fileDao.GetFileAsync(sourceId)).NotFoundIfNull("File not found");
         await CheckFillingStartedAsync(form);
 
         if (IsObsolete(await fileDao.GetProperties(draft.Id), form))
@@ -619,7 +867,8 @@ public class DocumentBuilderFormFiller(
         return (draft, folderIfNew != null);
     }
 
-    private async Task<FillResult> ReadResultAsync(string url, CancellationToken cancellationToken)
+    // reads a text file the builder saved, which holds one JSON object
+    private async Task<TResult> ReadJsonAsync<TResult>(string url, CancellationToken cancellationToken) where TResult : class
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_formsDataReadTimeout);
@@ -631,7 +880,7 @@ public class DocumentBuilderFormFiller(
 
         if (response.Content.Headers.ContentLength > MaxFormsDataLength)
         {
-            throw new InvalidOperationException("The field data of the filled form is too large");
+            throw new InvalidOperationException("The field data the document service returned is too large");
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
@@ -643,7 +892,7 @@ public class DocumentBuilderFormFiller(
         {
             if (limited.Length + read > MaxFormsDataLength)
             {
-                throw new InvalidOperationException("The field data of the filled form is too large");
+                throw new InvalidOperationException("The field data the document service returned is too large");
             }
 
             limited.Write(buffer, 0, read);
@@ -652,8 +901,8 @@ public class DocumentBuilderFormFiller(
         // the text file the builder saves may start with a byte order mark
         var text = Encoding.UTF8.GetString(limited.GetBuffer(), 0, (int)limited.Length).Trim().TrimStart('﻿');
 
-        return JsonSerializer.Deserialize<FillResult>(text, _resultOptions)
-            ?? throw new InvalidOperationException("The document service returned no field data for the filled form");
+        return JsonSerializer.Deserialize<TResult>(text, _resultOptions)
+            ?? throw new InvalidOperationException("The document service returned no field data");
     }
 
     /// <summary>
@@ -679,7 +928,7 @@ public class DocumentBuilderFormFiller(
 
         if (result.Unsupported is { Count: > 0 })
         {
-            throw new ArgumentException($"A picture or a signature cannot be filled this way: {Quote(result.Unsupported)}", "fields");
+            throw new ArgumentException($"A picture, a signature, a button or a read-only field cannot be filled this way: {Quote(result.Unsupported)}", "fields");
         }
 
         if (result.Unmatched is { Count: > 0 })
@@ -689,7 +938,7 @@ public class DocumentBuilderFormFiller(
 
         if (result.Invalid is { Count: > 0 })
         {
-            throw new ArgumentException($"A value does not fit its field: {Quote(result.Invalid)}. A check box takes true or false, a list one of its items, a date a valid date", "fields");
+            throw new ArgumentException($"A value does not fit its field: {Quote(result.Invalid)}. A check box takes true or false, a list one of its items, a date a valid date, a text no more characters than its limit", "fields");
         }
 
         if (submit && result.Missing is { Count: > 0 })
@@ -854,6 +1103,48 @@ public sealed class FillResult
     /// <summary>The form is filled by a role, and the document service tells no field's role.</summary>
     public bool RolesUnsupported { get; init; }
 
-    /// <summary>The keys whose value does not fit the field: a check box, a list or a date.</summary>
+    /// <summary>The keys whose value does not fit the field: a check box, a list, a date or a text over its limit.</summary>
     public List<string> Invalid { get; init; }
+
+    /// <summary>
+    /// The form opened as a plain PDF, with no ONLYOFFICE form layer: the PDF the script saved is the filled form, not
+    /// the form it saved for the conversion.
+    /// </summary>
+    public bool PlainPdf { get; init; }
+}
+
+/// <summary>
+/// What the field listing script reports.
+/// </summary>
+public sealed class FormFieldList
+{
+    /// <summary>
+    /// The PDF has no ONLYOFFICE form layer, as a PDF from another editor or a form signed on its final submission:
+    /// its fields are read as the PDF stores them, keyed by their full names.
+    /// </summary>
+    public bool PlainPdf { get; init; }
+
+    public List<FormFieldEntry> Fields { get; init; }
+}
+
+/// <summary>
+/// One field as the listing script reports it; <see cref="Type"/> is the form type of the document builder.
+/// </summary>
+public sealed class FormFieldEntry
+{
+    public string Key { get; init; }
+    public string Type { get; init; }
+    public string Role { get; init; }
+    public bool Required { get; init; }
+
+    /// <summary>A field of a plain PDF that the PDF marks read-only, which the fill script refuses to set.</summary>
+    public bool ReadOnly { get; init; }
+
+    public string Tip { get; init; }
+    public string Placeholder { get; init; }
+    public List<string> Options { get; init; }
+    public string Format { get; init; }
+    public int? MaxLength { get; init; }
+    public int? Parts { get; init; }
+    public string Value { get; init; }
 }

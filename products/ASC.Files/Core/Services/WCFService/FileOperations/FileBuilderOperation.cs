@@ -153,7 +153,10 @@ internal class FileBuilderOperation<T>(IServiceProvider serviceProvider, FileBui
     {
         if (!string.IsNullOrEmpty(_data.BaseUri))
         {
+            // two scoped instances: links built through the base one (external share links of a draft) are checked
+            // against the portal address of the other by the URL shortener
             serviceScope.ServiceProvider.GetRequiredService<CommonLinkUtility>().ServerUri = _data.BaseUri;
+            serviceScope.ServiceProvider.GetRequiredService<BaseCommonLinkUtility>().ServerUri = _data.BaseUri;
         }
 
         var runner = serviceScope.ServiceProvider.GetRequiredService<DocumentBuilderScriptRunner>();

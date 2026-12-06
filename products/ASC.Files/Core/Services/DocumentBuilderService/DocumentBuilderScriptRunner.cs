@@ -388,7 +388,7 @@ public class DocumentBuilderScriptRunner(
 
             if (!checkedFiles.TryGetValue(fileId, out var file))
             {
-                file = await fileDao.GetFileAsync(fileId).NotFoundIfNull("File not found");
+                file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
                 // the script can change what it opens, so read or fill-only access is not enough
                 if (!await fileSecurity.CanEditAsync(file))
@@ -437,9 +437,31 @@ public class DocumentBuilderScriptRunner(
     {
         await using var stream = await fileDao.GetFileStreamAsync(file);
 
-        var url = await pathProvider.GetTempUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+        return await GetBuilderUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+    }
+
+    /// <summary>
+    /// Publishes a content to the portal temporary storage, as for a file, and answers with the address the document
+    /// builder downloads it from.
+    /// </summary>
+    internal async Task<string> GetBuilderUrlAsync(Stream stream, string extension)
+    {
+        var url = await pathProvider.GetTempUrlAsync(stream, extension);
 
         return documentServiceConnector.ReplaceCommunityAddress(url);
+    }
+
+    /// <summary>
+    /// Converts a form the builder saved as docxf into a PDF form. A form the builder saves as PDF itself reopens as
+    /// a plain PDF, where a script finds no form fields to read or fill.
+    /// </summary>
+    internal async Task<string> ConvertToPdfFormAsync(string docxfUrl)
+    {
+        var (percent, url, _) = await documentServiceConnector.GetConvertedUriAsync(docxfUrl, "docxf", "pdf", Guid.NewGuid().ToString(), null, null, null, null, null, false, true);
+
+        return percent >= 100 && !string.IsNullOrEmpty(url)
+            ? url
+            : throw new InvalidOperationException("The document service did not convert the filled form");
     }
 
     /// <summary>
@@ -581,7 +603,7 @@ public class DocumentBuilderScriptRunner(
     // the checks the save runs, so a file that cannot be replaced is refused before the build
     private async Task<File<int>> GetEditableFileAsync(int fileId)
     {
-        var file = await daoFactory.GetFileDao<int>().GetFileAsync(fileId).NotFoundIfNull("File not found");
+        var file = (await daoFactory.GetFileDao<int>().GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
         if (!await fileSecurity.CanEditAsync(file))
         {
@@ -613,7 +635,7 @@ public class DocumentBuilderScriptRunner(
 
     private async Task<Folder<int>> GetWritableFolderAsync(int folderId)
     {
-        var folder = await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId).NotFoundIfNull("Folder not found");
+        var folder = (await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId)).NotFoundIfNull("Folder not found");
 
         if (DocSpaceHelper.IsRoomsSectionRoot(folder.FolderType) || !await fileSecurity.CanCreateAsync(folder))
         {
