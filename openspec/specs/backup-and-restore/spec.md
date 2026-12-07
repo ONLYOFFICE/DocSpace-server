@@ -600,8 +600,8 @@ the archives, audit the deletion and answer true even when there was none.
 The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
 run time (period and hour in the portal time zone, counted from the last run) has passed, unless
 the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
-a paid session is opened only when the backup service is on. When the backup is not allowed, the
-schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
+a paid session is opened only when the backup service is on. When the quota or the payment refuses
+the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
 #### Scenario: Scheduled run on a Business portal
 

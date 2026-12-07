@@ -2087,7 +2087,10 @@ public static class AccountingHttpClientExtension
         // can neither open a session for it nor buy it, whatever its balance is.
         if (response.StatusCode == HttpStatusCode.BadRequest && GetProblemCode(content) == ServiceNotFoundCode)
         {
-            return new AccountingServiceNotFoundException($"The service is not available: {detail}");
+            // Without a reason in the answer, the body itself is not shown to the caller.
+            return detail == content
+                ? new AccountingServiceNotFoundException()
+                : new AccountingServiceNotFoundException($"The service is not available: {detail}");
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing

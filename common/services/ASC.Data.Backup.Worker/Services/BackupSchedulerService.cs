@@ -42,7 +42,6 @@ using ASC.Web.Core.PublicResources;
 
 using Polly;
 using Polly.Registry;
-using Polly.Retry;
 
 namespace ASC.Data.Backup.Services;
 
@@ -166,11 +165,19 @@ public sealed class BackupSchedulerService(
             {
                 // The paid backup service is switched off in the accounting service, which the portal cannot change.
                 // The schedule is kept and this run is skipped: the next one is tried at its own time.
-                logger.WarningBackupServiceNotAvailable(schedule.TenantId, ex.Message);
+                logger.WarningBackupServiceNotAvailable(schedule.TenantId, ex);
 
-                schedule.LastBackupTime = DateTime.UtcNow;
+                try
+                {
+                    schedule.LastBackupTime = DateTime.UtcNow;
 
-                await backupRepository.SaveBackupScheduleAsync(schedule);
+                    await backupRepository.SaveBackupScheduleAsync(schedule);
+                }
+                catch (Exception error)
+                {
+                    // A schedule that cannot be saved does not end the pass for the portals after it.
+                    logger.ErrorBackups(error);
+                }
             }
             catch (Exception error)
             {
@@ -194,16 +201,7 @@ public static class BackupSchedulerServiceExtension
     {
         services.AddResiliencePipeline<string, Session>(BackupSchedulerService.ResiliencePipelineName, pipelineBuilder =>
         {
-            pipelineBuilder.AddRetry(new RetryStrategyOptions<Session>
-            {
-                MaxRetryAttempts = 3,
-                Delay = TimeSpan.FromSeconds(1),
-                BackoffType = DelayBackoffType.Exponential,
-                // A service the accounting service does not sell now stays so for the next seconds too.
-                ShouldHandle = new PredicateBuilder<Session>()
-                    .Handle<Exception>(exception => exception is not AccountingServiceNotFoundException)
-                    .HandleResult(result => result == null)
-            });
+            pipelineBuilder.AddRetry(BackupSchedulerRetry.CreateOptions());
         });
     }
 }

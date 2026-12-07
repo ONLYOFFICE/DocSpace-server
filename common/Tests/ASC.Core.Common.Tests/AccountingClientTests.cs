@@ -341,6 +341,18 @@ public class AccountingClientTests
             .Which.Message.Should().Be("The service is not available: Service account 'backup' not found");
     }
 
+    [Fact]
+    public async Task BadRequestWithServiceNotFoundCodeAndNoReason_DoesNotShowTheBody()
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"status":400,"instance":"/customer/portal-1/session","code":"service_not_found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingServiceNotFoundException>())
+            .Which.Message.Should().Be("The service is not available");
+    }
+
     [Theory]
     [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found"}""")]
     [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found","code":"bad_request"}""")]

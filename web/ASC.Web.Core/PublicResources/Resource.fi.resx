@@ -166,7 +166,7 @@
     <value>Vektorisaatio</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
-    <value>Hyvitys</value>
+    <value>Palautus</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Saldon latuas</value>
