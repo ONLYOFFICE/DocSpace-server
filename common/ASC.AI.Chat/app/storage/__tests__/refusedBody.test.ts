@@ -43,7 +43,8 @@ import {
   getFolderInfo,
   getMyDocumentsFolderId,
 } from "../docspaceFilesApi.js";
-import { addWebPlugin, getSelf, getSelfId } from "../docspacePeopleApi.js";
+import { addWebPlugin, getSelf, getSelfId, pluginInstallScope } from "../docspacePeopleApi.js";
+import { selfDto } from "../../__tests__/fixtures/peopleApi.js";
 
 // A refused answer of the Files or People API is left with no unread body: a body nobody reads
 // keeps its connection out of the pool until the response is collected (ts-ai-style.md,
@@ -87,6 +88,24 @@ describe("a refused answer of the Files and People clients", () => {
 
     expect(refused.bodyUsed).toBe(true);
   });
+
+  // GET settings (SettingsController.GetPortalSettings) is read for every caller but a Guest.
+  it.each([403, 404, 500])(
+    "pluginInstallScope leaves no unread body of the portal's settings behind a %i",
+    async (status) => {
+      const refused = new Response("<html>refused</html>", { status });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) =>
+          url.endsWith("/people/@self") ? Response.json(selfDto()) : refused,
+        ),
+      );
+
+      await pluginInstallScope().catch((e: unknown) => e);
+
+      expect(refused.bodyUsed).toBe(true);
+    },
+  );
 
   it("does not let a body that fails hide the status of the refusal", async () => {
     const body = new ReadableStream<Uint8Array>({

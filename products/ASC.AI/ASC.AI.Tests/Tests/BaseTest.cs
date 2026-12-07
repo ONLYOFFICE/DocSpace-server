@@ -247,6 +247,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
+    protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 
     /// <summary>
     /// The profile input a public create takes: an OpenAI-compatible provider on the stub, which the chat service
