@@ -286,6 +286,27 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         return this;
     }
 
+    /// <summary>
+    /// Points the CSP block of the router's own conf.d copy (<see cref="NginxConfiguration.ConfigureOpenResty"/> with
+    /// cspFromRedis) at this run's Redis: the published port, with localhost swapped for host.docker.internal, as the
+    /// editors reach it. The router waits for Redis, so the address is known when its start command runs. Called
+    /// before <see cref="AddRedis"/>, it throws: the router's start would otherwise stop on the empty address.
+    /// </summary>
+    public ConnectionStringManager WithCspRedis(IResourceBuilder<ContainerResource> router)
+    {
+        if (RedisResource == null)
+        {
+            throw new InvalidOperationException("The router's CSP block needs Redis: call AddRedis before WithCspRedis.");
+        }
+
+        router
+            .WithEnvironment(NginxConfiguration.CspRedisHostVariable, () => SubstituteLocalhost(Redis?.Host) ?? string.Empty)
+            .WithEnvironment(NginxConfiguration.CspRedisPortVariable, () => Redis?.Port ?? string.Empty)
+            .WaitFor(RedisResource);
+
+        return this;
+    }
+
     public ConnectionStringManager AddOpenTelemetryCollector()
     {
         var configPath = Path.Combine(basePath, "server", "common", "ASC.AppHost", "Configuration", "otel-collector-config.yaml");

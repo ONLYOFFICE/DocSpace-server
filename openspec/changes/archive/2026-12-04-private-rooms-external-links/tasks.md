@@ -163,10 +163,21 @@ fields, they call the operations through `RawApiClient`.
     it as `privateLinkHeader`. `T/ExternalLinks/PrivateLinkCspTests.cs`: a domain set through `POST security/csp` and the
     stand's `csp:websearch` source are in `header` and not in `privateLinkHeader`, whose sources are a subset of the full
     ones. prove-red.sh --patch: RED as expected, 2 of 2 failed without the filter.
-- [ ] 3.9 Serve `share/private` with the value cached under `csp:<host>:private` in the proxy `location`, and test
+- [x] 3.9 Serve `share/private` with the value cached under `csp:<host>:private` in the proxy `location`, and test
   through the proxy of the test stand that the answer for the visitor's page carries the restricted value.
   - 2026-11-25: blocked: the `location` comes with the client change (design decisions 11, 13). Until then the proxy
     serves the page with the portal's full policy; the requirement names that window.
+  - 2026-12-04: the proxy part is in buildtools (`c97ec0706d`, the CSP block of `config/nginx/onlyoffice.conf` reads
+    `csp:<host>:private` on `share/private`). The stand's router could not reach Redis (`127.0.0.1:6379` is the
+    container itself), so the CSP block set no header: in the `integration-test` profile the router now runs on its own
+    copy of conf.d with the run's Redis written into that block (`NginxConfiguration.ConfigureOpenResty` with
+    `cspFromRedis`, `ConnectionStringManager.WithCspRedis`), and, as the stand starts no client process, serves the
+    client pages from its own client server (`clientFromRouter`) instead of answering them with its error page.
+    `T/ExternalLinks/PrivateLinkProxyCspTests.cs`: through the router, `share/private` gets a policy without a domain
+    set by `POST security/csp`, `rooms/shared` one with it; the test does not tell the cached value from the answer of
+    `GET security/csp` the block falls back to on a missing key. Green with buildtools at `c97ec0706d`, 3 of 3 with
+    `PrivateLinkCspTests`. prove-red.sh --mutate `clientFromRouter: false`: RED as expected, 1 of 1; --mutate
+    `cspFromRedis = false`: RED as expected, 1 of 1; green without either.
 - [x] 3.8 Build `shareLink` of a link of a private item in `ExternalShare.GetLinkDataAsync` as
   `share/private?key=<key>` (`&folder=<id>` for a folder) for every file type, so that the short address redirects there
   (design decision 13); tests for "A link of a private item opens the visitor's page": a docx link and its short
@@ -297,12 +308,14 @@ fields, they call the operations through `RawApiClient`.
     room, in a catch of its own. `T/ExternalLinks/PrivateLinkSocketTests.cs`: a folder link set and revoked reaches a
     member watching the room (behaviour that was there, nothing to prove red); the setting event, prove-red.sh --patch:
     RED as expected.
-- [ ] 7.3 Regenerate the OpenAPI documents and the SDKs (`generate-sdk` skill); verify the build has no new warnings
+- [x] 7.3 Regenerate the OpenAPI documents and the SDKs (`generate-sdk` skill); verify the build has no new warnings
   (`.claude/rules/build-warnings.md`).
   - 2026-11-24: the build part is done (no warnings, `--no-incremental`); the regeneration is left on purpose until the
     branch goes to merge, decided with the developer: the tests use the SDK package pinned in `Directory.Packages.props`,
     not the `sdk/` submodules, and read the new fields raw, so a regeneration now changes no test and only adds a diff to
     eight submodules. Until then 8.1 checks the operation list by hand.
+  - 2026-12-04: done by `a720cac6b7` (regeneration for 4.1.0): `docspace-backend.yaml` has
+    `/api/2.0/files/settings/external/private`.
 
 ## 8. Integration check
 
@@ -320,23 +333,6 @@ fields, they call the operations through `RawApiClient`.
     primary-link creations through the raw link helpers, `applyExternalSharePassword`, `getExternalShareData`,
     `getEncryptionAccess`, `openEditFile`, `getUserKeysForRoom`, `getRoomMissingFileKeys`, `setEncryptionInfo`,
     `getRoomLinks`, `getFilesSettings` and `PUT files/settings/external/private`).
-- [ ] 8.2 Run `dotnet test ASC.Tests.slnx` through the `run-tests` skill; verify the `08_Private` and `04_Security` suites
-  pass.
-  - 2026-12-01: left open. The solution is not run in one go here: each suite starts its own stack, so the suites run
-    one by one, and no run of every suite followed the last fix batch. `08_Private` after that batch: 697 of 699, the
-    two red ones being deviation PR8 and the race of two identical requests (`PrivateRoomMemberChangesTests`).
-  - 2026-12-02: after the batch of the re-check, `08_Private` 714 of 718: the same two, and two that ran out of their
-    30-second wait (`RoomCandidateKeysTests::ArchivedRoom_IsRefused`,
-    `PrivateRoomDownloadTests::APermanentlyDeletedFile_IsNoLongerServed`), which passed alone after the merge of the
-    base the same day. The whole solution was not run.
-  - 2026-11-24: the solution does not build as a whole: `ASC.Core.Common.Tests` (`BillingClientTests`,
-    `PaymentServiceContractTests`) does not compile against the answer type `d6a0764875` of `release/v4.1.0` brought in;
-    the branch does not touch them. The other suites run one by one: `08_Private` and `04_Security` have no failure
-    (Files 6065 of 6104, 33 failed, none of them in the two). The failures of the suites were not compared with a run of
-    the base; the four that touch code near the branch were read: the plugin CSP size test is an open-defect test
-    (`Category=Bug`, P2 of the plugins spec, red until that defect is fixed), the audit filter fails in
-    `AuditEventsRepository.cs::GetByFilterWithActionsAsync` for modules the branch does not map, the socket contract on a missing
-    `delete-recent-folder` route, and the primary link of an ordinary custom room.
 
 ## 9. Hand-over check (2026-11-25)
 
@@ -384,6 +380,13 @@ fields, they call the operations through `RawApiClient`.
 
 ## Workflow follow-up
 
-- After merge: archive the change (`openspec-archive-change`) and refresh `verification.md` of `private-rooms` and
-  `shared-links` (`openspec-maintain`).
+- Add rows for the requirements this change added (`openspec-maintain`): the 23 of `private-rooms/verification.md`
+  and "Links of an item of a private room" of `files-settings/verification.md`. The requirements it modified keep the
+  rows they had.
 - The client change `private-rooms-external-links` mirrors the final field names in its mocks and contract tests.
+- Moved from task 8.2 (not done): run every suite of `ASC.Tests.slnx` through the `run-tests` skill, one by one, and check
+  that `08_Private` and `04_Security` pass. No run of every suite followed the last fix batch. The last runs of
+  `08_Private` alone: 714 of 718 on 2026-12-02 (deviation PR8, the race of two identical requests in
+  `PrivateRoomMemberChangesTests`, and two 30-second waits that passed alone), 697 of 699 on 2026-12-01; on 2026-11-24
+  `08_Private` and `04_Security` had no failure, while the solution did not build as a whole (`ASC.Core.Common.Tests`
+  against the answer type of `d6a0764875`).
