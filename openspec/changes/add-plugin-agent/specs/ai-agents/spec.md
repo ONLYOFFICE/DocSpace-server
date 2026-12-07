@@ -361,10 +361,10 @@ For a caller who may install no plugin by then nothing SHALL be uploaded.
 - **WHEN** a DocSpace admin approves `install_plugin` for the package a task saved
 - **THEN** the upload has no `personal`, and the call returns `forCurrentUserOnly` false
 
-#### Scenario: Member no longer allowed when the call is approved
+#### Scenario: Member no longer allowed when the call runs
 
-- **WHEN** a user was offered the tools, the portal then limits its developer tools to admins, and the user approves `install_plugin`
-- **THEN** the call is not run, and nothing is uploaded
+- **WHEN** a user was offered the tools, and the portal limits its developer tools to admins before `install_plugin` runs
+- **THEN** the call returns that the user may not install plugins, and nothing is uploaded
 
 #### Scenario: Admin no longer allowed when the call runs
 
