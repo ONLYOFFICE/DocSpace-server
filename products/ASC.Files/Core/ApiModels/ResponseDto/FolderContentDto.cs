@@ -166,6 +166,7 @@ public class FolderContentDtoHelper(
         var pageFolders = folderItems.Entries.Append(folderItems.FolderInfo);
         var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(pageFolders);
         var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(pageFolders);
+        var vectorizationStatuses = await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
 
         await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
 
@@ -293,7 +294,7 @@ public class FolderContentDtoHelper(
         {
             return folderEntry switch
             {
-                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries),
+                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries, vectorizationStatuses),
                 Folder<string> fol2 => await folderWrapperHelper.GetAsync(fol2, currentUsersRecords, entriesOrder, contextFolder),
                 _ => null,
             };

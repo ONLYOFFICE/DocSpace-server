@@ -2816,6 +2816,29 @@ title, then id. A room of another type SHALL NOT carry the field.
 - **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
 - **THEN** a project with a model of its own carries its `profileId` with a null `name`
 
+### Requirement: Indexing state of a Knowledge room
+
+A Knowledge room SHALL carry `vectorizationStatus` in `getRoomsFolder` and `getRoomInfo`, taken over its files:
+`Failed` when the indexing of one failed, otherwise `InProgress` while one is indexed, otherwise `Completed`; null
+when no file is queued for indexing. A file taken out of the index SHALL NOT count. Another room type SHALL NOT
+carry the field. `update-folder` SHALL be sent for the room when `aiVectorizationStartTask` queues its files and
+when the indexing of one of them ends.
+
+#### Scenario: One file failed
+
+- **WHEN** a Knowledge room holds a file indexed, one being indexed and one whose indexing failed
+- **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`
+
+#### Scenario: Room without a queued file
+
+- **WHEN** no file of a Knowledge room is queued for indexing
+- **THEN** the room carries no `vectorizationStatus`
+
+#### Scenario: Indexing of an uploaded file ends
+
+- **WHEN** the owner watches the AI rooms section and uploads a file into a Knowledge room
+- **THEN** the owner receives `update-folder` for the room once the file's indexing ends
+
 ### Requirement: Listing the projects that use a room
 
 `getRoomProjects` SHALL answer one page of the AI projects a Knowledge or an Instructions room is linked to, each
