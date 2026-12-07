@@ -239,6 +239,50 @@ public class DocumentBuilderFormFillerTests
             .Completes.Should().Be(completes);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void FormRoleQueue_RoleSharedWithAnotherUserBeforeTheLastStep_IsFilledOnlyAfterThem(bool otherSubmitted, bool roleFilled)
+    {
+        var turn = FormRoleQueue.Decide([Role("A", 1, _other, otherSubmitted), Role("A", 1, _me), Role("B", 2, _other)], _me, null);
+
+        turn.RoleName.Should().Be("A");
+        turn.RoleFilled.Should().Be(roleFilled);
+        turn.Completes.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void FormRoleQueue_LastRoleSharedWithAnotherUser_IsFilledOnlyAfterThem(bool otherSubmitted, bool roleFilled)
+    {
+        FormRoleQueue.Decide([Role("B", 2, _other, otherSubmitted), Role("B", 2, _me)], _me, null)
+            .RoleFilled.Should().Be(roleFilled);
+    }
+
+    [Fact]
+    public void FormRoleQueue_NoRoles_FillsNoRole()
+    {
+        FormRoleQueue.Decide([], _me, null).RoleFilled.Should().BeFalse();
+    }
+
+    [Fact]
+    public void FormRoleQueue_Refused_FillsNoRole()
+    {
+        FormRoleQueue.Decide([Role("A", 1, _other), Role("B", 2, _me)], _me, null).RoleFilled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateFillScript_FillsEveryPlaceholderOfTheTemplate()
+    {
+        var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource("FillFormFields.docbuilder");
+
+        var script = DocumentBuilderFormFiller.CreateFillScript(template!, "http://ds/form.pdf", "A", true, true, false);
+
+        script.Should().NotContain("${");
+        script.Should().Contain("var roleFilled = true;").And.Contain("var completes = false;").And.Contain("var submit = true;");
+    }
+
     [Fact]
     public void FormRoleQueue_MyRoleWithTwoLaterSteps_PassesTheTurnToTheUsersOfTheNextOne()
     {
@@ -345,7 +389,7 @@ public class DocumentBuilderFormFillerTests
     [Fact]
     public void CheckUnchanged_SameVersionAndRole_IsAccepted()
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true, true, true);
 
         check.Should().NotThrow();
     }
@@ -355,7 +399,7 @@ public class DocumentBuilderFormFillerTests
     [InlineData(4)]
     public void CheckUnchanged_AnotherVersionSavedDuringTheBuild_IsRefused(int currentVersion)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, currentVersion, null, null, false, false);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, currentVersion, null, null, false, false, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("changed while it was being filled");
     }
@@ -366,7 +410,7 @@ public class DocumentBuilderFormFillerTests
     [InlineData(null, "Manager")]
     public void CheckUnchanged_TurnOfTheRolesMoved_IsRefused(string? builtRole, string? currentRole)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, builtRole, currentRole, false, false);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, builtRole, currentRole, false, false, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
     }
@@ -376,7 +420,17 @@ public class DocumentBuilderFormFillerTests
     [InlineData(false, true)]
     public void CheckUnchanged_SubmissionNoLongerCompletesOrNowCompletes_IsRefused(bool builtCompletes, bool currentCompletes)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", builtCompletes, currentCompletes);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true, builtCompletes, currentCompletes);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CheckUnchanged_SubmissionNoLongerFillsOrNowFillsItsRole_IsRefused(bool builtRoleFilled, bool currentRoleFilled)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", builtRoleFilled, currentRoleFilled, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
     }

@@ -432,7 +432,7 @@ public class DocumentBuilderFormFiller(
         {
             await CheckNotEditedAsync(draft);
 
-            var (formUrl, formsDataUrl) = await BuildAsync(draft, fields, null, submit, sign, heartbeat, cancellationToken);
+            var (formUrl, formsDataUrl) = await BuildAsync(draft, fields, null, false, submit, sign, heartbeat, cancellationToken);
 
             await using (await LockAndRecheckAsync(draft, null, submit))
             {
@@ -488,7 +488,7 @@ public class DocumentBuilderFormFiller(
 
         await CheckNotEditedAsync(form);
 
-        var (formUrl, formsDataUrl) = await BuildAsync(form, fields, target.RoleName, submit, target.Completes ? sign : null, heartbeat, cancellationToken);
+        var (formUrl, formsDataUrl) = await BuildAsync(form, fields, target.RoleName, target.RoleFilled, submit, target.Completes ? sign : null, heartbeat, cancellationToken);
 
         File<int> saved = null;
         File<int> submitted = null;
@@ -550,7 +550,7 @@ public class DocumentBuilderFormFiller(
             var fresh = await ResolveAsync(source.Id, submit);
             var current = fresh.Draft ?? fresh.Form;
 
-            CheckUnchanged(source.Version, current.Version, built?.RoleName, fresh.RoleName, built?.Completes ?? false, fresh.Completes);
+            CheckUnchanged(source.Version, current.Version, built?.RoleName, fresh.RoleName, built?.RoleFilled ?? false, fresh.RoleFilled, built?.Completes ?? false, fresh.Completes);
             await CheckNotEditedAsync(current);
 
             return new RecheckedTarget(handle, fresh);
@@ -565,17 +565,18 @@ public class DocumentBuilderFormFiller(
     public static string GetFillLockKey(int fileId) => fileId + "_fill";
 
     /// <summary>
-    /// Refuses a fill whose file got another version during the build, whose role is no longer the one to fill, or
-    /// whose submission now completes the form or no longer does: the build signed only a completing one.
+    /// Refuses a fill whose file got another version during the build, whose role is no longer the one to fill, whose
+    /// submission now fills its role or no longer does (the build marked the role filled only for the last user of it),
+    /// or whose submission now completes the form or no longer does: the build signed only a completing one.
     /// </summary>
-    public static void CheckUnchanged(int builtVersion, int currentVersion, string builtRole, string currentRole, bool builtCompletes, bool currentCompletes)
+    public static void CheckUnchanged(int builtVersion, int currentVersion, string builtRole, string currentRole, bool builtRoleFilled, bool currentRoleFilled, bool builtCompletes, bool currentCompletes)
     {
         if (builtVersion != currentVersion)
         {
             throw new InvalidOperationException("The form was changed while it was being filled: fill it again");
         }
 
-        if (!string.Equals(builtRole, currentRole, StringComparison.Ordinal) || builtCompletes != currentCompletes)
+        if (!string.Equals(builtRole, currentRole, StringComparison.Ordinal) || builtRoleFilled != currentRoleFilled || builtCompletes != currentCompletes)
         {
             throw new InvalidOperationException("The turn of the roles changed while the form was being filled: fill it again");
         }
@@ -595,20 +596,17 @@ public class DocumentBuilderFormFiller(
     /// <summary>
     /// Runs the fill script over the file and checks what it reports. The script saves an ONLYOFFICE form as a PDF form,
     /// a submitted one with roles marked filled (every role when the submission completes the form, otherwise the role
-    /// that submits), and a plain PDF as a PDF. Answers with the filled form and its field data.
+    /// that submits once <paramref name="roleFilled"/>: no other user of that role is left to submit), and a plain PDF
+    /// as a PDF. Answers with the filled form and its field data.
     /// </summary>
-    private async Task<(string FormUrl, string FormsDataUrl)> BuildAsync(File<int> source, string fields, string roleName, bool submit, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
+    private async Task<(string FormUrl, string FormsDataUrl)> BuildAsync(File<int> source, string fields, string roleName, bool roleFilled, bool submit, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
     {
         var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource(ScriptName)
             ?? throw new InvalidOperationException($"{ScriptName} template not found");
 
         var sourceUrl = await scriptRunner.GetBuilderUrlAsync(daoFactory.GetFileDao<int>(), source);
-        var script = template
-            .Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions))
-            .Replace("${roleName}", ToScriptString(roleName))
-            .Replace("${submit}", submit ? "true" : "false")
-            // only the submission that completes the form is signed
-            .Replace("${completes}", sign != null ? "true" : "false");
+        // only the submission that completes the form is signed
+        var script = CreateFillScript(template, sourceUrl, roleName, roleFilled, submit, sign != null);
 
         // the document service signs only a build that saves one PDF and nothing else, so the field data are read from
         // an unsigned build and the filled form is signed by a second one
@@ -638,6 +636,31 @@ public class DocumentBuilderFormFiller(
     }
 
     /// <summary>
+    /// The fill script of one build: the template with the address of the form, the role that fills it, whether its
+    /// submission fills that role and whether it completes the form.
+    /// </summary>
+    public static string CreateFillScript(string template, string sourceUrl, string roleName, bool roleFilled, bool submit, bool completes)
+    {
+        return template
+            .Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions))
+            .Replace("${roleName}", ToScriptString(roleName))
+            .Replace("${roleFilled}", roleFilled ? "true" : "false")
+            .Replace("${submit}", submit ? "true" : "false")
+            .Replace("${completes}", completes ? "true" : "false");
+    }
+
+    /// <summary>
+    /// The script of the signing build: the filled form opened and saved again in <paramref name="format"/>, as the only
+    /// file of the build.
+    /// </summary>
+    public static string CreateResaveScript(string sourceUrl, string format)
+    {
+        return "builder.OpenFile(" + JsonSerializer.Serialize(sourceUrl, _scriptStringOptions) + ");\n" +
+               "builder.SaveFile(\"" + format + "\", \"" + FormFileName + "\");\n" +
+               "builder.CloseFile();\n";
+    }
+
+    /// <summary>
     /// The file of the fill build that holds the filled form. The script saves both: a plain PDF keeps its fields only
     /// in the PDF it saves, and an ONLYOFFICE form only in the PDF form it saves.
     /// </summary>
@@ -657,11 +680,7 @@ public class DocumentBuilderFormFiller(
     {
         var sourceUrl = await RepublishAsync(formUrl, ".pdf", cancellationToken);
 
-        var script = "builder.OpenFile(" + JsonSerializer.Serialize(sourceUrl, _scriptStringOptions) + ");\n" +
-                     "builder.SaveFile(\"" + format + "\", \"" + FormFileName + "\");\n" +
-                     "builder.CloseFile();\n";
-
-        var urls = await scriptRunner.BuildAsync(script, null, heartbeat, cancellationToken, BuildFailureHint, sign);
+        var urls = await scriptRunner.BuildAsync(CreateResaveScript(sourceUrl, format), null, heartbeat, cancellationToken, BuildFailureHint, sign);
 
         await heartbeat();
 
@@ -838,7 +857,7 @@ public class DocumentBuilderFormFiller(
             RoleTurnRefusal.Stopped => throw new InvalidOperationException("Filling of the form has been stopped"),
             RoleTurnRefusal.Completed => throw new ArgumentException("The form has been filled out already", "fileId"),
             RoleTurnRefusal.NotYourTurn => throw new SecurityException("It is not the turn of a role of yours to fill the form"),
-            _ => new FormTarget(FillMode.VirtualDataRoom, file, null, room, decision.RoleName, decision.Completes)
+            _ => new FormTarget(FillMode.VirtualDataRoom, file, null, room, decision.RoleName, decision.RoleFilled, decision.Completes)
         };
     }
 
@@ -1042,7 +1061,7 @@ public class DocumentBuilderFormFiller(
     // where a file lies, as a caller has read it already: its room and, in a virtual data room, the roles of the form
     private sealed record FormPlace(int RoomId, FolderType RoomType, Folder<int> Room, List<FormRole> Roles);
 
-    private sealed record FormTarget(FillMode Mode, File<int> Form, File<int> Draft, Folder<int> Room, string RoleName = null, bool Completes = false);
+    private sealed record FormTarget(FillMode Mode, File<int> Form, File<int> Draft, Folder<int> Room, string RoleName = null, bool RoleFilled = false, bool Completes = false);
 
     private sealed record RecheckedTarget(IDistributedLockHandle Handle, FormTarget Target) : IAsyncDisposable
     {

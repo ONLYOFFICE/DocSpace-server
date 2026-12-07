@@ -118,4 +118,10 @@ public sealed record FormRoleTurn(RoleTurnRefusal Refusal, FormRole Role, int Ne
     public string RoleName => Role?.RoleName;
 
     public bool Completes => Role != null && NextSequence == Complete;
+
+    /// <summary>
+    /// Whether the submission fills the caller's role: every other user of that role at that step has submitted. A role
+    /// shared with a user who has not submitted yet stays open for them.
+    /// </summary>
+    public bool RoleFilled => Role != null && NextSequence != NoNext;
 }

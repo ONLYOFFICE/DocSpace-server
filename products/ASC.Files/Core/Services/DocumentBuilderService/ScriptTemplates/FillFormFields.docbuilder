@@ -10,9 +10,11 @@ builder.OpenFile(${sourceFileUrl});
 // A PDF without the ONLYOFFICE form layer (a PDF from another editor) opens as a plain PDF: its fields are filled as
 // the PDF stores them, keyed by their full names, and the field data are put together in the shape the editor posts.
 // A submission marks roles filled in the form, which a form saved as "form" needs to be saved right: the one that
-// completes the form marks every role, the submission of one role of a virtual data room only that role, so that the
-// next role finds the form as it would after a submission in the editor.
+// completes the form marks every role, the submission of one role of a virtual data room only that role, and only once
+// roleFilled says no other user of the role is left to submit: a role shared with a user who has not submitted yet stays
+// open for them.
 var role = ${roleName};
+var roleFilled = ${roleFilled};
 var submit = ${submit};
 var completes = ${completes};
 var doc = Api.GetDocument();
@@ -286,7 +288,7 @@ for (var c = 0; c < json.length; c++) {
 
 if (submit && !plainPdf && typeof doc.GetFormRoles == "function") {
     var formRoles = doc.GetFormRoles();
-    var roleNames = completes ? formRoles.GetAllRoles() : role !== null ? [role] : [];
+    var roleNames = completes ? formRoles.GetAllRoles() : role !== null && roleFilled ? [role] : [];
     for (var n = 0; n < roleNames.length; n++) {
         formRoles.SetRoleFilled(roleNames[n], true);
     }
