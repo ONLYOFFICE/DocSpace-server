@@ -34,33 +34,30 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// <see cref="PrivateTitleMask"/> takes the titles of a private room out of an audit event and leaves everything around
-/// them. Bug 85753: a title of three or more characters was replaced inside any text, so a short title cut into a user
-/// id ("...aaf4Private roomac2e2") or a name; now an end of the title that is a word character is not taken where it
-/// touches another word character.
+/// <see cref="PrivateTitleMask"/> takes the titles of a private room out of an audit event as the audit trail shows it.
+/// Bug 85753: a change of the mask left a title in place where it touched a letter, a digit or a character outside the
+/// BMP, so an external link named with an emoji glued to the room title, or a Chinese title inside a longer run of
+/// characters, showed the title to administrators outside the room. The change was reverted: a title of three or more
+/// characters is taken wherever it stands.
 /// </summary>
 public class PrivateTitleMaskTests
 {
     private const string Neutral = "Encrypted room";
 
+    // A Chinese title and the same title followed by the word "link" with no space, as Chinese text is written.
+    private const string ChineseTitle = "\u7814\u7A76\u8BA1\u5212";
+    private const string ChineseLink = "\u94FE\u63A5";
+
     [Theory]
-    // a part of a word, a name or an id: glued on both sides, on the right only, on the left only
-    [InlineData("rjo", "Added user: Marjorie Blanda", "Added user: Marjorie Blanda")]
-    [InlineData("Mar", "Added user: Marjorie Blanda", "Added user: Marjorie Blanda")]
-    [InlineData("rie", "Added user: Marjorie Blanda", "Added user: Marjorie Blanda")]
-    [InlineData("4ea", "d8a18d9a-b32a-44ae-a3c4-aaf4ea5ac2e2", "d8a18d9a-b32a-44ae-a3c4-aaf4ea5ac2e2")]
-    // a combining mark (a name in NFD) and a half of a character outside the BMP continue a word
-    [InlineData("Rene", "Added user: Rene\u0301 Blanda", "Added user: Rene\u0301 Blanda")]
-    [InlineData("abc", "\U00020000abc", "\U00020000abc")]
-    [InlineData("\U0001D504bc", "x\U0001D504bc", "x\U0001D504bc")]
-    // a title that stands as a word of its own is taken, also inside a name or an id
-    [InlineData("Ann", "Added user: Ann Smith", $"Added user: {Neutral} Smith")]
-    [InlineData("b32a", "d8a18d9a-b32a-44ae", $"d8a18d9a-{Neutral}-44ae")]
+    // glued to an emoji outside the BMP, on either side
+    [InlineData("Plan", "\U0001F517Plan", $"\U0001F517{Neutral}")]
+    [InlineData("Plan", "Plan\U0001F525 link", $"{Neutral}\U0001F525 link")]
+    // glued to a letter: a longer word, and a language written without spaces
+    [InlineData("Plan", "Plans link", $"{Neutral}s link")]
+    [InlineData(ChineseTitle, ChineseTitle + ChineseLink, Neutral + ChineseLink)]
+    // a word of its own
     [InlineData("Plan B", "Room Plan B archived", $"Room {Neutral} archived")]
-    // an end that is not a word character takes its neighbour as it is
-    [InlineData("#ab", "x#ab y", $"x{Neutral} y")]
-    [InlineData("Plan!", "Plan!s", $"{Neutral}s")]
-    public void TitleOfThreeOrMore_IsTakenOnlyWhereItsWordEndsTouchNoWordCharacter(string title, string part, string expected)
+    public void TitleOfThreeOrMore_IsTakenWhereverItStands(string title, string part, string expected)
     {
         Mask(part, title).Should().Be(expected);
     }

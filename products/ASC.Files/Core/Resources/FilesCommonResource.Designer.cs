@@ -853,7 +853,7 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A public room, a form filling room, or an AI agent cannot be private.
+        ///   Looks up a localized string similar to A public room, a form filling room, or an AI agent cannot be encrypted.
         /// </summary>
         public static string ErrorMessage_PrivateRoomTypeNotSupported {
             get {

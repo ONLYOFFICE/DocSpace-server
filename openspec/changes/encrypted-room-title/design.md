@@ -15,8 +15,7 @@ that name the room type are resource strings with translations in 29 cultures. S
 - One term, "Encrypted room", in the server texts users read that name the room type (the audit trail, letters and
   pushes, error messages of Files), in English and in each server culture that translates the text, worded as the web
   client words it in that language.
-- The audit mask stops cutting a title out of a longer word: user ids, names and other words stay whole, except a word
-  that is the title itself.
+- The audit mask keeps hiding a title wherever it stands, also glued to other characters.
 
 **Non-Goals:**
 
@@ -38,22 +37,17 @@ that name the room type are resource strings with translations in 29 cultures. S
    and the letters would keep "private" in 29 languages after the English fix.
 3. **Key events name the key, not the room.** "Encryption key {0} created / updated / deleted": the key belongs to the
    user, and "Encrypted room encryption key" repeats itself. The client calls them "Encryption keys".
-4. **Mask: a title cannot be glued to a word character.** A word character is a letter, a combining mark, a digit or a
-   half of a surrogate pair (a character outside the BMP). For a title of three or more characters, the pattern requires
-   that the character before it is not a word character when the title starts with one, and the same after it when the
-   title ends with one. Titles shorter than three characters keep their rule (a whole item of a list). The JSON fields of
-   the event keep being replaced whole. Alternative, protecting only GUIDs: a title inside a user's name ("ann" in
-   "Joanna") would still be cut, against "Names of users stay".
+4. **Mask unchanged.** A first version required that a title of three or more characters was not glued to a word
+   character (a letter, a combining mark, a digit or a half of a surrogate pair), to keep user ids and names whole. Texts
+   the event does not list among its titles, such as an external link's name, then showed the room title where an emoji
+   outside the BMP touched it, and in Chinese or Japanese text, which has no spaces between words. It was reverted: a
+   mask that hides too much spoils a user id, one that hides too little shows the title. A fix for the ids and names has
+   to know which parts of an event hold them (deviations PR12).
 
 ## Risks / Trade-offs
 
-- [A title glued to letters in another text is no longer hidden there, e.g. "Plan" inside "Plans2026"] → The texts of
-  a private-room event that carry such text are the folder titles, which are hidden themselves (longest first), and file
-  titles, which a private room generates and which say nothing. A title still disappears wherever it stands as a word.
-- [Texts not listed among the titles may carry one glued to other letters] → An external link's title or a tag's name
-  that holds the room title as a part of a longer word ("Plan" in "Plans link") was masked there before and is shown
-  whole now. Those texts are written by the members themselves; where the title stands in them as a word, it is still
-  masked.
+- [A title of three or more characters is still cut out of a user id or a name that holds it] → Known defect, kept
+  in `openspec/deviations.md` (PR12) for a fix of its own.
 - [Translation picked in the wrong grammatical form] → Each culture's replacement is reviewed against the client's
   sentence-level strings for that language; the tests check only English.
 - [Existing events read differently] → Intended: the mask runs on read, so old events also say "Encrypted room". Nothing

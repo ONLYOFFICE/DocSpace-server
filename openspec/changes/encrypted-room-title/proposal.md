@@ -7,7 +7,8 @@ room", "Encrypted rooms"), but the server still says "Private room" in the texts
 error messages. So the audit trail
 names every encrypted room "Rooms: Private room" (bug 85753). The same bug's screenshot also shows a second defect: the
 title mask of the audit trail replaced a three-character room title inside a recipient's user id
-(`…-351d336cPrivate roomb`), although the requirement says names of users stay.
+(`…-351d336cPrivate roomb`), although the requirement says names of users stay. That defect is not fixed here (see
+"Title mask" below).
 
 ## What Changes
 
@@ -17,14 +18,16 @@ title mask of the audit trail replaced a three-character room title inside a rec
   and pushes of Files.
 - The audit texts of the user's key events (`setKeys`, `replaceKey`, `deleteKeys`) read "Encryption key {0}
   created / updated / deleted" instead of "Private room encryption key {0} …", matching the client's "Encryption keys".
-- The nine error messages of Files that name the room type (inviting a group, creating from a template, a third-party
-  folder, an action only for such a room, the archived and owned rooms of an account, passing them on, the portal switch)
-  say "encrypted room(s)".
+- The ten error messages of Files that name the room type (inviting a group, creating from a template, a third-party
+  folder, an action only for such a room, a room type that cannot be encrypted, the archived and owned rooms of an
+  account, passing them on, the portal switch) say "encrypted room(s)" or "encrypted".
 - Every one of these texts that has translations gets the new term in all 29 server cultures, from the client's own
-  terms in each language. Seven of the nine error messages have no translation in any culture and change in English only.
-- The audit title mask replaces a title of three or more characters only where neither of its ends is glued to a
-  letter, a combining mark or a digit, so it no longer cuts into user ids, names or other words. A title that stands as a
-  word of its own is still replaced, also inside a name ("Ann" in "Ann Smith").
+  terms in each language. Eight of the ten error messages have no translation in any culture and change in English only.
+- Title mask: unchanged, it replaces a title of three or more characters wherever it stands. A first version of this
+  change left a title in place where it was glued to a letter, a digit or a character outside the BMP, to keep user ids
+  and names whole; it let an external link named with an emoji glued to the room title, or a Chinese title inside a
+  longer run of characters, show the title to administrators outside the room, and was reverted. The cut into user ids
+  and names stays a known defect (`openspec/deviations.md` PR12) for a fix of its own.
 - Not changed: the title of the legacy desktop `Privacy` folder (`FolderType.Privacy`, "Private Room"), which is a
   different feature; the API names (`private`, `PrivateRooms`, `files/@private`) and the stored events; the API
   documentation texts (the `[Description]` of the `PrivacyRoomKey*` members of `MessageAction`, enum and tag texts) and
@@ -62,6 +65,6 @@ None.
 
 - Resources: `AuditReportResource` (4 keys), `FilesPatternResource` and `WebstudioNotifyPatternResource` (1 key each),
   `FilesCommonResource` (the error messages that name the type), English and 29 cultures each.
-- Code: the title mask of `ASC.AuditTrail` (the matching rule); no API, DTO or schema change.
+- Code: none beyond the resources (the change of the title mask was reverted); no API, DTO or schema change.
 - Tests: the audit title tests, the private link audit test, the private room letter tests of the notify suite, and a
-  unit table of the mask (`PrivateTitleMaskTests`).
+  unit table of the mask (`PrivateTitleMaskTests`) that holds it to hiding a glued title.

@@ -675,7 +675,7 @@ Highest compatibility with docx, xlsx, pptx.</value>
     <value>{0} cannot take the encrypted rooms of this account. The recipient needs an encryption key and the keys of every encrypted file in those rooms</value>
   </data>
   <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
-    <value>A public room, a form filling room, or an AI agent cannot be private</value>
+    <value>A public room, a form filling room, or an AI agent cannot be encrypted</value>
   </data>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>An AI agent's instruction cannot be longer than {0} characters</value>

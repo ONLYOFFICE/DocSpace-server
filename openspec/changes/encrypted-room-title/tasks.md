@@ -62,6 +62,15 @@
   (`PrivateRoomTitleInLettersTests.cs::NeutralTitle_InEnglish_IsEncryptedRoom`) and narrow the texts of the change to what
   the mask does. Verify: the letter and audit classes green.
 
+## 6. Review fixes after merge
+
+- [x] 6.1 Revert the title mask to the base (review finding R1): undoes 3.1 and the rows of 5.1 that kept a glued title.
+  Remove the tests of 1.2 and 1.3, which assert the ids and names whole, until the defect has a bug number; record it
+  as PR12 in `openspec/deviations.md` and in the suspected defects of `private-rooms/verification.md`. Verify:
+  `PrivateTitleMaskTests.cs::TitleOfThreeOrMore_IsTakenWhereverItStands` green, and red against the reverted mask.
+- [x] 6.2 `FilesCommonResource.ErrorMessage_PrivateRoomTypeNotSupported` says "cannot be encrypted" (review finding R3;
+  English only, no culture translates it).
+
 ## Workflow follow-up
 
 - Archive the change after merge (`openspec-archive-change`), which folds the delta into `private-rooms/spec.md`.
