@@ -168,7 +168,7 @@ public class DocumentServiceTrackerHelper(
     FileTrackerHelper fileTracker,
     IHttpClientFactory clientFactory,
     IHttpContextAccessor httpContextAccessor,
-    WebhookManager webhookManager)
+    SavedFileAnnouncer savedFileAnnouncer)
 {
     public string GetCallbackUrl<T>(T fileId, int? tenantId = null)
     {
@@ -558,29 +558,9 @@ public class DocumentServiceTrackerHelper(
         }
 
         var isUserSubmit = forceSave && fileData.ForceSaveType == TrackerData.ForceSaveInitiator.UserSubmit;
-        var isFormSubmit = false;
-        if (isUserSubmit)
-        {
-            var fileProperties = await fileDao.GetProperties(fileId);
-            isFormSubmit = fileProperties?.FormFilling is { } ff
-                && !Equals(ff.OriginalFormId, default(T));
-        }
+        var isFormSubmit = isUserSubmit && await savedFileAnnouncer.IsFormSubmitAsync(fileId);
 
-        if (!isUserSubmit || isFormSubmit)
-        {
-            await filesMessageService.SendAsync(
-                isFormSubmit ? MessageAction.FormSubmit : MessageAction.UserFileUpdated,
-                file,
-                MessageInitiator.DocsService,
-                userName,
-                file.Title
-            );
-        }
-
-        await webhookManager.PublishAsync(
-            isUserSubmit ? WebhookTrigger.FormSubmit : WebhookTrigger.FileUpdated,
-            file
-        );
+        await savedFileAnnouncer.AnnounceAsync(file, isUserSubmit, isFormSubmit, userName);
 
         if (!forceSave)
         {

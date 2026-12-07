@@ -204,5 +204,5 @@ builder.CloseFile();
 
 builder.CreateFile("docx");
 Api.GetDocument().GetElement(0).AddText(GlobalVariable["fields"]);
-builder.SaveFile("txt", "fields.txt");
+builder.SaveFile("txt", "${tempFileName}");
 builder.CloseFile();

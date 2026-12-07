@@ -42,20 +42,8 @@ internal static partial class DocumentBuilderFormFillerLogger
     [LoggerMessage(LogLevel.Warning, "The fill-form draft {draftId} was not deleted")]
     public static partial void WarnDraftNotDeleted(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int draftId);
 
-    [LoggerMessage(LogLevel.Warning, "The submission of form {resultId} was not recorded in the audit trail")]
-    public static partial void WarnSubmissionNotAudited(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int resultId);
-
     [LoggerMessage(LogLevel.Warning, "The clients showing form {formId} were not told it was filled")]
     public static partial void WarnFormUpdateNotSent(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int formId);
-
-    [LoggerMessage(LogLevel.Warning, "The save of form {fileId} was not recorded in the audit trail")]
-    public static partial void WarnSaveNotAudited(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int fileId);
-
-    [LoggerMessage(LogLevel.Warning, "The save of form {fileId} was not sent to the webhooks")]
-    public static partial void WarnSaveWebhookNotSent(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int fileId);
-
-    [LoggerMessage(LogLevel.Warning, "The submission of form {resultId} was not sent to the webhooks")]
-    public static partial void WarnSubmissionWebhookNotSent(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int resultId);
 
     [LoggerMessage(LogLevel.Warning, "The document service did not list the fields of form {fileId}")]
     public static partial void WarnFieldsNotListed(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int fileId);

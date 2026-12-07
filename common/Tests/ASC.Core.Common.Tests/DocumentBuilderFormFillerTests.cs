@@ -175,75 +175,113 @@ public class DocumentBuilderFormFillerTests
         new() { RoleName = name, Sequence = sequence, UserId = user, Submitted = submitted };
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_NoRoles_FillsWithoutRoleAndCompletesNothing()
+    public void FormRoleQueue_NoRoles_FillsWithoutRoleAndCompletesNothing()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([], _me, null)
-            .Should().Be(new RoleTurn(RoleTurnRefusal.None, null, false));
+        FormRoleQueue.Decide([], _me, null)
+            .Should().BeEquivalentTo(new { Refusal = RoleTurnRefusal.None, RoleName = (string?)null, Completes = false, NextSequence = FormRoleTurn.NoNext });
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_Stopped_IsRefused()
+    public void FormRoleQueue_Stopped_IsRefused()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me)], _me, DateTime.UtcNow)
+        FormRoleQueue.Decide([Role("A", 1, _me)], _me, DateTime.UtcNow)
             .Refusal.Should().Be(RoleTurnRefusal.Stopped);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_StopDateMinValue_IsNotStopped()
+    public void FormRoleQueue_StopDateMinValue_IsNotStopped()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me)], _me, DateTime.MinValue)
+        FormRoleQueue.Decide([Role("A", 1, _me)], _me, DateTime.MinValue)
             .Refusal.Should().Be(RoleTurnRefusal.None);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_EveryRoleSubmitted_IsCompleted()
+    public void FormRoleQueue_EveryRoleSubmitted_IsCompleted()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _me, true), Role("B", 2, _other, true)], _me, null)
+        FormRoleQueue.Decide([Role("A", 1, _me, true), Role("B", 2, _other, true)], _me, null)
             .Refusal.Should().Be(RoleTurnRefusal.Completed);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_MyRoleAtALaterStep_IsNotMyTurn()
+    public void FormRoleQueue_MyRoleAtALaterStep_IsNotMyTurn()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other), Role("B", 2, _me)], _me, null)
+        FormRoleQueue.Decide([Role("A", 1, _other), Role("B", 2, _me)], _me, null)
             .Refusal.Should().Be(RoleTurnRefusal.NotYourTurn);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_NoRoleOfMine_IsNotMyTurn()
+    public void FormRoleQueue_NoRoleOfMine_IsNotMyTurn()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other)], _me, null)
+        FormRoleQueue.Decide([Role("A", 1, _other)], _me, null)
             .Refusal.Should().Be(RoleTurnRefusal.NotYourTurn);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_MyRoleAtTheStepWithARoleAfterIt_FillsWithoutCompleting()
+    public void FormRoleQueue_MyRoleAtTheStepWithARoleAfterIt_FillsWithoutCompleting()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _other), Role("A", 1, _me)], _me, null)
-            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "A", false));
+        FormRoleQueue.Decide([Role("B", 2, _other), Role("A", 1, _me)], _me, null)
+            .Should().BeEquivalentTo(new { Refusal = RoleTurnRefusal.None, RoleName = "A", Completes = false });
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_LastRole_Completes()
+    public void FormRoleQueue_LastRole_Completes()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("A", 1, _other, true), Role("B", 2, _me)], _me, null)
-            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "B", true));
+        FormRoleQueue.Decide([Role("A", 1, _other, true), Role("B", 2, _me)], _me, null)
+            .Should().BeEquivalentTo(new { Refusal = RoleTurnRefusal.None, RoleName = "B", Completes = true });
     }
 
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public void DecideVirtualDataRoomTurn_LastRoleSharedWithAnotherUser_CompletesOnlyAfterThem(bool otherSubmitted, bool completes)
+    public void FormRoleQueue_LastRoleSharedWithAnotherUser_CompletesOnlyAfterThem(bool otherSubmitted, bool completes)
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _other, otherSubmitted), Role("B", 2, _me)], _me, null)
+        FormRoleQueue.Decide([Role("B", 2, _other, otherSubmitted), Role("B", 2, _me)], _me, null)
             .Completes.Should().Be(completes);
     }
 
     [Fact]
-    public void DecideVirtualDataRoomTurn_TwoRolesOfMine_TakesTheEarlierOne()
+    public void FormRoleQueue_MyRoleWithTwoLaterSteps_PassesTheTurnToTheUsersOfTheNextOne()
     {
-        DocumentBuilderFormFiller.DecideVirtualDataRoomTurn([Role("B", 2, _me), Role("A", 1, _me)], _me, null)
-            .Should().Be(new RoleTurn(RoleTurnRefusal.None, "A", false));
+        var third = Guid.NewGuid();
+
+        var turn = FormRoleQueue.Decide([Role("C", 3, _other), Role("B", 2, third), Role("B", 2, _other), Role("A", 1, _me)], _me, null);
+
+        turn.NextSequence.Should().Be(2);
+        turn.NextUserIds.Should().BeEquivalentTo([third, _other]);
+        turn.Completes.Should().BeFalse();
+    }
+
+    [Fact]
+    public void FormRoleQueue_AnotherUserOfMyRoleNotSubmitted_PassesTheTurnToNobody()
+    {
+        var turn = FormRoleQueue.Decide([Role("A", 1, _other), Role("A", 1, _me), Role("B", 2, _other)], _me, null);
+
+        turn.RoleName.Should().Be("A");
+        turn.NextSequence.Should().Be(FormRoleTurn.NoNext);
+        turn.NextUserIds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void FormRoleQueue_Refused_HasNoRole()
+    {
+        FormRoleQueue.Decide([Role("A", 1, _other), Role("B", 2, _me)], _me, null)
+            .Should().BeEquivalentTo(new { Role = (FormRole?)null, Completes = false, NextSequence = FormRoleTurn.NoNext });
+    }
+
+    // the role the submission marks is the stored one, so that the editor's submission saves it
+    [Fact]
+    public void FormRoleQueue_Role_IsTheGivenInstance()
+    {
+        var mine = Role("A", 1, _me);
+
+        FormRoleQueue.Decide([mine, Role("B", 2, _other)], _me, null).Role.Should().BeSameAs(mine);
+    }
+
+    [Fact]
+    public void FormRoleQueue_TwoRolesOfMine_TakesTheEarlierOne()
+    {
+        FormRoleQueue.Decide([Role("B", 2, _me), Role("A", 1, _me)], _me, null)
+            .Should().BeEquivalentTo(new { Refusal = RoleTurnRefusal.None, RoleName = "A", Completes = false });
     }
     [Theory]
     [InlineData(true)]

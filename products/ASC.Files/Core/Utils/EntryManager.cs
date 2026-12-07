@@ -2634,121 +2634,72 @@ public class EntryManager(IDaoFactory daoFactory,
     private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream)
     {
         var allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
-
-        var currentStep = GetCurrentFillingStep(allRoles);
-        if (currentStep != -1)
+        if (allRoles.Count == 0)
         {
-            var properties = await fileDao.GetProperties(form.Id);
-            var formFilling = properties?.FormFilling;
-            var isFillingStoped = formFilling?.FillingStopedDate != null && !DateTime.MinValue.Equals(formFilling?.FillingStopedDate);
-            if (isFillingStoped)
-            {
-                throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
-            }
-
-            var myRole = GetCurrentUserRole(allRoles, securityContext.CurrentAccount.ID);
-            if (myRole != null && currentStep == myRole.Sequence)
-            {
-                myRole.Submitted = true;
-                myRole.SubmissionDate = DateTime.UtcNow;
-                await fileDao.ChangeUserFormRoleAsync(form.Id, myRole);
-            }
-            var (nextRoleSequence, nextRoleUserIds) = GetNextRoleUserIds(allRoles, myRole, securityContext.CurrentAccount.ID);
-
-            if (nextRoleSequence != -1)
-            {
-                var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
-                if (nextRoleSequence == 0)
-                {
-                    form.IsCompletedForm = true;
-
-                    if (stream.CanSeek)
-                    {
-                        form.ContentLength = stream.Length;
-                        await fileDao.SaveFormFileAsync(form, stream, false);
-                    }
-                    else
-                    {
-                        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-                        try
-                        {
-                            form.ContentLength = buffered.Length;
-                            await fileDao.SaveFormFileAsync(form, buffered, false);
-                        }
-                        finally
-                        {
-                            if (isNew)
-                            {
-                                await buffered.DisposeAsync();
-                            }
-                        }
-                    }
-                    await fileTracker.RemoveAsync(form.Id);
-                    await socketManager.StopEditAsync(form.Id);
-                    await webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form);
-                    await filesMessageService.SendAsync(MessageAction.FormCompletelyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction));
-                }
-                else if (nextRoleUserIds.Count != 0)
-                {
-                    await filesMessageService.SendAsync(MessageAction.FormPartiallyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, nextRoleUserIds,  typeof(YourTurnFormFillingNotifyAction));
-                }
-            }
+            return form;
         }
+
+        var properties = await fileDao.GetProperties(form.Id);
+        var turn = FormRoleQueue.Decide(allRoles, securityContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
+        if (turn.Refusal == RoleTurnRefusal.Stopped)
+        {
+            throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
+        }
+
+        // a submission out of turn, or of a completed form, changes no role
+        if (turn.Role == null)
+        {
+            return form;
+        }
+
+        turn.Role.Submitted = true;
+        turn.Role.SubmissionDate = DateTime.UtcNow;
+        await fileDao.ChangeUserFormRoleAsync(form.Id, turn.Role);
+
+        if (turn.NextSequence == FormRoleTurn.NoNext)
+        {
+            return form;
+        }
+
+        var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
+        if (turn.Completes)
+        {
+            form.IsCompletedForm = true;
+
+            if (stream.CanSeek)
+            {
+                form.ContentLength = stream.Length;
+                await fileDao.SaveFormFileAsync(form, stream, false);
+            }
+            else
+            {
+                var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
+                try
+                {
+                    form.ContentLength = buffered.Length;
+                    await fileDao.SaveFormFileAsync(form, buffered, false);
+                }
+                finally
+                {
+                    if (isNew)
+                    {
+                        await buffered.DisposeAsync();
+                    }
+                }
+            }
+            await fileTracker.RemoveAsync(form.Id);
+            await socketManager.StopEditAsync(form.Id);
+            await webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form);
+            await filesMessageService.SendAsync(MessageAction.FormCompletelyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
+            await notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction));
+        }
+        else if (turn.NextUserIds.Count != 0)
+        {
+            await filesMessageService.SendAsync(MessageAction.FormPartiallyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
+            await notifyClient.SendFormFillingEvent(room, form, turn.NextUserIds.ToList(), typeof(YourTurnFormFillingNotifyAction));
+        }
+
         return form;
-
-    }
-
-    private int GetCurrentFillingStep(List<FormRole> roles)
-    {
-        if (roles?.Count == 0)
-        {
-            return -1;
-        }
-
-        return roles?
-            .Where(r => !r.Submitted)
-            .Min(r => (int?)r.Sequence)
-            ?? 0;
-    }
-    private FormRole GetCurrentUserRole(List<FormRole> roles, Guid userId)
-    {
-        return roles?.FirstOrDefault(r => r.UserId == userId && !r.Submitted);
-    }
-
-    private (int, List<Guid>) GetNextRoleUserIds(List<FormRole> formRoles, FormRole currentRole, Guid userId)
-    {
-        if (formRoles == null || formRoles.Count == 0)
-        {
-            return (-1, []);
-        }
-
-        var allOthersSubmitted = formRoles
-            .Where(fr => fr.Sequence == currentRole.Sequence &&
-                        fr.RoleName == currentRole.RoleName &&
-                        fr.UserId != userId)
-            .All(fr => fr.Submitted);
-
-        if (!allOthersSubmitted)
-        {
-            return (-1, []);
-        }
-        var nextSequence = formRoles
-            .Where(fr => fr.Sequence > currentRole.Sequence)
-            .Select(fr => fr.Sequence)
-            .FirstOrDefault();
-
-        if (nextSequence == 0)
-        {
-            return (0, []);
-        }
-
-        return (nextSequence, formRoles
-            .Where(fr => fr.Sequence == nextSequence)
-            .Select(fr => fr.UserId)
-            .Distinct()
-            .ToList());
     }
 
     public async Task SetOriginsForRecentFileAsync<T>(File<T> file)

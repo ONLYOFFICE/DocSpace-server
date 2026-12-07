@@ -51,9 +51,9 @@ public class DocumentBuilderFormFiller(
     LockerManager lockerManager,
     FileTrackerHelper fileTracker,
     DocumentBuilderScriptRunner scriptRunner,
-    FilesMessageService filesMessageService,
+    FormFieldsExtractor formFieldsExtractor,
+    SavedFileAnnouncer savedFileAnnouncer,
     SocketManager socketManager,
-    WebhookManager webhookManager,
     UserManager userManager,
     DisplayUserSettingsHelper displayUserSettingsHelper,
     IHttpClientFactory httpClientFactory,
@@ -74,14 +74,11 @@ public class DocumentBuilderFormFiller(
     private const int MaxFieldsLength = 2 * 1024 * 1024;
     private const int MaxFields = 1000;
 
-    // the field data of a form is far smaller; the limit only bounds what an answer of the service can make us read
-    private const int MaxFormsDataLength = 16 * 1024 * 1024;
     private static readonly TimeSpan _formsDataReadTimeout = TimeSpan.FromMinutes(1);
 
     private const string BuildFailureHint = "The document service could not fill the form: it may be damaged or not an ONLYOFFICE form";
 
     private const string ListScriptName = "ListFormFields.docbuilder";
-    private const string FieldsFileName = "fields.txt";
     private const string ListFailureHint = "The document service could not open the file: it may be damaged";
 
     // the fields are listed while the request waits, so the build gets less time than a queued one
@@ -207,12 +204,11 @@ public class DocumentBuilderFormFiller(
         // the fields without them, as a script is refused such a file
         var withValues = await fileSecurity.CanCopyAsync(file) && !await DocSpaceHelper.IsConversionForbiddenAsync(file, daoFactory.GetCacheFolderDao<int>());
 
-        var ownRoles = roomType == FolderType.VirtualDataRoom
-            ? DecideOwnRoles(await fileDao.GetFormRoles(file.Id).ToListAsync(cancellationToken), authContext.CurrentAccount.ID)
-            : null;
+        var roles = roomType == FolderType.VirtualDataRoom ? await fileDao.GetFormRoles(file.Id).ToListAsync(cancellationToken) : null;
+        var ownRoles = roles != null ? DecideOwnRoles(roles, authContext.CurrentAccount.ID) : null;
 
         var list = await GetFieldListAsync(file, cancellationToken);
-        var target = await TryResolveAsync(fileId);
+        var target = await TryResolveAsync(file, new FormPlace(roomId, roomType, room, roles));
 
         var fields = new List<FormFieldDto>();
         foreach (var entry in list.Fields ?? [])
@@ -313,11 +309,11 @@ public class DocumentBuilderFormFiller(
     }
 
     // the checks a save makes before it is queued, so the answer matches what the fill call does now
-    private async Task<FormTarget> TryResolveAsync(int fileId)
+    private async Task<FormTarget> TryResolveAsync(File<int> file, FormPlace place)
     {
         try
         {
-            return await ResolveAsync(fileId, false);
+            return await ResolveAsync(file, false, place);
         }
         catch (Exception e) when (e is SecurityException or InvalidOperationException or ArgumentException or ItemNotFoundException)
         {
@@ -382,36 +378,23 @@ public class DocumentBuilderFormFiller(
 
     private async Task<FormFieldList> ReadFieldsAsync(File<int> file, CancellationToken cancellationToken)
     {
-        var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource(ListScriptName)
-            ?? throw new InvalidOperationException($"{ListScriptName} template not found");
-
-        var sourceUrl = await scriptRunner.GetBuilderUrlAsync(daoFactory.GetFileDao<int>(), file);
-        var script = template.Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions));
-
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(_listFieldsTimeout);
-
         try
         {
-            var urls = await scriptRunner.BuildAsync(script, null, () => Task.CompletedTask, deadline.Token, ListFailureHint);
+            var json = await formFieldsExtractor.ReadFileAsync(file, ListScriptName, _listFieldsTimeout, cancellationToken);
 
-            if (!urls.TryGetValue(FieldsFileName, out var fieldsUrl))
-            {
-                throw new InvalidOperationException("The document service did not return the fields of the form");
-            }
-
-            return await ReadJsonAsync<FormFieldList>(fieldsUrl, deadline.Token);
+            return JsonSerializer.Deserialize<FormFieldList>(json, _resultOptions)
+                ?? throw new InvalidOperationException("The document service returned no fields of the form");
         }
         catch (Exception ex) when (FormFieldsExtractor.IsFileError(ex))
         {
-            throw new ArgumentException(ex.Message, nameof(file), ex);
+            throw new ArgumentException(ex.Message + ". " + ListFailureHint, nameof(file), ex);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             // a timeout, an unreachable service or an answer that does not read says nothing about the caller's file
             logger.WarnFieldsNotListed(ex, file.Id);
 
-            throw new CustomHttpException(HttpStatusCode.BadGateway, deadline.IsCancellationRequested
+            throw new CustomHttpException(HttpStatusCode.BadGateway, ex is TimeoutException
                 ? $"The document service did not read the form within {_listFieldsTimeout.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes"
                 : "The document service could not read the form: try again later");
         }
@@ -479,7 +462,8 @@ public class DocumentBuilderFormFiller(
         if (!submit)
         {
             // the draft stays in "In progress", for the owner to go on with in the editor or to submit later
-            await AnnounceSavedAsync(result, headers);
+            await AnnounceUpdateAsync(result);
+            await savedFileAnnouncer.AnnounceAsync(result, false, false, await GetUserNameAsync(), headers);
 
             return result;
         }
@@ -487,7 +471,8 @@ public class DocumentBuilderFormFiller(
         // the editor drops the draft when its session closes after the submission; no session ends here
         await DeleteDraftAsync(draft, target.Form);
 
-        await AnnounceAsync(result, headers);
+        // a draft is always a copy of a form of the room
+        await savedFileAnnouncer.AnnounceAsync(result, true, true, await GetUserNameAsync(), headers);
 
         return result;
     }
@@ -533,19 +518,19 @@ public class DocumentBuilderFormFiller(
         var result = submitted ?? saved;
         logger.InformationFormFilled(form.Id, result.Id, submit);
 
+        await AnnounceUpdateAsync(result);
+
+        // the submission of the form itself writes no FormSubmit record: it has no original form, and the records of a
+        // virtual data room come from the submission itself
+        var userName = await GetUserNameAsync();
         if (saved != null)
         {
-            await AnnounceSavedAsync(saved, headers);
+            await savedFileAnnouncer.AnnounceAsync(saved, false, false, userName, headers);
         }
 
         if (submitted != null)
         {
-            if (saved == null)
-            {
-                await AnnounceUpdateAsync(submitted);
-            }
-
-            await PublishSubmitWebhookAsync(submitted);
+            await savedFileAnnouncer.AnnounceAsync(submitted, true, false, userName, headers);
         }
 
         return result;
@@ -703,35 +688,10 @@ public class DocumentBuilderFormFiller(
         response.EnsureSuccessStatusCode();
 
         await using var copy = tempStream.Create();
-        await CopyLimitedAsync(response, copy, limit, "The filled form the document service returned is too large", deadline.Token);
+        await DocumentBuilderScriptHelper.CopyLimitedAsync(response, copy, limit, "The filled form the document service returned is too large", deadline.Token);
         copy.Position = 0;
 
         return await scriptRunner.GetBuilderUrlAsync(copy, extension);
-    }
-
-    // a body of the document service, read under the caller's deadline and never past the limit
-    private static async Task CopyLimitedAsync(HttpResponseMessage response, Stream target, long limit, string tooLarge, CancellationToken cancellationToken)
-    {
-        if (response.Content.Headers.ContentLength > limit)
-        {
-            throw new InvalidOperationException(tooLarge);
-        }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-
-        var buffer = new byte[81920];
-        long copied = 0;
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            copied += read;
-            if (copied > limit)
-            {
-                throw new InvalidOperationException(tooLarge);
-            }
-
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-        }
     }
 
     // a form or a draft open in the editor would be submitted under the hands of whoever fills it there
@@ -753,11 +713,17 @@ public class DocumentBuilderFormFiller(
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var fileDao = daoFactory.GetFileDao<int>();
-        var folderDao = daoFactory.GetFolderDao<int>();
+        var file = (await daoFactory.GetFileDao<int>().GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
-        var file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
+        return await ResolveAsync(file, submit, null);
+    }
 
+    /// <summary>
+    /// <see cref="ResolveAsync(int, bool)"/> for a file already read; <paramref name="place"/>, when given, is where
+    /// the caller has found it, so that it is not read again.
+    /// </summary>
+    private async Task<FormTarget> ResolveAsync(File<int> file, bool submit, FormPlace place)
+    {
         // first, so that a caller without the right learns nothing more about the file
         if (!await CanFillAsync(file))
         {
@@ -766,7 +732,7 @@ public class DocumentBuilderFormFiller(
 
         if (!file.IsPdf)
         {
-            throw new ArgumentException("Only a PDF form can be filled", nameof(fileId));
+            throw new ArgumentException("Only a PDF form can be filled", "fileId");
         }
 
         if (file.RootFolderType == FolderType.TRASH)
@@ -774,16 +740,25 @@ public class DocumentBuilderFormFiller(
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
-        var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(file);
+        int roomId;
+        FolderType roomType;
+        if (place != null)
+        {
+            (roomId, roomType) = (place.RoomId, place.RoomType);
+        }
+        else
+        {
+            (roomId, _, roomType) = await daoFactory.GetFolderDao<int>().GetParentRoomInfoFromFileEntryAsync(file);
+        }
 
         CheckSubmittable(roomType, submit);
 
         return roomType switch
         {
-            FolderType.FillingFormsRoom => await ResolveFillingRoomAsync(file, await GetRoomAsync(roomId)),
-            FolderType.VirtualDataRoom => await ResolveVirtualDataRoomAsync(file, await GetRoomAsync(roomId)),
+            FolderType.FillingFormsRoom => await ResolveFillingRoomAsync(file, await GetRoomAsync(roomId, place?.Room)),
+            FolderType.VirtualDataRoom => await ResolveVirtualDataRoomAsync(file, await GetRoomAsync(roomId, place?.Room), place?.Roles),
             FolderType.USER => await ResolvePersonalAsync(file),
-            _ => throw new ArgumentException("Only a form in \"My documents\", a room for filling forms or a virtual data room can be filled this way", nameof(fileId))
+            _ => throw new ArgumentException("Only a form in \"My documents\", a room for filling forms or a virtual data room can be filled this way", "fileId")
         };
     }
 
@@ -798,9 +773,9 @@ public class DocumentBuilderFormFiller(
         return file.RootFolderType == FolderType.USER && file.CreateBy == authContext.CurrentAccount.ID && await fileSecurity.CanEditAsync(file);
     }
 
-    private async Task<Folder<int>> GetRoomAsync(int roomId)
+    private async Task<Folder<int>> GetRoomAsync(int roomId, Folder<int> known)
     {
-        var room = (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).NotFoundIfNull("Folder not found");
+        var room = known ?? (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).NotFoundIfNull("Folder not found");
 
         // the document service cannot open the encrypted content of a private room
         if (DocSpaceHelper.LocatedInPrivateRoom(room))
@@ -848,15 +823,15 @@ public class DocumentBuilderFormFiller(
     /// A form of a virtual data room is filled in the file itself. Once roles are assigned, only a member with a role
     /// whose turn it is fills it, as the editor lets them; without roles, whoever may fill it.
     /// </summary>
-    private async Task<FormTarget> ResolveVirtualDataRoomAsync(File<int> file, Folder<int> room)
+    private async Task<FormTarget> ResolveVirtualDataRoomAsync(File<int> file, Folder<int> room, List<FormRole> knownRoles)
     {
         await CheckFillableInPlaceAsync(file);
 
         var fileDao = daoFactory.GetFileDao<int>();
-        var roles = await fileDao.GetFormRoles(file.Id).ToListAsync();
+        var roles = knownRoles ?? await fileDao.GetFormRoles(file.Id).ToListAsync();
 
         var properties = await fileDao.GetProperties(file.Id);
-        var decision = DecideVirtualDataRoomTurn(roles, authContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
+        var decision = FormRoleQueue.Decide(roles, authContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
 
         return decision.Refusal switch
         {
@@ -865,45 +840,6 @@ public class DocumentBuilderFormFiller(
             RoleTurnRefusal.NotYourTurn => throw new SecurityException("It is not the turn of a role of yours to fill the form"),
             _ => new FormTarget(FillMode.VirtualDataRoom, file, null, room, decision.RoleName, decision.Completes)
         };
-    }
-
-    /// <summary>
-    /// Whose turn it is to fill a form of a virtual data room, decided as the editor's submission decides it. A form
-    /// without roles is filled by no role and its submission completes nothing. Otherwise the step is the lowest sequence
-    /// with a role not submitted, and the caller's first role not submitted has to be of that step. The submission
-    /// completes the form when every other user of the same role at that step has submitted and no role follows.
-    /// </summary>
-    public static RoleTurn DecideVirtualDataRoomTurn(IReadOnlyCollection<FormRole> roles, Guid userId, DateTime? fillingStopped)
-    {
-        if (roles is not { Count: > 0 })
-        {
-            return new RoleTurn(RoleTurnRefusal.None, null, false);
-        }
-
-        if (fillingStopped is { } stopped && stopped != DateTime.MinValue)
-        {
-            return new RoleTurn(RoleTurnRefusal.Stopped, null, false);
-        }
-
-        var pending = roles.Where(r => !r.Submitted).ToList();
-        if (pending.Count == 0)
-        {
-            return new RoleTurn(RoleTurnRefusal.Completed, null, false);
-        }
-
-        var step = pending.Min(r => r.Sequence);
-        var myRole = pending.Where(r => r.UserId == userId).MinBy(r => r.Sequence);
-        if (myRole == null || myRole.Sequence != step)
-        {
-            return new RoleTurn(RoleTurnRefusal.NotYourTurn, null, false);
-        }
-
-        var completes = roles
-            .Where(r => r.Sequence == myRole.Sequence && r.RoleName == myRole.RoleName && r.UserId != userId)
-            .All(r => r.Submitted)
-            && !roles.Any(r => r.Sequence > myRole.Sequence);
-
-        return new RoleTurn(RoleTurnRefusal.None, myRole.RoleName, completes);
     }
 
     private async Task CheckFillableInPlaceAsync(File<int> file)
@@ -993,16 +929,7 @@ public class DocumentBuilderFormFiller(
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_formsDataReadTimeout);
 
-        // the client the build itself goes through, so that an installation without SSL verification reads it too
-        var httpClient = httpClientFactory.CreateClient(GetHttpClientName(await filesLinkUtility.GetDocServiceSslVerificationAsync()));
-        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
-        response.EnsureSuccessStatusCode();
-
-        using var limited = new MemoryStream();
-        await CopyLimitedAsync(response, limited, MaxFormsDataLength, "The field data the document service returned is too large", deadline.Token);
-
-        // the text file the builder saves may start with a byte order mark
-        var text = Encoding.UTF8.GetString(limited.GetBuffer(), 0, (int)limited.Length).Trim().TrimStart('﻿');
+        var text = await formFieldsExtractor.ReadResultAsync(url, deadline.Token);
 
         return JsonSerializer.Deserialize<TResult>(text, _resultOptions)
             ?? throw new InvalidOperationException("The document service returned no field data");
@@ -1085,50 +1012,11 @@ public class DocumentBuilderFormFiller(
         }
     }
 
-    private async Task AnnounceAsync(File<int> submitted, IDictionary<string, StringValues> headers)
+    private async Task<string> GetUserNameAsync()
     {
-        try
-        {
-            var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
-            await filesMessageService.SendAsync(MessageAction.FormSubmit, submitted, headers, user.DisplayUserName(false, displayUserSettingsHelper), submitted.Title);
-        }
-        catch (Exception e)
-        {
-            logger.WarnSubmissionNotAudited(e, submitted.Id);
-        }
+        var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
 
-        try
-        {
-            await webhookManager.PublishAsync(WebhookTrigger.FormSubmit, submitted);
-        }
-        catch (Exception e)
-        {
-            logger.WarnSubmissionWebhookNotSent(e, submitted.Id);
-        }
-    }
-
-    // a save without a submission records what the editor's save and a builder script record
-    private async Task AnnounceSavedAsync(File<int> file, IDictionary<string, StringValues> headers)
-    {
-        await AnnounceUpdateAsync(file);
-
-        try
-        {
-            await filesMessageService.SendAsync(MessageAction.FileUpdated, file, headers, file.Title);
-        }
-        catch (Exception e)
-        {
-            logger.WarnSaveNotAudited(e, file.Id);
-        }
-
-        try
-        {
-            await webhookManager.PublishAsync(WebhookTrigger.FileUpdated, file);
-        }
-        catch (Exception e)
-        {
-            logger.WarnSaveWebhookNotSent(e, file.Id);
-        }
+        return user.DisplayUserName(false, displayUserSettingsHelper);
     }
 
     // no editor session tells the clients that show the file
@@ -1144,26 +1032,15 @@ public class DocumentBuilderFormFiller(
         }
     }
 
-    // the submission in "My documents" or a virtual data room writes no FormSubmit audit record: the form has no
-    // original form, and the records of a virtual data room come from the submission itself
-    private async Task PublishSubmitWebhookAsync(File<int> submitted)
-    {
-        try
-        {
-            await webhookManager.PublishAsync(WebhookTrigger.FormSubmit, submitted);
-        }
-        catch (Exception e)
-        {
-            logger.WarnSubmissionWebhookNotSent(e, submitted.Id);
-        }
-    }
-
     private enum FillMode
     {
         FillingRoom,
         Personal,
         VirtualDataRoom
     }
+
+    // where a file lies, as a caller has read it already: its room and, in a virtual data room, the roles of the form
+    private sealed record FormPlace(int RoomId, FolderType RoomType, Folder<int> Room, List<FormRole> Roles);
 
     private sealed record FormTarget(FillMode Mode, File<int> Form, File<int> Draft, Folder<int> Room, string RoleName = null, bool Completes = false);
 
@@ -1172,22 +1049,6 @@ public class DocumentBuilderFormFiller(
         public ValueTask DisposeAsync() => Handle.DisposeAsync();
     }
 }
-
-/// <summary>
-/// Why a caller cannot fill a form of a virtual data room now, or <see cref="None"/>.
-/// </summary>
-public enum RoleTurnRefusal
-{
-    None,
-    Stopped,
-    Completed,
-    NotYourTurn
-}
-
-/// <summary>
-/// Whose turn it is in a form of a virtual data room: the caller's role and whether its submission completes the form.
-/// </summary>
-public sealed record RoleTurn(RoleTurnRefusal Refusal, string RoleName, bool Completes);
 
 /// <summary>
 /// What the fill script reports back besides the field data: the keys it could not use and the required fields left
