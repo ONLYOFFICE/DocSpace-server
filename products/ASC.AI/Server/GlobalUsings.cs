@@ -145,4 +145,8 @@ global using Riok.Mapperly.Abstractions;
 
 global using ZiggyCreatures.Caching.Fusion;
 
+global using DisplayUserSettingsHelper = ASC.Web.Core.Users.DisplayUserSettingsHelper;
+global using DocumentBuilderFormFiller = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderFormFiller;
+global using FileSharing = ASC.Web.Files.Utils.FileSharing;
+global using FormRole = ASC.Files.Core.Core.Entries.FormRole;
 global using SecurityContext = ASC.Core.SecurityContext;
