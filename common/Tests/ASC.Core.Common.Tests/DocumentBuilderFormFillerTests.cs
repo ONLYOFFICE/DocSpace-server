@@ -401,16 +401,48 @@ public class DocumentBuilderFormFillerTests
         DocumentBuilderFormFiller.IsFillable(type).Should().Be(fillable);
     }
 
-    [Fact]
-    public void IsUnreadableForm_ErrorMinus3OfTheBuild_IsTheCallersFile_OtherFailuresAreNot()
+    [Theory]
+    [InlineData(FormFieldType.Text, false, "name", true)]
+    [InlineData(FormFieldType.Text, true, "name", false)]
+    [InlineData(FormFieldType.Picture, false, "photo", false)]
+    [InlineData(FormFieldType.Text, false, "", false)]
+    [InlineData(FormFieldType.Text, false, "  ", false)]
+    [InlineData(FormFieldType.Text, false, null, false)]
+    public void IsFillable_ReadOnlyOrBlankKeyOrUnsupportedKind_IsNotFillable(FormFieldType type, bool readOnly, string? key, bool expected)
     {
-        // the chain DocumentBuilderScriptRunner.BuildAsync throws over the error DocumentServiceConnector customizes
-        static Exception Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode code) =>
-            new InvalidOperationException("build failed", new Exception("document service", new ASC.Files.Core.Helpers.DocumentService.DocumentServiceException(code, "error")));
+        DocumentBuilderFormFiller.IsFillable(type, readOnly, key).Should().Be(expected);
+    }
 
-        DocumentBuilderFormFiller.IsUnreadableForm(Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.Convert)).Should().BeTrue();
-        DocumentBuilderFormFiller.IsUnreadableForm(Build(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.ConvertTimeout)).Should().BeFalse();
-        DocumentBuilderFormFiller.IsUnreadableForm(new InvalidOperationException("The document service did not return the fields of the form")).Should().BeFalse();
-        DocumentBuilderFormFiller.IsUnreadableForm(new TimeoutException("late", new Exception("x", new ASC.Files.Core.Helpers.DocumentService.DocumentServiceException(ASC.Files.Core.Helpers.DocumentService.DocumentServiceException.ErrorCode.Convert, "error")))).Should().BeFalse();
+    [Fact]
+    public void IsMine_RoleOfTheCallerHasTheTurn_OnlyThatRolesFieldsAreMine()
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal) { "Employee", "Accountant" };
+
+        DocumentBuilderFormFiller.IsMine("Employee", own, "Employee").Should().BeTrue();
+        DocumentBuilderFormFiller.IsMine("Accountant", own, "Employee").Should().BeFalse();
+        DocumentBuilderFormFiller.IsMine(null, own, "Employee").Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsMine_NoTurnOfTheCaller_EveryRoleOfTheCallerIsMine()
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal) { "Employee", "Accountant" };
+
+        DocumentBuilderFormFiller.IsMine("Accountant", own, null).Should().BeTrue();
+        DocumentBuilderFormFiller.IsMine("Manager", own, null).Should().BeFalse();
+        DocumentBuilderFormFiller.IsMine("Manager", null, null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void GetFieldsCacheKey_TenantVersionOrModificationDiffer_KeysDiffer()
+    {
+        var modified = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc);
+        var key = DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 2, modified);
+
+        key.Should().Contain("1formfields10");
+        DocumentBuilderFormFiller.GetFieldsCacheKey(2, 10, 2, modified).Should().NotBe(key);
+        DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 3, modified).Should().NotBe(key);
+        DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 2, modified.AddTicks(1)).Should().NotBe(key);
+        DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 2, modified).Should().Be(key);
     }
 }

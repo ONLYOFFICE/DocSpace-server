@@ -53,7 +53,7 @@ public class FormFieldDto
 
     /// <summary>
     /// True when a fill can set the field; false for a picture, a signature, a button, a kind the portal does not know,
-    /// and a field that a PDF from another editor marks read-only.
+    /// a field that a PDF from another editor marks read-only, and a field with a blank key.
     /// </summary>
     /// <example>true</example>
     public bool Fillable { get; set; }
@@ -66,8 +66,8 @@ public class FormFieldDto
     public string Role { get; set; }
 
     /// <summary>
-    /// True when the field is the caller's to fill: it belongs to a role of the caller, or the form is filled without
-    /// assigned roles.
+    /// True when the field is the caller's to fill: the form is filled without assigned roles, or the field belongs to
+    /// the caller's role whose turn it is. With no turn of the caller's roles, a field of any of them.
     /// </summary>
     /// <example>true</example>
     public bool Mine { get; set; }
@@ -118,7 +118,8 @@ public class FormFieldDto
 
     /// <summary>
     /// The value the field holds now: text as shown, a date in its display format, `true` or `false` for a check box,
-    /// the chosen name for a list or radio buttons. Null when the field is empty, and for a picture or a signature.
+    /// the chosen name for a list or radio buttons. Null when the field is empty, for a picture or a signature, and for
+    /// every field when the caller may not copy the file or its room puts a watermark on it.
     /// </summary>
     /// <example>Robert Brown</example>
     public string Value { get; set; }

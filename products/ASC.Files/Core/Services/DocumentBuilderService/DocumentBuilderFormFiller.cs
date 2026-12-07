@@ -58,7 +58,11 @@ public class DocumentBuilderFormFiller(
     DisplayUserSettingsHelper displayUserSettingsHelper,
     IHttpClientFactory httpClientFactory,
     FilesLinkUtility filesLinkUtility,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    IFusionCache fusionCache,
+    TenantManager tenantManager,
+    SetupInfo setupInfo,
+    TempStream tempStream)
 {
     private const string ScriptName = "FillFormFields.docbuilder";
     private const string FilledFormFileName = "form.docxf";
@@ -82,6 +86,10 @@ public class DocumentBuilderFormFiller(
 
     // the fields are listed while the request waits, so the build gets less time than a queued one
     private static readonly TimeSpan _listFieldsTimeout = TimeSpan.FromMinutes(2);
+
+    // the key holds the version and the modification time, so an entry is never older than the file; the duration only
+    // bounds how long the field values stay in the cache
+    private static readonly TimeSpan _fieldsCacheDuration = TimeSpan.FromMinutes(10);
 
     private const string SubmitSignReason = "Form submitted";
 
@@ -160,7 +168,8 @@ public class DocumentBuilderFormFiller(
 
     /// <summary>
     /// Lists the fields of a PDF form as the fill takes their values, marks the ones that are the caller's, and tells
-    /// whether the caller can fill the form now. The form is read by the document builder while the call waits.
+    /// whether the caller can fill the form now. The form is read by the document builder while the call waits, unless
+    /// the fields of the same version of the file were read a short while ago.
     /// </summary>
     public async Task<FormFieldsDto> GetFieldsAsync(int fileId, bool mine, CancellationToken cancellationToken)
     {
@@ -194,18 +203,28 @@ public class DocumentBuilderFormFiller(
             throw new InvalidOperationException("The fields of a form in a private room cannot be listed");
         }
 
+        // the values are the content of the file as text: a caller who may not copy it, or a room with a watermark, gets
+        // the fields without them, as a script is refused such a file
+        var withValues = await fileSecurity.CanCopyAsync(file) && !await DocSpaceHelper.IsConversionForbiddenAsync(file, daoFactory.GetCacheFolderDao<int>());
+
         var ownRoles = roomType == FolderType.VirtualDataRoom
             ? DecideOwnRoles(await fileDao.GetFormRoles(file.Id).ToListAsync(cancellationToken), authContext.CurrentAccount.ID)
             : null;
 
-        var list = await ReadFieldsAsync(file, cancellationToken);
+        var list = await GetFieldListAsync(file, cancellationToken);
+        var target = await TryResolveAsync(fileId);
 
         var fields = new List<FormFieldDto>();
         foreach (var entry in list.Fields ?? [])
         {
             var field = entry.Map();
-            field.Fillable = !entry.ReadOnly && IsFillable(field.Type);
-            field.Mine = IsOwn(field.Role, ownRoles);
+            field.Fillable = IsFillable(field.Type, entry.ReadOnly, field.Key);
+            field.Mine = IsMine(field.Role, ownRoles, target?.RoleName);
+
+            if (!withValues)
+            {
+                field.Value = null;
+            }
 
             if (!mine || field.Mine)
             {
@@ -216,7 +235,7 @@ public class DocumentBuilderFormFiller(
         return new FormFieldsDto
         {
             YourRoles = ownRoles?.Order(StringComparer.Ordinal).ToList(),
-            CanFill = await CanFillNowAsync(fileId),
+            CanFill = target != null && !(list.PlainPdf && target.RoleName != null),
             Fields = fields
         };
     }
@@ -273,19 +292,92 @@ public class DocumentBuilderFormFiller(
             or FormFieldType.ComboBox or FormFieldType.DropDown or FormFieldType.Date;
     }
 
-    // the checks the fill makes before it is queued, so the answer matches what the fill call does now
-    private async Task<bool> CanFillNowAsync(int fileId)
+    /// <summary>
+    /// Whether a fill can set the field: a kind the fill script sets, not marked read-only, and with a key the fill
+    /// takes.
+    /// </summary>
+    public static bool IsFillable(FormFieldType type, bool readOnly, string key)
+    {
+        return !readOnly && IsFillable(type) && !string.IsNullOrWhiteSpace(key);
+    }
+
+    /// <summary>
+    /// A field is the caller's to fill. While a role of the caller has the turn in a virtual data room, the fields of
+    /// that role only, as the fill takes no other; otherwise the fields of any role of the caller.
+    /// </summary>
+    public static bool IsMine(string fieldRole, IReadOnlySet<string> ownRoles, string turnRole)
+    {
+        return turnRole != null
+            ? string.Equals(fieldRole, turnRole, StringComparison.Ordinal)
+            : IsOwn(fieldRole, ownRoles);
+    }
+
+    // the checks a save makes before it is queued, so the answer matches what the fill call does now
+    private async Task<FormTarget> TryResolveAsync(int fileId)
     {
         try
         {
-            await ResolveAsync(fileId, false);
-
-            return true;
+            return await ResolveAsync(fileId, false);
         }
         catch (Exception e) when (e is SecurityException or InvalidOperationException or ArgumentException or ItemNotFoundException)
         {
-            return false;
+            return null;
         }
+    }
+
+    /// <summary>
+    /// The fields of the file as the listing script reads them, kept for a while by the version of the file. A read is
+    /// made under a lock per user, so that one user keeps at most one listing build busy at a time.
+    /// </summary>
+    private async Task<FormFieldList> GetFieldListAsync(File<int> file, CancellationToken cancellationToken)
+    {
+        var tenantId = tenantManager.GetCurrentTenantId();
+        var key = GetFieldsCacheKey(tenantId, file.Id, file.Version, file.ModifiedOn);
+
+        var cached = await fusionCache.TryGetAsync<FormFieldList>(key, token: cancellationToken);
+        if (cached.HasValue)
+        {
+            return cached.Value;
+        }
+
+        IDistributedLockHandle handle;
+        try
+        {
+            handle = await distributedLockProvider.TryAcquireFairLockAsync(GetFieldsLockKey(tenantId, authContext.CurrentAccount.ID), cancellationToken: cancellationToken);
+        }
+        catch (DistributedLockException)
+        {
+            throw new CustomHttpException(HttpStatusCode.TooManyRequests, "Another listing of form fields of yours is still running: try again later");
+        }
+
+        await using (handle)
+        {
+            // a listing of the same version that ran while this one waited
+            cached = await fusionCache.TryGetAsync<FormFieldList>(key, token: cancellationToken);
+            if (cached.HasValue)
+            {
+                return cached.Value;
+            }
+
+            var list = await ReadFieldsAsync(file, cancellationToken);
+            await fusionCache.SetAsync(key, list, _fieldsCacheDuration, token: cancellationToken);
+
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// The key of the fields of one version of a file. The modification time is part of it, since a version can be
+    /// replaced in place.
+    /// </summary>
+    public static string GetFieldsCacheKey(int tenantId, int fileId, int version, DateTime modifiedOn)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfields{fileId}-{version}-{modifiedOn.Ticks}");
+    }
+
+    public static string GetFieldsLockKey(int tenantId, Guid userId)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfields{userId}");
     }
 
     private async Task<FormFieldList> ReadFieldsAsync(File<int> file, CancellationToken cancellationToken)
@@ -310,23 +402,19 @@ public class DocumentBuilderFormFiller(
 
             return await ReadJsonAsync<FormFieldList>(fieldsUrl, deadline.Token);
         }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (FormFieldsExtractor.IsFileError(ex))
         {
-            throw new TimeoutException($"The document service did not read the form within {_listFieldsTimeout.TotalMinutes} minutes");
+            throw new ArgumentException(ex.Message, nameof(file), ex);
         }
-        catch (InvalidOperationException ex) when (IsUnreadableForm(ex))
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new ArgumentException(ex.Message, ex);
-        }
-    }
+            // a timeout, an unreachable service or an answer that does not read says nothing about the caller's file
+            logger.WarnFieldsNotListed(ex, file.Id);
 
-    /// <summary>
-    /// Whether a failed build is the error -3 of the document service, which the builder gives for a PDF it cannot
-    /// open: the caller named a damaged file.
-    /// </summary>
-    public static bool IsUnreadableForm(Exception ex)
-    {
-        return ex is InvalidOperationException { InnerException.InnerException: DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert } };
+            throw new CustomHttpException(HttpStatusCode.BadGateway, deadline.IsCancellationRequested
+                ? $"The document service did not read the form within {_listFieldsTimeout.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes"
+                : "The document service could not read the form: try again later");
+        }
     }
 
     /// <summary>
@@ -605,13 +693,43 @@ public class DocumentBuilderFormFiller(
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_formsDataReadTimeout);
 
+        // the filled form is saved as a file of the portal, so it cannot be larger than a file the portal takes
+        var limit = (await tenantManager.GetCurrentTenantQuotaAsync())?.MaxFileSize ?? setupInfo.AvailableFileSize;
+
         var httpClient = httpClientFactory.CreateClient(GetHttpClientName(await filesLinkUtility.GetDocServiceSslVerificationAsync()));
         using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
 
-        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+        await using var copy = tempStream.Create();
+        await CopyLimitedAsync(response, copy, limit, "The filled form the document service returned is too large", deadline.Token);
+        copy.Position = 0;
 
-        return await scriptRunner.GetBuilderUrlAsync(stream, extension);
+        return await scriptRunner.GetBuilderUrlAsync(copy, extension);
+    }
+
+    // a body of the document service, read under the caller's deadline and never past the limit
+    private static async Task CopyLimitedAsync(HttpResponseMessage response, Stream target, long limit, string tooLarge, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentLength > limit)
+        {
+            throw new InvalidOperationException(tooLarge);
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        var buffer = new byte[81920];
+        long copied = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            copied += read;
+            if (copied > limit)
+            {
+                throw new InvalidOperationException(tooLarge);
+            }
+
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
     }
 
     // a form or a draft open in the editor would be submitted under the hands of whoever fills it there
@@ -878,25 +996,8 @@ public class DocumentBuilderFormFiller(
         using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
 
-        if (response.Content.Headers.ContentLength > MaxFormsDataLength)
-        {
-            throw new InvalidOperationException("The field data the document service returned is too large");
-        }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
         using var limited = new MemoryStream();
-
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, deadline.Token)) > 0)
-        {
-            if (limited.Length + read > MaxFormsDataLength)
-            {
-                throw new InvalidOperationException("The field data the document service returned is too large");
-            }
-
-            limited.Write(buffer, 0, read);
-        }
+        await CopyLimitedAsync(response, limited, MaxFormsDataLength, "The field data the document service returned is too large", deadline.Token);
 
         // the text file the builder saves may start with a byte order mark
         var text = Encoding.UTF8.GetString(limited.GetBuffer(), 0, (int)limited.Length).Trim().TrimStart('﻿');

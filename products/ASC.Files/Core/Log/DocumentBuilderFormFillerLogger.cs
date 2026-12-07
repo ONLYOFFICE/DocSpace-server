@@ -56,4 +56,7 @@ internal static partial class DocumentBuilderFormFillerLogger
 
     [LoggerMessage(LogLevel.Warning, "The submission of form {resultId} was not sent to the webhooks")]
     public static partial void WarnSubmissionWebhookNotSent(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int resultId);
+
+    [LoggerMessage(LogLevel.Warning, "The document service did not list the fields of form {fileId}")]
+    public static partial void WarnFieldsNotListed(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int fileId);
 }
