@@ -65,7 +65,7 @@ public class DocumentBuilderFormFiller(
     TempStream tempStream)
 {
     private const string ScriptName = "FillFormFields.docbuilder";
-    private const string FilledFormFileName = "form.docxf";
+    private const string FilledFormFileName = "filledform.pdf";
     private const string FilledPdfFileName = "filled.pdf";
     private const string FormFileName = "form.pdf";
     private const string FormsDataFileName = "formsdata.txt";
@@ -608,9 +608,9 @@ public class DocumentBuilderFormFiller(
     }
 
     /// <summary>
-    /// Runs the fill script over the file, checks what it reports and has the filled form converted into a PDF form; a
-    /// plain PDF, which has no ONLYOFFICE form layer, is taken as the script saved it. Answers with the filled form and
-    /// its field data.
+    /// Runs the fill script over the file and checks what it reports. The script saves an ONLYOFFICE form as a PDF form,
+    /// a submitted one with roles marked filled (every role when the submission completes the form, otherwise the role
+    /// that submits), and a plain PDF as a PDF. Answers with the filled form and its field data.
     /// </summary>
     private async Task<(string FormUrl, string FormsDataUrl)> BuildAsync(File<int> source, string fields, string roleName, bool submit, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
     {
@@ -620,7 +620,10 @@ public class DocumentBuilderFormFiller(
         var sourceUrl = await scriptRunner.GetBuilderUrlAsync(daoFactory.GetFileDao<int>(), source);
         var script = template
             .Replace("${sourceFileUrl}", JsonSerializer.Serialize(sourceUrl, _scriptStringOptions))
-            .Replace("${roleName}", ToScriptString(roleName));
+            .Replace("${roleName}", ToScriptString(roleName))
+            .Replace("${submit}", submit ? "true" : "false")
+            // only the submission that completes the form is signed
+            .Replace("${completes}", sign != null ? "true" : "false");
 
         // the document service signs only a build that saves one PDF and nothing else, so the field data are read from
         // an unsigned build and the filled form is signed by a second one
@@ -634,23 +637,16 @@ public class DocumentBuilderFormFiller(
         var result = await ReadJsonAsync<FillResult>(formsDataUrl, cancellationToken);
         CheckFilled(result, submit);
 
-        if (!urls.TryGetValue(GetFilledFileName(result.PlainPdf), out var filledUrl))
+        if (!urls.TryGetValue(GetFilledFileName(result.PlainPdf), out var formUrl))
         {
             throw new InvalidOperationException("The document service did not return the filled form");
         }
 
         await heartbeat();
 
-        // a plain PDF is filled as it is; an ONLYOFFICE form is converted back into a PDF form
-        var formUrl = result.PlainPdf
-            ? filledUrl
-            : await scriptRunner.ConvertToPdfFormAsync(await RepublishAsync(filledUrl, ".docxf", cancellationToken));
-
-        await heartbeat();
-
         if (sign != null)
         {
-            formUrl = await SignAsync(formUrl, sign, heartbeat, cancellationToken);
+            formUrl = await SignAsync(formUrl, GetSaveFormat(result.PlainPdf), sign, heartbeat, cancellationToken);
         }
 
         return (formUrl, formsDataUrl);
@@ -658,20 +654,26 @@ public class DocumentBuilderFormFiller(
 
     /// <summary>
     /// The file of the fill build that holds the filled form. The script saves both: a plain PDF keeps its fields only
-    /// in the PDF it saves, and an ONLYOFFICE form only in the form it saves for the conversion.
+    /// in the PDF it saves, and an ONLYOFFICE form only in the PDF form it saves.
     /// </summary>
     public static string GetFilledFileName(bool plainPdf) => plainPdf ? FilledPdfFileName : FilledFormFileName;
 
     /// <summary>
-    /// Has the document service sign the filled form: the form goes through the builder again, saved as the only file
-    /// of the build. Answers with the signed form.
+    /// The builder format a filled form is saved in again: "form" keeps the fields and roles of an ONLYOFFICE form, which
+    /// "pdf" turns into a plain PDF, and "pdf" keeps the fields of a plain PDF, which "form" drops.
     /// </summary>
-    private async Task<string> SignAsync(string formUrl, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
+    public static string GetSaveFormat(bool plainPdf) => plainPdf ? "pdf" : "form";
+
+    /// <summary>
+    /// Has the document service sign the filled form: the form goes through the builder again, saved as the only file
+    /// of the build, in <paramref name="format"/>. Answers with the signed form.
+    /// </summary>
+    private async Task<string> SignAsync(string formUrl, string format, BuilderSign sign, Func<Task> heartbeat, CancellationToken cancellationToken)
     {
         var sourceUrl = await RepublishAsync(formUrl, ".pdf", cancellationToken);
 
         var script = "builder.OpenFile(" + JsonSerializer.Serialize(sourceUrl, _scriptStringOptions) + ");\n" +
-                     "builder.SaveFile(\"pdf\", \"" + FormFileName + "\");\n" +
+                     "builder.SaveFile(\"" + format + "\", \"" + FormFileName + "\");\n" +
                      "builder.CloseFile();\n";
 
         var urls = await scriptRunner.BuildAsync(script, null, heartbeat, cancellationToken, BuildFailureHint, sign);

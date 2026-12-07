@@ -452,19 +452,6 @@ public class DocumentBuilderScriptRunner(
     }
 
     /// <summary>
-    /// Converts a form the builder saved as docxf into a PDF form. A form the builder saves as PDF itself reopens as
-    /// a plain PDF, where a script finds no form fields to read or fill.
-    /// </summary>
-    internal async Task<string> ConvertToPdfFormAsync(string docxfUrl)
-    {
-        var (percent, url, _) = await documentServiceConnector.GetConvertedUriAsync(docxfUrl, "docxf", "pdf", Guid.NewGuid().ToString(), null, null, null, null, null, false, true);
-
-        return percent >= 100 && !string.IsNullOrEmpty(url)
-            ? url
-            : throw new InvalidOperationException("The document service did not convert the filled form");
-    }
-
-    /// <summary>
     /// Runs the script and answers with the address of each file it saved, keyed by the name it saved it under. An
     /// error -3 of the document service names no cause; <paramref name="failureHint"/> is added to it, and without one
     /// the usual causes of an error in a caller's script are.

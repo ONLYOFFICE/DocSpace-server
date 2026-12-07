@@ -146,10 +146,18 @@ public class DocumentBuilderFormFillerTests
 
     [Theory]
     [InlineData(true, "filled.pdf")]
-    [InlineData(false, "form.docxf")]
-    public void GetFilledFileName_PlainPdfTakesTheSavedPdf_FormTakesTheFormForTheConversion(bool plainPdf, string expected)
+    [InlineData(false, "filledform.pdf")]
+    public void GetFilledFileName_PlainPdfTakesTheSavedPdf_FormTakesTheSavedPdfForm(bool plainPdf, string expected)
     {
         DocumentBuilderFormFiller.GetFilledFileName(plainPdf).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(true, "pdf")]
+    [InlineData(false, "form")]
+    public void GetSaveFormat_PlainPdfStaysPdf_FormStaysPdfForm(bool plainPdf, string expected)
+    {
+        DocumentBuilderFormFiller.GetSaveFormat(plainPdf).Should().Be(expected);
     }
 
     [Fact]

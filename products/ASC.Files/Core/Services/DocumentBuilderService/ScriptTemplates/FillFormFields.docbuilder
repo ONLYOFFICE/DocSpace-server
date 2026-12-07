@@ -9,7 +9,12 @@ builder.OpenFile(${sourceFileUrl});
 // for an own property, so that a key such as "constructor" is not read from Object.prototype.
 // A PDF without the ONLYOFFICE form layer (a PDF from another editor) opens as a plain PDF: its fields are filled as
 // the PDF stores them, keyed by their full names, and the field data are put together in the shape the editor posts.
+// A submission marks roles filled in the form, which a form saved as "form" needs to be saved right: the one that
+// completes the form marks every role, the submission of one role of a virtual data room only that role, so that the
+// next role finds the form as it would after a submission in the editor.
 var role = ${roleName};
+var submit = ${submit};
+var completes = ${completes};
 var doc = Api.GetDocument();
 var plainPdf = typeof doc.GetAllForms != "function";
 var forms = plainPdf ? [] : doc.GetAllForms();
@@ -279,12 +284,20 @@ for (var c = 0; c < json.length; c++) {
     }
 }
 
+if (submit && !plainPdf && typeof doc.GetFormRoles == "function") {
+    var formRoles = doc.GetFormRoles();
+    var roleNames = completes ? formRoles.GetAllRoles() : role !== null ? [role] : [];
+    for (var n = 0; n < roleNames.length; n++) {
+        formRoles.SetRoleFilled(roleNames[n], true);
+    }
+}
+
 GlobalVariable["formsData"] = escaped;
-// An ONLYOFFICE form is taken saved as a form: a PDF the builder saves reopens as a plain PDF, with no form fields left
-// to fill or read, so the server converts this file into a PDF form. A plain PDF is taken saved as a PDF, which keeps
-// its fields. The service runs a builder call as a command of its own, never inside a branch of the script, so both
-// are saved and plainPdf tells the server which one to take.
-builder.SaveFile("docxf", "form.docxf");
+// An ONLYOFFICE form is taken saved as a PDF form ("form"), which keeps its fields, their roles and the roles marked
+// filled; saved as "pdf" it reopens as a plain PDF with no form fields left. A plain PDF is taken saved as "pdf": saved
+// as "form" it loses its own fields. The service runs a builder call as a command of its own, never inside a branch of
+// the script, so both are saved and plainPdf tells the server which one to take.
+builder.SaveFile("form", "filledform.pdf");
 builder.SaveFile("pdf", "filled.pdf");
 builder.CloseFile();
 
