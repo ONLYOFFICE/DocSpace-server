@@ -2073,6 +2073,6 @@ $TrulyYours</value>
     <value>Acción requerida: La recarga automática no está disponible para su ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala cifrada</value>
   </data>
 </root>

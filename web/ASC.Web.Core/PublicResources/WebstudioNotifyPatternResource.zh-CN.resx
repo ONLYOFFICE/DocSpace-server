@@ -2096,6 +2096,6 @@ $OrangeButton
 $TrulyYours</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>私密房间</value>
+    <value>加密房间</value>
   </data>
 </root>

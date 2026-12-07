@@ -1297,13 +1297,13 @@
     <value>Фасцикле [{0}]. Означене као прочитане</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је креиран</value>
+    <value>Кључ за шифровање {0} је креиран</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је обрисан</value>
+    <value>Кључ за шифровање {0} је обрисан</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је ажуриран</value>
+    <value>Кључ за шифровање {0} је ажуриран</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Откривена сумњива пријава: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Кључеви фајлова издати за {0} за: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватна соба</value>
+    <value>Шифрована соба</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Кључеви фајлова у соби {0} уклоњени за: {1}</value>

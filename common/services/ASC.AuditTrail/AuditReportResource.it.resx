@@ -1297,13 +1297,13 @@
     <value>Cartelle [{0}]. Contrassegnate come lette</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} creata</value>
+    <value>Chiave di cifratura {0} creata</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} eliminata</value>
+    <value>Chiave di cifratura {0} eliminata</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} aggiornata</value>
+    <value>Chiave di cifratura {0} aggiornata</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Rilevato accesso sospetto: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Chiavi dei file emesse per {0} a: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Stanza privata</value>
+    <value>Stanza crittografata</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Chiavi dei file nella stanza {0} rimosse per: {1}</value>

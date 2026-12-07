@@ -1297,13 +1297,13 @@
     <value>Qovluqlar [{0}]. Oxunmuş kimi işarələndi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} yaradıldı</value>
+    <value>Şifrələmə açarı {0} yaradıldı</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} silindi</value>
+    <value>Şifrələmə açarı {0} silindi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} yeniləndi</value>
+    <value>Şifrələmə açarı {0} yeniləndi</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Şübhəli giriş aşkarlandı: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>{0} üçün fayl açarları verildi: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Şəxsi otaq</value>
+    <value>Şifrələnmiş otaq</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} otağındakı fayl açarları ləğv edildi: {1}</value>

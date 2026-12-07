@@ -1297,13 +1297,13 @@
     <value>Thư mục [{0}]. Đã đánh dấu là đã đọc</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã được tạo</value>
+    <value>Khóa mã hóa {0} đã được tạo</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã bị xóa</value>
+    <value>Khóa mã hóa {0} đã bị xóa</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã được cập nhật</value>
+    <value>Khóa mã hóa {0} đã được cập nhật</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Đã phát hiện đăng nhập đáng ngờ: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Đã cấp khóa tệp cho {0} cho: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Phòng riêng tư</value>
+    <value>Phòng mã hóa</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Đã xóa khóa tệp trong phòng {0} của: {1}</value>

@@ -2080,6 +2080,6 @@ $TrulyYours</value>
     <value>Kërkohet veprim: Rimbushja automatike nuk është e disponueshme për Portofolin tuaj ${LetterLogoText}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Dhomë private</value>
+    <value>Dhomë e enkriptuar</value>
   </data>
 </root>

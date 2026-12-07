@@ -2074,6 +2074,6 @@ $TrulyYours</value>
     <value>Nepieciešama darbība: Automātiskā papildināšana nav pieejama jūsu ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privāta telpa</value>
+    <value>Šifrētā telpa</value>
   </data>
 </root>

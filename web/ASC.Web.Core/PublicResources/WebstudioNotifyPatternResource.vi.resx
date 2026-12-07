@@ -2075,6 +2075,6 @@ $TrulyYours</value>
     <value>Yêu cầu hành động: Nạp tiền tự động không khả dụng cho ${LetterLogoText} Wallet của bạn</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Phòng riêng tư</value>
+    <value>Phòng mã hóa</value>
   </data>
 </root>

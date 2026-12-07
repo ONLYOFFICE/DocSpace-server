@@ -2075,6 +2075,6 @@ $TrulyYours</value>
     <value>Potrebna je akcija: Automatsko dopunjavanje nije dostupno za vaš ${LetterLogoText} novčanik</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privatna soba</value>
+    <value>Šifrovana soba</value>
   </data>
 </root>

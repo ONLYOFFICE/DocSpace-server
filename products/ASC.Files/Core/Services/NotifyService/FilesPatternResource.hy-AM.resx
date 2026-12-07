@@ -316,6 +316,6 @@ $__AuthorName-ը ջնջել է ԱԲ գործակալը. $RoomTitle</value>
     <value>Մասնավոր թղթապանակ</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Մասնավոր սենյակ</value>
+    <value>Կոդավորված սենյակ</value>
   </data>
 </root>

@@ -1297,13 +1297,13 @@
     <value>Dosjet [{0}]. Shënuar si të lexuara</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u krijua</value>
+    <value>Çelësi i enkriptimit {0} u krijua</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u fshi</value>
+    <value>Çelësi i enkriptimit {0} u fshi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u përditësua</value>
+    <value>Çelësi i enkriptimit {0} u përditësua</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>U zbulua hyrje e dyshimtë: {0}</value>
@@ -1396,6 +1396,6 @@
     <value>Çelësat e skedarit u lëshuan për {0} te: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Dhomë private</value>
+    <value>Dhomë e enkriptuar</value>
   </data>
 </root>

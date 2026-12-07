@@ -1297,13 +1297,13 @@
     <value>フォルダー [{0}]。既読としてマーク</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が作成されました</value>
+    <value>暗号化キー {0} が作成されました</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が削除されました</value>
+    <value>暗号化キー {0} が削除されました</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が更新されました</value>
+    <value>暗号化キー {0} が更新されました</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>不審なログインが検出されました：{0}</value>
@@ -1393,7 +1393,7 @@
     <value>{0}のファイルキーを次のユーザーに発行しました: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>プライベートルーム</value>
+    <value>暗号化ルーム</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>ルーム{0}のファイルキーを次のユーザーから削除しました: {1}</value>

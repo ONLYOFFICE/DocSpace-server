@@ -1297,13 +1297,13 @@
     <value>文件夹 [{0}]。已标记为已读</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已创建</value>
+    <value>加密密钥 {0} 已创建</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已删除</value>
+    <value>加密密钥 {0} 已删除</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已更新</value>
+    <value>加密密钥 {0} 已更新</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>检测到可疑登录：{0}</value>
@@ -1393,7 +1393,7 @@
     <value>已为{0}颁发文件密钥，对象：{1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>私密房间</value>
+    <value>加密房间</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>房间{0}中的文件密钥已被移除，对象：{1}</value>

@@ -2070,6 +2070,6 @@ $TrulyYours</value>
     <value>Պահանջվում է գործողություն. Ավտոմատ համալրումը հասանելի չէ ձեր ${LetterLogoText} Wallet-ի համար</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Մասնավոր սենյակ</value>
+    <value>Կոդավորված սենյակ</value>
   </data>
 </root>

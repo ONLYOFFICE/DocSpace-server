@@ -2073,6 +2073,6 @@ $TrulyYours</value>
     <value>Wymagane działanie: Automatyczne doładowanie nie jest dostępne dla Twojego ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Pokój prywatny</value>
+    <value>Zaszyfrowany pokój</value>
   </data>
 </root>

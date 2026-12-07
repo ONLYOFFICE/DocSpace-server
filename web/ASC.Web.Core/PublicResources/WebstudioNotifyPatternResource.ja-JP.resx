@@ -2088,6 +2088,6 @@ $TrulyYours</value>
     <value>対応が必要です: ${LetterLogoText} Wallet では自動チャージは利用できません</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>プライベートルーム</value>
+    <value>暗号化ルーム</value>
   </data>
 </root>

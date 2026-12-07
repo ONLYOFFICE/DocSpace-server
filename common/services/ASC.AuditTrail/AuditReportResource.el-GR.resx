@@ -1297,13 +1297,13 @@
     <value>Φάκελοι [{0}]. Επισημάνθηκαν ως αναγνωσμένοι</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} δημιουργήθηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} δημιουργήθηκε</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} διαγράφηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} διαγράφηκε</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} ενημερώθηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} ενημερώθηκε</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Εντοπίστηκε ύποπτη σύνδεση: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Τα κλειδιά αρχείων εκδόθηκαν για το {0} προς: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Ιδιωτικό δωμάτιο</value>
+    <value>Κρυπτογραφημένο δωμάτιο</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Τα κλειδιά αρχείων στο δωμάτιο {0} αφαιρέθηκαν για: {1}</value>

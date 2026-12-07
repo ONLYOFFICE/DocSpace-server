@@ -1297,13 +1297,13 @@
     <value>Foldery [{0}]. Oznaczono jako przeczytane</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został utworzony</value>
+    <value>Klucz szyfrowania {0} został utworzony</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został usunięty</value>
+    <value>Klucz szyfrowania {0} został usunięty</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został zaktualizowany</value>
+    <value>Klucz szyfrowania {0} został zaktualizowany</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Wykryto podejrzane logowanie: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Klucze plików wydano dla {0} użytkownikom: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Pokój prywatny</value>
+    <value>Zaszyfrowany pokój</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Klucze plików w pokoju {0} usunięto dla: {1}</value>

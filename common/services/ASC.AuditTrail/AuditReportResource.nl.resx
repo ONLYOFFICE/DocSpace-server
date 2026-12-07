@@ -1297,13 +1297,13 @@
     <value>Mappen [{0}]. Gemarkeerd als gelezen</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Privékamer-versleutelingssleutel {0} aangemaakt</value>
+    <value>Versleutelingssleutel {0} aangemaakt</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Privékamer-versleutelingssleutel {0} verwijderd</value>
+    <value>Versleutelingssleutel {0} verwijderd</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Privékamer-versleutelingssleutel {0} bijgewerkt</value>
+    <value>Versleutelingssleutel {0} bijgewerkt</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Verdachte aanmelding gedetecteerd: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Bestandssleutels uitgegeven voor {0} aan: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privékamer</value>
+    <value>Versleutelde kamer</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Bestandssleutels in de kamer {0} verwijderd voor: {1}</value>

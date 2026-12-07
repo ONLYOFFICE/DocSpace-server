@@ -1297,13 +1297,13 @@
     <value>Fascikle [{0}]. Označene kao pročitane</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Ključ za šifrovanje privatne sobe {0} je kreiran</value>
+    <value>Ključ za šifrovanje {0} je kreiran</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Ključ za šifrovanje privatne sobe {0} je obrisan</value>
+    <value>Ključ za šifrovanje {0} je obrisan</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Ključ za šifrovanje privatne sobe {0} je ažuriran</value>
+    <value>Ključ za šifrovanje {0} je ažuriran</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Otkrivena sumnjiva prijava: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Ključevi fajlova izdati za {0} za: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privatna soba</value>
+    <value>Šifrovana soba</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Ključevi fajlova u sobi {0} uklonjeni za: {1}</value>

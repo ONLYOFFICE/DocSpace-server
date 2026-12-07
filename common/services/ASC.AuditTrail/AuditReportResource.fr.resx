@@ -1297,13 +1297,13 @@
     <value>Profil de modèle IA mis à jour : {0}</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} créée</value>
+    <value>Clé de chiffrement {0} créée</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} supprimée</value>
+    <value>Clé de chiffrement {0} supprimée</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} mise à jour</value>
+    <value>Clé de chiffrement {0} mise à jour</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Connexion suspecte détectée : {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Clés de fichier émises pour {0} à : {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Salle privée</value>
+    <value>Salle chiffrée</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Clés de fichier de la salle {0} supprimées pour : {1}</value>

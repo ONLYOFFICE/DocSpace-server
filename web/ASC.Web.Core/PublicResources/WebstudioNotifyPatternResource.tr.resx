@@ -2068,6 +2068,6 @@ $TrulyYours</value>
     <value>Eylem gerekli: ${LetterLogoText} Wallet'ınız için otomatik yükleme kullanılamıyor</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Özel oda</value>
+    <value>Şifreli oda</value>
   </data>
 </root>

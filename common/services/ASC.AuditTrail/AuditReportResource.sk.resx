@@ -1297,13 +1297,13 @@
     <value>Priečinky [{0}]. Označené ako prečítané</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol vytvorený</value>
+    <value>Šifrovací kľúč {0} bol vytvorený</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol odstránený</value>
+    <value>Šifrovací kľúč {0} bol odstránený</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol aktualizovaný</value>
+    <value>Šifrovací kľúč {0} bol aktualizovaný</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Bolo zistené podozrivé prihlásenie: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Kľúče súborov boli vydané pre {0} používateľom: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Súkromná miestnosť</value>
+    <value>Šifrovaná miestnosť</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Kľúče súborov v miestnosti {0} boli odstránené pre: {1}</value>

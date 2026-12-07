@@ -35,8 +35,10 @@ namespace ASC.Notify.Tests.Invites;
 
 /// <summary>
 /// The same invitation as <see cref="SaasRoomInviteExistingUserLetterTests"/> to a private room. Its title
-/// stays between the members, so the caller passes none and the letter names the room neutrally.
+/// stays between the members, so the caller passes none and the letter names the room neutrally. Bug 85753: the
+/// letter said "Private room" after the room type had been renamed "Encrypted room"; it now says "Encrypted room".
 /// </summary>
+[Trait("Bug", "85753")]
 public class SaasRoomInviteExistingUserPrivateRoomLetterTests : LetterTestBase<SaasRoomInviteExistingUserNotifyAction>
 {
     protected override Task InitAsync(SaasRoomInviteExistingUserNotifyAction action, LetterScope scope)
@@ -48,11 +50,12 @@ public class SaasRoomInviteExistingUserPrivateRoomLetterTests : LetterTestBase<S
 
     protected override void AssertContent(RenderedLetter letter, LetterScope scope)
     {
-        letter.Body.Should().Contain(Resource("PrivateRoomTitle", scope.Culture));
+        // The action escapes the title like any room title, so an accented letter of a culture reaches the body as an entity.
+        letter.Body.Should().Contain(Resource("PrivateRoomTitle", scope.Culture).HtmlEncode());
     }
 
     protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
     {
-        letter.Body.Should().Contain("Private room");
+        letter.Body.Should().Contain("Encrypted room");
     }
 }

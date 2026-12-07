@@ -1297,13 +1297,13 @@
     <value>Dosare [{0}]. Marcate ca citite</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost creată</value>
+    <value>Cheia de criptare {0} a fost creată</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost ștearsă</value>
+    <value>Cheia de criptare {0} a fost ștearsă</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost actualizată</value>
+    <value>Cheia de criptare {0} a fost actualizată</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Autentificare suspectă detectată: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Cheile de fișier au fost emise pentru {0} către: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Cameră privată</value>
+    <value>Sală criptată</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Cheile de fișier din camera {0} au fost eliminate pentru: {1}</value>

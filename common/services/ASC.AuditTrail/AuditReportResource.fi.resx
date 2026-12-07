@@ -1297,13 +1297,13 @@
     <value>Kansiot [{0}]. Merkitty luetuksi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on luotu</value>
+    <value>Salausavain {0} on luotu</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on poistettu</value>
+    <value>Salausavain {0} on poistettu</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on päivitetty</value>
+    <value>Salausavain {0} on päivitetty</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Epäilyttävä kirjautuminen havaittu: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Tiedostoavaimet myönnetty kohteelle {0} käyttäjille: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Yksityinen huone</value>
+    <value>Salattu huone</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Huoneen {0} tiedostoavaimet poistettu käyttäjiltä: {1}</value>

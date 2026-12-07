@@ -41,10 +41,15 @@ namespace ASC.AuditTrail.Models.Mappings;
 /// </summary>
 public static class PrivateTitleMask
 {
-    // A title this short would match inside other words, so it counts only as a whole item of a list.
+    // A title this short would match words of the text itself ("a", "to"), so it counts only as a whole item of a list.
     private const int MinTitleLengthToMatchInsideText = 3;
 
+    // A letter, a combining mark, a digit, or a half of a character outside the BMP: what continues a word.
+    private const string WordCharacter = @"[\p{L}\p{M}\p{N}\p{Cs}]";
+
     private static readonly TimeSpan _matchTimeout = TimeSpan.FromSeconds(1);
+
+    private static readonly Regex _wordCharacter = new(WordCharacter, RegexOptions.None, _matchTimeout);
 
     private static readonly string[] _titleFields =
     [
@@ -110,10 +115,20 @@ public static class PrivateTitleMask
             .Distinct()
             .OrderByDescending(title => title.Length)
             .Select(title => title.Length >= MinTitleLengthToMatchInsideText
-                ? Regex.Escape(title)
+                ? NotGlued(title)
                 : $@"(?<=^|,\s*){Regex.Escape(title)}(?=\s*,|$)")
             .ToList();
 
         return alternatives.Count == 0 ? null : string.Join('|', alternatives);
+    }
+
+    // An end of the title that is a word character is not taken where it touches another word character: there the
+    // title is a part of a user id, a name or another word. Where it stands as a word of its own, it is taken.
+    private static string NotGlued(string title)
+    {
+        var before = _wordCharacter.IsMatch(title[..1]) ? $"(?<!{WordCharacter})" : "";
+        var after = _wordCharacter.IsMatch(title[^1..]) ? $"(?!{WordCharacter})" : "";
+
+        return before + Regex.Escape(title) + after;
     }
 }

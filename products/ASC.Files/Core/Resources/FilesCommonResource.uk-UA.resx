@@ -614,7 +614,7 @@
     <value>Інструкція AI-агента не може перевищувати {0} символів</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ця дія доступна лише в приватній кімнаті</value>
+    <value>Ця дія доступна лише в зашифрованій кімнаті</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Виходи чату</value>
@@ -656,6 +656,6 @@
     <value>Сервер документів, підключений до цього порталу, не може працювати із зашифрованими файлами</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Приватну кімнату не можна створити у сторонньому сховищі</value>
+    <value>Зашифровану кімнату не можна створити у сторонньому сховищі</value>
   </data>
 </root>

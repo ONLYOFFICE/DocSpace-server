@@ -2074,6 +2074,6 @@ $TrulyYours</value>
     <value>Απαιτείται ενέργεια: Η αυτόματη ανανέωση δεν είναι διαθέσιμη για το ${LetterLogoText} Wallet σας</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Ιδιωτικό δωμάτιο</value>
+    <value>Κρυπτογραφημένο δωμάτιο</value>
   </data>
 </root>

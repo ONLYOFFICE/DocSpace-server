@@ -1297,13 +1297,13 @@
     <value>Թղթապանակներ [{0}]։ Նշված է որպես կարդացած</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} ստեղծված է</value>
+    <value>Կոդավորման բանալին {0} ստեղծված է</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} ջնջված է</value>
+    <value>Կոդավորման բանալին {0} ջնջված է</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} թարմացված է</value>
+    <value>Կոդավորման բանալին {0} թարմացված է</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Հայտնաբերվել է կասկածելի մուտք՝ {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Ֆայլի բանալիները տրվել են {0}-ի համար՝ {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Մասնավոր սենյակ</value>
+    <value>Կոդավորված սենյակ</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} սենյակում ֆայլի բանալիները հեռացվել են՝ {1}</value>

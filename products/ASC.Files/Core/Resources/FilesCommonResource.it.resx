@@ -614,7 +614,7 @@ Massima compatibilità con docx, xlsx, pptx.</value>
     <value>L'istruzione di un agente IA non può essere più lunga di {0} caratteri</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Questa azione è disponibile solo in una stanza privata</value>
+    <value>Questa azione è disponibile solo in una stanza crittografata</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Output della chat</value>
@@ -656,6 +656,6 @@ Massima compatibilità con docx, xlsx, pptx.</value>
     <value>Il server dei documenti connesso a questo portale non può funzionare con file crittografati</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Non è possibile creare una stanza privata su uno storage di terze parti</value>
+    <value>Non è possibile creare una stanza crittografata su uno storage di terze parti</value>
   </data>
 </root>

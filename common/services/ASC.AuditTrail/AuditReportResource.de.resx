@@ -1297,13 +1297,13 @@
     <value>Ordner [{0}]. Als gelesen markiert</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} erstellt</value>
+    <value>Verschlüsselungsschlüssel {0} erstellt</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} gelöscht</value>
+    <value>Verschlüsselungsschlüssel {0} gelöscht</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} aktualisiert</value>
+    <value>Verschlüsselungsschlüssel {0} aktualisiert</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Verdächtiger Anmeldeversuch erkannt: {0}</value>
@@ -1393,7 +1393,7 @@
     <value>Dateischlüssel für {0} ausgestellt an: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privater Raum</value>
+    <value>Verschlüsselter Raum</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>
