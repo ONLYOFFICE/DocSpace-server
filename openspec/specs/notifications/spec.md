@@ -279,6 +279,12 @@ no letter.
 - **WHEN** the portal's tariff is not paid
 - **THEN** no daily digest is sent
 
+#### Scenario: Skill set or knowledge base created or renamed
+
+- **WHEN** another member created an Instructions room or a Knowledge room yesterday and the recipient is a DocSpace admin, or renamed one that the recipient manages
+- **THEN** the digest lists it as "created a new skill set" or "created a new knowledge base", or as "renamed the skill set" or "renamed the knowledge base", with a link to `/ai-rooms/<id>/filter?folder=<id>`
+- **AND** a recipient who is not a DocSpace admin gets no line for the creation, and a member who may only read the room or is not in it none for the rename
+
 ### Requirement: Hourly room activity digest
 
 Every hour the system SHALL send every active member subscribed to room activity the letter

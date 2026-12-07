@@ -38,12 +38,21 @@ namespace ASC.AI.Api;
 public class SettingsController(AiSettingsService aiSettingsService) : ControllerBase
 {
     /// <remarks>
-    /// Configures the document vectorization embedding provider.
+    /// Sets the embedding provider and its API key that the portal uses to vectorize documents. With `type` set to
+    /// `None`, the call removes the provider and its key. For any other type, the call first checks `key` with the
+    /// provider. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the
+    /// portal. An installation with an AI gateway also returns 403. The call changes data, and you can repeat it with
+    /// the same body. The call returns 400 if `type` is `PortalAi` or unknown, or `key` is empty. It also returns 400
+    /// if the provider refuses `key` or the body cannot be read. If the provider does not answer or fails, the call
+    /// returns 502.
     /// </remarks>
     /// <summary>Set the vectorization settings</summary>
     /// <path>api/2.0/ai/config/vectorization</path>
     [Tags("AI / Settings")]
     [SwaggerResponse(200, "Vectorization settings", typeof(VectorizationSettingsDto))]
+    [SwaggerResponse(400, "The request body cannot be read, `type` is `PortalAi` or not a known provider type, `key` is empty for a provider, or the provider rejects `key`")]
+    [SwaggerResponse(403, "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal")]
+    [SwaggerResponse(502, "The embedding provider did not answer or answered with an error status (a server error, a limit of the requests, or any other refusal)")]
     [HttpPut("config/vectorization")]
     [AiFeature]
     public async Task<VectorizationSettingsDto> SetVectorizationSettingsAsync(SetEmbeddingConfigRequestDto inDto)
@@ -54,12 +63,16 @@ public class SettingsController(AiSettingsService aiSettingsService) : Controlle
     }
 
     /// <remarks>
-    /// Returns the document vectorization settings.
+    /// Returns the embedding provider that the portal uses to vectorize documents. The answer does not include the API
+    /// key. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the
+    /// portal or the installation has an AI gateway. It is read-only. If `needReset` is true, the stored key cannot be
+    /// read. Then set the provider again with `PUT api/2.0/ai/config/vectorization`.
     /// </remarks>
     /// <summary>Get the vectorization settings</summary>
     /// <path>api/2.0/ai/config/vectorization</path>
     [Tags("AI / Settings")]
     [SwaggerResponse(200, "Vectorization settings", typeof(VectorizationSettingsDto))]
+    [SwaggerResponse(403, "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal")]
     [HttpGet("config/vectorization")]
     [AiFeature]
     public async Task<VectorizationSettingsDto> GetVectorizationSettingsAsync()

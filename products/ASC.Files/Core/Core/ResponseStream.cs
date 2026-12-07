@@ -36,6 +36,7 @@ namespace ASC.Web.Files.Core;
 public class ResponseStream(Stream stream, long length) : Stream
 {
     private HttpResponseMessage _response;
+    private Func<Exception, Exception> _readFailure;
 
     public static async Task<ResponseStream> FromMessageAsync(HttpResponseMessage response)
     {
@@ -44,6 +45,24 @@ public class ResponseStream(Stream stream, long length) : Stream
 
         var result = new ResponseStream(stream, length) { _response = response };
         return result;
+    }
+
+    /// <summary>
+    /// The body of an answer of a service behind the portal. A read of it that fails (a connection that breaks off in
+    /// the middle of the body, the timeout) is a failure of that service, and <paramref name="readFailure"/> says what
+    /// the caller gets for it. Only the reads are mapped: a failure of the stream the body is copied to (the storage
+    /// that saves it) keeps its own exception.
+    /// </summary>
+    public static async Task<ResponseStream> FromUpstreamMessageAsync(HttpResponseMessage response, Func<Exception, Exception> readFailure)
+    {
+        var result = await FromMessageAsync(response);
+        result._readFailure = readFailure;
+        return result;
+    }
+
+    private bool IsReadFailure(Exception e)
+    {
+        return _readFailure is not null && e is HttpRequestException or IOException or OperationCanceledException;
     }
 
     public override bool CanRead => stream.CanRead;
@@ -69,17 +88,31 @@ public class ResponseStream(Stream stream, long length) : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        return stream.Read(buffer, offset, count);
+        try
+        {
+            return stream.Read(buffer, offset, count);
+        }
+        catch (Exception e) when (IsReadFailure(e))
+        {
+            throw _readFailure(e);
+        }
     }
 
-    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = new())
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = new())
     {
-        return stream.ReadAsync(buffer, cancellationToken);
+        try
+        {
+            return await stream.ReadAsync(buffer, cancellationToken);
+        }
+        catch (Exception e) when (IsReadFailure(e))
+        {
+            throw _readFailure(e);
+        }
     }
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
-        return stream.ReadAsync(buffer, offset, count, cancellationToken);
+        return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
     }
 
     public override long Seek(long offset, SeekOrigin origin)
@@ -109,7 +142,11 @@ public class ResponseStream(Stream stream, long length) : Stream
 
     public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
     {
-        return stream.CopyToAsync(destination, bufferSize, cancellationToken);
+        // with a mapping, the copy of Stream reads through ReadAsync above and writes to the destination itself, so a
+        // failure of the destination is not mapped
+        return _readFailure is null
+            ? stream.CopyToAsync(destination, bufferSize, cancellationToken)
+            : base.CopyToAsync(destination, bufferSize, cancellationToken);
     }
 
     protected override void Dispose(bool disposing)

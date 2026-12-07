@@ -44,6 +44,7 @@ import {
   stalled,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
+import { portalSettingsDto, selfDto } from "../../__tests__/fixtures/peopleApi.js";
 import logger from "../../log.js";
 import {
   setRoundProfileId,
@@ -59,7 +60,7 @@ import { FileTooLargeError, readFileBytes } from "../../storage/roomSkills.js";
 import { UpstreamShapeError } from "../../storage/upstreamShape.js";
 import { resolveUploadTarget } from "../../tools/documentAgent.js";
 import { MAX_FILE_BYTES, saveResult } from "../../tools/documentAgentFiles.js";
-import { MAX_TASK_CHARS, pluginAgentTools } from "../pluginAgentTools.js";
+import { MAX_TASK_CHARS, pluginAgentAvailable, pluginAgentTools } from "../pluginAgentTools.js";
 import { loadPluginSkill, pluginSkillPresent } from "../skill.js";
 import { endTask, runningTaskCount, startTask } from "../tasks.js";
 import type { RunningTask } from "../tasks.js";
@@ -73,7 +74,7 @@ vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => ({
   custom: vi.fn(),
 }));
 // What the adapter reads the workspace and the portal's settings through; the gateway and the
-// People API (`people/@self`, `settings/webplugins`) are stubbed at the network instead.
+// People API (`people/@self`, `settings`, `settings/webplugins`) are stubbed at the network instead.
 vi.mock("../skill.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../skill.js")>()),
   loadPluginSkill: vi.fn(),
@@ -110,9 +111,25 @@ const ARCHIVE_PREFIX = "rm -f /workspace/.sources.zip";
 
 let gateway: FakeGateway;
 let self: () => Response | Promise<Response>;
+let settings: () => Response | Promise<Response>;
 
 const MAY_BE_INSTALLED =
-  "Whether the plugin was installed is not known. Check the portal's plugin settings before trying again.";
+  "Whether the plugin was installed is not known. Check the Plugin SDK page of the Developer Tools before trying again.";
+const NOT_ALLOWED =
+  "This user may not build or install plugins: where plugins and their upload are switched on, " +
+  "the owner and the DocSpace admins install them for the portal, other members but Guests for " +
+  "themselves where personal plugins are switched on too and the developer tools are not limited " +
+  "to admins.";
+const SCOPE_NOT_READ =
+  "Who may install a plugin could not be read just now, so nothing was started. Try again.";
+/** EmployeeFullDto of GET people/@self (UserController.GetSelfProfile): a User, an admin, the owner. */
+const USER = selfDto()["response"] as Record<string, unknown>;
+const ADMIN = { ...USER, isAdmin: true, isCollaborator: false };
+const OWNER = { ...USER, isOwner: true, isCollaborator: false };
+const PLUGINS = { enabled: true, upload: true, delete: true, personal: true };
+/** GET settings (SettingsController.GetPortalSettings) with these properties changed. */
+const portalSettings = (overrides: Record<string, unknown> = {}) =>
+  HttpResponse.json(portalSettingsDto(overrides));
 
 /** A sandbox whose project passes every check, with the role, the model and the folder in place. */
 const ready = (): void => {
@@ -159,9 +176,11 @@ beforeEach(() => {
   vi.stubEnv("AI__PLUGIN_AGENT__SANDBOX_URL", "http://gateway:9090");
   vi.stubEnv("AI__PLUGIN_AGENT__SANDBOX_TOKEN", "gw-secret");
   vi.stubEnv("AI__COMPACTION__ENABLED", "false");
-  self = () => docspace({ isAdmin: true, isOwner: false, isRoomAdmin: false });
+  self = () => docspace(ADMIN);
+  settings = () => portalSettings();
   // GET people/@self (PeopleController): the caller's role flags.
   upstream.use(http.get("*/api/2.0/people/@self", () => self()));
+  upstream.use(http.get("*/api/2.0/settings", () => settings()));
   vi.mocked(custom).mockReset();
   vi.mocked(loadPluginSkill).mockReset().mockResolvedValue(SKILL);
   vi.mocked(pluginSkillPresent).mockReset().mockResolvedValue(true);
@@ -197,7 +216,7 @@ describe("who is offered the plugin agent", () => {
     inRequestContext({ authorization: "Bearer user" }, () => pluginAgentTools.getTools());
 
   it("tells the model to ask the user what a request leaves open before it calls plugin_agent", async () => {
-    self = () => docspace({ isAdmin: true, isOwner: false, isRoomAdmin: false });
+    self = () => docspace(ADMIN);
     const description = (await offered())["plugin-agent"]?.[0]?.description ?? "";
     expect(description).toContain(
       "Do not call this tool on a request that leaves the plugin unclear",
@@ -210,8 +229,22 @@ describe("who is offered the plugin agent", () => {
     // request no plugin can serve is answered before a task is spent on it.
     expect(description).toContain("a page of its own in the left sidebar");
     expect(description).toContain("a handler of a file extension");
+    expect(description).toContain(
+      "install_plugin installs for the whole portal: when the user wants the plugin for " +
+        "themselves alone, do not call it",
+    );
+    // The places portal 4.1 added.
+    expect(description).toContain("a card on the Dashboard (the home page) that opens it");
+    expect(description).toContain("a widget at the top of the sidebar, under the logo");
+    expect(description).toContain("a block of its own on the Dashboard");
+    expect(description).toContain("a row or a button in the user's profile card");
+    expect(description).toContain("a tab on the user's profile page");
     expect(description).toContain("It cannot: change anything inside an open document");
     expect(description).toContain("offer the closest thing above instead of calling this tool");
+    // A plugin of the portal: the questions of its audience and of its admin settings.
+    expect(description).toContain("who sees it (everyone, admins, which roles); for an external");
+    expect(description).toContain("a settings form for admins");
+    expect(description).toContain("what an admin configures");
   });
 
   const selfReads = () => upstream.seen.filter((r) => r.path.includes("people/@self")).length;
@@ -246,7 +279,7 @@ describe("who is offered the plugin agent", () => {
     });
   });
 
-  it("answers for install_plugin itself when the role cannot be read at the call", async () => {
+  it("answers for install_plugin itself when the role cannot be read at the call, and takes the call again", async () => {
     const composed = composeToolsAdapters(pluginAgentTools, {
       getTools: () => Promise.resolve({}),
       callTool: (name) => Promise.resolve(`Unknown tool "${name}"`),
@@ -255,23 +288,44 @@ describe("who is offered the plugin agent", () => {
       await composed.getTools();
       self = () => docspaceError(500, "down");
       expect(await composed.callTool("install_plugin", { fileId: 101 }, "folder-7")).toBe(
-        "The caller's role could not be read just now, so nothing was started. Try again.",
+        SCOPE_NOT_READ,
+      );
+      self = () => docspace(ADMIN);
+      expect(Object.keys(await composed.getTools())).toContain("plugin-install");
+      expect(await composed.callTool("install_plugin", {}, "folder-7")).toContain(
+        "install_plugin requires 'fileId'",
       );
     });
   });
 
-  it("does not remember a role that could not be read", async () => {
+  it("offers nothing for the rest of a request once a call reads that the caller may install no plugin", async () => {
+    await inRequestContext({ authorization: "Bearer user" }, async () => {
+      expect(Object.keys(await pluginAgentTools.getTools())).toContain("plugin-install");
+      settings = () => portalSettings({ plugins: { ...PLUGINS, upload: false } });
+      expect(await pluginAgentTools.callTool("install_plugin", { fileId: 101 }, "folder-7")).toBe(
+        NOT_ALLOWED,
+      );
+      expect(await pluginAgentTools.getTools()).toEqual({});
+    });
+  });
+
+  it("offers nothing for the rest of a request whose role could not be read, and reads it anew for a call", async () => {
     await inRequestContext({ authorization: "Bearer user" }, async () => {
       self = () => docspaceError(500, "down");
       expect(await pluginAgentTools.getTools()).toEqual({});
-      self = () => docspace({ isAdmin: true, isOwner: false, isRoomAdmin: false });
-      expect(Object.keys(await pluginAgentTools.getTools())).toContain("plugin-agent");
+      self = () => docspace(ADMIN);
+      expect(await pluginAgentTools.getTools()).toEqual({});
+      expect(selfReads()).toBe(1);
+      expect(await pluginAgentTools.callTool("install_plugin", {}, "folder-7")).toContain(
+        "install_plugin requires 'fileId'",
+      );
+      expect(selfReads()).toBe(2);
     });
   });
 
   it.each([
-    ["a DocSpace admin", { isAdmin: true, isOwner: false, isRoomAdmin: false }],
-    ["the owner", { isAdmin: false, isOwner: true, isRoomAdmin: false }],
+    ["a DocSpace admin", ADMIN],
+    ["the owner", OWNER],
   ])("offers both tools to %s", async (_name, role) => {
     self = () => docspace(role);
     const tools = await offered();
@@ -290,12 +344,166 @@ describe("who is offered the plugin agent", () => {
     });
   });
 
+  const settingsReads = () => upstream.seen.filter((r) => r.path.endsWith("/settings")).length;
+
   it.each([
-    ["a room admin", { isAdmin: false, isOwner: false, isRoomAdmin: true }],
-    ["a user", { isAdmin: false, isOwner: false, isRoomAdmin: false }],
-  ])("offers nothing to %s", async (_name, role) => {
+    ["an admin", ADMIN],
+    ["the owner", OWNER],
+  ])(
+    "offers %s the tools for the portal where plugins and their upload are on",
+    async (_n, role) => {
+      self = () => docspace(role);
+      const tools = await offered();
+      expect(Object.keys(tools)).toEqual(["plugin-agent", "plugin-install"]);
+      expect(tools["plugin-install"]?.[0]?.description).toContain(
+        "runs for every user of the portal",
+      );
+      const install = tools["plugin-install"]?.[0]?.description;
+      expect(install).toContain(
+        "This tool installs for the whole portal only. Where the portal offers personal plugins",
+      );
+      expect(install).toContain(
+        "other members but Guests install theirs from this chat or on the Plugin SDK page of " +
+          "Developer Tools, unless the developer tools are limited to admins",
+      );
+      expect(install).toContain(
+        "an admin who wants one for themselves downloads the package, uploads it on that page " +
+          "and chooses personal: give these steps to a user who wants the plugin for themselves " +
+          "alone",
+      );
+      expect(install).toContain(
+        "unless the user said not to install or wants the plugin for themselves alone",
+      );
+      expect(upstream.seen.find((r) => r.path.endsWith("/settings"))?.headers).toMatchObject({
+        authorization: "Bearer user",
+      });
+    },
+  );
+
+  it.each([
+    ["switches personal plugins off", { plugins: { ...PLUGINS, personal: false } }],
+    ["limits the developer tools to admins", { limitedAccessDevToolsForUsers: true }],
+    [
+      "does not say whether the developer tools are limited",
+      { limitedAccessDevToolsForUsers: undefined },
+    ],
+  ])("offers an admin the tools for the portal on a portal that %s", async (_name, overrides) => {
+    settings = () => portalSettings(overrides);
+    const tools = await offered();
+    expect(tools["plugin-install"]?.[0]?.description).toContain(
+      "runs for every user of the portal",
+    );
+  });
+
+  it.each([
+    ["an admin", "switches plugins off", ADMIN, { plugins: { ...PLUGINS, enabled: false } }],
+    ["an admin", "switches uploads off", ADMIN, { plugins: { ...PLUGINS, upload: false } }],
+    ["the owner", "switches uploads off", OWNER, { plugins: { ...PLUGINS, upload: false } }],
+    ["an admin", "does not send the upload switch", ADMIN, { plugins: { enabled: true } }],
+  ])("offers nothing to %s on a portal that %s", async (_n, _s, role, overrides) => {
     self = () => docspace(role);
+    settings = () => portalSettings(overrides);
     expect(await offered()).toEqual({});
+  });
+
+  it("offers nothing to an admin when a switch is sent as no boolean", async () => {
+    settings = () => portalSettings({ limitedAccessDevToolsForUsers: "false" });
+    expect(await offered()).toEqual({});
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      expect.stringContaining("who may install a plugin was not read, the tools are off"),
+    );
+  });
+
+  it.each([
+    ["a room admin", { ...USER, isRoomAdmin: true }],
+    ["a user", USER],
+  ])(
+    "offers %s the tools for themselves where the portal allows personal plugins",
+    async (_name, role) => {
+      self = () => docspace(role);
+      const tools = await offered();
+      expect(Object.keys(tools)).toEqual(["plugin-agent", "plugin-install"]);
+      expect(tools["plugin-agent"]?.[0]).toMatchObject({
+        name: "plugin_agent",
+        requireApproval: true,
+      });
+      const build = tools["plugin-agent"]?.[0]?.description;
+      expect(build).toContain(
+        "The plugin is for this user alone: it is installed for this user only",
+      );
+      expect(build).toContain("a settings form of this user's own");
+      expect(build).not.toContain("admin");
+      expect(build).not.toContain("who sees it (");
+      expect(build).toContain("which file types); for an external service");
+      expect(build).toContain("It cannot: change anything inside an open document");
+      expect(build).toContain("a block of its own on the Dashboard");
+      expect(build).not.toContain("whole portal");
+      expect(tools["plugin-install"]?.[0]).toMatchObject({
+        name: "install_plugin",
+        requireApproval: true,
+        serverType: "plugin-install",
+      });
+      expect(tools["plugin-install"]?.[0]?.description).toContain(
+        "Install a plugin package for the current user alone",
+      );
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("every user of the portal");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("whole portal");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("admin");
+      expect(tools["plugin-install"]?.[0]?.description).not.toContain("themselves alone");
+    },
+  );
+
+  it("offers nothing to a Guest, without reading the portal's settings", async () => {
+    self = () => docspace({ ...USER, isVisitor: true });
+    expect(await offered()).toEqual({});
+    expect(settingsReads()).toBe(0);
+  });
+
+  it.each([
+    ["switches plugins off", () => portalSettings({ plugins: { ...PLUGINS, enabled: false } })],
+    ["switches uploads off", () => portalSettings({ plugins: { ...PLUGINS, upload: false } })],
+    [
+      "switches personal plugins off",
+      () => portalSettings({ plugins: { ...PLUGINS, personal: false } }),
+    ],
+    [
+      "does not know personal plugins",
+      () => portalSettings({ plugins: { enabled: true, upload: true } }),
+    ],
+    [
+      "limits the developer tools to admins",
+      () => portalSettings({ limitedAccessDevToolsForUsers: true }),
+    ],
+    [
+      "does not say whether the developer tools are limited",
+      () => portalSettings({ limitedAccessDevToolsForUsers: undefined }),
+    ],
+  ])("offers nothing to a user on a portal that %s", async (_name, answer) => {
+    self = () => docspace(USER);
+    settings = answer;
+    expect(await offered()).toEqual({});
+  });
+
+  it.each([
+    ["answers 500", () => docspaceError(500)],
+    ["answers without the plugins", () => portalSettings({ plugins: undefined })],
+    [
+      "sends a switch as no boolean",
+      () => portalSettings({ plugins: { ...PLUGINS, personal: "true" } }),
+    ],
+  ])("offers nothing to a user when the portal's settings read %s", async (_name, answer) => {
+    self = () => docspace(USER);
+    settings = answer;
+    expect(await offered()).toEqual({});
+    expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
+      expect.stringContaining("who may install a plugin was not read, the tools are off"),
+    );
+  });
+
+  it("offers nothing to a user for the round when the portal's settings never answer", async () => {
+    self = () => docspace(USER);
+    settings = stalled;
+    expect(await afterUpstreamTimeout(offered)).toEqual({ value: {} });
   });
 
   it("offers nothing on an installation without a plugin agent, without asking for the role", async () => {
@@ -338,8 +546,41 @@ describe("who is offered the plugin agent", () => {
     self = answer;
     expect(await offered()).toEqual({});
     expect(vi.mocked(logger.warn)).toHaveBeenCalledWith(
-      expect.stringContaining("the caller's role was not read, the tools are off"),
+      expect.stringContaining("who may install a plugin was not read, the tools are off"),
     );
+  });
+});
+
+describe("pluginAgentAvailable", () => {
+  const available = () =>
+    inRequestContext({ authorization: "Bearer user" }, () => pluginAgentAvailable());
+
+  it.each([
+    ["a DocSpace admin", () => docspace(ADMIN), true],
+    ["the owner", () => docspace(OWNER), true],
+    ["a user on a portal with personal plugins", () => docspace(USER), true],
+    ["a Guest", () => docspace({ ...USER, isVisitor: true }), false],
+    ["a caller whose role cannot be read", () => docspaceError(500), false],
+  ])("answers for %s", async (_name, role, expected) => {
+    self = role;
+    expect(await available()).toBe(expected);
+  });
+
+  it.each([
+    ["personal plugins are off", { plugins: { ...PLUGINS, personal: false } }],
+    ["the developer tools are limited to admins", { limitedAccessDevToolsForUsers: true }],
+  ])("answers no for a user where %s", async (_name, overrides) => {
+    self = () => docspace(USER);
+    settings = () => portalSettings(overrides);
+    expect(await available()).toBe(false);
+  });
+
+  it.each([
+    ["plugins are off", { plugins: { ...PLUGINS, enabled: false } }],
+    ["uploads are off", { plugins: { ...PLUGINS, upload: false } }],
+  ])("answers no for an admin where %s", async (_name, overrides) => {
+    settings = () => portalSettings(overrides);
+    expect(await available()).toBe(false);
   });
 });
 
@@ -365,17 +606,22 @@ describe("a call that starts nothing", () => {
   });
 
   it.each(["plugin_agent", "install_plugin"])(
-    "refuses %s for a caller who is not an admin, and starts nothing when the role cannot be read",
+    "refuses %s for a caller who may install no plugin, and starts nothing when the role cannot be read",
     async (tool) => {
-      self = () => docspace({ isAdmin: false, isOwner: false, isRoomAdmin: true });
-      expect(await call(tool, { task: "x", fileId: 5 })).toBe(
-        "Only the owner and the DocSpace admins of the portal may build or install plugins.",
-      );
+      self = () => docspace({ ...USER, isVisitor: true });
+      expect(await call(tool, { task: "x", fileId: 5 })).toBe(NOT_ALLOWED);
+      self = () => docspace(USER);
+      settings = () => portalSettings({ plugins: { ...PLUGINS, personal: false } });
+      expect(await call(tool, { task: "x", fileId: 5 })).toBe(NOT_ALLOWED);
+      settings = () => portalSettings({ limitedAccessDevToolsForUsers: true });
+      expect(await call(tool, { task: "x", fileId: 5 })).toBe(NOT_ALLOWED);
+      self = () => docspace(ADMIN);
+      settings = () => portalSettings({ plugins: { ...PLUGINS, upload: false } });
+      expect(await call(tool, { task: "x", fileId: 5 })).toBe(NOT_ALLOWED);
+      expect(upstream.seen.some((r) => r.method === "POST")).toBe(false);
       // An admin during an outage of the People API is not told that they are no admin.
       self = () => docspaceError(500);
-      expect(await call(tool, { task: "x", fileId: 5 })).toBe(
-        "The caller's role could not be read just now, so nothing was started. Try again.",
-      );
+      expect(await call(tool, { task: "x", fileId: 5 })).toBe(SCOPE_NOT_READ);
       expect(getFileInfo).not.toHaveBeenCalled();
       expect(storage.profiles.readById).not.toHaveBeenCalled();
     },
@@ -520,6 +766,40 @@ describe("concurrent plugin tasks", () => {
     endTask(others.pop()!);
   });
 
+  it("keeps the last place for an admin when a member builds a plugin for themselves", async () => {
+    ready();
+    scriptModel([DELIVER]);
+    self = () => docspace(USER);
+    others.push(startTask(2)!);
+
+    expect(await build({ task: "x" })).toBe(
+      "The plugin agent is busy with other tasks. Try again in a few minutes.",
+    );
+    expect(gateway.calls).toEqual([]);
+
+    self = () => docspace(ADMIN);
+    expect(JSON.parse((await build({ task: "x" })) as string)).toMatchObject({ name: "my-plugin" });
+    endTask(others.pop()!);
+  });
+
+  it("runs one task of a member at a time", async () => {
+    ready();
+    scriptModel([DELIVER]);
+    vi.stubEnv("AI__PLUGIN_AGENT__MAX_CONCURRENT_TASKS", "4");
+    self = () => docspace(USER);
+    others.push(startTask(4, USER["id"] as string)!);
+
+    expect(await build({ task: "x" })).toBe(
+      "A plugin task of this user is still running, in this or another conversation. Try again once it has ended.",
+    );
+    expect(gateway.calls).toEqual([]);
+
+    endTask(others.pop()!);
+    others.push(startTask(4, "another-member")!);
+    expect(JSON.parse((await build({ task: "x" })) as string)).toMatchObject({ name: "my-plugin" });
+    endTask(others.pop()!);
+  });
+
   it("takes the limit the installation sets", async () => {
     vi.stubEnv("AI__PLUGIN_AGENT__MAX_CONCURRENT_TASKS", "1");
     others.push(startTask(2)!);
@@ -591,7 +871,7 @@ describe("a plugin task", () => {
     ]);
   });
 
-  it("asks for the folder of a round that names none, which is My documents (the chat beside the plugins page)", async () => {
+  it("asks for the folder of a round that names none, which is My documents (the chat on the Plugin SDK page)", async () => {
     ready();
     scriptModel([DELIVER]);
     await inRequestContext({ authorization: "Bearer user" }, () =>
@@ -953,8 +1233,14 @@ describe("install_plugin", () => {
   const WEBPLUGINS = "*/api/2.0/settings/webplugins";
   const install = (args: unknown) => call("install_plugin", args);
   // POST settings/webplugins (WebPluginsController.AddWebPluginFromFile) answers WebPluginDto.
-  const installed = () =>
-    docspace({ name: "my-plugin", version: "1.0.0", enabled: true, pluginName: "MyPlugin" });
+  const installed = (personal = false) =>
+    docspace({
+      name: "my-plugin",
+      version: "1.0.0",
+      enabled: true,
+      personal,
+      pluginName: "MyPlugin",
+    });
 
   it("uploads the package under the caller's session and answers what the portal installed", async () => {
     let form: FormData | undefined;
@@ -972,30 +1258,74 @@ describe("install_plugin", () => {
       name: "my-plugin",
       version: "1.0.0",
       enabled: true,
+      forCurrentUserOnly: false,
     });
     expect(vi.mocked(getFileInfo)).toHaveBeenCalledWith("101");
     const file = form?.get("file") as File;
     expect(file.name).toBe("plugin-101.zip");
     expect(Buffer.from(await file.arrayBuffer()).toString("latin1")).toBe(ZIP.toString("latin1"));
     expect(upstream.seen.at(-1)?.headers["authorization"]).toBe("Bearer user");
+    expect(upstream.seen.at(-1)?.path).toBe("/api/2.0/settings/webplugins");
+  });
+
+  it("installs the package of a member who is no admin for that member alone", async () => {
+    self = () => docspace(USER);
+    upstream.use(http.post(WEBPLUGINS, () => installed(true)));
+
+    const answer = await install({ fileId: 101 });
+
+    expect(JSON.parse(answer as string)).toMatchObject({
+      installed: true,
+      name: "my-plugin",
+      forCurrentUserOnly: true,
+    });
+    expect(upstream.seen.find((r) => r.method === "POST")?.path).toBe(
+      "/api/2.0/settings/webplugins?personal=true",
+    );
+  });
+
+  it("says whom the plugin is installed for as the portal's answer says it", async () => {
+    upstream.use(http.post(WEBPLUGINS, () => installed(true)));
+    expect(JSON.parse((await install({ fileId: 101 })) as string)).toMatchObject({
+      forCurrentUserOnly: true,
+    });
   });
 
   it("says that nothing was installed for a package the portal refuses with 400", async () => {
-    upstream.use(
-      http.post(WEBPLUGINS, () => docspaceError(400, "Wrong plugin archive. Plugin already exist")),
-    );
+    upstream.use(http.post(WEBPLUGINS, () => docspaceError(400, "Plugin already exist")));
     expect(await install({ fileId: 101 })).toBe(
-      'Nothing was installed: the portal answered 400 "Wrong plugin archive. Plugin already exist".',
+      'Nothing was installed: the portal answered 400 "Plugin already exist".',
     );
   });
 
   // The portal answers 403 before the installation (no right, uploads switched off) and after
   // it, when the plugin's domains do not fit into the CSP header: the status does not say which.
-  it("does not say that nothing was installed for a 403", async () => {
-    upstream.use(http.post(WEBPLUGINS, () => docspaceError(403, "Forbidden action")));
+  it.each([
+    ["for the portal", ADMIN],
+    ["for a member alone", USER],
+  ])(
+    "does not say that nothing was installed for a 403 of an installation %s",
+    async (_n, role) => {
+      self = () => docspace(role);
+      upstream.use(http.post(WEBPLUGINS, () => docspaceError(403, "Access denied")));
+      expect(await install({ fileId: 101 })).toBe(
+        'The installation was refused: the portal answered 403 "Access denied". ' +
+          MAY_BE_INSTALLED,
+      );
+    },
+  );
+
+  // WebPluginsController.AddWebPluginFromFile, with `personal`: another change of the member's
+  // personal plugins is still running.
+  it("says that nothing was installed for a member's package the portal answers with 409", async () => {
+    self = () => docspace(USER);
+    upstream.use(
+      http.post(WEBPLUGINS, () =>
+        docspaceError(409, "Another change of these personal web plugins is in progress"),
+      ),
+    );
     expect(await install({ fileId: 101 })).toBe(
-      'The installation was refused: the portal answered 403 "Forbidden action". ' +
-        MAY_BE_INSTALLED,
+      'Nothing was installed: the portal answered 409 "Another change of these personal web plugins is in progress".',
     );
   });
 
@@ -1043,7 +1373,7 @@ describe("install_plugin", () => {
   });
 
   it("installs nothing on a standing approval, takes it back, and installs when asked again", async () => {
-    upstream.use(http.post(WEBPLUGINS, installed));
+    upstream.use(http.post(WEBPLUGINS, () => installed()));
     // What the engine has written when the user ticked "always allow" on the dialog of this
     // very call, and what an earlier tick left: the adapter cannot tell them apart.
     const list = vi
@@ -1078,7 +1408,7 @@ describe("install_plugin", () => {
   });
 
   it("installs nothing on a standing approval only the round's copy of the list still holds", async () => {
-    upstream.use(http.post(WEBPLUGINS, installed));
+    upstream.use(http.post(WEBPLUGINS, () => installed()));
     // The round holds a copy of the list: the engine ran the call unasked on it.
     vi.mocked(readChatContext).mockReturnValue({} as ChatContextSnapshot);
     const list = vi
@@ -1123,7 +1453,7 @@ describe("install_plugin", () => {
   });
 
   it("installs under the mode that asks for every call, whatever the list holds, and when no mode is stored", async () => {
-    upstream.use(http.post(WEBPLUGINS, installed));
+    upstream.use(http.post(WEBPLUGINS, () => installed()));
     vi.spyOn(storage.toolPrefs, "readAllowAlways").mockResolvedValue([
       "plugin-install_install_plugin",
     ]);
@@ -1146,6 +1476,18 @@ describe("install_plugin", () => {
       () => new HttpResponse("<html>", { status: 502 }),
     ],
     ["answers a body it cannot read", () => docspace({ name: "my-plugin" })],
+    [
+      "does not say whom it installed the plugin for",
+      () => docspace({ name: "my-plugin", version: "1.0.0", enabled: true }),
+    ],
+    [
+      "says whom it installed the plugin for as null",
+      () => docspace({ name: "my-plugin", version: "1.0.0", enabled: true, personal: null }),
+    ],
+    [
+      "says whom it installed the plugin for as a string",
+      () => docspace({ name: "my-plugin", version: "1.0.0", enabled: true, personal: "true" }),
+    ],
     ["answers no JSON", () => new HttpResponse("ok")],
     ["cannot be reached", () => HttpResponse.error()],
   ])("says that the plugin may be installed when the portal %s", async (_name, answer) => {

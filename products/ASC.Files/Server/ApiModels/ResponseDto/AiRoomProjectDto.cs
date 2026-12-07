@@ -34,25 +34,25 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// An AI project that uses a Knowledge or an Instructions room as a source.
+/// An AI agent that uses a knowledge base or a skill set as a source.
 /// </summary>
 public class AiRoomProjectDto
 {
     /// <summary>
-    /// ID of the project, the `id` that the AI project calls take, such as `GET api/2.0/files/rooms/{id}/sources`.
+    /// ID of the agent, the `id` that the AI agent calls take, such as `GET api/2.0/files/rooms/{id}/sources`.
     /// </summary>
     /// <example>17040</example>
     public required int Id { get; set; }
 
     /// <summary>
-    /// Project title.
+    /// Agent title.
     /// </summary>
     /// <example>Website relaunch</example>
     public required string Title { get; set; }
 
     /// <summary>
-    /// The addresses of the project logo in four sizes, together with the colour and the built-in cover that are
-    /// drawn when no logo was uploaded. A project without a logo answers with four empty addresses rather than with
+    /// The addresses of the agent logo in four sizes, together with the colour and the built-in cover that are
+    /// drawn when no logo was uploaded. An agent without a logo answers with four empty addresses rather than with
     /// null.
     /// </summary>
     public LogoDto Logo { get; set; }

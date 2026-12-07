@@ -67,6 +67,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<AiRoomVectorizationStatus> AiRoomsVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return AiProjectRoomQueries.AiRoomsVectorizationStatusesAsync(this, tenantId, roomIds);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbFolderQuery> AiRoomProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)
     {
         return AiProjectRoomQueries.AiRoomProjectsAsync(this, tenantId, roomId, roomsFolderId, userId, offset, count);
@@ -101,6 +107,12 @@ public class AiRoomProjectsCount
 {
     public int RoomId { get; init; }
     public int Count { get; init; }
+}
+
+public class AiRoomVectorizationStatus
+{
+    public int RoomId { get; init; }
+    public VectorizationStatus Status { get; init; }
 }
 
 public class AiProjectLinkedRoom
@@ -157,6 +169,19 @@ static file class AiProjectRoomQueries
                     .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
                     .GroupBy(r => r.RoomId)
                     .Select(g => new AiRoomProjectsCount { RoomId = g.Key, Count = g.Count() }));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<AiRoomVectorizationStatus>> AiRoomsVectorizationStatusesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                ctx.Files
+                    .Where(f => f.TenantId == tenantId && f.CurrentVersion && roomIds.Contains(f.ParentId))
+                    .Join(ctx.FileVectorization,
+                        f => new { f.TenantId, FileId = f.Id },
+                        v => new { v.TenantId, v.FileId },
+                        (f, v) => new { f.ParentId, v.Status, v.DeletedOn })
+                    .Where(x => x.DeletedOn == null)
+                    .GroupBy(x => new { x.ParentId, x.Status })
+                    .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.ParentId, Status = g.Key.Status }));
 
     public static readonly Func<FilesDbContext, int, int, int, Guid, int, int, IAsyncEnumerable<DbFolderQuery>> AiRoomProjectsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
