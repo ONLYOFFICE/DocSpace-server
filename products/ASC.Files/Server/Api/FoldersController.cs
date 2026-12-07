@@ -434,7 +434,8 @@ public abstract class FoldersController<T>(
     /// a `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns
     /// 400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the
     /// folder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the
-    /// end-to-end encrypted rooms app is off, a private room and its items also return 404.
+    /// end-to-end encrypted rooms app is off, a private room and its items also return 404. If the connected storage of
+    /// the folder does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get a folder by ID
@@ -446,6 +447,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the `roomId` is not a number while the folder id is one")]
     [SwaggerResponse(403, "The caller may not read this folder, the folder lies inside Trash, or an anonymous caller asks for a folder that does not exist")]
     [SwaggerResponse(404, "The folder does not exist, or it is a private room or lies in one while the encrypted rooms app is off")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [AllowAnonymous]
     [HttpGet("{folderId}")]
     public async Task<FolderContentDto<T>> GetFolderByFolderId(GetFolderRequestDto<T> inDto)
@@ -485,7 +487,8 @@ public abstract class FoldersController<T>(
     /// returns an empty page. The call returns 400 for an unknown template or field, or a field outside the named
     /// template. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If
     /// the folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,
-    /// use `GET api/2.0/files/{folderId}`.
+    /// use `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call
+    /// returns 502.
     /// </remarks>
     /// <summary>
     /// Search a folder by metadata
@@ -496,6 +499,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "Invalid metadata filter, or a metadata filter on a section that cannot apply it")]
     [SwaggerResponse(403, "You don't have enough permission to view the folder content")]
     [SwaggerResponse(404, "The required folder was not found")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [HttpPost("{folderId}/search")]
     public async Task<FolderContentDto<T>> SearchFolder(SearchFolderRequestDto<T> inDto)
     {

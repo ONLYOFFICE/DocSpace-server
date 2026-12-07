@@ -652,6 +652,19 @@ public class BaseTest(
             TestContext.Current.CancellationToken);
     }
 
+    /// <summary>The <c>error.message</c> of an error body, or an empty string when it has none.</summary>
+    protected static string ErrorMessageOf(string? body)
+    {
+        using var json = JsonDocument.Parse(string.IsNullOrEmpty(body) ? "{}" : body);
+
+        return json.RootElement.TryGetProperty("error", out var error)
+            && error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("message", out var message)
+            && message.ValueKind == JsonValueKind.String
+                ? message.GetString() ?? ""
+                : "";
+    }
+
     /// <summary>What a GET of an address answered: the status, the body and the Content-Disposition header.</summary>
     protected sealed record Fetched(int Status, byte[] Bytes, string Disposition)
     {

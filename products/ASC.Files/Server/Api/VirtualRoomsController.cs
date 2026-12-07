@@ -507,7 +507,8 @@ public abstract class VirtualRoomsController<T>(
     /// quota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms
     /// and Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash
     /// or in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the
-    /// custom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
+    /// custom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`. If a number in
+    /// `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Change the room quota limit</summary>
     /// <path>api/2.0/files/rooms/roomquota</path>
@@ -519,6 +520,7 @@ public abstract class VirtualRoomsController<T>(
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the new limit was applied", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("roomquota")]
     public async IAsyncEnumerable<FolderDto<int>> UpdateRoomsQuota(UpdateRoomsQuotaRequestDto<T> inDto)
@@ -571,7 +573,8 @@ public abstract class VirtualRoomsController<T>(
     /// rest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.
     /// For AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give
     /// the rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a
-    /// `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
+    /// `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`. If a number in
+    /// `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Reset the room quota limit</summary>
     /// <path>api/2.0/files/rooms/resetquota</path>
@@ -583,6 +586,7 @@ public abstract class VirtualRoomsController<T>(
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the default limit was restored", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("resetquota")]
     public async IAsyncEnumerable<FolderDto<int>> ResetRoomQuota(UpdateRoomsRoomIdsRequestDto<T> inDto)
@@ -891,20 +895,21 @@ public abstract class VirtualRoomsController<T>(
     /// if that link is not internal. The call also returns 403 for an invitation link of a private room, a room
     /// template, or too many links. It also returns 403 for a link type or access level the room does not take. The
     /// call returns 400 for a too long title or password, a weak password, or an invalid `maxUseCount` or
-    /// `expirationDate`. If the room does not exist, the call returns 404. On an item of a private room, a new link
-    /// needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave them out. It may
-    /// send only `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends a new
-    /// `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes
-    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. A changed
-    /// link keeps its value, and only new key fields may change it. Only a file link with `expirationDate` may set
-    /// `passwordRequired` to false. On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key
-    /// fields. A visitor opens such a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a
-    /// private room, only the room owner and room managers set and revoke links. Other callers get 403. A new such link
-    /// without key fields also returns 403. One with other access or with `denyDownload` also returns 403. It also
-    /// returns 403 if `passwordRequired` is false on any other link. Such links are closed while the portal setting for
-    /// them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also
-    /// close them. Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is
-    /// off. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
+    /// `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an account. If the room
+    /// does not exist, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`,
+    /// `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave them out. It may send only
+    /// `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends a new `linkPrivateKeyEnc`
+    /// and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes `passwordRequired` instead
+    /// of `password`. A new link without `passwordRequired` asks for a password. A changed link keeps its value, and
+    /// only new key fields may change it. Only a file link with `expirationDate` may set `passwordRequired` to false.
+    /// On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such
+    /// a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a private room, only the room
+    /// owner and room managers set and revoke links. Other callers get 403. A new such link without key fields also
+    /// returns 403. One with other access or with `denyDownload` also returns 403. It also returns 403 if
+    /// `passwordRequired` is false on any other link. Such links are closed while the portal setting for them or the
+    /// encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also close them.
+    /// Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is off. It
+    /// returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
     /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
     /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
     /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
@@ -915,7 +920,7 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/links</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The link as it is after the call, the new primary link that replaced a deleted one, or an empty body after any other deletion", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, or a third-party identifier refers to a storage account that is not connected, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, `linkSecretWraps` names anybody but the room owner and room managers, or a new `linkId` belongs to a user, a group, or another link")]
+    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, a third-party identifier refers to a storage account that is not connected, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, `linkSecretWraps` names anybody but the room owner and room managers, or a new `linkId` belongs to a user, a group, or another link")]
     [SwaggerResponse(403, "The caller may not manage the links of this room, the room is a room template, an invitation link is requested on a private room, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type, or a revocation of the link took effect while the change was under way")]
     [HttpPut("{id}/links")]
