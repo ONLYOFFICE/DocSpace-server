@@ -92,6 +92,14 @@ public sealed class BackupSchedulerService(
                 return;
             }
 
+            // Records the run of the schedule, started or skipped: its next run is counted from this moment.
+            async Task StampRunAsync()
+            {
+                schedule.LastBackupTime = DateTime.UtcNow;
+
+                await backupRepository.SaveBackupScheduleAsync(schedule);
+            }
+
             try
             {
                 tenantManager.SetCurrentTenant(new Tenant(schedule.TenantId, string.Empty));
@@ -129,9 +137,7 @@ public sealed class BackupSchedulerService(
                         }
                     }, stoppingToken);
 
-                    schedule.LastBackupTime = DateTime.UtcNow;
-
-                    await backupRepository.SaveBackupScheduleAsync(schedule);
+                    await StampRunAsync();
 
                     logger.DebugStartScheduledBackup(schedule.TenantId, schedule.StorageType, schedule.StorageBasePath);
                     var param = JsonSerializer.Deserialize<Dictionary<string, string>>(schedule.StorageParams);
@@ -169,9 +175,7 @@ public sealed class BackupSchedulerService(
 
                 try
                 {
-                    schedule.LastBackupTime = DateTime.UtcNow;
-
-                    await backupRepository.SaveBackupScheduleAsync(schedule);
+                    await StampRunAsync();
                 }
                 catch (Exception error)
                 {
