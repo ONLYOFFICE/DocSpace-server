@@ -220,6 +220,11 @@ tariff SHALL have no limit.
 - **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
 - **THEN** the system answers 402 with the reason of the billing service and nothing is queued
 
+#### Scenario: Allowance used up and the backup service is not sold
+
+- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
+
 #### Scenario: Allowance used up and the wallet covers it
 
 - **WHEN** the allowance is used up and a billing session opens
@@ -612,6 +617,11 @@ schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled ba
 
 - **WHEN** the tariff of the portal is not paid, or in the grace period without a delayed payment method
 - **THEN** the scheduled backup is skipped and the schedule is kept
+
+#### Scenario: Paid service not sold by the billing service
+
+- **WHEN** the scheduler needs a paid session and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the run is skipped, the schedule is kept with `lastBackupTime` updated, and no letter is sent
 
 #### Scenario: Grace period of a delayed payment method
 

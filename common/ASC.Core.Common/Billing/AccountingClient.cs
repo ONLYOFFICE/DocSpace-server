@@ -2005,10 +2005,16 @@ public static class AccountingHttpClientExtension
                             return false;
                         }
 
-                        // "Customer not found" is a definitive result, not a transient error - retrying won't change it.
-                        // A 400 or 404 counts as one only when it names a missing customer (see IsCustomerNotFound).
-                        // Every other 404 and 400 of a GET is retried.
-                        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
+                        // A 400 is the accounting service's answer about the request or the state it found, so asking
+                        // again cannot change it.
+                        if (response.StatusCode == HttpStatusCode.BadRequest)
+                        {
+                            return false;
+                        }
+
+                        // "Customer not found" is a definitive result as well (see IsCustomerNotFound). Every other 404
+                        // of a GET is retried.
+                        if (response.StatusCode == HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
                             return !IsCustomerNotFound(response.StatusCode, content);
@@ -2075,6 +2081,13 @@ public static class AccountingHttpClientExtension
         if (IsCustomerNotFound(response.StatusCode, content))
         {
             return new AccountingCustomerNotFoundException();
+        }
+
+        // A service the accounting service does not sell now: it is a draft, rejected, or not there at all. The portal
+        // can neither open a session for it nor buy it, whatever its balance is.
+        if (response.StatusCode == HttpStatusCode.BadRequest && GetProblemCode(content) == ServiceNotFoundCode)
+        {
+            return new AccountingServiceNotFoundException($"The service is not available: {detail}");
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
@@ -2176,6 +2189,7 @@ public static class AccountingHttpClientExtension
     }
 
     private const string CustomerNotFoundCode = "customer_not_found";
+    private const string ServiceNotFoundCode = "service_not_found";
 
     // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
     // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
@@ -2241,6 +2255,12 @@ public class AccountingNotConfiguredException(string message = "Accounting servi
 public class AccountingPaymentRequiredException(string message = "Payment required") : AccountingException(message);
 
 public class AccountingCustomerNotFoundException(string message = "Customer not found") : AccountingException(message);
+
+/// <summary>
+/// The accounting service answered 400 with the code <c>service_not_found</c>: the service is a draft, rejected or
+/// unknown there, so nothing can be charged to it. The portal still has its customer and its balance.
+/// </summary>
+public class AccountingServiceNotFoundException(string message = "The service is not available") : AccountingException(message);
 
 /// <summary>
 /// The accounting service answered 404: the requested resource (e.g. a service limit) does not exist.

@@ -162,6 +162,16 @@ public sealed class BackupSchedulerService(
 
                 await notifyHelper.SendAboutScheduledBackupFailedAsync(schedule.TenantId, ex.Message);
             }
+            catch (AccountingServiceNotFoundException ex)
+            {
+                // The paid backup service is switched off in the accounting service, which the portal cannot change.
+                // The schedule is kept and this run is skipped: the next one is tried at its own time.
+                logger.WarningBackupServiceNotAvailable(schedule.TenantId, ex.Message);
+
+                schedule.LastBackupTime = DateTime.UtcNow;
+
+                await backupRepository.SaveBackupScheduleAsync(schedule);
+            }
             catch (Exception error)
             {
                 logger.ErrorBackups(error);
@@ -189,8 +199,9 @@ public static class BackupSchedulerServiceExtension
                 MaxRetryAttempts = 3,
                 Delay = TimeSpan.FromSeconds(1),
                 BackoffType = DelayBackoffType.Exponential,
+                // A service the accounting service does not sell now stays so for the next seconds too.
                 ShouldHandle = new PredicateBuilder<Session>()
-                    .Handle<Exception>()
+                    .Handle<Exception>(exception => exception is not AccountingServiceNotFoundException)
                     .HandleResult(result => result == null)
             });
         });
