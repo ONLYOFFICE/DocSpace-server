@@ -74,6 +74,7 @@ public class BaseTest(
     protected FilesApi _filesApi = null!;
     protected FoldersApi _foldersApi = null!;
     protected OperationsApi _operationsApi = null!;
+    protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
 
     protected HttpClient _identityClient = null!;
     protected ClientManagementApi _clientManagementApi = null!;
@@ -151,6 +152,7 @@ public class BaseTest(
         _filesApi = _clients.FilesApi;
         _foldersApi = _clients.FoldersApi;
         _operationsApi = _clients.OperationsApi;
+        _roomsAiApi = _clients.RoomsAiApi;
 
         _identityClient = _clients.IdentityHttpClient;
         _clientManagementApi = _clients.ClientManagementApi;

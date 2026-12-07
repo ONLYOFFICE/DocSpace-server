@@ -384,7 +384,8 @@ export function getDocumentAgent(): DocumentAgentConfig | undefined {
 }
 
 // Group keys of the plugin agent's two tools. `plugin_agent` starts a task that may run for many
-// minutes; `install_plugin` puts code into every user's browser. Both are listed in
+// minutes; `install_plugin` puts code into every user's browser, or into the browser of the
+// member who installs it for themselves. Both are listed in
 // `systemServerTypes`, and the second has a key of its own so that nothing granted to the first
 // answers for it.
 export const PLUGIN_AGENT_TYPE = "plugin-agent";

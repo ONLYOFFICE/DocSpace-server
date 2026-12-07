@@ -36,8 +36,8 @@ import { endTask, isRunningTaskToken, runningTaskCount, startTask } from "../tas
 import type { RunningTask } from "../tasks.js";
 
 const started: RunningTask[] = [];
-const start = (limit: number): RunningTask | undefined => {
-  const task = startTask(limit);
+const start = (limit: number, member?: string): RunningTask | undefined => {
+  const task = startTask(limit, member);
   if (task) {
     started.push(task);
   }
@@ -73,6 +73,31 @@ describe("the running plugin tasks", () => {
 
   it("refuses the first task under a limit of zero", () => {
     expect(start(0)).toBeUndefined();
+    expect(start(0, "m-1")).toBeUndefined();
+  });
+
+  it("leaves the last place free when a member's task asks for one", () => {
+    expect(start(3, "m-1")).toBeDefined();
+    expect(start(3, "m-2")).toBeDefined();
+    expect(start(3, "m-3")).toBeUndefined();
+    expect(start(3)).toBeDefined();
+    expect(runningTaskCount()).toBe(3);
+  });
+
+  it("gives a member's task the only place under a limit of one", () => {
+    expect(start(1, "m-1")).toBeDefined();
+    expect(start(1, "m-2")).toBeUndefined();
+  });
+
+  it("runs one task of a member at a time", () => {
+    const first = start(4, "m-1");
+    expect(first?.member).toBe("m-1");
+    expect(start(4, "m-1")).toBeUndefined();
+    expect(start(4, "m-2")).toBeDefined();
+    expect(start(4)).toBeDefined();
+
+    endTask(first!);
+    expect(start(4, "m-1")).toBeDefined();
   });
 
   it("knows the token of a running task only", () => {

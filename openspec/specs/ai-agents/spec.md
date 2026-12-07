@@ -517,6 +517,11 @@ project (403) and a `profileId` naming a catalogue profile that can chat (missin
 400, the project keeping its model), replace the previous choice, be audited and pushed to clients. An
 Instructions room or an unknown id answers 404 on either route.
 
+#### Scenario: Same model again
+
+- **WHEN** the owner of the project sets the profile the project already runs on
+- **THEN** the system answers 200, and nothing is audited, pushed to clients or raised as `agent.updated`
+
 #### Scenario: Image profile refused
 
 - **WHEN** the owner of the project sets an image-only profile on a project that runs on a chat profile
@@ -2349,9 +2354,9 @@ by `UsedSpace` SHALL order projects by title.
 - **WHEN** a member uploads a file into a project, and another member and the project's owner each call `getRoomInfo`
 - **THEN** `usedSpace` is positive for the owner and null for the member
 
-#### Scenario: Used space in a room webhook
+#### Scenario: Used space in an agent webhook
 
-- **WHEN** the owner and a Content creator of a project each subscribe to `room.updated`, and the owner renames the project
+- **WHEN** the owner and a Content creator of a project each subscribe to every event, which includes `agent.updated`, and the owner renames the project
 - **THEN** the owner's payload carries `usedSpace` and the Content creator's does not
 
 #### Scenario: Sorting by used space

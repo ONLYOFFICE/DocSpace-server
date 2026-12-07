@@ -212,6 +212,11 @@ None.
   already exist"; before the branch the reason came after "Wrong plugin archive. ", which a fault of the archive
   or its manifest keeps, and the error's `type` is no longer `System.ArgumentException`. Affected: API clients
   and scripts that match the whole text or the type of these errors; the web client shows the text as it comes. SDKs, webhooks, socket events, backup and stored data: none.
+- **Failed upload** (`addWebPluginFromFile`, every level). A failure once the upload started to store the
+  package answers 500 "The upload of the web plugin failed after it started to store the package, so the plugin may or may not be installed", where it answered 400 "Wrong plugin archive. …", which told the caller
+  that nothing was installed. Affected: API clients and scripts that read a 400 of this call as "nothing
+  changed"; the AI chat's `install_plugin`, which now says the plugin may have been installed; the OpenAPI
+  document (a 500 response). SDKs, webhooks, socket events, backup and stored data: none.
 - **Re-uploading a plugin under the same name** (`addWebPluginFromFile`). A personal re-upload keeps the
   settings stored in the member's row and answers 400 once a portal or installation-wide plugin has the
   `name` or `pluginName`. A portal re-upload changes only as every upload does (see "Uploading a plugin
@@ -306,7 +311,10 @@ None.
 - **P4** (every failure after the size checks becomes 400 "Wrong plugin archive. …"): narrowed. A refusal
   because an installed plugin holds the `name` or `pluginName`, because of the plugin limit or, for a personal
   upload, because of its `cspDomains` now answers 400 with its reason alone; a fault of the archive or its
-  manifest and a storage failure are still wrapped, so P4 stays open for the storage failures.
+  manifest and a storage failure are still wrapped, so P4 stays open for the storage failures. A failure once
+  the upload started to store the package answers 500, saying the plugin may or may not be installed; P4 stays
+  open for the failures of the archive steps before it (the reads of the installed plugins for the name check,
+  the temporary folder).
 - **P3, P6** (shadowed portal plugin, de-duplicated count): kept for portal plugins. The personal count limit
   counts the member's own plugins only.
 - **P8** (required fields the server leaves out): kept. `personal` and `cspDomains` (an empty string when the

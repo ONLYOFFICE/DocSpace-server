@@ -100,6 +100,7 @@ interface EngineDeps {
   toolsAdapter: unknown;
   systemServerTypes: () => string[];
   compaction: () => unknown;
+  programmaticToolCalling: boolean;
 }
 
 // A fresh load of the controller, so the module-level engine is built again. The stand-ins
@@ -170,15 +171,17 @@ describe("the engine the controller builds", () => {
     },
   );
 
-  it("hands the engine the storage, tool progress and the composed tools adapter", async () => {
+  it("hands the engine the storage, tool progress, the composed tools adapter and programs switched on", async () => {
     const { deps, storage } = await load();
 
     expect(deps.storage).toBe(storage);
     expect(deps.toolProgress).toBe(true);
     expect(deps.toolsAdapter).toBeDefined();
+    expect(deps.programmaticToolCalling).toBe(true);
     expect(Object.keys(deps).sort()).toEqual([
       "compaction",
       "persistIntervalMs",
+      "programmaticToolCalling",
       "resolveSource",
       "storage",
       "systemServerTypes",

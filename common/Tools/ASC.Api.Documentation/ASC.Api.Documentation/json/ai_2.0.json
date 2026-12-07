@@ -809,7 +809,7 @@
           "AI / Agents"
         ],
         "summary": "Change the AI agent quota limit",
-        "description": "Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit\r\neach listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use\r\n`PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also\r\nreturns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body\r\ncannot be read or an ID is not a 32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit\r\neach listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use\r\n`PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also\r\nreturns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body\r\ncannot be read or an ID is not a 32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "updateAgentsQuota",
         "requestBody": {
           "content": {
@@ -926,6 +926,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent, even when its quota does not change"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }
@@ -936,7 +944,7 @@
           "AI / Agents"
         ],
         "summary": "Reset the AI agents quota limit",
-        "description": "Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to\r\nedit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call\r\nreturns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a\r\n32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to\r\nedit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call\r\nreturns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a\r\n32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "resetAgentsQuota",
         "requestBody": {
           "content": {
@@ -1053,6 +1061,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }

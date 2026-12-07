@@ -535,7 +535,7 @@ right to edit portal settings. A room admin, user or guest gets 403 "Access deni
 ### Requirement: Docs Connect trial
 
 `startDocsCloudTrial` SHALL need a configured billing service (403), a trial quota on the installation (404), a tariff
-not delayed or unpaid (402) and no Docs Connect subscription on the portal (400). It answers true when the trial is
+not restricted (402, `billing`) and no Docs Connect subscription on the portal (400). It answers true when the trial is
 granted, adding the tenant's address to the Content Security Policy domains, and false when billing declines or its
 answer cannot be read; after an unreadable answer the cached tariff is dropped, so the next check reads billing again.
 
@@ -554,11 +554,16 @@ answer cannot be read; after an unreadable answer the cached tariff is dropped, 
 - **WHEN** the billing service answers with something that is not a readable trial result
 - **THEN** the answer is false and the cached tariff is cleared
 
+#### Scenario: Grace period
+
+- **WHEN** the portal is in the grace period, without a delayed payment method, and a DocSpace admin calls `startDocsCloudTrial`
+- **THEN** the answer is 402; with a delayed payment method the call goes on to billing
+
 ### Requirement: Moving to Docs Connect Dev Pack
 
 `calculateDevPack` SHALL price and `switchToDevPack` SHALL perform the move from an active Docs Connect subscription to
 Dev Pack for `quantity` users. Both need a configured billing service and an administrator (403), a billing customer
-(404) and a tariff in good standing (402); a low `quantity`, no subscription or an existing Dev Pack give 400.
+(404) and a tariff not restricted (402, `billing`); a low `quantity`, no subscription or an existing Dev Pack give 400.
 
 #### Scenario: Anonymous
 

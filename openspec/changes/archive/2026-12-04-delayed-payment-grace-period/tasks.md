@@ -123,4 +123,4 @@
 - Commit the regenerated SDK submodules (`sdk/docspace-api-sdk-csharp`, `sdk/docspace-api-spec`) and move their
   pointers; the OpenAPI documents and the package in `.nuget/packages` are regenerated in this branch.
 - Tell the frontend: show the grace period by `state`, disable controls by `restricted`, re-read on `change-tariff`.
-- Archive the change after the merge (`openspec-archive-change`).
+- Archived on 2026-12-04.
