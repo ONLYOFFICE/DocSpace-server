@@ -49,6 +49,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<AiProjectLinkedRoom> AiProjectsLinkedRoomsAsync(int tenantId, IEnumerable<int> projectIds, int roomsFolderId)
+    {
+        return AiProjectRoomQueries.AiProjectsLinkedRoomsAsync(this, tenantId, projectIds, roomsFolderId);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbFolder> AiProjectLinkableRoomsAsync(int tenantId, int roomsFolderId, IEnumerable<int> roomIds)
     {
         return AiProjectRoomQueries.AiProjectLinkableRoomsAsync(this, tenantId, roomsFolderId, roomIds);
@@ -97,8 +103,31 @@ public class AiRoomProjectsCount
     public int Count { get; init; }
 }
 
+public class AiProjectLinkedRoom
+{
+    public int ProjectId { get; init; }
+    public int RoomId { get; init; }
+    public string Title { get; init; }
+    public FolderType FolderType { get; init; }
+}
+
 static file class AiProjectRoomQueries
 {
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, IAsyncEnumerable<AiProjectLinkedRoom>> AiProjectsLinkedRoomsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> projectIds, int roomsFolderId) =>
+                ctx.AiProjectRooms
+                    .Where(r => r.TenantId == tenantId && projectIds.Contains(r.ProjectId))
+                    .Join(ctx.Folders, r => new { r.TenantId, Id = r.RoomId }, f => new { f.TenantId, f.Id }, (r, f) => new { r.ProjectId, Folder = f })
+                    .Where(x => x.Folder.ParentId == roomsFolderId && (x.Folder.FolderType == FolderType.InstructionsRoom || x.Folder.FolderType == FolderType.KnowledgeRoom))
+                    .Select(x => new AiProjectLinkedRoom
+                    {
+                        ProjectId = x.ProjectId,
+                        RoomId = x.Folder.Id,
+                        Title = x.Folder.Title,
+                        FolderType = x.Folder.FolderType
+                    }));
+
     public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiProjectRoomIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int projectId) =>

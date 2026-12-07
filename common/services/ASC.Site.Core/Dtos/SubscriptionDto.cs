@@ -76,5 +76,6 @@ public enum SubscribeType
     Common = 0,
     AppServer = 1,
     Opensource = 2,
-    SecurityAlerts = 3
+    SecurityAlerts = 3,
+    SkillUpdates = 4
 }

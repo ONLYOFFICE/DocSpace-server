@@ -199,8 +199,11 @@ On a hosted portal the tariff SHALL carry a number of free backups per calendar 
 (`countFreeBackup`; the hosted catalogue gives 0 to Startup and Non-profit, 2 to Business). Beyond
 it `startBackup` SHALL open a paid billing session and switch the backup service on; with no
 billing customer it answers 402 "Your pricing plan does not support this option", with a wallet
-that cannot be charged 402 "Payment required". A standalone installation and a not-paid tariff
-SHALL have no limit.
+that cannot be charged 402 "Payment required". The session SHALL be opened for the user who
+starts the backup, the same user the completed backup is charged to; when the billing service
+refuses it by a spending limit, `startBackup` answers 402 with the reason the billing service
+gave. A scheduled backup opens its session for no user. A standalone installation and a not-paid
+tariff SHALL have no limit.
 
 #### Scenario: Free allowance available
 
@@ -211,6 +214,11 @@ SHALL have no limit.
 
 - **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
 - **THEN** the system answers 402 and nothing is queued
+
+#### Scenario: Allowance used up and a spending limit refuses the session
+
+- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
+- **THEN** the system answers 402 with the reason of the billing service and nothing is queued
 
 #### Scenario: Allowance used up and the wallet covers it
 
@@ -586,7 +594,7 @@ the archives, audit the deletion and answer true even when there was none.
 
 The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
 run time (period and hour in the portal time zone, counted from the last run) has passed, unless
-the tariff is in the grace or not-paid state. The run counts against the free allowance; beyond it
+the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
 a paid session is opened only when the backup service is on. When the backup is not allowed, the
 schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
@@ -602,8 +610,13 @@ schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled ba
 
 #### Scenario: Portal in the grace period
 
-- **WHEN** the tariff of the portal is in the grace or not-paid state
+- **WHEN** the tariff of the portal is not paid, or in the grace period without a delayed payment method
 - **THEN** the scheduled backup is skipped and the schedule is kept
+
+#### Scenario: Grace period of a delayed payment method
+
+- **WHEN** the tariff of a hosted portal is in the grace period, its billing customer has a delayed payment method, and the hour of its schedule passes
+- **THEN** the backup is queued as on a paid tariff and counts against the free allowance
 
 ### Requirement: Stored copies of a schedule are pruned
 

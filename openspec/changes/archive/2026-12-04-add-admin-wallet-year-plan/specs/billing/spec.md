@@ -114,10 +114,10 @@ its `serviceName` `adminyear` and its price. The `serviceName` filter of `getCus
 ### Requirement: Moving the subscription balance to the wallet
 
 `getSubscriptionBalanceInfo` SHALL show the payer (403) the unused balance of the subscription period
-(402 when the plan is not paid, 404 without a subscription, 400 for a wallet plan).
+(402 on trial or restricted plans, 404 without a subscription, 400 for a wallet plan).
 `moveSubscriptionToWallet` SHALL, for the payer with a payment method set (403), take a wallet
-administrators plan only (400 "Invalid product") in a count above 0 and not below the portal's administrators (400),
-move the balance, pay price times count from the wallet (402 when short) and buy the administrators.
+administrators plan only (400 "Invalid product") in a count over 0 and not under the portal's administrators (400),
+move the balance, pay price times count from the wallet (402 if short) and buy the administrators.
 
 #### Scenario: Fewer administrators than the portal has
 

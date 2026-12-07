@@ -38,13 +38,35 @@ public static class NginxConfiguration
     /// <summary>Where buildtools/config/nginx/includes is mounted; the router reads the copy in /etc/nginx/includes.</summary>
     private const string IncludesSource = "/etc/nginx/includes-src";
 
+    /// <summary>Where buildtools/config/nginx is mounted when the router runs on its own copy of conf.d.</summary>
+    public const string ConfSource = "/etc/nginx/conf-src";
+
+    /// <summary>The Redis address the CSP block of onlyoffice.conf is pointed at in the router's own copy.</summary>
+    public const string CspRedisHostVariable = "CSP_REDIS_HOST";
+
+    /// <inheritdoc cref="CspRedisHostVariable"/>
+    public const string CspRedisPortVariable = "CSP_REDIS_PORT";
+
+    /// <summary>
+    /// The port the router's own server for the client listens on inside the container
+    /// (buildtools/config/nginx/onlyoffice-client.conf, root /var/www/client). That server answers a page with
+    /// index.html of client/packages/client, a file kept in the client repository, so also without a client build;
+    /// its 404 comes only when that file is missing.
+    /// </summary>
+    private const string RouterClientPort = "5001";
+
+    /// <inheritdoc cref="RouterClientPort"/>
+    private const string RouterClientUrl = "http://127.0.0.1:" + RouterClientPort;
+
     public static IResourceBuilder<ContainerResource> ConfigureOpenResty(
         IDistributedApplicationBuilder builder,
         string basePath,
         string clientBasePath,
         IResourceBuilder<ExecutableResource>? startPackages,
         bool isDocker,
-        bool isPreview = false)
+        bool isPreview = false,
+        bool cspFromRedis = false,
+        bool clientFromRouter = false)
     {
         var isArm64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
 
@@ -78,8 +100,14 @@ public static class NginxConfiguration
         var otelConfPath = Path.Combine(builder.AppHostDirectory, "nginx", "otel.conf");
         var otelEnvPath = Path.Combine(builder.AppHostDirectory, "nginx", "otel.main");
 
+        // With cspFromRedis the router reads a copy of conf.d made at its start, in which the CSP block of
+        // onlyoffice.conf names the Redis of this run (CspRedisHostVariable, CspRedisPortVariable, set by the caller)
+        // instead of 127.0.0.1:6379, the container itself, where no Redis runs and the block sets no header. The
+        // address is written into the copy only, never into the buildtools folder every checkout and run shares.
+        // Without it conf.d is that folder, as before, and the CSP block sets no header (the locations with a policy
+        // of their own still send it).
         var openResty = builder.AddContainer(Constants.OpenRestyContainer, "openresty/openresty", restyTag)
-            .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx"), "/etc/nginx/conf.d/")
+            .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx"), cspFromRedis ? ConfSource : "/etc/nginx/conf.d/", isReadOnly: cspFromRedis)
             // Read-only and copied into the container at start (see the command below): the upstream map is rendered
             // there, so a run never writes it into the buildtools folder every checkout and every other run shares.
             .WithBindMount(Path.Combine(basePath, "buildtools", "config", "nginx", "includes"), IncludesSource, isReadOnly: true)
@@ -109,6 +137,14 @@ public static class NginxConfiguration
         }
 
         var serviceUrls = GetServiceUrls(isDocker, isPreview);
+
+        // A stand that starts no client process sends the pages to the router's own client server instead of a host port
+        // nothing listens on. Otherwise every page is an error the router answers with its error page (error_page), an
+        // internal redirect after which the CSP block runs again and decides the policy for the error page.
+        if (clientFromRouter)
+        {
+            serviceUrls["SERVICE_CLIENT"] = RouterClientUrl;
+        }
 
         foreach (var (key, value) in serviceUrls)
         {
@@ -179,10 +215,13 @@ public static class NginxConfiguration
             // the -fat image the otel path runs on already carries envsubst
             (otel ? "" : "apk add --no-cache gettext && ") +
             otelInstall +
+            (cspFromRedis ? OwnConfCopyCommand : "") +
+            (clientFromRouter ? RouterClientCheckCommand : "") +
             $"mkdir -p /etc/nginx/includes && cp -R {IncludesSource}/. /etc/nginx/includes/ && " +
             $"envsubst '{string.Join(' ', serviceUrls.Select(r => $"${r.Key}"))}' < /etc/nginx/includes/onlyoffice-upstream-map.conf.template > /etc/nginx/includes/onlyoffice-upstream-map.conf && " +
             (keepAliveUpstreams is null ? "" : RouterKeepAlive.AppendCommand("/etc/nginx/includes/onlyoffice-upstream-map.conf")) +
-            // conf.d is the buildtools folder every checkout and run shares. The vhost names only the container's own
+            // Without cspFromRedis conf.d is the buildtools folder every checkout and run shares (with it, the router's own
+            // copy, where the steps below change nothing outside the container). The vhost names only the container's own
             // port, so it differs between runs only when their checkouts' templates do; a router keeps the vhost it read
             // at its start, so then each one runs on the one last written before it started. It is written only when it
             // differs, and then under a name nginx does not include (*.conf only) and renamed over the old one in the
@@ -195,6 +234,43 @@ public static class NginxConfiguration
 
         return openResty;
     }
+
+    /// <summary>
+    /// Fills conf.d from <see cref="ConfSource"/> and points the CSP block at the Redis of the run. The image's own
+    /// default.conf goes first, since the bind mount hid it before. The otel files are left out: with telemetry on
+    /// they are bound into conf.d read-only, and writing over them would fail the start (that combination was not
+    /// run). tar, because cp -Rn of the busybox 1.37 in openresty/openresty:1.31.1.1-2-alpine copied nothing from a
+    /// "dir/." source and still exited 0. The copy, an empty Redis address and each of the two lines of onlyoffice.conf
+    /// the sed relies on write why to the container log before the start stops; the sed itself and the other steps of
+    /// the start command (apk add, envsubst, the vhost) stop it without a line of their own. Public for
+    /// RouterStartCommandTests, which run it on the router image; it ends with "&amp;&amp; ".
+    /// </summary>
+    public static readonly string OwnConfCopyCommand =
+        "rm -f /etc/nginx/conf.d/default.conf && " +
+        StartStep("tar -C " + ConfSource + " --exclude=./00-otel.conf --exclude=./00-otel.main -cf /tmp/conf.d.tar . && " +
+                  "tar -C /etc/nginx/conf.d -xf /tmp/conf.d.tar",
+            "copying buildtools/config/nginx into conf.d failed") +
+        StartStep("[ -n \"$" + CspRedisHostVariable + "\" ] && [ -n \"$" + CspRedisPortVariable + "\" ]",
+            CspRedisHostVariable + " or " + CspRedisPortVariable + " is empty, the CSP block would have no Redis") +
+        StartStep("grep -q '^[[:space:]]*local redis_host = \"127.0.0.1\"' /etc/nginx/conf.d/onlyoffice.conf",
+            "onlyoffice.conf has no line local redis_host = \"127.0.0.1\" for the CSP Redis") +
+        StartStep("grep -q '^[[:space:]]*local redis_port = 6379' /etc/nginx/conf.d/onlyoffice.conf",
+            "onlyoffice.conf has no line local redis_port = 6379 for the CSP Redis") +
+        "sed -i -e \"s~local redis_host = \\\"127.0.0.1\\\"~local redis_host = \\\"$" + CspRedisHostVariable + "\\\"~\" " +
+        "-e \"s~local redis_port = 6379~local redis_port = $" + CspRedisPortVariable + "~\" /etc/nginx/conf.d/onlyoffice.conf && ";
+
+    /// <summary>
+    /// Stops the start, with a line in the container log, when onlyoffice-client.conf no longer listens on
+    /// <see cref="RouterClientPort"/>: the pages would go to a port nothing listens on. Public for
+    /// RouterStartCommandTests; it ends with "&amp;&amp; ".
+    /// </summary>
+    public static readonly string RouterClientCheckCommand =
+        StartStep("grep -q '^[[:space:]]*listen " + RouterClientPort + ";' /etc/nginx/conf.d/onlyoffice-client.conf",
+            "onlyoffice-client.conf does not listen on " + RouterClientPort + ", where SERVICE_CLIENT points");
+
+    /// <summary>A step of the start command that, when it fails, writes why to the container log and stops the start.</summary>
+    private static string StartStep(string command, string message) =>
+        "{ " + command + " || { echo 'router start: " + message + "' >&2; false; }; } && ";
 
     private static string BackendUrl<TProject>(int port, bool isDocker, bool isPreview) where TProject : IProjectMetadata, new()
     {

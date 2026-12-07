@@ -283,12 +283,22 @@ const source = new SystemToolsSource({
 // flag is kept for the catalog's other consumer, `editor-tools/list`, whose
 // clients read `requireApproval` rather than the annotations. Mutating
 // tools keep prompting through the systemServerTypes approval flow.
+//
+// The flag also makes the tool look like a host tool to the engine, which
+// (since ai-chat 1.0.2-progress.83) holds the tools of MCP servers back
+// behind the provider's tool search once a round has enough tools, and tells them
+// apart by the absence of `requireApproval`. `deferLoading: true` puts the
+// read-only tools back among the deferrable ones, next to the mutating
+// tools of the same server; the engine drops the mark on a short tool list
+// and on a profile that cannot load a tool on demand.
 function withReadOnlyAutoAllow(grouped: Record<string, TMCPItem[]>): Record<string, TMCPItem[]> {
   const result: Record<string, TMCPItem[]> = {};
   for (const [type, items] of Object.entries(grouped)) {
     result[type] = items.map((tool) => {
       const annotations = (tool as { annotations?: { readOnlyHint?: unknown } }).annotations;
-      return annotations?.readOnlyHint === true ? { ...tool, requireApproval: false } : tool;
+      return annotations?.readOnlyHint === true
+        ? { ...tool, requireApproval: false, deferLoading: true }
+        : tool;
     });
   }
   return result;

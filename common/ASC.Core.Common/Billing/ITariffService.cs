@@ -90,7 +90,7 @@ public interface ITariffService
     /// counts the bonus, see <see cref="EnsureWalletBalanceAsync"/>.
     /// </summary>
     Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
-    Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration);
+    Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration, string customerParticipantName);
     Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId);
     Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration);
     Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, long sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
