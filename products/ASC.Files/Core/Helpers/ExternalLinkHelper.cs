@@ -143,6 +143,21 @@ public class ExternalLinkHelper(
                 }
             }
 
+            // What a private room holds stays hidden while the link still asks for its proof: without the ids a holder
+            // of the bare token cannot probe folderId/fileId for the entries inside. A member of the room reading a
+            // link of the room got Ok above; a member reading a link of an item inside keeps them, since the visitor's
+            // page sends a member to the item in the room by its id and type.
+            if (result.IsPrivate == true && result.Status == Status.RequiredPassword && !result.IsRoomMember)
+            {
+                result.Id = null;
+                result.Title = null;
+                result.Type = null;
+                result.IsRoom = null;
+                result.EntityId = null;
+                result.EntityTitle = null;
+                result.EntityType = null;
+            }
+
             return result;
         }
 
@@ -248,8 +263,11 @@ public class ExternalLinkHelper(
             info.Type = FileEntryType.File;
         }
 
-        FileEntry<T> room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(entry.Id).FirstOrDefaultAsync(f => f.IsRoom);
-        if (info.IsAuthenticated)
+        // The room of a file is looked up from its folder: the file's own id is no folder id, and read as one it named
+        // another folder, whose room could be one the caller is a member of.
+        var folderId = entry is File<T> file ? file.ParentId : entry.Id;
+        FileEntry<T> room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(folderId).FirstOrDefaultAsync(f => f.IsRoom);
+        if (info.IsAuthenticated && room != null)
         {
             info.IsRoomMember = (await daoFactory.GetSecurityDao<T>().GetSharesAsync(room, [securityContext.CurrentAccount.ID])).Select(r => r.EntryId).Any();
         }

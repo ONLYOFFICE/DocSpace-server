@@ -130,7 +130,7 @@ public class PersonalWebPluginManagementTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.GetWebPluginAsync(pluginName, TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.GetWebPluginAsync(pluginName, cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);
@@ -151,7 +151,7 @@ public class PersonalWebPluginManagementTests(
         await UploadAsOwnerAsync(pluginName);
 
         // Act
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync(pluginName, TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync(pluginName, cancellationToken: TestContext.Current.CancellationToken);
 
         await _webApiClient.Authenticate(user);
         var availablePlugins = await ListPluginsAsync();

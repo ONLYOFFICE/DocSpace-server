@@ -37,7 +37,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Own address, every type, same as self profile | `P/GetProfileByEmailTests.cs:49` | TEST-CONFIRMED [run: PASS] |
 | Owner→admin, admin→Room admin, Room admin→User succeed | `P/GetProfileByEmailTests.cs:78` | TEST-CONFIRMED [run: PASS] |
 | User/Guest on another 403; unknown 404; anonymous 401 | `P/GetProfileByEmailTests.cs:116,130,102,91` | TEST-CONFIRMED [run: PASS] (by name) |
-| `encemail` decrypted; no address 400 | `P/ProfileLookupRulesTests.cs:44`; `User:1190-1220` | TEST-CONFIRMED [run: PASS] for the 400; `encemail` decryption stays CODE-ONLY (needs an address encrypted with the instance key) |
+| `encemail` decrypted; no address 400 | `P/ProfileLookupRulesTests.cs:44`; `UserController.cs::GetProfileByEmail` | TEST-CONFIRMED [run: PASS] for the 400; `encemail` decryption stays CODE-ONLY (needs an address encrypted with the instance key) |
 | **Own profile and profile list** | | |
 | Self profile; Guest has no personal folder | `P/GetSelfProfileTests.cs:45,62,87` | TEST-CONFIRMED [run: PASS] (by name) |
 | List with flags for Owner/admin; User, Guest 403; anonymous 401 | `P/GetAllProfilesTests.cs:46,78,91,104` | TEST-CONFIRMED [run: PASS] (by name) |
@@ -67,11 +67,11 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Plain and after reassignment, bug 83188 | `P/DeletedUserVisibilityTests.cs:46,61` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Disabling and re-enabling accounts** | | |
 | Four types, status and flag each | `S/UserStatusUpdateTests.cs:43-65` | TEST-CONFIRMED [run: PASS] |
-| Re-activation; denied pairs in `user-type-permissions` | `S/UserStatusUpdateTests.cs:76`; `S/UserStatusUpdatePermissionsTests.cs:100-131` | TEST-CONFIRMED [run: PASS] (by name) |
+| Re-activation; denied pairs in `user-type-permissions` | `S/UserStatusUpdateTests.cs:76`; `S/UserStatusUpdatePermissionsTests.cs:98-129` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Listing accounts by status** | | |
 | Owner, admin, Room admin lists; Room admin Terminated empty 200; User, Guest 403 | `S/UserStatusGetTests.cs:43,106,174,199`; `S/UserStatusGetPermissionsTests.cs:44,62,86` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Activation status through a confirmation link** | | |
-| Roles Activation, EmailActivation; list must be the caller alone, else 400; welcome letter once | `User:2117-2159` | CODE-ONLY (unreachable: the confirmation key arrives only in a letter) |
+| Roles Activation, EmailActivation; list must be the caller alone, else 400; welcome letter once | `UserController.cs::UpdateUserActivationStatus` | CODE-ONLY (unreachable: the confirmation key arrives only in a letter) |
 | **Who may start an email change** | | |
 | Allowed pairs | `E/EmailChangeInstructionsTests.cs:43-55,124-134` | TEST-CONFIRMED [run: PASS] |
 | DocSpace admin on a Guest: 200 (the web client offers "Change email" too) | live check 2026-11-14 on the `test` stand; `products/ASC.People/Server/Api/UserController.cs::SendEmailChangeInstructions` (only an admin target needs the Owner) | LIVE-CONFIRMED |
@@ -86,7 +86,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Longer than 255 → 400 | `E/EmailChangeInstructionsPermissionsTests.cs:117` | TEST-CONFIRMED [run: PASS] (by name) |
 | Disabled/pending 404, taken address 400, same address 400 | `E/EmailChangeInstructionsRulesTests.cs:75,90,106,124` | TEST-CONFIRMED [run: PASS]; the account's own address is caught by the "taken" lookup before the "same address" check, so that check is unreachable but the answer is the same 400 |
 | **Applying an email change from a link** | | |
-| Role EmailChange; 403 cases; lower-cased; Activated; empty 400 | `User:684-737` | CODE-ONLY (unreachable: the EmailChange key arrives only in a letter) |
+| Role EmailChange; 403 cases; lower-cased; Activated; empty 400 | `UserController.cs::ChangeUserEmail` | CODE-ONLY (unreachable: the EmailChange key arrives only in a letter) |
 | **Reading a user photo** | | |
 | Own; Owner/admin on anyone; Room admin except Guest | `F/PhotoGetTests.cs:49-85` | TEST-CONFIRMED [run: PASS] |
 | Room admin→Guest 403; User/Guest→others 403 | `F/PhotoGetPermissionsTests.cs:48-100` | TEST-CONFIRMED [run: PASS] |
@@ -147,13 +147,16 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Cancelling a data reassignment** | | |
 | Canceled, `isCompleted` true | `D/ReassignTerminateTests.cs:43-60` | TEST-CONFIRMED [run: PASS] |
 | admin; non-admin 403; peer admin 403 (bug 79320); anonymous 401 | `D/ReassignTerminateTests.cs:64,87,110,131` | TEST-CONFIRMED [run: PASS] (by name) |
+| People administrator's job: a DocSpace admin gets 403 "Access denied" on reading or cancelling the reassignment of a disabled People administrator | `D/ReassignProgressTests.cs::GetReassignProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `D/ReassignTerminateTests.cs::TerminateReassign_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; still 403 after a job with `deleteProfile` deleted the profile, for a People administrator and a DocSpace admin: `D/ReassignProgressTests.cs::GetReassignProgress_AsDocSpaceAdminAfterTheOwnersJobDeletedAnAdministrator_ThrowsAccessDenied`; `UserJobAccess.cs::DemandOwnerForAdministratorAsync` | TEST-CONFIRMED; cancelling after the deletion CODE-ONLY (the same check) |
 | **Starting a data removal** | | |
 | Room passes to the Owner, bug 80714 | `D/RemoveStartTests.cs:44-74` | TEST-CONFIRMED [run: PASS] |
 | Owner, admin start; non-admin 403; anonymous 401 | `D/RemoveStartTests.cs:77,92,109,125` | TEST-CONFIRMED [run: PASS] (by name) |
 | 400 cases | `D/UserDataRulesTests.cs:146` (unknown, Owner, self, active) | TEST-CONFIRMED [run: PASS] |
 | **Watching and cancelling a data removal** | | |
 | Progress `error` empty; terminate succeeds (Owner) | `D/RemoveProgressTests.cs:43-52`; `D/RemoveTerminateTests.cs:44-52` | TEST-CONFIRMED [run: PASS] |
-| admin; non-admin 403; anonymous 401 | `D/RemoveProgressTests.cs:57,73,88`; `D/RemoveTerminateTests.cs:56,70,89` | TEST-CONFIRMED [run: PASS] (by name) |
+| admin; non-admin 403; anonymous 401 | `D/RemoveProgressTests.cs:57,73,109`; `D/RemoveTerminateTests.cs:56,70,110` | TEST-CONFIRMED [run: PASS] (by name) |
+| Peer administrator's removal: a DocSpace admin gets 403 "Access denied" on the job of a disabled DocSpace admin | `D/RemoveProgressTests.cs` `GetRemoveProgress_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied`; `D/RemoveTerminateTests.cs` `TerminateRemove_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied` | TEST-CONFIRMED |
+| People administrator's removal: a DocSpace admin gets 403 "Access denied" on starting, reading or cancelling the removal of a disabled People administrator; the Owner starts it | `D/RemoveStartTests.cs::StartRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied, StartRemove_AsOwnerForPeopleAdministrator_StartsRunning`; `D/RemoveProgressTests.cs::GetRemoveProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; `D/RemoveTerminateTests.cs::TerminateRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied`; still 403 after the job deleted the profile, for a People administrator and a DocSpace admin: `D/RemoveProgressTests.cs::GetRemoveProgress_AsDocSpaceAdminAfterTheOwnersJobDeletedAnAdministrator_ThrowsAccessDenied`; a People administrator starts the removal of a User and gets 403 for a room admin: `D/RemoveStartTests.cs::StartRemove_AsPeopleAdministratorForUser_StartsRunning, StartRemove_AsPeopleAdministratorForRoomAdmin_ThrowsAccessDenied`; a DocSpace admin gets 403 for another DocSpace admin: `D/RemoveStartTests.cs::StartRemove_AsDocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied`; `UserJobAccess.cs::DemandOwnerForAdministratorAsync` | TEST-CONFIRMED; cancelling after the deletion CODE-ONLY (the same check) |
 | **Asking to delete one's own profile** | | |
 | Member gets own email in the answer; Owner 403 | `D/SendInstructionsToDeleteTests.cs:52-61, 87-97` | TEST-CONFIRMED [run: PASS] |
 | LDAP 403 | `Remove:102-105` | CODE-ONLY (unreachable: no LDAP on the stand) |
@@ -166,8 +169,9 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Watching a type conversion** | | |
 | 100, `isCompleted`, `error` empty | `T/UserTypeChangeTests.cs:153-162` | TEST-CONFIRMED [run: PASS] |
 | Room admin, User, Guest 403 | `T/UserTypeProgressAndTerminatePermissionsTests.cs:44,63,82` | TEST-CONFIRMED [run: PASS] (by name) |
+| Peer administrator's conversion: a DocSpace admin gets 403 "Access denied" on reading or cancelling the conversion of another DocSpace admin, until the job has made that account a User | `T/UserTypeProgressAndTerminatePermissionsTests.cs::GetUserTypeUpdateProgress_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied, TerminateUserTypeUpdate_DocSpaceAdminForAnotherDocSpaceAdmin_ThrowsAccessDenied, GetUserTypeUpdateProgress_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_ReadsTheJob, TerminateUserTypeUpdate_DocSpaceAdminAfterTheOwnersJobDemotedAnotherAdmin_IsAllowed`; `UserJobAccess.cs::DemandOwnerForDocSpaceAdminAsync` | TEST-CONFIRMED |
 | **Cancelling a type conversion** | | |
-| Admin cancels the Owner's; Canceled; target unchanged | `T/UserTypeChangeTests.cs:217-237` | TEST-CONFIRMED [run: PASS] |
+| Admin cancels the Owner's conversion of a Room admin; Canceled; target unchanged | `T/UserTypeChangeTests.cs::TerminateUserTypeUpdate_DocSpaceAdminTerminatesUpdateOfRoomAdminStartedByOwner_LeavesTargetUnchanged` | TEST-CONFIRMED |
 | Room admin, User, Guest 403 | `T/UserTypeProgressAndTerminatePermissionsTests.cs:101-212` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Listing third-party providers** | | |
 | No linked entry, each names a provider, env empty list | `X/ThirdPartyAuthProvidersTests.cs:48-75` | TEST-CONFIRMED [run: PASS] |
@@ -239,7 +243,8 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Marking the gift message as read** | | |
 | Per-account flag; error only logged | `web/ASC.Web.Api.Tests/Tests/04_Portal/Users/GiftMessageMarkTests.cs:52,61` | TEST-CONFIRMED [run: PASS] for 200 for every role (repeated) and anonymous 401; the stored flag stays CODE-ONLY (no operation reads it) |
 | **Letters after portal registration** | | |
-| One-hour key; letters; not idempotent; also switches on the configured second factor for the portal | `Portal:1278-1307`, yaml `sendCongratulations` | CODE-ONLY (unreachable: the key arrives only through the registration letter flow) |
+| One-hour key; letters; not idempotent; also switches on the configured second factor for the portal | `web/ASC.Web.Api/Api/PortalController.cs::SendCongratulations`, yaml `sendCongratulations` | CODE-ONLY (unreachable: the key arrives only through the registration letter flow) |
+| Scenario "Account other than the owner": 403 before the key is checked, nothing sent, the second factor untouched | `web/ASC.Web.Api/Api/PortalController.cs::SendCongratulations` (the owner check is its first statement) | CODE-ONLY (a key that is valid for another account arrives only by letter, and with an invalid key the call answers 403 without the owner check too, so a test cannot fail) |
 
 ## Differences between the yaml and the server
 

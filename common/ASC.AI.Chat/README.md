@@ -219,6 +219,27 @@ The window of a model comes from the library's id-based table, else the default 
 catalogue's `context_length` reaches the model list, but a saved profile does not keep it yet (the
 C# side has no column for it).
 
+### Deferred tools and programs
+
+Both come with the chat engine and apply only on a profile whose provider has an API for them:
+Anthropic, and OpenAI over the Responses API. On every other profile, the ONLYOFFICE route
+included, nothing changes.
+
+- **Deferred tools.** Once a round carries 10 tools or more, the engine holds the tools of MCP
+  servers back, and the provider's own tool search finds and loads them on demand; the reply keeps
+  each search as a `search_tools` tool-call part. Here that is the
+  system MCP servers (`ai.mcp`), their read-only tools included (`deferLoading: true` in
+  `app/tools/systemTools.ts`, since `requireApproval: false` would otherwise keep them loaded), and
+  the custom servers of the portal. The DocSpace integration tools stay loaded
+  (`deferLoading: false` in `app/tools/httpToolsAdapter.ts`), as do the document agent, the form
+  analysis, the plugin agent and the sandbox tools.
+- **Programs.** `programmaticToolCalling` is always on: the model may write a program that calls
+  the round's tools, the provider runs it in its own sandbox, and only the output reaches the
+  context. A program can call only the tools that run without an approval dialog under the user's
+  permission mode, so under "ask" none is offered. The program is stored as a `run_program`
+  tool-call part of the reply; what resumes it lives on the parts' `artifact`, which `contents`
+  keeps whole.
+
 In the Docker install the two required values come from `DOCUMENT_AGENT_URL` and
 `DOCUMENT_AGENT_TOKEN` in `install/docker/.env`. For the URL and the token a variable that is set
 wins even when it is empty, so leaving either empty there switches the agent off whatever

@@ -73,7 +73,7 @@ public class WebPluginCspTests(
         (await CspDomainsAsync()).Should().Contain([FirstDomain, SecondDomain]);
 
         // delete removes them
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("csp-cycle", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("csp-cycle", cancellationToken: TestContext.Current.CancellationToken);
         (await CspDomainsAsync()).Should().NotContain(FirstDomain).And.NotContain(SecondDomain);
     }
 

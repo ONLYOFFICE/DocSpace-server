@@ -2040,10 +2040,10 @@ public class TariffService(
         }
     }
 
-    public async Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration)
+    public async Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration, string customerParticipantName)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
-        return await accountingClient.OpenCustomerSessionAsync(portalId, serviceName, externalRef, quantity, duration);
+        return await accountingClient.OpenCustomerSessionAsync(portalId, serviceName, externalRef, quantity, duration, customerParticipantName);
     }
 
     public async Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId)

@@ -88,7 +88,7 @@ breaks one of the naming rules with 400 and the rule's code in `error`. A free n
 - **THEN** `error` is "portalNameEmpty"
 - **AND** a name shorter than 6 or longer than 63 characters gets "tooShortError"
 - **AND** a name that is not lower-case letters, digits and hyphens starting and ending with a letter or digit, or that looks like punycode, gets "portalNameIncorrect"
-- **AND** a name already used by a portal, a mapped domain or a reserved address gets "portalNameExist" with `variants`, the taken names sharing the stem
+- **AND** a name already used by a portal, a mapped domain or a reserved address gets "portalNameExist" with `variants`, the taken names sharing the stem; a deleted portal, renamed to `<name>_deleted` (`<name>_auto_deleted` when it was deleted automatically, a number appended while the name is taken) until it is purged, is never among them
 
 #### Scenario: Name already taken
 
@@ -151,6 +151,21 @@ language and time zone, mark the wizard completed, sign the owner in and answer 
 - **THEN** the owner's password and e-mail are set, and a changed address becomes unconfirmed
 - **AND** the portal language and time zone are taken from `lng` and `timeZone`
 - **AND** on an Enterprise installation the licence is accepted
+
+#### Scenario: Enterprise installation without a licence file
+
+- **WHEN** `completeWizard` is called on an Enterprise installation without a licence file whose editing service runs an active trial, and the earlier of its end and the installation's own trial end is today or later
+- **THEN** the answer is 200 with `completed` true, the licence is accepted and the trial of `branding-and-licensing` "Following the editing service's trial" is in force
+
+#### Scenario: Enterprise installation without a licence file, editing service silent
+
+- **WHEN** `completeWizard` is called on such an installation, the editing service does not answer, the installation's own trial is in force and has not ended, and the editing service last reported an active trial whose end, applied, would leave the installation's trial in force today, or never answered
+- **THEN** the answer is 200 with `completed` true, the licence is accepted and the installation keeps its own trial with its current end
+
+#### Scenario: Enterprise installation without a licence file, file still required
+
+- **WHEN** `completeWizard` is called on such an installation in any other case
+- **THEN** the call fails as before and the wizard stays open
 
 #### Scenario: Wizard completed
 

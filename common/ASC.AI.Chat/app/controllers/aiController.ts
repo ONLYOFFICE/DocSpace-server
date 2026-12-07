@@ -587,6 +587,14 @@ const engine = new AIEngine({
   // so the C# side needs nothing new. On unless `ai.compaction.enabled`
   // / `AI__COMPACTION__ENABLED` is false; resolved per round.
   compaction: () => getCompaction(),
+  // The model may write a program that calls the round's tools; the provider
+  // runs it in its own sandbox and only the output reaches the context.
+  // Always on: the library applies it only on a profile whose provider runs
+  // programs (Anthropic, OpenAI over the Responses API) and only to the tools
+  // that run without an approval dialog under the user's permission mode, so
+  // under "ask" no program is offered. The program and the calls it made are
+  // kept on the tool-call parts' `artifact`, which `contents` stores whole.
+  programmaticToolCalling: true,
 });
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {

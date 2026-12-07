@@ -266,7 +266,7 @@
           "AI / Agents"
         ],
         "summary": "Create an ai agent",
-        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. The call returns 402 if the portal reached the AI agent limit of its plan. It also\r\nreturns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does\r\nnot fit into the storage quota also returns 402. The call returns 403 if `private` is set and the caller has no\r\nencryption keys. It also returns 403 if `quota` is set while the AI agent quota is turned off. A `quota` over\r\nthe portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already used, the call\r\nreturns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
+        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created\r\nthen. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the\r\ntariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the\r\nstorage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A\r\n`quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
         "operationId": "createAgent",
         "requestBody": {
           "content": {
@@ -301,13 +301,13 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty"
+            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, a tag name is empty, or `private` is set"
           },
           "402": {
             "description": "The portal has reached the AI agent limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota"
           },
           "403": {
-            "description": "The caller is a user or a guest, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
+            "description": "The caller is a user or a guest, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
           },
           "404": {
             "description": "`logo.tmpFile` names no uploaded picture, or one already used"
@@ -2121,6 +2121,102 @@
         },
         "description": "The successful API response containing the AiSettingsDto object."
       },
+      "AiSummaryDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "The chat model chosen for the project itself. Null when the project has no model of its own and chats with the\r\nportal's default one, and also when the model chosen for it is no longer available, so that the project chats\r\nwith the default one as well. While the list of available models cannot be read, a model of its own is reported\r\nwith a null `name`, whether it is still available or not.",
+            "$ref": "#/components/schemas/AiSummaryModelDto"
+          },
+          "skillSets": {
+            "examples": [
+              [
+                {
+                  "id": 17001,
+                  "title": "Brand voice"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Instructions rooms linked to the project, all of them, sorted by title and then by ID. Empty when no\r\nInstructions room is linked."
+          },
+          "knowledgeBases": {
+            "examples": [
+              [
+                {
+                  "id": 17005,
+                  "title": "Product docs"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Knowledge rooms linked to the project, all of them, sorted by title and then by ID. Empty when no Knowledge\r\nroom is linked."
+          }
+        },
+        "description": "What an AI project works with: its own chat model and the rooms linked to it."
+      },
+      "AiSummaryModelDto": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "examples": [
+              "0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10"
+            ],
+            "type": "string",
+            "description": "ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the project.",
+            "format": "uuid"
+          },
+          "name": {
+            "examples": [
+              "GPT-4.1"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The display name of the model. Null when the list of available models could not be read, because of an error\r\nor no answer within the wait; the profile ID is reported all the same."
+          }
+        },
+        "description": "The chat model chosen for an AI project."
+      },
+      "AiSummaryRoomDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              17001
+            ],
+            "type": "integer",
+            "description": "ID of the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Brand voice"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Title of the room."
+          }
+        },
+        "description": "A room linked to an AI project."
+      },
       "AiUserSettingsDto": {
         "type": "object",
         "properties": {
@@ -3085,6 +3181,17 @@
             ],
             "type": "boolean",
             "description": "Whether one of the entry's links is open to people outside the portal, as opposed to a link that only its own\r\nmembers can follow. This is the flag to watch when the concern is who can reach the content from outside."
+          },
+          "externalLinksCount": {
+            "examples": [
+              2
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "For a private room or an item in one, read by the room owner or a room manager: how many external links are set\r\non this entry itself, not counting revoked or expired ones and links of the folders around it. A link that a gate\r\nkeeps closed (an archived room, the portal setting) still counts. The field is absent for every other reader and\r\nentry.",
+            "format": "int32"
           },
           "parentShared": {
             "examples": [
@@ -4473,6 +4580,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }
@@ -6274,6 +6385,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }

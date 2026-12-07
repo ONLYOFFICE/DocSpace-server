@@ -52,6 +52,9 @@ public class BaseTest(
     /// <summary>The id of this test's own portal.</summary>
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>The name this test's portal was registered under: its alias on a server installation.</summary>
+    protected string PortalName => _clients.PortalName;
+
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
 
@@ -69,6 +72,7 @@ public class BaseTest(
     protected RoomsApi _roomsApi = null!;
     protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
+    protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
@@ -134,6 +138,7 @@ public class BaseTest(
         _roomsApi = _clients.RoomsApi;
         _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
+        _cspApi = _clients.CspApi;
         _webhooksApi = _clients.WebhooksApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
@@ -174,6 +179,11 @@ public class BaseTest(
     protected virtual bool PlantsAiProfile => false;
 
     /// <summary>
+    /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
+    /// </summary>
+    protected Guid PlantedAiProfileId { get; private set; }
+
+    /// <summary>
     /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>. Runs before anything
     /// asks whether the portal has a profile: that answer is cached for three minutes.
     /// </summary>
@@ -188,10 +198,13 @@ public class BaseTest(
             VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
             """;
 
-        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
+        var profileId = Guid.NewGuid();
+        command.Parameters.AddWithValue("@id", profileId.ToString());
         command.Parameters.AddWithValue("@tenantId", TenantId);
 
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        PlantedAiProfileId = profileId;
     }
 
     public virtual ValueTask DisposeAsync()

@@ -634,6 +634,28 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return _app.CreateHttpClient(resourceName, endpointName);
     }
 
+    /// <summary>The router (OpenResty) of this run, the address a browser of the stand opens.</summary>
+    public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
+
+    /// <summary>
+    /// A client of the router that asks for the given portal as a browser opening one of its pages does: by the
+    /// <c>Host</c> <c>&lt;alias&gt;.docspace.localhost</c>, with no <c>Origin</c>. It follows no redirect: what the
+    /// router itself answers is what a test of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// Server installations only: no SaaS profile starts a router.
+    /// </summary>
+    public HttpClient CreateRouterClient(string portalName)
+    {
+        if (!Standalone)
+        {
+            throw new InvalidOperationException("No SaaS profile starts a router.");
+        }
+
+        var client = new HttpClient(_noRedirectHandler, disposeHandler: false) { BaseAddress = RouterAddress };
+        client.DefaultRequestHeaders.Host = $"{portalName}.{BaseDomain}";
+
+        return client;
+    }
+
     /// <summary>
     /// A client for a service a test drives directly, outside the portals — a third-party storage's own
     /// API, such as the Nextcloud provisioning API. It runs on the fixture's shared connection pool, so
@@ -752,7 +774,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
-        var probe = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/api/2.0/people/@self");
+        var probe = new Uri(RouterAddress, "api/2.0/people/@self");
 
         try
         {
@@ -789,7 +811,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         // The router port the services reach the document server through.
-        var healthCheck = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/ds-vpath/healthcheck");
+        var healthCheck = new Uri(RouterAddress, "ds-vpath/healthcheck");
 
         try
         {

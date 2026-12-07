@@ -153,6 +153,114 @@ public class PrivateLinkProofTests(AspireAppFixture fixture) : PrivateLinkTestBa
         reread.LinkPrivateKeyEnc.Should().BeNull("the sealed key goes only to the request whose proof opened the link");
     }
 
+    /// <summary>
+    /// Before the proof the answer carries no id, type or title of the item the link opens, nor of an entry inside it
+    /// asked about with <c>folderId</c> or <c>fileId</c>, for an anonymous visitor or a signed-in one who is no
+    /// member: a bare token cannot probe which ids lie in the room. The proof's session gets them.
+    /// </summary>
+    [Theory]
+    [InlineData("room, folderId", false)]
+    [InlineData("room, folderId", true)]
+    [InlineData("room, fileId", false)]
+    [InlineData("room, fileId", true)]
+    [InlineData("file", false)]
+    [InlineData("file", true)]
+    public async Task BeforeTheProof_TheAnswerHoldsNoIdOrTitle_TheSessionGetsThem(string link, bool signedIn)
+    {
+        var visitor = signedIn ? await InviteWithKeys(EmployeeType.RoomAdmin) : null;
+        var proof = Proof.New();
+        var room = await CreateRoomAsOwner();
+        var folderId = await CreateFolderIn(room.Id);
+        var fileId = await UploadEncryptedFile(folderId, "inside.docx");
+        var body = new LinkBody { LinkProofHash = proof.Hash };
+        using var response = link == "file" ? await PutFileLink(fileId, body) : await PutRoomLink(room.Id, body);
+        ((int)response.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(response)).GetProperty("requestToken").GetString()!;
+        var (askFile, askFolder) = link switch
+        {
+            "room, folderId" => (null, folderId.ToString(CultureInfo.InvariantCulture)),
+            "room, fileId" => (fileId.ToString(CultureInfo.InvariantCulture), null),
+            _ => ((string?)null, (string?)null)
+        };
+
+        await _filesClient.Authenticate(visitor);
+        var before = (await CallOnLink(token, [], () =>
+            _sharingApi.GetExternalShareDataAsync(token, askFile, askFolder, TestContext.Current.CancellationToken))).Response;
+        var cookies = await OpenLinkSession(token, proof);
+        var after = (await CallOnLink(token, cookies, () =>
+            _sharingApi.GetExternalShareDataAsync(token, askFile, askFolder, TestContext.Current.CancellationToken))).Response;
+
+        before.Status.Should().Be(ExternalShareStatus.RequiredPassword);
+        before.Id.Should().BeNull();
+        before.Title.Should().BeNull();
+        before.Type.Should().BeNull();
+        before.IsRoom.Should().BeNull();
+        before.EntityId.Should().BeNull();
+        before.EntityTitle.Should().BeNull();
+        before.EntityType.Should().BeNull();
+
+        after.Status.Should().Be(ExternalShareStatus.Ok);
+        after.Id.Should().Be((link == "file" ? fileId : room.Id).ToString(CultureInfo.InvariantCulture));
+        after.Title.Should().NotBeNullOrEmpty();
+        after.Type.Should().NotBeNull();
+        if (link != "file")
+        {
+            after.Title.Should().Be(room.Title);
+            after.EntityId.Should().Be(askFile ?? askFolder);
+            after.EntityTitle.Should().NotBeNullOrEmpty();
+        }
+    }
+
+    /// <summary>
+    /// A member of the room who opens a link of a folder inside it is still asked for the proof, and keeps the id and
+    /// the type of the folder: the visitor's page sends a member to the folder in the room by them.
+    /// </summary>
+    [Fact]
+    public async Task AMemberBeforeTheProof_KeepsTheIdAndTypeOfTheFolder()
+    {
+        var member = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        var folderId = await CreateFolderIn(room.Id);
+        using var response = await PutFolderLink(folderId, new LinkBody { LinkProofHash = Proof.New().Hash });
+        ((int)response.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(response)).GetProperty("requestToken").GetString()!;
+
+        await _filesClient.Authenticate(member);
+        var answer = (await CallOnLink(token, [], () =>
+            _sharingApi.GetExternalShareDataAsync(token, null, null, TestContext.Current.CancellationToken))).Response;
+
+        answer.Status.Should().Be(ExternalShareStatus.RequiredPassword);
+        answer.IsRoomMember.Should().BeTrue();
+        answer.Id.Should().Be(folderId.ToString(CultureInfo.InvariantCulture));
+        answer.Type.Should().Be(FileEntryType.Folder);
+    }
+
+    /// <summary>
+    /// A member of the room who opens a link of a file inside it is recognised as a member and keeps the id and the
+    /// type of the file before the proof: the visitor's page sends a member to the file in the room by them.
+    /// </summary>
+    [Fact]
+    public async Task AMemberBeforeTheProof_KeepsTheIdAndTypeOfTheFile()
+    {
+        var member = await InviteWithKeys(EmployeeType.User);
+        var room = await CreateRoomAsOwner();
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        var fileId = await UploadEncryptedFile(room.Id, "inside.docx");
+        using var response = await PutFileLink(fileId, new LinkBody { LinkProofHash = Proof.New().Hash });
+        ((int)response.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(response)).GetProperty("requestToken").GetString()!;
+
+        await _filesClient.Authenticate(member);
+        var answer = (await CallOnLink(token, [], () =>
+            _sharingApi.GetExternalShareDataAsync(token, null, null, TestContext.Current.CancellationToken))).Response;
+
+        answer.Status.Should().Be(ExternalShareStatus.RequiredPassword);
+        answer.IsRoomMember.Should().BeTrue();
+        answer.Id.Should().Be(fileId.ToString(CultureInfo.InvariantCulture));
+        answer.Type.Should().Be(FileEntryType.File);
+    }
+
     [Fact]
     public async Task WrongProof_OrNone_OrAPassword_OpensNothing_ThenTheRightOneOpens()
     {

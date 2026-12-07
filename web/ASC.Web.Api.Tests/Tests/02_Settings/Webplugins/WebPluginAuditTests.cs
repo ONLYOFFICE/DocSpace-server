@@ -82,7 +82,7 @@ public class WebPluginAuditTests(
         }
 
         await UpdatePluginAsync("audit-plugin", false);
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("audit-plugin", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("audit-plugin", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var events = await PollPluginEventsAsync(3);
