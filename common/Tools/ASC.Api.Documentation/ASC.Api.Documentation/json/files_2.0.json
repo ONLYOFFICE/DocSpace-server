@@ -9645,7 +9645,7 @@
           "Files / Folders"
         ],
         "summary": "Delete a folder",
-        "description": "Queues a job that deletes a folder with all its contents. It returns the file operations of the caller,\r\nincluding the new job. Requires the right to delete the folder. Other callers get 403. The room manager and a\r\ncontent creator who owns the folder have this right. Editing access is not enough, and a guest also gets 403.\r\nThe call queues work and changes data. Do not repeat it. A repeat deletes for good the folder that the first\r\ncall moved to the trash. After a deletion for good, a repeated call returns 404. The folder may still exist when\r\nthe response arrives. Repeat `GET api/2.0/files/fileops` until the job has `finished` set to true. Then read its\r\n`error` to see if the deletion failed. If `deleteAfter` is true, `GET api/2.0/files/fileops` does not list the\r\njob after it finishes. By default, the job moves the folder to the trash, where you can restore it. If\r\n`immediately` is true, the deletion is final. The deletion is always final in the trash and for a private room\r\nitself. Its subfolders go to the trash. The same applies to the root folder of a connected storage. If a file\r\ninside is blocked, for example open for editing, the job deletes nothing. The call also returns 403 for a room\r\nif `immediately` is not true. If the folder does not exist, the call returns 404. To delete several items in one\r\ncall, use `PUT api/2.0/files/fileops/delete`.\n\nRaises the `folder.trashed` webhook for the folder only, when the queued job moves it to the trash. Raises the `folder.deleted` webhook instead when the job deletes the folder for good. Raises the `room.deleted` webhook instead when the folder is a room. Raises the `agent.deleted` webhook instead when it is an AI agent.",
+        "description": "Queues a job that deletes a folder with all its contents. It returns the file operations of the caller,\r\nincluding the new job. Requires the right to delete the folder. Other callers get 403. The room manager and a\r\ncontent creator who owns the folder have this right. Editing access is not enough, and a guest also gets 403.\r\nThe call queues work and changes data. Do not repeat it. A repeat deletes for good the folder that the first\r\ncall moved to the trash. After a deletion for good, a repeated call returns 404. The folder may still exist when\r\nthe response arrives. Repeat `GET api/2.0/files/fileops` until the job has `finished` set to true. Then read its\r\n`error` to see if the deletion failed. If `deleteAfter` is true, `GET api/2.0/files/fileops` does not list the\r\njob after it finishes. By default, the job moves the folder to the trash, where you can restore it. If\r\n`immediately` is true, the deletion is final. The deletion is always final in the trash and for a private room\r\nitself. Its subfolders go to the trash. The same applies to the root folder of a connected storage. If a file\r\ninside is blocked, for example open for editing, the job deletes nothing. The call also returns 403 for a room\r\nif `immediately` is not true. If the folder does not exist, the call returns 404. To delete several items in one\r\ncall, use `PUT api/2.0/files/fileops/delete`.\n\nRaises the `folder.trashed` webhook for the folder only, when the queued job moves it to the trash. Raises the `folder.deleted` webhook instead when the job deletes the folder for good. Raises the `room.deleted` webhook instead when the folder is a room. Raises the `agent.deleted` webhook instead when it is an AI agent. Raises the `skillSet.deleted` webhook instead when it is a skill set. Raises the `knowledgeBase.deleted` webhook instead when it is a knowledge base.",
         "operationId": "deleteFolder",
         "parameters": [
           {
@@ -9793,6 +9793,14 @@
           {
             "trigger": "agent.deleted",
             "when": "instead when it is an AI agent"
+          },
+          {
+            "trigger": "skillSet.deleted",
+            "when": "instead when it is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.deleted",
+            "when": "instead when it is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -9976,7 +9984,7 @@
           "Files / Folders"
         ],
         "summary": "Rename a folder",
-        "description": "Renames a folder or a room. Requires the right to rename the folder. Other callers get 403. The room manager, a\r\ncontent creator who owns the folder, and the owner of a personal section have this right. For a room, the\r\ncall requires the right to edit the room. A guest gets 403 in any case. The call changes data. If the title is\r\nthe same as the current one, the call changes nothing, so you can repeat it. In a connected storage, the\r\nfolder ID can change with the title. So take the ID from the response. The call returns 400 if the title is\r\nempty, has only spaces, or is too long. It also returns 403 for a folder in the trash or in the archive. If\r\nthe folder does not exist, the call returns 404. To change the other settings of a room, use\r\n`PUT api/2.0/files/rooms/{id}`. If the folder is in a full connected storage other than SharePoint, the call\r\ncan return 400. The user has to free up space there first.\n\nRaises the `folder.updated` webhook when the title changes. Raises the `room.updated` webhook instead when the folder is a room. Raises the `agent.updated` webhook instead when it is an AI agent.",
+        "description": "Renames a folder or a room. Requires the right to rename the folder. Other callers get 403. The room manager, a\r\ncontent creator who owns the folder, and the owner of a personal section have this right. For a room, the\r\ncall requires the right to edit the room. A guest gets 403 in any case. The call changes data. If the title is\r\nthe same as the current one, the call changes nothing, so you can repeat it. In a connected storage, the\r\nfolder ID can change with the title. So take the ID from the response. The call returns 400 if the title is\r\nempty, has only spaces, or is too long. It also returns 403 for a folder in the trash or in the archive. If\r\nthe folder does not exist, the call returns 404. To change the other settings of a room, use\r\n`PUT api/2.0/files/rooms/{id}`. If the folder is in a full connected storage other than SharePoint, the call\r\ncan return 400. The user has to free up space there first.\n\nRaises the `folder.updated` webhook when the title changes. Raises the `room.updated` webhook instead when the folder is a room. Raises the `agent.updated` webhook instead when it is an AI agent. Raises the `skillSet.updated` webhook instead when it is a skill set. Raises the `knowledgeBase.updated` webhook instead when it is a knowledge base.",
         "operationId": "renameFolder",
         "parameters": [
           {
@@ -10113,6 +10121,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead when it is an AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead when it is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead when it is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -17692,7 +17708,7 @@
           "Files / Operations"
         ],
         "summary": "Copy files and folders",
-        "description": "Starts a background job that copies files and folders into `destFolderId`. With `content` true, the call copies\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto copy every listed item. Other callers get 403. In a room, room managers and content creators can create\r\ncontent. A room that forbids downloads denies copying to the Read role. Into an AI project, the right to chat\r\nthere is enough, and only files can be copied. Each copy is stored there as a new file, whatever\r\n`conflictResolveType` says. A listed folder returns 403 there. A file that is neither a picture nor a document\r\nwith readable text returns 415. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. Its `files` and `folders` then name the copies. What a repeated\r\ncall does depends on `conflictResolveType`. With `Skip`, it skips clashing files, except encrypted files, rooms,\r\nand copies into knowledge folders. With `Overwrite`, it adds a new version to each earlier copy of a file. With\r\n`Duplicate`, it makes new copies under new names. The call returns the copy operations of the caller, including\r\nthe new one. An empty selection queues nothing and returns the existing operations. To find name clashes first,\r\nuse `GET api/2.0/files/fileops/move`. To check that the destination accepts the files, use `GET\r\napi/2.0/files/fileops/checkdestfolder`. To move the items instead, use `PUT api/2.0/files/fileops/move`. The\r\ncall also returns 403 if the destination is inside a listed folder. A listed folder that would exceed a room or\r\nuser quota also returns 403. It also returns 403 if a file to overwrite is locked, open for editing, or not\r\neditable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed\r\nfile too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not\r\nexist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It\r\nalso returns 415 for a format a knowledge folder cannot index.\n\nRaises the `folder.copied` webhook for every copied folder, and for its subfolders only within one storage. Raises the `room.copied` webhook for every listed room copied into its own section, an AI agent included. Raises the `file.copied` webhook for every copied file, and for files inside copied folders only within one storage.",
+        "description": "Starts a background job that copies files and folders into `destFolderId`. With `content` true, the call copies\r\nthe content of each listed folder, not the folder. Requires the right to create content in the destination and\r\nto copy every listed item. Other callers get 403. In a room, room managers and content creators can create\r\ncontent. A room that forbids downloads denies copying to the Read role. Into an AI project, the right to chat\r\nthere is enough, and only files can be copied. Each copy is stored there as a new file, whatever\r\n`conflictResolveType` says. A listed folder returns 403 there. A file that is neither a picture nor a document\r\nwith readable text returns 415. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. Its `files` and `folders` then name the copies. What a repeated\r\ncall does depends on `conflictResolveType`. With `Skip`, it skips clashing files, except encrypted files, rooms,\r\nand copies into knowledge folders. With `Overwrite`, it adds a new version to each earlier copy of a file. With\r\n`Duplicate`, it makes new copies under new names. The call returns the copy operations of the caller, including\r\nthe new one. An empty selection queues nothing and returns the existing operations. To find name clashes first,\r\nuse `GET api/2.0/files/fileops/move`. To check that the destination accepts the files, use `GET\r\napi/2.0/files/fileops/checkdestfolder`. To move the items instead, use `PUT api/2.0/files/fileops/move`. The\r\ncall also returns 403 if the destination is inside a listed folder. A listed folder that would exceed a room or\r\nuser quota also returns 403. It also returns 403 if a file to overwrite is locked, open for editing, or not\r\neditable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed\r\nfile too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not\r\nexist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It\r\nalso returns 415 for a format a knowledge folder cannot index.\n\nRaises the `folder.copied` webhook for every copied folder, and for its subfolders only within one storage. Raises the `room.copied` webhook for every listed room copied into its own section. Raises the `skillSet.copied` webhook instead for the copy of a skill set. Raises the `knowledgeBase.copied` webhook instead for the copy of a knowledge base. Raises the `file.copied` webhook for every copied file, and for files inside copied folders only within one storage.",
         "operationId": "copyBatchItems",
         "requestBody": {
           "content": {
@@ -17821,7 +17837,15 @@
           },
           {
             "trigger": "room.copied",
-            "when": "for every listed room copied into its own section, an AI agent included"
+            "when": "for every listed room copied into its own section"
+          },
+          {
+            "trigger": "skillSet.copied",
+            "when": "instead for the copy of a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.copied",
+            "when": "instead for the copy of a knowledge base"
           }
         ]
       }
@@ -17832,7 +17856,7 @@
           "Files / Operations"
         ],
         "summary": "Delete files and folders",
-        "description": "Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the\r\nTrash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in\r\nthe Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.\r\nRequires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any\r\nitem, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a\r\nstatus code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.\r\nIt moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call\r\nreturns 404. The call returns the delete operations of the caller, including the new one. An empty selection\r\nqueues nothing and returns the existing operations. To empty the Trash, use `PUT\r\napi/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for\r\nediting. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,\r\nthe call returns 404.\n\nRaises the `folder.trashed` webhook for every listed folder moved to the trash, not for the folders inside it. Raises the `folder.deleted` webhook instead for a listed folder deleted for good, not moved to the trash. Raises the `room.deleted` webhook for every listed room. Raises the `agent.deleted` webhook instead for a listed AI agent. Raises the `file.trashed` webhook for every listed file moved to the trash, not for the files inside listed folders. Raises the `file.deleted` webhook instead for a listed file deleted for good, not moved to the trash.",
+        "description": "Starts a background job that deletes files and folders. With `immediately` false, the call moves them to the\r\nTrash of the caller. With `immediately` true, it deletes them for good. It always deletes for good the items in\r\nthe Trash, in a private room, or on a third-party storage. The call deletes a folder with all its content.\r\nRequires the right to delete each listed item. Other callers get 403. In a room, a room manager can delete any\r\nitem, and a content creator only their own. The call queues work, and a deletion for good cannot be undone.\r\nRepeat `GET api/2.0/files/fileops` until `finished` is true. A failure on one item shows in `error`, not as a\r\nstatus code. Do not repeat the call. A repeat deletes for good the items that the first call moved to the Trash.\r\nIt moves the items restored in the meantime to the Trash again. After a deletion for good, a repeated call\r\nreturns 404. The call returns the delete operations of the caller, including the new one. An empty selection\r\nqueues nothing and returns the existing operations. To empty the Trash, use `PUT\r\napi/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for\r\nediting. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,\r\nthe call returns 404.\n\nRaises the `folder.trashed` webhook for every listed folder moved to the trash, not for the folders inside it. Raises the `folder.deleted` webhook instead for a listed folder deleted for good, not moved to the trash. Raises the `room.deleted` webhook for every listed room. Raises the `agent.deleted` webhook instead for a listed AI agent. Raises the `skillSet.deleted` webhook instead for a listed skill set. Raises the `knowledgeBase.deleted` webhook instead for a listed knowledge base. Raises the `file.trashed` webhook for every listed file moved to the trash, not for the files inside listed folders. Raises the `file.deleted` webhook instead for a listed file deleted for good, not moved to the trash.",
         "operationId": "deleteBatchItems",
         "requestBody": {
           "content": {
@@ -17971,6 +17995,14 @@
           {
             "trigger": "agent.deleted",
             "when": "instead for a listed AI agent"
+          },
+          {
+            "trigger": "skillSet.deleted",
+            "when": "instead for a listed skill set"
+          },
+          {
+            "trigger": "knowledgeBase.deleted",
+            "when": "instead for a listed knowledge base"
           }
         ]
       }
@@ -19092,7 +19124,7 @@
           "Files / Operations"
         ],
         "summary": "Duplicate files and folders",
-        "description": "Starts a background job that copies each listed file and folder into the folder that holds it. A copy gets the\r\nname of the original with a number added. The call copies a folder with its content. Requires the right to\r\ncreate content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing\r\nor Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.\r\nDo not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations\r\nof the caller, including the new one. An empty selection queues nothing and returns the existing operations.\r\nTo copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item\r\nin an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call\r\nreturns 415 for a file format the portal does not accept for upload.\n\nRaises the `folder.copied` webhook for every duplicated folder, the folders inside it included. Raises the `room.copied` webhook for every listed room, an AI agent included. Raises the `file.copied` webhook for every duplicated file, including the files inside duplicated folders and rooms.",
+        "description": "Starts a background job that copies each listed file and folder into the folder that holds it. A copy gets the\r\nname of the original with a number added. The call copies a folder with its content. Requires the right to\r\ncreate content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing\r\nor Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.\r\nDo not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations\r\nof the caller, including the new one. An empty selection queues nothing and returns the existing operations.\r\nTo copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item\r\nin an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call\r\nreturns 415 for a file format the portal does not accept for upload.\n\nRaises the `folder.copied` webhook for every duplicated folder, the folders inside it included. Raises the `room.copied` webhook for every listed room. Raises the `skillSet.copied` webhook instead for the copy of a skill set. Raises the `knowledgeBase.copied` webhook instead for the copy of a knowledge base. Raises the `file.copied` webhook for every duplicated file, including the files inside duplicated folders and rooms.",
         "operationId": "duplicateBatchItems",
         "requestBody": {
           "content": {
@@ -19221,7 +19253,15 @@
           },
           {
             "trigger": "room.copied",
-            "when": "for every listed room, an AI agent included"
+            "when": "for every listed room"
+          },
+          {
+            "trigger": "skillSet.copied",
+            "when": "instead for the copy of a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.copied",
+            "when": "instead for the copy of a knowledge base"
           }
         ]
       }
@@ -20886,7 +20926,7 @@
           "Files / Quota"
         ],
         "summary": "Change the room quota limit",
-        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms\r\nand Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash\r\nor in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the\r\ncustom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Sets one custom storage limit, in bytes, on each listed room. It returns the updated rooms in the order of\r\n`roomIds`. Requires the room manager role in each room. Other callers get 403. The call changes data, and you\r\ncan repeat it with the same body. A room that already has this limit stays the same and is still returned.\r\nThe call skips unknown rooms and rooms in third-party storage. The call is not atomic. If a room fails, the\r\nrooms before it keep the new limit. So check each room after a failed call. The call returns 403 if the room\r\nquota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms\r\nand Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash\r\nor in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the\r\ncustom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `skillSet.updated` webhook instead for a listed skill set. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "updateRoomsQuota",
         "requestBody": {
           "content": {
@@ -21010,6 +21050,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead for a listed AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base"
           }
         ]
       }
@@ -21020,7 +21068,7 @@
           "Files / Quota"
         ],
         "summary": "Reset the room quota limit",
-        "description": "Restores the default room quota of the portal on each listed room. AI projects, Knowledge rooms and\r\nInstructions rooms get the default AI agent quota instead. It returns the updated rooms in the order of\r\n`roomIds`. This does not remove the limit. The room then follows the portal default, which a\r\nDocSpace admin can change at any time. Requires the room manager role in each room. Other callers get 403.\r\nThe call changes data, and you can repeat it with the same body. The call skips unknown rooms and rooms in\r\nthird-party storage. The call is not atomic. If a room fails, the rooms before it keep the default, and the\r\nrest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.\r\nFor AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give\r\nthe rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a\r\n`quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
+        "description": "Restores the default room quota of the portal on each listed room. AI projects, Knowledge rooms and\r\nInstructions rooms get the default AI agent quota instead. It returns the updated rooms in the order of\r\n`roomIds`. This does not remove the limit. The room then follows the portal default, which a\r\nDocSpace admin can change at any time. Requires the room manager role in each room. Other callers get 403.\r\nThe call changes data, and you can repeat it with the same body. The call skips unknown rooms and rooms in\r\nthird-party storage. The call is not atomic. If a room fails, the rooms before it keep the default, and the\r\nrest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.\r\nFor AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give\r\nthe rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a\r\n`quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.\n\nRaises the `room.updated` webhook for every listed room, even when its quota does not change. Raises the `agent.updated` webhook instead for a listed AI agent. Raises the `skillSet.updated` webhook instead for a listed skill set. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base. Raises the `folder.updated` webhook instead for a listed ID that is a folder, not a room.",
         "operationId": "resetRoomQuota",
         "requestBody": {
           "content": {
@@ -21144,6 +21192,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead for a listed AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base"
           }
         ]
       }
@@ -26493,7 +26549,7 @@
           "Files / Sharing"
         ],
         "summary": "Change the room or file owner",
-        "description": "Changes the owner of the listed rooms and files to one account. Requires the owner of each listed entry, or a\r\nDocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role\r\nworks. The call changes data, one entry at a time. It stops at the first entry it may not change, and earlier\r\nentries stay changed. An entry that the account already owns stays unchanged, so you can repeat the call. The\r\nprevious owner stays in a transferred room as its room manager. A transferred file gets a new version by the new\r\nowner. The call skips third-party files. The call returns 403 if the new owner is not an active DocSpace admin\r\nor room admin. It also returns 403 for a private room if the new owner has no encryption keys. It also returns\r\n403 for a folder that is not a room, or a file outside the common section. A file that is locked or being edited\r\nalso returns 403. If the new owner lacks keys to some encrypted files of a private room, the call returns 409.\r\nTo find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat\r\nthe call. Without `userId`, the call returns 400. It also returns 400 if a string file id points to a storage\r\naccount that is not connected.\n\nRaises the `room.updated` webhook for every listed room whose owner changes. Raises the `agent.updated` webhook instead for a listed AI agent whose owner changes. Raises the `file.updated` webhook for every file whose owner changes.",
+        "description": "Changes the owner of the listed rooms and files to one account. Requires the owner of each listed entry, or a\r\nDocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role\r\nworks. The call changes data, one entry at a time. It stops at the first entry it may not change, and earlier\r\nentries stay changed. An entry that the account already owns stays unchanged, so you can repeat the call. The\r\nprevious owner stays in a transferred room as its room manager. A transferred file gets a new version by the new\r\nowner. The call skips third-party files. The call returns 403 if the new owner is not an active DocSpace admin\r\nor room admin. It also returns 403 for a private room if the new owner has no encryption keys. It also returns\r\n403 for a folder that is not a room, or a file outside the common section. A file that is locked or being edited\r\nalso returns 403. If the new owner lacks keys to some encrypted files of a private room, the call returns 409.\r\nTo find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat\r\nthe call. Without `userId`, the call returns 400. It also returns 400 if a string file id points to a storage\r\naccount that is not connected.\n\nRaises the `room.updated` webhook for every listed room whose owner changes. Raises the `agent.updated` webhook instead for a listed AI agent whose owner changes. Raises the `skillSet.updated` webhook instead for a listed skill set whose owner changes. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base whose owner changes. Raises the `file.updated` webhook for every file whose owner changes.",
         "operationId": "changeFileOwner",
         "requestBody": {
           "content": {
@@ -26613,6 +26669,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead for a listed AI agent whose owner changes"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set whose owner changes"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base whose owner changes"
           }
         ]
       }
@@ -28346,7 +28410,7 @@
           "Rooms"
         ],
         "summary": "Create a room",
-        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or\r\nan AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace\r\nadmin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest\r\ngets 402. It comes instead of the 403 for the user type, not of the other 403s. For AI rooms, the AI agent limit\r\napplies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same\r\n`logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call\r\nadds the tag names that the portal does not have yet. A public room and a form filling room get a primary\r\nexternal link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400\r\nif `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set\r\ntogether with `indexing`, a lifetime, or a watermark. A private public room, form filling room, or AI agent also\r\nreturns 400. Nothing is created then. A room of the AI rooms section also returns 400 with settings that do not\r\napply to its type. The call returns 402 if the portal reached the room limit of its plan. It also returns 402 if\r\nthe tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms count toward the AI\r\nagent limit instead. A logo that does not fit into the storage quota also returns 402. The call returns 403 if\r\n`quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms, the AI agent quota\r\ndecides. It also returns 403 for a public room while the portal forbids external sharing. A private room also\r\nreturns 403 if the caller has no encryption keys. It also returns 403 while the end-to-end encrypted rooms app\r\nis off. A Knowledge room returns 403 while vectorization is turned off. An AI project returns 403 while the\r\nportal has no AI service and no AI provider. It also returns 403 while AI features are turned off. If\r\n`logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section.",
+        "description": "Creates a room in the Rooms section and returns it. The call creates an Instructions room, a Knowledge room, or\r\nan AI project in the AI rooms section instead. You cannot change `roomType` after this call. Requires a DocSpace\r\nadmin or a room admin. Other callers get 403. At the room limit or on a restricted tariff, a user or a guest\r\ngets 402. It comes instead of the 403 for the user type, not of the other 403s. For AI rooms, the AI agent limit\r\napplies instead. The call changes data. Do not repeat it. Each call creates another room. A repeat with the same\r\n`logo` returns 404 but still creates a room. That room has no logo, tags, or primary external link. The call\r\nadds the tag names that the portal does not have yet. A public room and a form filling room get a primary\r\nexternal link. To invite members, use `PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400\r\nif `title` is blank, `cover` is unknown, or `share` is not empty. It also returns 400 if `private` is set\r\ntogether with `indexing`, a lifetime, or a watermark. A private public room, form filling room, or AI agent also\r\nreturns 400. Nothing is created then. A room of the AI rooms section also returns 400 with settings that do not\r\napply to its type. The call returns 402 if the portal reached the room limit of its plan. It also returns 402 if\r\nthe tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. AI rooms count toward the AI\r\nagent limit instead. A logo that does not fit into the storage quota also returns 402. The call returns 403 if\r\n`quota` is set while room quotas are turned off, or is over the portal limit. For AI rooms, the AI agent quota\r\ndecides. It also returns 403 for a public room while the portal forbids external sharing. A private room also\r\nreturns 403 if the caller has no encryption keys. It also returns 403 while the end-to-end encrypted rooms app\r\nis off. A Knowledge room returns 403 while vectorization is turned off. An AI project returns 403 while the\r\nportal has no AI service and no AI provider. It also returns 403 while AI features are turned off. If\r\n`logo.tmpFile` names no uploaded picture, or one already used, the call returns 404.\n\nRaises the `room.created` webhook when `roomType` is not `AiRoom`, `AiProjectRoom`, `InstructionsRoom` or `KnowledgeRoom`. Raises the `agent.created` webhook instead when `roomType` is `AiRoom` or `AiProjectRoom`. Raises the `skillSet.created` webhook instead when `roomType` is `InstructionsRoom`. Raises the `knowledgeBase.created` webhook instead when `roomType` is `KnowledgeRoom`.",
         "operationId": "createRoom",
         "requestBody": {
           "content": {
@@ -28460,11 +28524,19 @@
         "x-docspace-webhooks": [
           {
             "trigger": "room.created",
-            "when": "when `roomType` is not `AiRoom`"
+            "when": "when `roomType` is not `AiRoom`, `AiProjectRoom`, `InstructionsRoom` or `KnowledgeRoom`"
           },
           {
             "trigger": "agent.created",
-            "when": "instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section"
+            "when": "instead when `roomType` is `AiRoom` or `AiProjectRoom`"
+          },
+          {
+            "trigger": "skillSet.created",
+            "when": "instead when `roomType` is `InstructionsRoom`"
+          },
+          {
+            "trigger": "knowledgeBase.created",
+            "when": "instead when `roomType` is `KnowledgeRoom`"
           }
         ]
       },
@@ -29626,7 +29698,7 @@
           "Rooms"
         ],
         "summary": "Update a room",
-        "description": "Changes the settings of a room and returns the whole room. The call changes only the fields in the body. An\r\nempty body changes nothing. Requires the room manager role in the room. Other callers get 403. A DocSpace\r\nadmin without an invitation also gets 403. The call changes data, and you can repeat it with the same body.\r\nThe portal deletes an uploaded image after use. So a repeated `logo` or uploaded `watermark.imageUrl` returns\r\n404. After each call with `lifetime`, the portal waits 6 hours by default before it deletes expired files. The\r\ncall trims a `title` and cleans it as at room creation. A blank `title` changes nothing. The `tags` array\r\nreplaces all tags of the room, and an empty array removes them. An empty `color` restores the default color. An\r\nempty `cover` removes the cover. A `quota` of `-1` removes the custom limit. Any other negative `quota` restores\r\nthe portal default. A positive `quota` works only while the room quota feature is turned on. If you turn on\r\n`indexing`, the call renumbers the room contents. The call returns 400 if the body has a property that the room\r\nupdate does not define. It also returns 400 for `chatSettings` in a room that is not an AI room. A private room\r\nwith `indexing`, `lifetime`, or `watermark` also returns 400. If a new logo or watermark image does not fit the\r\nportal storage quota, the call returns 402. It returns 403 for a room in Trash or in the archive, or a `quota`\r\nover the portal limit. It also returns 403 if `logo.tmpFile` is not an image the caller uploaded. If the room or\r\nthe uploaded image does not exist, the call returns 404. To crop and set only a logo, use\r\n`POST api/2.0/files/rooms/{id}/logo`.\n\nRaises the `room.updated` webhook on every successful call, even one that changes nothing. Raises the `agent.updated` webhook instead when the room is an AI agent. Raises the `folder.updated` webhook instead when the ID is a folder inside the room, not the room itself.",
+        "description": "Changes the settings of a room and returns the whole room. The call changes only the fields in the body. An\r\nempty body changes nothing. Requires the room manager role in the room. Other callers get 403. A DocSpace\r\nadmin without an invitation also gets 403. The call changes data, and you can repeat it with the same body.\r\nThe portal deletes an uploaded image after use. So a repeated `logo` or uploaded `watermark.imageUrl` returns\r\n404. After each call with `lifetime`, the portal waits 6 hours by default before it deletes expired files. The\r\ncall trims a `title` and cleans it as at room creation. A blank `title` changes nothing. The `tags` array\r\nreplaces all tags of the room, and an empty array removes them. An empty `color` restores the default color. An\r\nempty `cover` removes the cover. A `quota` of `-1` removes the custom limit. Any other negative `quota` restores\r\nthe portal default. A positive `quota` works only while the room quota feature is turned on. If you turn on\r\n`indexing`, the call renumbers the room contents. The call returns 400 if the body has a property that the room\r\nupdate does not define. It also returns 400 for `chatSettings` in a room that is not an AI room. A private room\r\nwith `indexing`, `lifetime`, or `watermark` also returns 400. If a new logo or watermark image does not fit the\r\nportal storage quota, the call returns 402. It returns 403 for a room in Trash or in the archive, or a `quota`\r\nover the portal limit. It also returns 403 if `logo.tmpFile` is not an image the caller uploaded. If the room or\r\nthe uploaded image does not exist, the call returns 404. To crop and set only a logo, use\r\n`POST api/2.0/files/rooms/{id}/logo`.\n\nRaises the `room.updated` webhook on every successful call, even one that changes nothing. Raises the `agent.updated` webhook instead when the room is an AI agent. Raises the `skillSet.updated` webhook instead when the room is a skill set. Raises the `knowledgeBase.updated` webhook instead when the room is a knowledge base. Raises the `folder.updated` webhook instead when the ID is a folder inside the room, not the room itself.",
         "operationId": "updateRoom",
         "parameters": [
           {
@@ -29766,6 +29838,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead when the room is an AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead when the room is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead when the room is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -29813,7 +29893,7 @@
           "Rooms"
         ],
         "summary": "Remove a room",
-        "description": "Starts a background job that deletes a room with all its contents, and returns the job record. The job does\r\nnot move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. Requires the right\r\nto delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks\r\nit again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is\r\ntrue. You can also read the record by its `id`. The portal keeps the record until you read it once after the\r\njob ends. The job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat\r\nafter the job ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to\r\na storage account that is not connected, the call returns 400.\n\nRaises the `room.deleted` webhook once the queued operation deletes the room. Raises the `agent.deleted` webhook instead when the room is an AI agent.",
+        "description": "Starts a background job that deletes a room with all its contents, and returns the job record. The job does\r\nnot move the room to Trash, so the deletion cannot be undone. An archived room is deleted the same way. Requires the right\r\nto delete the room. Other callers get 403. The call checks the right before it queues the job. The job checks\r\nit again, so read the `error` of the finished job. Repeat `GET api/2.0/files/fileops` until `finished` is\r\ntrue. You can also read the record by its `id`. The portal keeps the record until you read it once after the\r\njob ends. The job ignores `deleteAfter` in the body. If the room does not exist, the call returns 404. A repeat\r\nafter the job ends also returns 404. A repeat while the job runs queues a second job. If a string `id` points to\r\na storage account that is not connected, the call returns 400.\n\nRaises the `room.deleted` webhook once the queued operation deletes the room. Raises the `agent.deleted` webhook instead when the room is an AI agent. Raises the `skillSet.deleted` webhook instead when the room is a skill set. Raises the `knowledgeBase.deleted` webhook instead when the room is a knowledge base.",
         "operationId": "deleteRoom",
         "parameters": [
           {
@@ -29946,6 +30026,14 @@
           {
             "trigger": "agent.deleted",
             "when": "instead when the room is an AI agent"
+          },
+          {
+            "trigger": "skillSet.deleted",
+            "when": "instead when the room is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.deleted",
+            "when": "instead when the room is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -29972,7 +30060,7 @@
           "Rooms"
         ],
         "summary": "Archive a room",
-        "description": "Starts a background job that moves a room to the Archive section, and returns the job record. Members can still\r\nread an archived room. Only deleting or unarchiving the room changes it. No one can create, rename, or edit\r\nfiles in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other\r\ncallers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`\r\nfield sets only how long the finished record stays. Instructions and Knowledge rooms cannot be archived and\r\nreturn 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.\r\nA room with a file that is locked or being edited also returns 403. If the room does not exist or is a room\r\ntemplate, the call returns 404. If a string `id` points to a storage account that is not connected, the call\r\nreturns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.\n\nRaises the `room.archived` webhook once the queued operation moves the room to the archive, for an AI agent as well.",
+        "description": "Starts a background job that moves a room to the Archive section, and returns the job record. Members can still\r\nread an archived room. Only deleting or unarchiving the room changes it. No one can create, rename, or edit\r\nfiles in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other\r\ncallers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET\r\napi/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`\r\nfield sets only how long the finished record stays. A room of the AI hub section cannot be archived and returns\r\n403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.\r\nA room with a file that is locked or being edited also returns 403. If the room does not exist or is a room\r\ntemplate, the call returns 404. If a string `id` points to a storage account that is not connected, the call\r\nreturns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.\n\nRaises the `room.archived` webhook once the queued operation moves the room to the archive, for an AI agent as well.",
         "operationId": "archiveRoom",
         "parameters": [
           {
@@ -30026,7 +30114,7 @@
             "description": "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected"
           },
           "403": {
-            "description": "The caller may not read or archive this room, the id names a folder that is not a room, the room is an Instructions or Knowledge room, which is never archived, or a file in the room is locked or being edited"
+            "description": "The caller may not read or archive this room, the id names a folder that is not a room, the room is in the AI hub section, whose rooms are never archived, or a file in the room is locked or being edited"
           },
           "404": {
             "description": "The room does not exist or is a room template, or the id is neither a 32-bit number nor a third-party identifier of a known storage type"
@@ -31354,7 +31442,7 @@
           "Rooms"
         ],
         "summary": "Set the room logo",
-        "description": "Sets an uploaded image as the room logo, and returns the room with the URLs of four logo sizes. First,\r\nupload the image with `POST api/2.0/files/logos`. Then pass the returned path in `tmpFile`. An empty `tmpFile`\r\nchanges nothing. Use `x`, `y`, `width`, and `height` to crop the image. A position without a size returns 400,\r\nbut a size without a position works. The logo hides the cover of the room. If you delete the logo, the room\r\nshows the cover again. Requires the room manager role in the room. Other callers get 403. An archived room\r\nalso returns 403. The call changes data. The portal deletes the uploaded image after this call, so a repeated\r\ncall returns 404. A path that another account uploaded returns 403. The call returns 400 for a crop outside\r\nthe image or a value out of range. If the logo does not fit the portal storage quota, the call returns 402. If\r\nthe room does not exist, the call returns 404.\n\nRaises the `room.updated` webhook when a logo is given in `tmpFile`. Raises the `agent.updated` webhook instead when the room is an AI agent.",
+        "description": "Sets an uploaded image as the room logo, and returns the room with the URLs of four logo sizes. First,\r\nupload the image with `POST api/2.0/files/logos`. Then pass the returned path in `tmpFile`. An empty `tmpFile`\r\nchanges nothing. Use `x`, `y`, `width`, and `height` to crop the image. A position without a size returns 400,\r\nbut a size without a position works. The logo hides the cover of the room. If you delete the logo, the room\r\nshows the cover again. Requires the room manager role in the room. Other callers get 403. An archived room\r\nalso returns 403. The call changes data. The portal deletes the uploaded image after this call, so a repeated\r\ncall returns 404. A path that another account uploaded returns 403. The call returns 400 for a crop outside\r\nthe image or a value out of range. If the logo does not fit the portal storage quota, the call returns 402. If\r\nthe room does not exist, the call returns 404.\n\nRaises the `room.updated` webhook when a logo is given in `tmpFile`. Raises the `agent.updated` webhook instead when the room is an AI agent. Raises the `skillSet.updated` webhook instead when the room is a skill set. Raises the `knowledgeBase.updated` webhook instead when the room is a knowledge base.",
         "operationId": "createRoomLogo",
         "parameters": [
           {
@@ -31490,6 +31578,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead when the room is an AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead when the room is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead when the room is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -31537,7 +31633,7 @@
           "Rooms"
         ],
         "summary": "Remove a room logo",
-        "description": "Deletes the logo of a room and returns the room with empty logo URLs. The room then shows its cover and color\r\nagain. To change the cover, use `POST api/2.0/files/rooms/{id}/cover`. The call changes nothing else in the\r\nroom. Requires the room manager role in the room. Other callers get 403. An editor of the room also gets 403.\r\nAn archived room also returns 403. The call changes data, and you can repeat it. A room without a logo\r\nreturns 200. If the room does not exist or was deleted, the call returns 404. If a string `id` points to a\r\nstorage account that is not connected, the call returns 400. To set a new logo, use\r\n`POST api/2.0/files/logos`, then `POST api/2.0/files/rooms/{id}/logo`.\n\nRaises the `room.updated` webhook when the room had a logo. Raises the `agent.updated` webhook instead when the room is an AI agent.",
+        "description": "Deletes the logo of a room and returns the room with empty logo URLs. The room then shows its cover and color\r\nagain. To change the cover, use `POST api/2.0/files/rooms/{id}/cover`. The call changes nothing else in the\r\nroom. Requires the room manager role in the room. Other callers get 403. An editor of the room also gets 403.\r\nAn archived room also returns 403. The call changes data, and you can repeat it. A room without a logo\r\nreturns 200. If the room does not exist or was deleted, the call returns 404. If a string `id` points to a\r\nstorage account that is not connected, the call returns 400. To set a new logo, use\r\n`POST api/2.0/files/logos`, then `POST api/2.0/files/rooms/{id}/logo`.\n\nRaises the `room.updated` webhook when the room had a logo. Raises the `agent.updated` webhook instead when the room is an AI agent. Raises the `skillSet.updated` webhook instead when the room is a skill set. Raises the `knowledgeBase.updated` webhook instead when the room is a knowledge base.",
         "operationId": "deleteRoomLogo",
         "parameters": [
           {
@@ -31658,6 +31754,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead when the room is an AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead when the room is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead when the room is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -31707,7 +31811,7 @@
           "Rooms"
         ],
         "summary": "Change the room cover",
-        "description": "Changes the cover image and the background color of a room, and returns the room. You can send either field\r\nalone. An empty `cover` removes the cover, and an empty `color` restores the default. An empty body changes\r\nnothing. The room shows its cover only while it has no logo. A logo from `POST api/2.0/files/rooms/{id}/logo`\r\nhides the cover but keeps it. Requires the room manager role in the room. Other callers get 403. An archived\r\nroom also returns 403. The call changes data, and you can repeat it with the same body. The cover stays after\r\narchiving and unarchiving. The call returns 400 for an unknown `cover` or an invalid `color`. If the room does\r\nnot exist or was deleted, the call returns 404.\n\nRaises the `room.updated` webhook when the color or the cover changes. Raises the `agent.updated` webhook instead when the room is an AI agent.",
+        "description": "Changes the cover image and the background color of a room, and returns the room. You can send either field\r\nalone. An empty `cover` removes the cover, and an empty `color` restores the default. An empty body changes\r\nnothing. The room shows its cover only while it has no logo. A logo from `POST api/2.0/files/rooms/{id}/logo`\r\nhides the cover but keeps it. Requires the room manager role in the room. Other callers get 403. An archived\r\nroom also returns 403. The call changes data, and you can repeat it with the same body. The cover stays after\r\narchiving and unarchiving. The call returns 400 for an unknown `cover` or an invalid `color`. If the room does\r\nnot exist or was deleted, the call returns 404.\n\nRaises the `room.updated` webhook when the color or the cover changes. Raises the `agent.updated` webhook instead when the room is an AI agent. Raises the `skillSet.updated` webhook instead when the room is a skill set. Raises the `knowledgeBase.updated` webhook instead when the room is a knowledge base.",
         "operationId": "changeRoomCover",
         "parameters": [
           {
@@ -31840,6 +31944,14 @@
           {
             "trigger": "agent.updated",
             "when": "instead when the room is an AI agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead when the room is a skill set"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead when the room is a knowledge base"
           }
         ],
         "x-thirdparty-variant": {
@@ -34150,8 +34262,8 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Get the AI project sources",
-        "description": "Returns the Instructions and Knowledge rooms linked to an AI project as its sources.\r\nRequires read access to the project. Other callers get 403.\r\nThe call is read-only and returns the two kinds of rooms in separate lists.\r\nBoth lists are empty when nothing is linked.\r\nIf the ID is not an AI project, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo link rooms, use `POST api/2.0/files/rooms/{id}/sources`.\r\nTo unlink them, use `DELETE api/2.0/files/rooms/{id}/sources`.",
+        "summary": "Get the AI agent sources",
+        "description": "Returns the skill sets and knowledge bases linked to an AI agent as its sources.\r\nRequires read access to the agent. Other callers get 403.\r\nThe call is read-only and returns the two kinds of rooms in separate lists.\r\nBoth lists are empty when nothing is linked.\r\nIf the ID is not an AI agent, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo link sources, use `POST api/2.0/files/rooms/{id}/sources`.\r\nTo unlink them, use `DELETE api/2.0/files/rooms/{id}/sources`.",
         "operationId": "getProjectSources",
         "parameters": [
           {
@@ -34170,7 +34282,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Instructions and Knowledge rooms linked to the project",
+            "description": "The skill sets and knowledge bases linked to the agent",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -34191,10 +34303,10 @@
             }
           },
           "403": {
-            "description": "The caller may not read the project, or the AI features are turned off on the portal"
+            "description": "The caller may not read the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id"
+            "description": "No AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -34276,14 +34388,14 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Link sources to an AI project",
-        "description": "Links Instructions and Knowledge rooms to an AI project as its sources.\r\nEvery project member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nEach listed room must be an Instructions or Knowledge room the caller can read.\r\nRead access that comes only from a membership of another project does not count.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the project would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
+        "summary": "Link sources to an AI agent",
+        "description": "Links skill sets and knowledge bases to an AI agent as its sources.\r\nEvery agent member then gets read access to these rooms.\r\nA member with a higher role in a room keeps that role.\r\nRequires the right to manage the agent. Other callers get 403, including members with read access only.\r\nEach listed room must be a skill set or knowledge base the caller can read.\r\nRead access that comes only from a membership of another agent does not count.\r\nIf any room fails this check, the call returns 400 and links nothing.\r\nThe call changes data and skips rooms that are already linked.\r\nSo you can repeat it with the same body.\r\nIt returns 400 if `roomIds` is empty or too long.\r\nIt also returns 400 if the agent would hold more than 20 rooms of one kind.\r\nIf the ID is not an AI agent, the call returns 404.\r\nAI features turned off on the portal also return 403.\r\nTo see the linked sources, use `GET api/2.0/files/rooms/{id}/sources`.\n\nRaises the `agent.updated` webhook for the AI agent, only when the call links a new source.",
         "operationId": "linkProjectSources",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the project.",
+            "description": "ID of the agent.",
             "required": true,
             "schema": {
               "examples": [
@@ -34308,16 +34420,16 @@
         },
         "responses": {
           "204": {
-            "description": "The rooms are linked"
+            "description": "The sources are linked"
           },
           "400": {
-            "description": "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller can read other than through another project, or the project would hold more than 20 rooms of one kind"
+            "description": "`roomIds` is empty or longer than 40 items, a room is not an active skill set or knowledge base the caller can read other than through another agent, or the agent would hold more than 20 rooms of one kind"
           },
           "403": {
-            "description": "The caller may not edit the project, or the AI features are turned off on the portal"
+            "description": "The caller may not edit the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id"
+            "description": "No AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -34383,20 +34495,26 @@
           {
             "OpenId": [ ]
           }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "agent.updated",
+            "when": "for the AI agent, only when the call links a new source"
+          }
         ]
       },
       "delete": {
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Unlink sources from an AI project",
-        "description": "Unlinks Instructions and Knowledge rooms from an AI project.\r\nProject members then lose the read access that the link gave them.\r\nThe rooms themselves do not change.\r\nRequires the right to manage the project. Other callers get 403, even a manager of the listed rooms.\r\nThe call does not check rights on the rooms.\r\nThe call changes data and ignores IDs that are not linked to the project.\r\nSo you can repeat it with the same body.\r\nThe call returns 400 if `roomIds` is empty or too long.\r\nIf the ID is not an AI project, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.",
+        "summary": "Unlink sources from an AI agent",
+        "description": "Unlinks skill sets and knowledge bases from an AI agent.\r\nAgent members then lose the read access that the link gave them.\r\nThe rooms themselves do not change.\r\nRequires the right to manage the agent. Other callers get 403, even a manager of the listed rooms.\r\nThe call does not check rights on the rooms.\r\nThe call changes data and ignores IDs that are not linked to the agent.\r\nSo you can repeat it with the same body.\r\nThe call returns 400 if `roomIds` is empty or too long.\r\nIf the ID is not an AI agent, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo see the linked sources, use `GET api/2.0/files/rooms/{id}/sources`.\n\nRaises the `agent.updated` webhook for the AI agent, only when the call unlinks a linked source.",
         "operationId": "unlinkProjectSources",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the project.",
+            "description": "ID of the agent.",
             "required": true,
             "schema": {
               "examples": [
@@ -34421,16 +34539,16 @@
         },
         "responses": {
           "204": {
-            "description": "The rooms are unlinked"
+            "description": "The sources are unlinked"
           },
           "400": {
             "description": "`roomIds` is empty or longer than 40 items"
           },
           "403": {
-            "description": "The caller may not edit the project, or the AI features are turned off on the portal"
+            "description": "The caller may not edit the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id"
+            "description": "No AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -34496,6 +34614,12 @@
           {
             "OpenId": [ ]
           }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "agent.updated",
+            "when": "for the AI agent, only when the call unlinks a linked source"
+          }
         ]
       }
     },
@@ -34505,7 +34629,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the skills of an AI room",
-        "description": "Returns the skills of an Instructions room, or of the Instructions rooms linked to an AI project.\r\nRequires read access to the room or the project. Other callers get 403.\r\nThe call is read-only.\r\nFor a project, it lists the linked Instructions rooms but no Knowledge rooms.\r\nIt sorts the rooms by title, then by ID.\r\nIt sorts the skills of a room by file name, then by `id`.\r\nThe call lists a room without skills with an empty `skills` list.\r\nA project without linked Instructions rooms gives an empty `rooms` list.\r\nAn unknown ID or another kind of room, such as a Knowledge room, returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the skills of several Instructions rooms, use `GET api/2.0/files/rooms/skills`.",
+        "description": "Returns the skills of a skill set, or of the skill sets linked to an AI agent.\r\nRequires read access to the room or the agent. Other callers get 403.\r\nThe call is read-only.\r\nFor an agent, it lists the linked skill sets but no knowledge bases.\r\nIt sorts the rooms by title, then by ID.\r\nIt sorts the skills of a room by file name, then by `id`.\r\nThe call lists a room without skills with an empty `skills` list.\r\nAn agent without linked skill sets gives an empty `rooms` list.\r\nAn unknown ID or another kind of room, such as a knowledge base, returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the skills of several skill sets, use `GET api/2.0/files/rooms/skills`.",
         "operationId": "getRoomSkills",
         "parameters": [
           {
@@ -34524,7 +34648,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Instructions rooms with their skills",
+            "description": "The skill sets with their skills",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -34548,7 +34672,7 @@
             "description": "The caller may not read the room, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No active Instructions room or AI project has this id"
+            "description": "No active skill set or AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -34632,14 +34756,14 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Get the skills of Instructions rooms",
-        "description": "Returns the skills of several Instructions rooms.\r\nAny signed-in user can call it.\r\nThe call is read-only.\r\nIt returns only the Instructions rooms that the caller can read.\r\nIt leaves out unknown IDs and other kinds of rooms without an error.\r\nEach room appears once, even if its ID repeats.\r\nA room without skills has an empty `skills` list.\r\nThe call returns 400 if `roomIds` is empty or has more than 20 items.\r\nIt returns 403 if AI features are turned off on the portal.\r\nTo get the skills of one room or of an AI project, use `GET api/2.0/files/rooms/{id}/skills`.",
+        "summary": "Get the skills of skill sets",
+        "description": "Returns the skills of several skill sets.\r\nAny signed-in user can call it.\r\nThe call is read-only.\r\nIt returns only the skill sets that the caller can read.\r\nIt leaves out unknown IDs and other kinds of rooms without an error.\r\nEach room appears once, even if its ID repeats.\r\nA room without skills has an empty `skills` list.\r\nThe call returns 400 if `roomIds` is empty or has more than 20 items.\r\nIt returns 403 if AI features are turned off on the portal.\r\nTo get the skills of one room or of an AI agent, use `GET api/2.0/files/rooms/{id}/skills`.",
         "operationId": "getRoomsSkills",
         "parameters": [
           {
             "name": "roomIds",
             "in": "query",
-            "description": "IDs of the Instructions rooms, one `roomIds` query item per room; 1 to 20 items.",
+            "description": "IDs of the skill sets, one `roomIds` query item per room; 1 to 20 items.",
             "schema": {
               "examples": [
                 [
@@ -34660,7 +34784,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The readable Instructions rooms among the requested ones, with their skills",
+            "description": "The readable skill sets among the requested ones, with their skills",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -34758,14 +34882,14 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Get the AI projects of a room",
-        "description": "Returns the AI projects that use a Knowledge or an Instructions room as a source, one page at a time.\r\nRequires read access to the room. Other callers get 403.\r\nThe call is read-only.\r\nIt lists only the projects the caller may read.\r\nA DocSpace admin reads every project.\r\nOther callers read the projects they created or are members of.\r\nSo the list can be shorter than `linkedProjectsCount` of the room, which counts every project.\r\nThe call sorts the projects by title.\r\nThe total in the answer counts the listed projects of all pages.\r\nA room that no listed project uses gives an empty list.\r\nAn unknown ID or another kind of room, such as an AI project, returns 404.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo see the rooms that a project uses, use `GET api/2.0/files/rooms/{id}/sources`.",
+        "summary": "Get the AI agents of a room",
+        "description": "Returns the AI agents that use a knowledge base or skill set as a source, one page at a time.\r\nRequires read access to the room. Other callers get 403.\r\nThe call is read-only.\r\nIt lists only the agents the caller created or is a member of, for a DocSpace admin too.\r\nSo the list can be shorter than `linkedProjectsCount` of the room, which counts every agent.\r\nThe call sorts the agents by title.\r\nThe total in the answer counts the listed agents of all pages.\r\nA room that no listed agent uses gives an empty list.\r\nAn unknown ID or another kind of room, such as an AI agent, returns 404.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo see the sources of an agent, use `GET api/2.0/files/rooms/{id}/sources`.",
         "operationId": "getRoomProjects",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the Knowledge or Instructions room. Take it from `GET api/2.0/files/rooms` with `searchArea=AiHub`.",
+            "description": "ID of the knowledge base or skill set. Take it from `GET api/2.0/files/rooms` with `searchArea=AiHub`.",
             "required": true,
             "schema": {
               "examples": [
@@ -34778,7 +34902,7 @@
           {
             "name": "count",
             "in": "query",
-            "description": "The size of the page: the maximum number of projects to return.",
+            "description": "The size of the page: the maximum number of agents to return.",
             "schema": {
               "examples": [
                 25
@@ -34792,7 +34916,7 @@
           {
             "name": "startIndex",
             "in": "query",
-            "description": "The number of projects to skip from the start of the list sorted by title.",
+            "description": "The number of agents to skip from the start of the list sorted by title.",
             "schema": {
               "examples": [
                 0
@@ -34806,7 +34930,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One page of the AI projects that use the room and that the caller may read",
+            "description": "One page of the AI agents that use the room and that the caller may read",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -34833,7 +34957,7 @@
             "description": "The caller may not read the room, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No Knowledge or Instructions room has this id"
+            "description": "No knowledge base or skill set has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -34907,8 +35031,8 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Get the AI project model",
-        "description": "Returns the AI model selected for the chat of an AI project, as the ID of an AI model profile.\r\nRequires read access to the project. Other callers get 403.\r\nThe call is read-only and returns only the project's own choice.\r\nIf `profileId` is null, the chat uses the portal-wide model, which this call does not return.\r\nIf the ID is not an AI project, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo change the model, use `PUT api/2.0/files/rooms/{id}/model`.",
+        "summary": "Get the AI agent model",
+        "description": "Returns the AI model selected for the chat of an AI agent, as the ID of an AI model profile.\r\nRequires read access to the agent. Other callers get 403.\r\nThe call is read-only and returns only the agent's own choice.\r\nIf `profileId` is null, the chat uses the portal-wide model, which this call does not return.\r\nIf the ID is not an AI agent, the call returns 404.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo change the model, use `PUT api/2.0/files/rooms/{id}/model`.",
         "operationId": "getProjectModel",
         "parameters": [
           {
@@ -34927,7 +35051,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The AI model profile selected for the project, or null when none is selected",
+            "description": "The AI model profile selected for the agent, or null when none is selected",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -34948,10 +35072,10 @@
             }
           },
           "403": {
-            "description": "The caller may not read the project, or the AI features are turned off on the portal"
+            "description": "The caller may not read the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id"
+            "description": "No AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -35033,14 +35157,14 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Set the AI project model",
-        "description": "Selects the AI model that answers in the chat of an AI project.\r\nThe new choice replaces the previous one for every project member.\r\nRequires the right to manage the project. Other callers get 403, including members with read access only.\r\nThe call changes data, and you can repeat it with the same body.\r\nNo call clears the selection and returns the project to the portal-wide model.\r\nThe call returns 400 for an invalid body or an unknown `profileId`.\r\nIt also returns 400 if the profile serves only other tasks, such as image generation.\r\nIf the ID is not an AI project, the call returns 404.\r\nAI features turned off on the portal also return 403.",
+        "summary": "Set the AI agent model",
+        "description": "Selects the AI model that answers in the chat of an AI agent.\r\nThe new choice replaces the previous one for every agent member.\r\nRequires the right to manage the agent. Other callers get 403, including members with read access only.\r\nThe call changes data, and a repeated call with the same body changes nothing.\r\nNo call clears the selection and returns the agent to the portal-wide model.\r\nThe call returns 400 for an invalid body or an unknown `profileId`.\r\nIt also returns 400 if the profile serves only other tasks, such as image generation.\r\nIf the ID is not an AI agent, the call returns 404.\r\nAI features turned off on the portal also return 403.\n\nRaises the `agent.updated` webhook for the AI agent, only when the call selects another model.",
         "operationId": "setProjectModel",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the project.",
+            "description": "ID of the agent.",
             "required": true,
             "schema": {
               "examples": [
@@ -35065,7 +35189,7 @@
         },
         "responses": {
           "200": {
-            "description": "The AI model profile now selected for the project",
+            "description": "The AI model profile now selected for the agent",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -35089,10 +35213,10 @@
             "description": "The request body cannot be read or has no `profileId`, the portal has no AI model profile with this id, or the profile cannot be used for chat"
           },
           "403": {
-            "description": "The caller may not edit the project, or the AI features are turned off on the portal"
+            "description": "The caller may not edit the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id"
+            "description": "No AI agent has this id"
           },
           "401": {
             "description": "Unauthorized",
@@ -35158,6 +35282,12 @@
           {
             "OpenId": [ ]
           }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "agent.updated",
+            "when": "for the AI agent, only when the call selects another model"
+          }
         ]
       }
     },
@@ -35167,13 +35297,13 @@
           "Rooms / AI"
         ],
         "summary": "Get the AI thread artifacts",
-        "description": "Returns the artifacts of a thread in an AI project, one page at a time.\r\nThey are the files that the chat tools created in the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no artifacts yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the user sent with the messages of the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/attachments`.",
+        "description": "Returns the artifacts of a thread of an AI agent, one page at a time.\r\nThey are the files that the chat tools created in the thread.\r\nRequires read access to the agent. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no artifacts yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI agent or thread.\r\nA thread of another user also returns 404, even to the agent owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the user sent with the messages of the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/attachments`.",
         "operationId": "getThreadArtifacts",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the AI project the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`\r\nset to `AiHub`, which lists the AI projects together with the other AI rooms.",
+            "description": "ID of the AI agent the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`\r\nset to `AiHub`, which lists the AI agents together with the other AI rooms.",
             "required": true,
             "schema": {
               "examples": [
@@ -35186,7 +35316,7 @@
           {
             "name": "threadId",
             "in": "path",
-            "description": "ID of a thread the caller started in the project. Take it from `GET api/2.0/ai/threads/list` with `entityId`\r\nset to the project ID.",
+            "description": "ID of a thread the caller started with the agent. Take it from `GET api/2.0/ai/threads/list` with `entityId`\r\nset to the agent ID.",
             "required": true,
             "schema": {
               "examples": [
@@ -35282,10 +35412,10 @@
             "description": "`count` is outside its allowed range or `startIndex` is negative"
           },
           "403": {
-            "description": "The caller may not read the project, or the AI features are turned off on the portal"
+            "description": "The caller may not read the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id, or it has no such thread of the caller"
+            "description": "No AI agent has this id, or it has no such thread of the caller"
           },
           "401": {
             "description": "Unauthorized",
@@ -35360,13 +35490,13 @@
           "Rooms / AI"
         ],
         "summary": "Get the AI thread attachments",
-        "description": "Returns the attachments of a thread in an AI project, one page at a time.\r\nThey are the files that the user sent with the messages of the thread.\r\nRequires read access to the project. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no attachments yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI project or thread.\r\nA thread of another user also returns 404, even to the project owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the chat tools created in the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/artifacts`.",
+        "description": "Returns the attachments of a thread of an AI agent, one page at a time.\r\nThey are the files that the user sent with the messages of the thread.\r\nRequires read access to the agent. Other callers get 403.\r\nOnly the author of the thread sees these files.\r\nThe call is read-only.\r\nThe total in the answer counts the files of all pages.\r\nA thread with no attachments yet gives an empty list.\r\nWithout a valid `sortBy`, the call uses the saved default order of the account.\r\nThe call returns 404 for an unknown AI agent or thread.\r\nA thread of another user also returns 404, even to the agent owner or a DocSpace admin.\r\nThe call returns 400 if `count` or `startIndex` is out of range.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nTo get the files the chat tools created in the thread, use `GET api/2.0/files/rooms/{id}/threads/{threadId}/artifacts`.",
         "operationId": "getThreadAttachments",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "ID of the AI project the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`\r\nset to `AiHub`, which lists the AI projects together with the other AI rooms.",
+            "description": "ID of the AI agent the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`\r\nset to `AiHub`, which lists the AI agents together with the other AI rooms.",
             "required": true,
             "schema": {
               "examples": [
@@ -35379,7 +35509,7 @@
           {
             "name": "threadId",
             "in": "path",
-            "description": "ID of a thread the caller started in the project. Take it from `GET api/2.0/ai/threads/list` with `entityId`\r\nset to the project ID.",
+            "description": "ID of a thread the caller started with the agent. Take it from `GET api/2.0/ai/threads/list` with `entityId`\r\nset to the agent ID.",
             "required": true,
             "schema": {
               "examples": [
@@ -35475,10 +35605,10 @@
             "description": "`count` is outside its allowed range or `startIndex` is negative"
           },
           "403": {
-            "description": "The caller may not read the project, or the AI features are turned off on the portal"
+            "description": "The caller may not read the agent, or the AI features are turned off on the portal"
           },
           "404": {
-            "description": "No AI project has this id, or it has no such thread of the caller"
+            "description": "No AI agent has this id, or it has no such thread of the caller"
           },
           "401": {
             "description": "Unauthorized",
@@ -37302,11 +37432,11 @@
               "null",
               "string"
             ],
-            "description": "ID of the AI model profile selected for the project, as listed by `GET api/2.0/ai/profiles/list`. Null when no model has been selected for the project, or the selected profile no longer exists.",
+            "description": "ID of the AI model profile selected for the agent, as listed by `GET api/2.0/ai/profiles/list`. Null when no model has been selected for the agent, or the selected profile no longer exists.",
             "format": "uuid"
           }
         },
-        "description": "The AI model selected for an AI project's chat."
+        "description": "The AI model selected for an AI agent's chat."
       },
       "AiProjectModelWrapper": {
         "type": "object",
@@ -37385,7 +37515,7 @@
             "$ref": "#/components/schemas/LogoDto"
           }
         },
-        "description": "A room linked to an AI project as its source."
+        "description": "A room linked to an AI agent as its source."
       },
       "AiProjectSourcesDto": {
         "required": [
@@ -37408,10 +37538,10 @@
               "array"
             ],
             "items": {
-              "description": "A room linked to an AI project as its source.",
+              "description": "A room linked to an AI agent as its source.",
               "$ref": "#/components/schemas/AiProjectSourceDto"
             },
-            "description": "Linked Instructions rooms, sorted by title."
+            "description": "Linked skill sets, sorted by title."
           },
           "knowledgeRooms": {
             "examples": [
@@ -37427,13 +37557,13 @@
               "array"
             ],
             "items": {
-              "description": "A room linked to an AI project as its source.",
+              "description": "A room linked to an AI agent as its source.",
               "$ref": "#/components/schemas/AiProjectSourceDto"
             },
-            "description": "Linked Knowledge rooms, sorted by title."
+            "description": "Linked knowledge bases, sorted by title."
           }
         },
-        "description": "The sources of an AI project: the Instructions and Knowledge rooms linked to it."
+        "description": "The sources of an AI agent: the skill sets and knowledge bases linked to it."
       },
       "AiProjectSourcesWrapper": {
         "type": "object",
@@ -37544,7 +37674,7 @@
               17040
             ],
             "type": "integer",
-            "description": "ID of the project, the `id` that the AI project calls take, such as `GET api/2.0/files/rooms/{id}/sources`.",
+            "description": "ID of the agent, the `id` that the AI agent calls take, such as `GET api/2.0/files/rooms/{id}/sources`.",
             "format": "int32"
           },
           "title": {
@@ -37555,14 +37685,14 @@
               "null",
               "string"
             ],
-            "description": "Project title."
+            "description": "Agent title."
           },
           "logo": {
-            "description": "The addresses of the project logo in four sizes, together with the colour and the built-in cover that are\r\ndrawn when no logo was uploaded. A project without a logo answers with four empty addresses rather than with\r\nnull.",
+            "description": "The addresses of the agent logo in four sizes, together with the colour and the built-in cover that are\r\ndrawn when no logo was uploaded. An agent without a logo answers with four empty addresses rather than with\r\nnull.",
             "$ref": "#/components/schemas/LogoDto"
           }
         },
-        "description": "An AI project that uses a Knowledge or an Instructions room as a source."
+        "description": "An AI agent that uses a knowledge base or a skill set as a source."
       },
       "AiSkillDto": {
         "required": [
@@ -37603,7 +37733,7 @@
             "description": "Skill description from the frontmatter."
           }
         },
-        "description": "A skill of an Instructions room: a Markdown file in the room root with a YAML frontmatter."
+        "description": "A skill of a skill set: a Markdown file in the room root with a YAML frontmatter."
       },
       "AiSkillsDto": {
         "required": [
@@ -37626,13 +37756,13 @@
               "array"
             ],
             "items": {
-              "description": "An Instructions room with its skills.",
+              "description": "A skill set with its skills.",
               "$ref": "#/components/schemas/AiSkillsRoomDto"
             },
             "description": "The rooms, sorted by title."
           }
         },
-        "description": "Instructions rooms with their skills."
+        "description": "Skill sets with their skills."
       },
       "AiSkillsRoomDto": {
         "required": [
@@ -37680,13 +37810,13 @@
               "array"
             ],
             "items": {
-              "description": "A skill of an Instructions room: a Markdown file in the room root with a YAML frontmatter.",
+              "description": "A skill of a skill set: a Markdown file in the room root with a YAML frontmatter.",
               "$ref": "#/components/schemas/AiSkillDto"
             },
             "description": "Skills of the room, sorted by file title."
           }
         },
-        "description": "An Instructions room with its skills."
+        "description": "A skill set with its skills."
       },
       "AiSkillsWrapper": {
         "type": "object",
@@ -50234,10 +50364,10 @@
               "type": "integer",
               "format": "int32"
             },
-            "description": "IDs of the Instructions and Knowledge rooms to link. Each must be an active room the caller can read; rooms already linked are skipped."
+            "description": "IDs of the skill sets and knowledge bases to link. Each must be an active room the caller can read; rooms already linked are skipped."
           }
         },
-        "description": "Rooms to link to the AI project."
+        "description": "Rooms to link to the AI agent."
       },
       "LinkSecretWrapDto": {
         "type": "object",
@@ -50948,6 +51078,14 @@
               "FileKeysSet",
               "RoomFileKeysRevoked",
               "PrivateLinkOpened",
+              "SkillSetCreated",
+              "SkillSetRenamed",
+              "SkillSetDeleted",
+              "KnowledgeBaseCreated",
+              "KnowledgeBaseRenamed",
+              "KnowledgeBaseDeleted",
+              "SkillSetCopied",
+              "KnowledgeBaseCopied",
               "FileSavedButUserQuotaExceeded",
               "FileNotSavedDueToUserQuota",
               "FileSavedButRoomQuotaExceeded",
@@ -51117,7 +51255,7 @@
               "None"
             ],
             "type": "string",
-            "description": "[LoginSuccess - Login success, LoginSuccessViaSocialAccount - Login success via social account, LoginFailInvalidCombination - Login fail invalid combination, LoginFailSocialAccountNotFound - Login fail social account not found, LoginFailDisabledProfile - Login fail disabled profile, LoginFail - Login fail, Logout - Logout, LoginSuccessViaSms - Login success via sms, LoginFailViaSms - Login fail via sms, LoginFailIpSecurity - Login fail ip security, LoginSuccessViaApi - Login success via api, LoginSuccessViaSocialApp - Login success via social app, LoginSuccessViaApiSms - Login success via api sms, LoginFailViaApi - Login fail via api, LoginFailViaApiSms - Login fail via api sms, LoginSuccessViaSSO - Login success via SSO, SessionStarted - Session started, SessionCompleted - Session completed, LoginFailViaSSO - Login fail via SSO, LoginSuccessViaApiSocialAccount - Login success via api social account, LoginFailViaApiSocialAccount - Login fail via api social account, LoginSuccesViaTfaApp - Login succes via tfa app, LoginFailViaTfaApp - Login fail via Tfa app, LoginFailBruteForce - Login fail brute force, LoginSuccessViaApiTfa - Login success via api tfa, LoginFailViaApiTfa - Login fail via api tfa, LoginFailRecaptcha - Login fail recaptcha, AuthLinkActivated - Authorization link activated, LoginSuccessViaOAuth - Login success via OAuth 2.0, LoginSuccessViaPassword - Login success via login and password, UserCreated - User created, GuestCreated - Guest created, UserCreatedViaInvite - User created via invite, GuestCreatedViaInvite - Guest created via invite, UserActivated - User activated, GuestActivated - Guest activated, UserUpdated - User updated, UserUpdatedLanguage - User updated language, UserAddedAvatar - User added avatar, UserDeletedAvatar - User deleted avatar, UserUpdatedAvatarThumbnails - User updated avatar thumbnails, UserLinkedSocialAccount - User linked social account, UserUnlinkedSocialAccount - User unlinked social account, UserSentActivationInstructions - User sent activation instructions, UserSentEmailChangeInstructions - User sent email change instructions, UserSentPasswordChangeInstructions - User sent password change instructions, UserSentDeleteInstructions - User sent delete instructions, UserUpdatedPassword - User updated password, UserDeleted - User deleted, UsersUpdatedType - Users updated type, UsersUpdatedStatus - Users updated status, UsersSentActivationInstructions - Users sent activation instructions, UsersDeleted - Users deleted, SentInviteInstructions - Sent invite instructions, UserImported - User imported, GuestImported - Guest imported, GroupCreated - Group created, GroupUpdated - Group updated, GroupDeleted - Group deleted, UserUpdatedMobileNumber - User updated mobile number, UserDataReassigns - User data reassigns, UserDataRemoving - User data removing, UserConnectedTfaApp - User connected tfa app, UserDisconnectedTfaApp - User disconnected tfa app, UserLogoutActiveConnections - User logout active connections, UserLogoutActiveConnection - User logout active connection, UserLogoutActiveConnectionsForUser - User logout active connections for user, SendJoinInvite - Send join invite, FileCreated - File created, FileRenamed - File renamed, FileUpdated - File updated, FileCreatedVersion - File created version, FileDeletedVersion - File deleted version, FileUpdatedRevisionComment - File updated revision comment, FileLocked - File locked, FileUnlocked - File unlocked, FileUpdatedAccess - File updated access, FileDownloaded - File downloaded, FileDownloadedAs - File downloaded as, FileUploaded - File uploaded, FileImported - File imported, FileCopied - File copied, FileCopiedWithOverwriting - File copied with overwriting, FileMoved - File moved, FileMovedWithOverwriting - File moved with overwriting, FileMovedToTrash - File moved to trash, FileDeleted - File deleted, FolderCreated - Folder created, FolderRenamed - Folder renamed, FolderUpdatedAccess - Folder updated access, FolderCopied - Folder copied, FolderCopiedWithOverwriting - Folder copied with overwriting, FolderMoved - Folder moved, FolderMovedWithOverwriting - Folder moved with overwriting, FolderMovedToTrash - Folder moved to trash, FolderDeleted - Folder deleted, ThirdPartyCreated - ThirdParty created, ThirdPartyUpdated - ThirdParty updated, ThirdPartyDeleted - ThirdParty deleted, DocumentsThirdPartySettingsUpdated - Documents ThirdParty settings updated, DocumentsOverwritingSettingsUpdated - Documents overwriting settings updated, DocumentsUploadingFormatsSettingsUpdated - Documents uploading formats settings updated, UserFileUpdated - User file updated, FileConverted - File converted, FileSendAccessLink - File send access link, DocumentServiceLocationSetting - Document service location setting, AuthorizationKeysSetting - Authorization keys setting, FullTextSearchSetting - Full text search setting, StartTransferSetting - Start transfer setting, BackupStarted - Backup started, LicenseKeyUploaded - License key uploaded, FileChangeOwner - File change owner, FileRestoreVersion - File restore version, DocumentSendToSign - Document send to sign, DocumentSignComplete - Document sign complete, UserUpdatedEmail - User updated email, DocumentsStoreForcesave - Documents store forcesave, DocumentsForcesave - Documents forcesave, StartStorageEncryption - Start storage encryption, StartStorageDecryption - Start storage decryption, FileOpenedForChange - File opened for change, FileMarkedAsFavorite - File marked as favorite, FileRemovedFromFavorite - File removed from favorite, FolderDownloaded - Folder downloaded, FileRemovedFromList - File removed from list, FolderRemovedFromList - Folder removed from list, FileExternalLinkAccessUpdated - File external link access updated, TrashEmptied - Trash emptied, FileRevisionDownloaded - File revision downloaded, FileMarkedAsRead - File marked as read, FileReaded - File readed, FolderMarkedAsRead - Folder marked as read, FolderUpdatedAccessFor - Folder updated access for, FileUpdatedAccessFor - File updated access for, DocumentsExternalShareSettingsUpdated - Documents external share settings updated, RoomCreated - Room created, RoomRenamed - Room renamed, RoomArchived - Room archived, RoomUnarchived - Room unarchived, RoomDeleted - Room deleted, RoomUpdateAccessForUser - Room update access for user, TagCreated - Tag created, TagsDeleted - Tags deleted, AddedRoomTags - Added room tags, DeletedRoomTags - Deleted room tags, RoomLogoCreated - Room logo created, RoomLogoDeleted - Room logo deleted, RoomInvitationLinkUpdated - Room invitation link updated, DocumentsKeepNewFileNameSettingsUpdated - Documents keep new file name settings updated, RoomRemoveUser - Room remove user, RoomCreateUser - Room create user, RoomInvitationLinkCreated - Room invitation link created, RoomInvitationLinkDeleted - Room invitation link deleted, RoomExternalLinkCreated - Room external link created, RoomExternalLinkUpdated - Room external link updated, RoomExternalLinkDeleted - Room external link deleted, FileExternalLinkCreated - File external link created, FileExternalLinkUpdated - File external link updated, FileExternalLinkDeleted - File external link deleted, RoomGroupAdded - Room group added, RoomUpdateAccessForGroup - Room update access for group, RoomGroupRemove - Room group remove, RoomExternalLinkRevoked - Room external link revoked, RoomExternalLinkRenamed - Room external link renamed, FileUploadedWithOverwriting - File uploaded with overwriting, RoomCopied - Room copied, DocumentsDisplayFileExtensionUpdated - Documents display file extension updated, RoomColorChanged - Room color changed, RoomCoverChanged - Room cover changed, RoomIndexingChanged - Room indexing changed, RoomDenyDownloadChanged - Room deny download changed, RoomIndexExportSaved - Room index export saved, FolderIndexChanged - Folder index changed, FolderIndexReordered - Folder index reordered, RoomDenyDownloadEnabled - Room deny download enabled, RoomDenyDownloadDisabled - Room deny download disabled, FileIndexChanged - File index changed, RoomWatermarkSet - Room watermark set, RoomWatermarkDisabled - Room watermark disabled, RoomIndexingEnabled - Room index export saved, RoomIndexingDisabled - Room indexing disabled, RoomLifeTimeSet - Room life time set, RoomLifeTimeDisabled - Room life time disabled, RoomInviteResend - Room invite resend, FileVersionRemoved - File version deleted, FileCustomFilterEnabled - File custom filter enabled, FileCustomFilterDisabled - File custom filter disabled, FolderExternalLinkCreated - Folder external link created, FolderExternalLinkUpdated - Folder external link updated, FolderExternalLinkDeleted - Folder external link deleted, BackupCompleted - Backup completed, BackupFailed - Backup failed, ScheduledBackupStarted - Scheduled backup started, ScheduledBackupCompleted - Scheduled backup completed, ScheduledBackupFailed - Scheduled backup failed, ScheduledBackupDeleted - Scheduled backup deleted, BackupCancelled - Backup cancelled, RestoreStarted - Restore started, RestoreCancelled - Restore cancelled, FormStartedToFill - Form started to fill, FormPartiallyFilled - Form partially filled, FormCompletelyFilled - Form completely filled, FormStopped - Form stopped, AgentCreated - AI agent created, AgentRenamed - AI agent renamed, AgentDeleted - AI agent deleted, AddedServerToAgent - MCP server added to AI agent, DeletedServerFromAgent - MCP server deleted from AI agent, RoomChangeOwner - Room change owner, DocumentsDefaultTemplatesSettingsUpdated - Documents default templates settings updated, PrivacyRoomKeyCreated - Private room encryption key created, PrivacyRoomKeyUpdated - Private room encryption key updated, PrivacyRoomKeyDeleted - Private room encryption key deleted, FileSavedButUserQuotaExceeded - File saved, user quota exceeded, FileNotSavedDueToUserQuota - File not saved due to user quota exceeded, FileSavedButRoomQuotaExceeded - File saved, room quota exceeded, FileNotSavedDueToRoomQuota - File not saved due to room quota exceeded, FileSavedButTenantQuotaExceeded - File saved, tenant quota exceeded, FileNotSavedDueToTenantQuota - File not saved due to tenant quota exceeded, DocumentsShowQuickActionsUpdated - Documents show quick actions updated, FileOpenedByDocumentBuilder - File opened by a document builder script, DocumentsDeepLinkSettingsUpdated - Documents deep link settings updated, MetadataTemplateCreated - Metadata template created, MetadataTemplateUpdated - Metadata template updated, MetadataTemplateDeleted - Metadata template deleted, MetadataFieldCreated - Metadata field created, MetadataFieldUpdated - Metadata field updated, MetadataFieldDeleted - Metadata field deleted, MetadataTemplateAssigned - Metadata template assigned, MetadataTemplateUnassigned - Metadata template unassigned, MetadataValuesUpdated - Metadata values updated, MetadataCascadeStarted - Metadata cascade assignment started, LdapEnabled - Ldap enabled, LdapDisabled - Ldap disabled, LdapSync - LDAP synchronization completed, LanguageSettingsUpdated - Language settings updated, TimeZoneSettingsUpdated - Time zone settings updated, DnsSettingsUpdated - Dns settings updated, TrustedMailDomainSettingsUpdated - Trusted mail domain settings updated, PasswordStrengthSettingsUpdated - Password strength settings updated, TwoFactorAuthenticationSettingsUpdated - Two factor authentication settings updated, AdministratorMessageSettingsUpdated - Administrator message settings updated, DefaultStartPageSettingsUpdated - Default start page settings updated, ProductsListUpdated - Products list updated, AdministratorAdded - Administrator added, AdministratorOpenedFullAccess - Administrator opened full access, AdministratorDeleted - Administrator deleted, UsersOpenedProductAccess - Users opened product access, GroupsOpenedProductAccess - Groups opened product access, ProductAccessOpened - Product access opened, ProductAccessRestricted - Product access restricted, ProductAddedAdministrator - Product added administrator, ProductDeletedAdministrator - Product deleted administrator, GreetingSettingsUpdated - Greeting settings updated, TeamTemplateChanged - Team template changed, ColorThemeChanged - Color theme changed, OwnerSentChangeOwnerInstructions - Owner sent change owner instructions, OwnerUpdated - Owner updated, OwnerSentPortalDeactivationInstructions - Owner sent portal deactivation instructions, OwnerSentPortalDeleteInstructions - Owner sent portal delete instructions, PortalDeactivated - Portal deactivated, PortalDeleted - Portal deleted, LoginHistoryReportDownloaded - Login history report downloaded, AuditTrailReportDownloaded - Audit trail report downloaded, SSOEnabled - SSO enabled, SSODisabled - SSO disabled, PortalAccessSettingsUpdated - Portal access settings updated, CookieSettingsUpdated - Cookie settings updated, MailServiceSettingsUpdated - Mail service settings updated, CustomNavigationSettingsUpdated - Custom navigation settings updated, AuditSettingsUpdated - Audit settings updated, TwoFactorAuthenticationDisabled - Two factor authentication disabled, TwoFactorAuthenticationEnabledBySms - Two factor authentication enabled by sms, TwoFactorAuthenticationEnabledByTfaApp - Two factor authentication enabled by tfa app, PortalRenamed - Portal renamed, QuotaPerRoomChanged - Quota per room changed, QuotaPerRoomDisabled - Quota per room disabled, QuotaPerUserChanged - Quota per user changed, QuotaPerUserDisabled - Quota per user disabled, QuotaPerPortalChanged - Quota per portal changed, QuotaPerPortalDisabled - Quota per portal disabled, FormSubmit - Form submit, FormOpenedForFilling - Form opened for filling, CustomQuotaPerRoomDefault - Custom quota per room default, CustomQuotaPerRoomChanged - Custom quota per room changed, CustomQuotaPerRoomDisabled - Custom quota per room disabled, CustomQuotaPerUserDefault - Custom quota per user default, CustomQuotaPerUserChanged - Custom quota per user changed, CustomQuotaPerUserDisabled - Custom quota per user disabled, DevToolsAccessSettingsChanged - DevTools access settings changed, WebhookCreated - Webhook created, WebhookUpdated - Webhook updated, WebhookDeleted - Webhook deleted, ApiKeyCreated - Created api key, ApiKeyUpdated - Update api key, ApiKeyDeleted - Deleted User api key, CustomerWalletToppedUp - Customer wallet topped up, CustomerOperationPerformed - Customer operation performed, CustomerOperationsReportDownloaded - Customer operations report downloaded, CustomerWalletTopUpSettingsUpdated - Customer wallet top up settings updated, CustomerSubscriptionUpdated - Customer subscription updated, BannerSettingsChanged - Promotional banners visibility settings changed, CustomerWalletServicesSettingsUpdated - Customer wallet services settings updated, QuotaPerAiAgentChanged - Quota per AI agent changed, QuotaPerAiAgentDisabled - Quota per AI agent disabled, CustomQuotaPerAiAgentDefault - Custom quota per AI agent default, CustomQuotaPerAiAgentChanged - Custom quota per AI agent changed, CustomQuotaPerAiAgentDisabled - Custom quota per AI agent disabled, AIProviderCreated - AI provider created, AIProviderUpdated - AI provider updated, AIProviderDeleted - AI provider deleted, ServerCreated - MCP server created, ServerUpdated - MCP server updated, ServerEnabled - MCP server enabled, ServerDisabled - MCP server disabled, ServerDeleted - MCP server deleted, SetWebSearchSettings - WebSearch settings configured, ResetWebSearchSettings - WebSearch settings reset, SetVectorizationSettings - Vectorization settings configured, ResetVectorizationSettings - Vectorization settings reset, WebpluginUploaded - Webplugin uploaded, WebpluginUpdated - Webplugin updated, WebpluginDeleted - Webplugin deleted, WhiteLabelSettingsLogoTextUpdated - Whitelabel settings logo text updated, WhiteLabelSettingsLogosUpdated - Whitelabel settings logos updated, WhiteLabelCompanySettingsUpdated - Whitelabel company settings updated, WhiteLabelAdditionalSettingsUpdated - Whitelabel additional settings updated, WhiteLabelMailSettingsUpdated - Whitelabel mail settings updated, InvitationSettingsUpdated - Invitation settings updated, IPRestrictionsSettingsUpdated - IP restrictions settings updated, LoginSettingsUpdated - Login settings updated, AIDefaultProviderSet - AI default provider set, AIAccessEnabled - AI access enabled, AIAccessDisabled - AI access disabled, UserUpdatedAiSettings - User AI settings updated, SubscriptionBalanceMovedToWallet - Subscription balance moved to wallet, DocsCloudConfigUpdated - Docs Cloud config updated, DocsCloudQuotaReportDownloaded - Docs Cloud quota report downloaded, AiProfileCreated - AI model profile created, AiProfileUpdated - AI model profile updated, AiProfileDeleted - AI model profile deleted, AiProfileAssigned - AI model profile assigned to action, AiProfileUnassigned - AI model profile unassigned from action, AiAgentProfileAssigned - AI model profile assigned to AI agent action, UpdatedServerOfAgent - MCP server of AI agent updated, PortalBlocked - Portal blocked, PortalUnblocked - Portal unblocked, CustomerServiceLimitCreated - Service spending limit created, CustomerServiceLimitUpdated - Service spending limit updated, CustomerServiceLimitsSet - Personal service spending limits set, CustomerServiceLimitsDisabled - Personal service spending limits disabled, CustomerServiceLimitDeleted - Service spending limit deleted, WebhookRetried - Webhook delivery retried, AppEnabled - App enabled, AppDisabled - App disabled, RoomsLinkedToAiProject - Rooms linked to AI project, RoomsUnlinkedFromAiProject - Rooms unlinked from AI project, AiProjectProfileAssigned - AI project model changed, AiByokKeySet - AI model BYOK key set, AiByokKeyDeleted - AI model BYOK key deleted, AiDocumentAgentSettingsUpdated - AI document agent settings updated, CustomerPromoCodeApplied - Promo code applied, PersonalWebPluginUpdated - Personal web plugin of a user updated, PersonalWebPluginDeleted - Personal web plugin of a user deleted, ContactAdminMailSent - Contact admin mail sent, RoomInviteLinkUsed - Room invite link used, UserCreatedAndAddedToRoom - User created and added to room, GuestCreatedAndAddedToRoom - Guest created and added to room, ContactSalesMailSent - Contact sales mail sent, SuspiciousLoginDetected - Suspicious login detected, CreateClient - Create client, UpdateClient - Update client, RegenerateSecret - Regenerate secret, DeleteClient - Delete client, ChangeClientActivation - Change client activation, ChangeClientVisibility - Change client visibility, RevokeUserClient - Revoke user client, GenerateAuthorizationCodeToken - Generate authorization code token, GeneratePersonalAccessToken - Generate personal access token, None - None]"
+            "description": "[LoginSuccess - Login success, LoginSuccessViaSocialAccount - Login success via social account, LoginFailInvalidCombination - Login fail invalid combination, LoginFailSocialAccountNotFound - Login fail social account not found, LoginFailDisabledProfile - Login fail disabled profile, LoginFail - Login fail, Logout - Logout, LoginSuccessViaSms - Login success via sms, LoginFailViaSms - Login fail via sms, LoginFailIpSecurity - Login fail ip security, LoginSuccessViaApi - Login success via api, LoginSuccessViaSocialApp - Login success via social app, LoginSuccessViaApiSms - Login success via api sms, LoginFailViaApi - Login fail via api, LoginFailViaApiSms - Login fail via api sms, LoginSuccessViaSSO - Login success via SSO, SessionStarted - Session started, SessionCompleted - Session completed, LoginFailViaSSO - Login fail via SSO, LoginSuccessViaApiSocialAccount - Login success via api social account, LoginFailViaApiSocialAccount - Login fail via api social account, LoginSuccesViaTfaApp - Login succes via tfa app, LoginFailViaTfaApp - Login fail via Tfa app, LoginFailBruteForce - Login fail brute force, LoginSuccessViaApiTfa - Login success via api tfa, LoginFailViaApiTfa - Login fail via api tfa, LoginFailRecaptcha - Login fail recaptcha, AuthLinkActivated - Authorization link activated, LoginSuccessViaOAuth - Login success via OAuth 2.0, LoginSuccessViaPassword - Login success via login and password, UserCreated - User created, GuestCreated - Guest created, UserCreatedViaInvite - User created via invite, GuestCreatedViaInvite - Guest created via invite, UserActivated - User activated, GuestActivated - Guest activated, UserUpdated - User updated, UserUpdatedLanguage - User updated language, UserAddedAvatar - User added avatar, UserDeletedAvatar - User deleted avatar, UserUpdatedAvatarThumbnails - User updated avatar thumbnails, UserLinkedSocialAccount - User linked social account, UserUnlinkedSocialAccount - User unlinked social account, UserSentActivationInstructions - User sent activation instructions, UserSentEmailChangeInstructions - User sent email change instructions, UserSentPasswordChangeInstructions - User sent password change instructions, UserSentDeleteInstructions - User sent delete instructions, UserUpdatedPassword - User updated password, UserDeleted - User deleted, UsersUpdatedType - Users updated type, UsersUpdatedStatus - Users updated status, UsersSentActivationInstructions - Users sent activation instructions, UsersDeleted - Users deleted, SentInviteInstructions - Sent invite instructions, UserImported - User imported, GuestImported - Guest imported, GroupCreated - Group created, GroupUpdated - Group updated, GroupDeleted - Group deleted, UserUpdatedMobileNumber - User updated mobile number, UserDataReassigns - User data reassigns, UserDataRemoving - User data removing, UserConnectedTfaApp - User connected tfa app, UserDisconnectedTfaApp - User disconnected tfa app, UserLogoutActiveConnections - User logout active connections, UserLogoutActiveConnection - User logout active connection, UserLogoutActiveConnectionsForUser - User logout active connections for user, SendJoinInvite - Send join invite, FileCreated - File created, FileRenamed - File renamed, FileUpdated - File updated, FileCreatedVersion - File created version, FileDeletedVersion - File deleted version, FileUpdatedRevisionComment - File updated revision comment, FileLocked - File locked, FileUnlocked - File unlocked, FileUpdatedAccess - File updated access, FileDownloaded - File downloaded, FileDownloadedAs - File downloaded as, FileUploaded - File uploaded, FileImported - File imported, FileCopied - File copied, FileCopiedWithOverwriting - File copied with overwriting, FileMoved - File moved, FileMovedWithOverwriting - File moved with overwriting, FileMovedToTrash - File moved to trash, FileDeleted - File deleted, FolderCreated - Folder created, FolderRenamed - Folder renamed, FolderUpdatedAccess - Folder updated access, FolderCopied - Folder copied, FolderCopiedWithOverwriting - Folder copied with overwriting, FolderMoved - Folder moved, FolderMovedWithOverwriting - Folder moved with overwriting, FolderMovedToTrash - Folder moved to trash, FolderDeleted - Folder deleted, ThirdPartyCreated - ThirdParty created, ThirdPartyUpdated - ThirdParty updated, ThirdPartyDeleted - ThirdParty deleted, DocumentsThirdPartySettingsUpdated - Documents ThirdParty settings updated, DocumentsOverwritingSettingsUpdated - Documents overwriting settings updated, DocumentsUploadingFormatsSettingsUpdated - Documents uploading formats settings updated, UserFileUpdated - User file updated, FileConverted - File converted, FileSendAccessLink - File send access link, DocumentServiceLocationSetting - Document service location setting, AuthorizationKeysSetting - Authorization keys setting, FullTextSearchSetting - Full text search setting, StartTransferSetting - Start transfer setting, BackupStarted - Backup started, LicenseKeyUploaded - License key uploaded, FileChangeOwner - File change owner, FileRestoreVersion - File restore version, DocumentSendToSign - Document send to sign, DocumentSignComplete - Document sign complete, UserUpdatedEmail - User updated email, DocumentsStoreForcesave - Documents store forcesave, DocumentsForcesave - Documents forcesave, StartStorageEncryption - Start storage encryption, StartStorageDecryption - Start storage decryption, FileOpenedForChange - File opened for change, FileMarkedAsFavorite - File marked as favorite, FileRemovedFromFavorite - File removed from favorite, FolderDownloaded - Folder downloaded, FileRemovedFromList - File removed from list, FolderRemovedFromList - Folder removed from list, FileExternalLinkAccessUpdated - File external link access updated, TrashEmptied - Trash emptied, FileRevisionDownloaded - File revision downloaded, FileMarkedAsRead - File marked as read, FileReaded - File readed, FolderMarkedAsRead - Folder marked as read, FolderUpdatedAccessFor - Folder updated access for, FileUpdatedAccessFor - File updated access for, DocumentsExternalShareSettingsUpdated - Documents external share settings updated, RoomCreated - Room created, RoomRenamed - Room renamed, RoomArchived - Room archived, RoomUnarchived - Room unarchived, RoomDeleted - Room deleted, RoomUpdateAccessForUser - Room update access for user, TagCreated - Tag created, TagsDeleted - Tags deleted, AddedRoomTags - Added room tags, DeletedRoomTags - Deleted room tags, RoomLogoCreated - Room logo created, RoomLogoDeleted - Room logo deleted, RoomInvitationLinkUpdated - Room invitation link updated, DocumentsKeepNewFileNameSettingsUpdated - Documents keep new file name settings updated, RoomRemoveUser - Room remove user, RoomCreateUser - Room create user, RoomInvitationLinkCreated - Room invitation link created, RoomInvitationLinkDeleted - Room invitation link deleted, RoomExternalLinkCreated - Room external link created, RoomExternalLinkUpdated - Room external link updated, RoomExternalLinkDeleted - Room external link deleted, FileExternalLinkCreated - File external link created, FileExternalLinkUpdated - File external link updated, FileExternalLinkDeleted - File external link deleted, RoomGroupAdded - Room group added, RoomUpdateAccessForGroup - Room update access for group, RoomGroupRemove - Room group remove, RoomExternalLinkRevoked - Room external link revoked, RoomExternalLinkRenamed - Room external link renamed, FileUploadedWithOverwriting - File uploaded with overwriting, RoomCopied - Room copied, DocumentsDisplayFileExtensionUpdated - Documents display file extension updated, RoomColorChanged - Room color changed, RoomCoverChanged - Room cover changed, RoomIndexingChanged - Room indexing changed, RoomDenyDownloadChanged - Room deny download changed, RoomIndexExportSaved - Room index export saved, FolderIndexChanged - Folder index changed, FolderIndexReordered - Folder index reordered, RoomDenyDownloadEnabled - Room deny download enabled, RoomDenyDownloadDisabled - Room deny download disabled, FileIndexChanged - File index changed, RoomWatermarkSet - Room watermark set, RoomWatermarkDisabled - Room watermark disabled, RoomIndexingEnabled - Room index export saved, RoomIndexingDisabled - Room indexing disabled, RoomLifeTimeSet - Room life time set, RoomLifeTimeDisabled - Room life time disabled, RoomInviteResend - Room invite resend, FileVersionRemoved - File version deleted, FileCustomFilterEnabled - File custom filter enabled, FileCustomFilterDisabled - File custom filter disabled, FolderExternalLinkCreated - Folder external link created, FolderExternalLinkUpdated - Folder external link updated, FolderExternalLinkDeleted - Folder external link deleted, BackupCompleted - Backup completed, BackupFailed - Backup failed, ScheduledBackupStarted - Scheduled backup started, ScheduledBackupCompleted - Scheduled backup completed, ScheduledBackupFailed - Scheduled backup failed, ScheduledBackupDeleted - Scheduled backup deleted, BackupCancelled - Backup cancelled, RestoreStarted - Restore started, RestoreCancelled - Restore cancelled, FormStartedToFill - Form started to fill, FormPartiallyFilled - Form partially filled, FormCompletelyFilled - Form completely filled, FormStopped - Form stopped, AgentCreated - AI agent created, AgentRenamed - AI agent renamed, AgentDeleted - AI agent deleted, AddedServerToAgent - MCP server added to AI agent, DeletedServerFromAgent - MCP server deleted from AI agent, RoomChangeOwner - Room change owner, DocumentsDefaultTemplatesSettingsUpdated - Documents default templates settings updated, PrivacyRoomKeyCreated - Private room encryption key created, PrivacyRoomKeyUpdated - Private room encryption key updated, PrivacyRoomKeyDeleted - Private room encryption key deleted, SkillSetCreated - Skill set created, SkillSetRenamed - Skill set renamed, SkillSetDeleted - Skill set deleted, KnowledgeBaseCreated - Knowledge base created, KnowledgeBaseRenamed - Knowledge base renamed, KnowledgeBaseDeleted - Knowledge base deleted, SkillSetCopied - Skill set copied, KnowledgeBaseCopied - Knowledge base copied, FileSavedButUserQuotaExceeded - File saved, user quota exceeded, FileNotSavedDueToUserQuota - File not saved due to user quota exceeded, FileSavedButRoomQuotaExceeded - File saved, room quota exceeded, FileNotSavedDueToRoomQuota - File not saved due to room quota exceeded, FileSavedButTenantQuotaExceeded - File saved, tenant quota exceeded, FileNotSavedDueToTenantQuota - File not saved due to tenant quota exceeded, DocumentsShowQuickActionsUpdated - Documents show quick actions updated, FileOpenedByDocumentBuilder - File opened by a document builder script, DocumentsDeepLinkSettingsUpdated - Documents deep link settings updated, MetadataTemplateCreated - Metadata template created, MetadataTemplateUpdated - Metadata template updated, MetadataTemplateDeleted - Metadata template deleted, MetadataFieldCreated - Metadata field created, MetadataFieldUpdated - Metadata field updated, MetadataFieldDeleted - Metadata field deleted, MetadataTemplateAssigned - Metadata template assigned, MetadataTemplateUnassigned - Metadata template unassigned, MetadataValuesUpdated - Metadata values updated, MetadataCascadeStarted - Metadata cascade assignment started, LdapEnabled - Ldap enabled, LdapDisabled - Ldap disabled, LdapSync - LDAP synchronization completed, LanguageSettingsUpdated - Language settings updated, TimeZoneSettingsUpdated - Time zone settings updated, DnsSettingsUpdated - Dns settings updated, TrustedMailDomainSettingsUpdated - Trusted mail domain settings updated, PasswordStrengthSettingsUpdated - Password strength settings updated, TwoFactorAuthenticationSettingsUpdated - Two factor authentication settings updated, AdministratorMessageSettingsUpdated - Administrator message settings updated, DefaultStartPageSettingsUpdated - Default start page settings updated, ProductsListUpdated - Products list updated, AdministratorAdded - Administrator added, AdministratorOpenedFullAccess - Administrator opened full access, AdministratorDeleted - Administrator deleted, UsersOpenedProductAccess - Users opened product access, GroupsOpenedProductAccess - Groups opened product access, ProductAccessOpened - Product access opened, ProductAccessRestricted - Product access restricted, ProductAddedAdministrator - Product added administrator, ProductDeletedAdministrator - Product deleted administrator, GreetingSettingsUpdated - Greeting settings updated, TeamTemplateChanged - Team template changed, ColorThemeChanged - Color theme changed, OwnerSentChangeOwnerInstructions - Owner sent change owner instructions, OwnerUpdated - Owner updated, OwnerSentPortalDeactivationInstructions - Owner sent portal deactivation instructions, OwnerSentPortalDeleteInstructions - Owner sent portal delete instructions, PortalDeactivated - Portal deactivated, PortalDeleted - Portal deleted, LoginHistoryReportDownloaded - Login history report downloaded, AuditTrailReportDownloaded - Audit trail report downloaded, SSOEnabled - SSO enabled, SSODisabled - SSO disabled, PortalAccessSettingsUpdated - Portal access settings updated, CookieSettingsUpdated - Cookie settings updated, MailServiceSettingsUpdated - Mail service settings updated, CustomNavigationSettingsUpdated - Custom navigation settings updated, AuditSettingsUpdated - Audit settings updated, TwoFactorAuthenticationDisabled - Two factor authentication disabled, TwoFactorAuthenticationEnabledBySms - Two factor authentication enabled by sms, TwoFactorAuthenticationEnabledByTfaApp - Two factor authentication enabled by tfa app, PortalRenamed - Portal renamed, QuotaPerRoomChanged - Quota per room changed, QuotaPerRoomDisabled - Quota per room disabled, QuotaPerUserChanged - Quota per user changed, QuotaPerUserDisabled - Quota per user disabled, QuotaPerPortalChanged - Quota per portal changed, QuotaPerPortalDisabled - Quota per portal disabled, FormSubmit - Form submit, FormOpenedForFilling - Form opened for filling, CustomQuotaPerRoomDefault - Custom quota per room default, CustomQuotaPerRoomChanged - Custom quota per room changed, CustomQuotaPerRoomDisabled - Custom quota per room disabled, CustomQuotaPerUserDefault - Custom quota per user default, CustomQuotaPerUserChanged - Custom quota per user changed, CustomQuotaPerUserDisabled - Custom quota per user disabled, DevToolsAccessSettingsChanged - DevTools access settings changed, WebhookCreated - Webhook created, WebhookUpdated - Webhook updated, WebhookDeleted - Webhook deleted, ApiKeyCreated - Created api key, ApiKeyUpdated - Update api key, ApiKeyDeleted - Deleted User api key, CustomerWalletToppedUp - Customer wallet topped up, CustomerOperationPerformed - Customer operation performed, CustomerOperationsReportDownloaded - Customer operations report downloaded, CustomerWalletTopUpSettingsUpdated - Customer wallet top up settings updated, CustomerSubscriptionUpdated - Customer subscription updated, BannerSettingsChanged - Promotional banners visibility settings changed, CustomerWalletServicesSettingsUpdated - Customer wallet services settings updated, QuotaPerAiAgentChanged - Quota per AI agent changed, QuotaPerAiAgentDisabled - Quota per AI agent disabled, CustomQuotaPerAiAgentDefault - Custom quota per AI agent default, CustomQuotaPerAiAgentChanged - Custom quota per AI agent changed, CustomQuotaPerAiAgentDisabled - Custom quota per AI agent disabled, AIProviderCreated - AI provider created, AIProviderUpdated - AI provider updated, AIProviderDeleted - AI provider deleted, ServerCreated - MCP server created, ServerUpdated - MCP server updated, ServerEnabled - MCP server enabled, ServerDisabled - MCP server disabled, ServerDeleted - MCP server deleted, SetWebSearchSettings - WebSearch settings configured, ResetWebSearchSettings - WebSearch settings reset, SetVectorizationSettings - Vectorization settings configured, ResetVectorizationSettings - Vectorization settings reset, WebpluginUploaded - Webplugin uploaded, WebpluginUpdated - Webplugin updated, WebpluginDeleted - Webplugin deleted, WhiteLabelSettingsLogoTextUpdated - Whitelabel settings logo text updated, WhiteLabelSettingsLogosUpdated - Whitelabel settings logos updated, WhiteLabelCompanySettingsUpdated - Whitelabel company settings updated, WhiteLabelAdditionalSettingsUpdated - Whitelabel additional settings updated, WhiteLabelMailSettingsUpdated - Whitelabel mail settings updated, InvitationSettingsUpdated - Invitation settings updated, IPRestrictionsSettingsUpdated - IP restrictions settings updated, LoginSettingsUpdated - Login settings updated, AIDefaultProviderSet - AI default provider set, AIAccessEnabled - AI access enabled, AIAccessDisabled - AI access disabled, UserUpdatedAiSettings - User AI settings updated, SubscriptionBalanceMovedToWallet - Subscription balance moved to wallet, DocsCloudConfigUpdated - Docs Cloud config updated, DocsCloudQuotaReportDownloaded - Docs Cloud quota report downloaded, AiProfileCreated - AI model profile created, AiProfileUpdated - AI model profile updated, AiProfileDeleted - AI model profile deleted, AiProfileAssigned - AI model profile assigned to action, AiProfileUnassigned - AI model profile unassigned from action, AiAgentProfileAssigned - AI model profile assigned to AI agent action, UpdatedServerOfAgent - MCP server of AI agent updated, PortalBlocked - Portal blocked, PortalUnblocked - Portal unblocked, CustomerServiceLimitCreated - Service spending limit created, CustomerServiceLimitUpdated - Service spending limit updated, CustomerServiceLimitsSet - Personal service spending limits set, CustomerServiceLimitsDisabled - Personal service spending limits disabled, CustomerServiceLimitDeleted - Service spending limit deleted, WebhookRetried - Webhook delivery retried, AppEnabled - App enabled, AppDisabled - App disabled, RoomsLinkedToAiProject - Rooms linked to AI project, RoomsUnlinkedFromAiProject - Rooms unlinked from AI project, AiProjectProfileAssigned - AI project model changed, AiByokKeySet - AI model BYOK key set, AiByokKeyDeleted - AI model BYOK key deleted, AiDocumentAgentSettingsUpdated - AI document agent settings updated, CustomerPromoCodeApplied - Promo code applied, PersonalWebPluginUpdated - Personal web plugin of a user updated, PersonalWebPluginDeleted - Personal web plugin of a user deleted, ContactAdminMailSent - Contact admin mail sent, RoomInviteLinkUsed - Room invite link used, UserCreatedAndAddedToRoom - User created and added to room, GuestCreatedAndAddedToRoom - Guest created and added to room, ContactSalesMailSent - Contact sales mail sent, SuspiciousLoginDetected - Suspicious login detected, CreateClient - Create client, UpdateClient - Update client, RegenerateSecret - Regenerate secret, DeleteClient - Delete client, ChangeClientActivation - Change client activation, ChangeClientVisibility - Change client visibility, RevokeUserClient - Revoke user client, GenerateAuthorizationCodeToken - Generate authorization code token, GeneratePersonalAccessToken - Generate personal access token, None - None]"
           },
           {
             "examples": [
@@ -51340,6 +51478,14 @@
               5164,
               5165,
               5166,
+              5167,
+              5168,
+              5169,
+              5170,
+              5171,
+              5172,
+              5173,
+              5174,
               5201,
               5202,
               5203,
@@ -51509,7 +51655,7 @@
               -1
             ],
             "type": "integer",
-            "description": "[1000 - Login success, 1001 - Login success via social account, 1002 - Login fail invalid combination, 1003 - Login fail social account not found, 1004 - Login fail disabled profile, 1005 - Login fail, 1006 - Logout, 1007 - Login success via sms, 1008 - Login fail via sms, 1009 - Login fail ip security, 1010 - Login success via api, 1011 - Login success via social app, 1012 - Login success via api sms, 1013 - Login fail via api, 1014 - Login fail via api sms, 1015 - Login success via SSO, 1016 - Session started, 1017 - Session completed, 1018 - Login fail via SSO, 1019 - Login success via api social account, 1020 - Login fail via api social account, 1021 - Login succes via tfa app, 1022 - Login fail via Tfa app, 1023 - Login fail brute force, 1024 - Login success via api tfa, 1025 - Login fail via api tfa, 1026 - Login fail recaptcha, 1027 - Authorization link activated, 1028 - Login success via OAuth 2.0, 1029 - Login success via login and password, 4000 - User created, 4001 - Guest created, 4002 - User created via invite, 4003 - Guest created via invite, 4004 - User activated, 4005 - Guest activated, 4006 - User updated, 4007 - User updated language, 4008 - User added avatar, 4009 - User deleted avatar, 4010 - User updated avatar thumbnails, 4011 - User linked social account, 4012 - User unlinked social account, 4013 - User sent activation instructions, 4014 - User sent email change instructions, 4015 - User sent password change instructions, 4016 - User sent delete instructions, 4017 - User updated password, 4018 - User deleted, 4019 - Users updated type, 4020 - Users updated status, 4021 - Users sent activation instructions, 4022 - Users deleted, 4023 - Sent invite instructions, 4024 - User imported, 4025 - Guest imported, 4026 - Group created, 4027 - Group updated, 4028 - Group deleted, 4029 - User updated mobile number, 4030 - User data reassigns, 4031 - User data removing, 4032 - User connected tfa app, 4033 - User disconnected tfa app, 4034 - User logout active connections, 4035 - User logout active connection, 4036 - User logout active connections for user, 4037 - Send join invite, 5000 - File created, 5001 - File renamed, 5002 - File updated, 5003 - File created version, 5004 - File deleted version, 5005 - File updated revision comment, 5006 - File locked, 5007 - File unlocked, 5008 - File updated access, 5009 - File downloaded, 5010 - File downloaded as, 5011 - File uploaded, 5012 - File imported, 5013 - File copied, 5014 - File copied with overwriting, 5015 - File moved, 5016 - File moved with overwriting, 5017 - File moved to trash, 5018 - File deleted, 5019 - Folder created, 5020 - Folder renamed, 5021 - Folder updated access, 5022 - Folder copied, 5023 - Folder copied with overwriting, 5024 - Folder moved, 5025 - Folder moved with overwriting, 5026 - Folder moved to trash, 5027 - Folder deleted, 5028 - ThirdParty created, 5029 - ThirdParty updated, 5030 - ThirdParty deleted, 5031 - Documents ThirdParty settings updated, 5032 - Documents overwriting settings updated, 5033 - Documents uploading formats settings updated, 5034 - User file updated, 5035 - File converted, 5036 - File send access link, 5037 - Document service location setting, 5038 - Authorization keys setting, 5039 - Full text search setting, 5040 - Start transfer setting, 5041 - Backup started, 5042 - License key uploaded, 5043 - File change owner, 5044 - File restore version, 5045 - Document send to sign, 5046 - Document sign complete, 5047 - User updated email, 5048 - Documents store forcesave, 5049 - Documents forcesave, 5050 - Start storage encryption, 5053 - Start storage decryption, 5054 - File opened for change, 5055 - File marked as favorite, 5056 - File removed from favorite, 5057 - Folder downloaded, 5058 - File removed from list, 5059 - Folder removed from list, 5060 - File external link access updated, 5061 - Trash emptied, 5062 - File revision downloaded, 5063 - File marked as read, 5064 - File readed, 5065 - Folder marked as read, 5066 - Folder updated access for, 5068 - File updated access for, 5069 - Documents external share settings updated, 5070 - Room created, 5071 - Room renamed, 5072 - Room archived, 5073 - Room unarchived, 5074 - Room deleted, 5075 - Room update access for user, 5076 - Tag created, 5077 - Tags deleted, 5078 - Added room tags, 5079 - Deleted room tags, 5080 - Room logo created, 5081 - Room logo deleted, 5082 - Room invitation link updated, 5083 - Documents keep new file name settings updated, 5084 - Room remove user, 5085 - Room create user, 5086 - Room invitation link created, 5087 - Room invitation link deleted, 5088 - Room external link created, 5089 - Room external link updated, 5090 - Room external link deleted, 5091 - File external link created, 5092 - File external link updated, 5093 - File external link deleted, 5094 - Room group added, 5095 - Room update access for group, 5096 - Room group remove, 5097 - Room external link revoked, 5098 - Room external link renamed, 5099 - File uploaded with overwriting, 5100 - Room copied, 5101 - Documents display file extension updated, 5102 - Room color changed, 5103 - Room cover changed, 5104 - Room indexing changed, 5105 - Room deny download changed, 5106 - Room index export saved, 5107 - Folder index changed, 5108 - Folder index reordered, 5109 - Room deny download enabled, 5110 - Room deny download disabled, 5111 - File index changed, 5112 - Room watermark set, 5113 - Room watermark disabled, 5114 - Room index export saved, 5115 - Room indexing disabled, 5116 - Room life time set, 5117 - Room life time disabled, 5118 - Room invite resend, 5119 - File version deleted, 5120 - File custom filter enabled, 5121 - File custom filter disabled, 5122 - Folder external link created, 5123 - Folder external link updated, 5124 - Folder external link deleted, 5125 - Backup completed, 5126 - Backup failed, 5127 - Scheduled backup started, 5128 - Scheduled backup completed, 5129 - Scheduled backup failed, 5130 - Scheduled backup deleted, 5131 - Backup cancelled, 5132 - Restore started, 5133 - Restore cancelled, 5150 - Form started to fill, 5151 - Form partially filled, 5152 - Form completely filled, 5153 - Form stopped, 5154 - AI agent created, 5155 - AI agent renamed, 5156 - AI agent deleted, 5157 - MCP server added to AI agent, 5158 - MCP server deleted from AI agent, 5159 - Room change owner, 5160 - Documents default templates settings updated, 5161 - Private room encryption key created, 5162 - Private room encryption key updated, 5163 - Private room encryption key deleted, 5201 - File saved, user quota exceeded, 5202 - File not saved due to user quota exceeded, 5203 - File saved, room quota exceeded, 5204 - File not saved due to room quota exceeded, 5205 - File saved, tenant quota exceeded, 5206 - File not saved due to tenant quota exceeded, 5207 - Documents show quick actions updated, 5208 - File opened by a document builder script, 5209 - Documents deep link settings updated, 5300 - Metadata template created, 5301 - Metadata template updated, 5302 - Metadata template deleted, 5303 - Metadata field created, 5304 - Metadata field updated, 5305 - Metadata field deleted, 5306 - Metadata template assigned, 5307 - Metadata template unassigned, 5308 - Metadata values updated, 5309 - Metadata cascade assignment started, 5501 - Ldap enabled, 5502 - Ldap disabled, 5503 - LDAP synchronization completed, 6000 - Language settings updated, 6001 - Time zone settings updated, 6002 - Dns settings updated, 6003 - Trusted mail domain settings updated, 6004 - Password strength settings updated, 6005 - Two factor authentication settings updated, 6006 - Administrator message settings updated, 6007 - Default start page settings updated, 6008 - Products list updated, 6009 - Administrator added, 6010 - Administrator opened full access, 6011 - Administrator deleted, 6012 - Users opened product access, 6013 - Groups opened product access, 6014 - Product access opened, 6015 - Product access restricted, 6016 - Product added administrator, 6017 - Product deleted administrator, 6018 - Greeting settings updated, 6019 - Team template changed, 6020 - Color theme changed, 6021 - Owner sent change owner instructions, 6022 - Owner updated, 6023 - Owner sent portal deactivation instructions, 6024 - Owner sent portal delete instructions, 6025 - Portal deactivated, 6026 - Portal deleted, 6027 - Login history report downloaded, 6028 - Audit trail report downloaded, 6029 - SSO enabled, 6030 - SSO disabled, 6031 - Portal access settings updated, 6032 - Cookie settings updated, 6033 - Mail service settings updated, 6034 - Custom navigation settings updated, 6035 - Audit settings updated, 6036 - Two factor authentication disabled, 6037 - Two factor authentication enabled by sms, 6038 - Two factor authentication enabled by tfa app, 6039 - Portal renamed, 6040 - Quota per room changed, 6041 - Quota per room disabled, 6042 - Quota per user changed, 6043 - Quota per user disabled, 6044 - Quota per portal changed, 6045 - Quota per portal disabled, 6046 - Form submit, 6047 - Form opened for filling, 6048 - Custom quota per room default, 6049 - Custom quota per room changed, 6050 - Custom quota per room disabled, 6051 - Custom quota per user default, 6052 - Custom quota per user changed, 6053 - Custom quota per user disabled, 6054 - DevTools access settings changed, 6055 - Webhook created, 6056 - Webhook updated, 6057 - Webhook deleted, 6058 - Created api key, 6059 - Update api key, 6060 - Deleted User api key, 6061 - Customer wallet topped up, 6062 - Customer operation performed, 6063 - Customer operations report downloaded, 6064 - Customer wallet top up settings updated, 6065 - Customer subscription updated, 6066 - Promotional banners visibility settings changed, 6067 - Customer wallet services settings updated, 6068 - Quota per AI agent changed, 6069 - Quota per AI agent disabled, 6070 - Custom quota per AI agent default, 6071 - Custom quota per AI agent changed, 6072 - Custom quota per AI agent disabled, 6073 - AI provider created, 6074 - AI provider updated, 6075 - AI provider deleted, 6076 - MCP server created, 6077 - MCP server updated, 6078 - MCP server enabled, 6079 - MCP server disabled, 6080 - MCP server deleted, 6081 - WebSearch settings configured, 6082 - WebSearch settings reset, 6083 - Vectorization settings configured, 6084 - Vectorization settings reset, 6085 - Webplugin uploaded, 6086 - Webplugin updated, 6087 - Webplugin deleted, 6088 - Whitelabel settings logo text updated, 6089 - Whitelabel settings logos updated, 6090 - Whitelabel company settings updated, 6091 - Whitelabel additional settings updated, 6092 - Whitelabel mail settings updated, 6093 - Invitation settings updated, 6094 - IP restrictions settings updated, 6095 - Login settings updated, 6096 - AI default provider set, 6097 - AI access enabled, 6098 - AI access disabled, 6099 - User AI settings updated, 6100 - Subscription balance moved to wallet, 6101 - Docs Cloud config updated, 6102 - Docs Cloud quota report downloaded, 6103 - AI model profile created, 6104 - AI model profile updated, 6105 - AI model profile deleted, 6106 - AI model profile assigned to action, 6107 - AI model profile unassigned from action, 6108 - AI model profile assigned to AI agent action, 6109 - MCP server of AI agent updated, 6110 - Portal blocked, 6111 - Portal unblocked, 6112 - Service spending limit created, 6113 - Service spending limit updated, 6114 - Personal service spending limits set, 6115 - Personal service spending limits disabled, 6116 - Service spending limit deleted, 6117 - Webhook delivery retried, 6119 - App enabled, 6120 - App disabled, 6121 - Rooms linked to AI project, 6122 - Rooms unlinked from AI project, 6123 - AI project model changed, 6124 - AI model BYOK key set, 6125 - AI model BYOK key deleted, 6126 - AI document agent settings updated, 6127 - Promo code applied, 6130 - Personal web plugin of a user updated, 6131 - Personal web plugin of a user deleted, 7000 - Contact admin mail sent, 7001 - Room invite link used, 7002 - User created and added to room, 7003 - Guest created and added to room, 7004 - Contact sales mail sent, 7005 - Suspicious login detected, 9901 - Create client, 9902 - Update client, 9903 - Regenerate secret, 9904 - Delete client, 9905 - Change client activation, 9906 - Change client visibility, 9907 - Revoke user client, 9908 - Generate authorization code token, 9909 - Generate personal access token, -1 - None]",
+            "description": "[1000 - Login success, 1001 - Login success via social account, 1002 - Login fail invalid combination, 1003 - Login fail social account not found, 1004 - Login fail disabled profile, 1005 - Login fail, 1006 - Logout, 1007 - Login success via sms, 1008 - Login fail via sms, 1009 - Login fail ip security, 1010 - Login success via api, 1011 - Login success via social app, 1012 - Login success via api sms, 1013 - Login fail via api, 1014 - Login fail via api sms, 1015 - Login success via SSO, 1016 - Session started, 1017 - Session completed, 1018 - Login fail via SSO, 1019 - Login success via api social account, 1020 - Login fail via api social account, 1021 - Login succes via tfa app, 1022 - Login fail via Tfa app, 1023 - Login fail brute force, 1024 - Login success via api tfa, 1025 - Login fail via api tfa, 1026 - Login fail recaptcha, 1027 - Authorization link activated, 1028 - Login success via OAuth 2.0, 1029 - Login success via login and password, 4000 - User created, 4001 - Guest created, 4002 - User created via invite, 4003 - Guest created via invite, 4004 - User activated, 4005 - Guest activated, 4006 - User updated, 4007 - User updated language, 4008 - User added avatar, 4009 - User deleted avatar, 4010 - User updated avatar thumbnails, 4011 - User linked social account, 4012 - User unlinked social account, 4013 - User sent activation instructions, 4014 - User sent email change instructions, 4015 - User sent password change instructions, 4016 - User sent delete instructions, 4017 - User updated password, 4018 - User deleted, 4019 - Users updated type, 4020 - Users updated status, 4021 - Users sent activation instructions, 4022 - Users deleted, 4023 - Sent invite instructions, 4024 - User imported, 4025 - Guest imported, 4026 - Group created, 4027 - Group updated, 4028 - Group deleted, 4029 - User updated mobile number, 4030 - User data reassigns, 4031 - User data removing, 4032 - User connected tfa app, 4033 - User disconnected tfa app, 4034 - User logout active connections, 4035 - User logout active connection, 4036 - User logout active connections for user, 4037 - Send join invite, 5000 - File created, 5001 - File renamed, 5002 - File updated, 5003 - File created version, 5004 - File deleted version, 5005 - File updated revision comment, 5006 - File locked, 5007 - File unlocked, 5008 - File updated access, 5009 - File downloaded, 5010 - File downloaded as, 5011 - File uploaded, 5012 - File imported, 5013 - File copied, 5014 - File copied with overwriting, 5015 - File moved, 5016 - File moved with overwriting, 5017 - File moved to trash, 5018 - File deleted, 5019 - Folder created, 5020 - Folder renamed, 5021 - Folder updated access, 5022 - Folder copied, 5023 - Folder copied with overwriting, 5024 - Folder moved, 5025 - Folder moved with overwriting, 5026 - Folder moved to trash, 5027 - Folder deleted, 5028 - ThirdParty created, 5029 - ThirdParty updated, 5030 - ThirdParty deleted, 5031 - Documents ThirdParty settings updated, 5032 - Documents overwriting settings updated, 5033 - Documents uploading formats settings updated, 5034 - User file updated, 5035 - File converted, 5036 - File send access link, 5037 - Document service location setting, 5038 - Authorization keys setting, 5039 - Full text search setting, 5040 - Start transfer setting, 5041 - Backup started, 5042 - License key uploaded, 5043 - File change owner, 5044 - File restore version, 5045 - Document send to sign, 5046 - Document sign complete, 5047 - User updated email, 5048 - Documents store forcesave, 5049 - Documents forcesave, 5050 - Start storage encryption, 5053 - Start storage decryption, 5054 - File opened for change, 5055 - File marked as favorite, 5056 - File removed from favorite, 5057 - Folder downloaded, 5058 - File removed from list, 5059 - Folder removed from list, 5060 - File external link access updated, 5061 - Trash emptied, 5062 - File revision downloaded, 5063 - File marked as read, 5064 - File readed, 5065 - Folder marked as read, 5066 - Folder updated access for, 5068 - File updated access for, 5069 - Documents external share settings updated, 5070 - Room created, 5071 - Room renamed, 5072 - Room archived, 5073 - Room unarchived, 5074 - Room deleted, 5075 - Room update access for user, 5076 - Tag created, 5077 - Tags deleted, 5078 - Added room tags, 5079 - Deleted room tags, 5080 - Room logo created, 5081 - Room logo deleted, 5082 - Room invitation link updated, 5083 - Documents keep new file name settings updated, 5084 - Room remove user, 5085 - Room create user, 5086 - Room invitation link created, 5087 - Room invitation link deleted, 5088 - Room external link created, 5089 - Room external link updated, 5090 - Room external link deleted, 5091 - File external link created, 5092 - File external link updated, 5093 - File external link deleted, 5094 - Room group added, 5095 - Room update access for group, 5096 - Room group remove, 5097 - Room external link revoked, 5098 - Room external link renamed, 5099 - File uploaded with overwriting, 5100 - Room copied, 5101 - Documents display file extension updated, 5102 - Room color changed, 5103 - Room cover changed, 5104 - Room indexing changed, 5105 - Room deny download changed, 5106 - Room index export saved, 5107 - Folder index changed, 5108 - Folder index reordered, 5109 - Room deny download enabled, 5110 - Room deny download disabled, 5111 - File index changed, 5112 - Room watermark set, 5113 - Room watermark disabled, 5114 - Room index export saved, 5115 - Room indexing disabled, 5116 - Room life time set, 5117 - Room life time disabled, 5118 - Room invite resend, 5119 - File version deleted, 5120 - File custom filter enabled, 5121 - File custom filter disabled, 5122 - Folder external link created, 5123 - Folder external link updated, 5124 - Folder external link deleted, 5125 - Backup completed, 5126 - Backup failed, 5127 - Scheduled backup started, 5128 - Scheduled backup completed, 5129 - Scheduled backup failed, 5130 - Scheduled backup deleted, 5131 - Backup cancelled, 5132 - Restore started, 5133 - Restore cancelled, 5150 - Form started to fill, 5151 - Form partially filled, 5152 - Form completely filled, 5153 - Form stopped, 5154 - AI agent created, 5155 - AI agent renamed, 5156 - AI agent deleted, 5157 - MCP server added to AI agent, 5158 - MCP server deleted from AI agent, 5159 - Room change owner, 5160 - Documents default templates settings updated, 5161 - Private room encryption key created, 5162 - Private room encryption key updated, 5163 - Private room encryption key deleted, 5167 - Skill set created, 5168 - Skill set renamed, 5169 - Skill set deleted, 5170 - Knowledge base created, 5171 - Knowledge base renamed, 5172 - Knowledge base deleted, 5173 - Skill set copied, 5174 - Knowledge base copied, 5201 - File saved, user quota exceeded, 5202 - File not saved due to user quota exceeded, 5203 - File saved, room quota exceeded, 5204 - File not saved due to room quota exceeded, 5205 - File saved, tenant quota exceeded, 5206 - File not saved due to tenant quota exceeded, 5207 - Documents show quick actions updated, 5208 - File opened by a document builder script, 5209 - Documents deep link settings updated, 5300 - Metadata template created, 5301 - Metadata template updated, 5302 - Metadata template deleted, 5303 - Metadata field created, 5304 - Metadata field updated, 5305 - Metadata field deleted, 5306 - Metadata template assigned, 5307 - Metadata template unassigned, 5308 - Metadata values updated, 5309 - Metadata cascade assignment started, 5501 - Ldap enabled, 5502 - Ldap disabled, 5503 - LDAP synchronization completed, 6000 - Language settings updated, 6001 - Time zone settings updated, 6002 - Dns settings updated, 6003 - Trusted mail domain settings updated, 6004 - Password strength settings updated, 6005 - Two factor authentication settings updated, 6006 - Administrator message settings updated, 6007 - Default start page settings updated, 6008 - Products list updated, 6009 - Administrator added, 6010 - Administrator opened full access, 6011 - Administrator deleted, 6012 - Users opened product access, 6013 - Groups opened product access, 6014 - Product access opened, 6015 - Product access restricted, 6016 - Product added administrator, 6017 - Product deleted administrator, 6018 - Greeting settings updated, 6019 - Team template changed, 6020 - Color theme changed, 6021 - Owner sent change owner instructions, 6022 - Owner updated, 6023 - Owner sent portal deactivation instructions, 6024 - Owner sent portal delete instructions, 6025 - Portal deactivated, 6026 - Portal deleted, 6027 - Login history report downloaded, 6028 - Audit trail report downloaded, 6029 - SSO enabled, 6030 - SSO disabled, 6031 - Portal access settings updated, 6032 - Cookie settings updated, 6033 - Mail service settings updated, 6034 - Custom navigation settings updated, 6035 - Audit settings updated, 6036 - Two factor authentication disabled, 6037 - Two factor authentication enabled by sms, 6038 - Two factor authentication enabled by tfa app, 6039 - Portal renamed, 6040 - Quota per room changed, 6041 - Quota per room disabled, 6042 - Quota per user changed, 6043 - Quota per user disabled, 6044 - Quota per portal changed, 6045 - Quota per portal disabled, 6046 - Form submit, 6047 - Form opened for filling, 6048 - Custom quota per room default, 6049 - Custom quota per room changed, 6050 - Custom quota per room disabled, 6051 - Custom quota per user default, 6052 - Custom quota per user changed, 6053 - Custom quota per user disabled, 6054 - DevTools access settings changed, 6055 - Webhook created, 6056 - Webhook updated, 6057 - Webhook deleted, 6058 - Created api key, 6059 - Update api key, 6060 - Deleted User api key, 6061 - Customer wallet topped up, 6062 - Customer operation performed, 6063 - Customer operations report downloaded, 6064 - Customer wallet top up settings updated, 6065 - Customer subscription updated, 6066 - Promotional banners visibility settings changed, 6067 - Customer wallet services settings updated, 6068 - Quota per AI agent changed, 6069 - Quota per AI agent disabled, 6070 - Custom quota per AI agent default, 6071 - Custom quota per AI agent changed, 6072 - Custom quota per AI agent disabled, 6073 - AI provider created, 6074 - AI provider updated, 6075 - AI provider deleted, 6076 - MCP server created, 6077 - MCP server updated, 6078 - MCP server enabled, 6079 - MCP server disabled, 6080 - MCP server deleted, 6081 - WebSearch settings configured, 6082 - WebSearch settings reset, 6083 - Vectorization settings configured, 6084 - Vectorization settings reset, 6085 - Webplugin uploaded, 6086 - Webplugin updated, 6087 - Webplugin deleted, 6088 - Whitelabel settings logo text updated, 6089 - Whitelabel settings logos updated, 6090 - Whitelabel company settings updated, 6091 - Whitelabel additional settings updated, 6092 - Whitelabel mail settings updated, 6093 - Invitation settings updated, 6094 - IP restrictions settings updated, 6095 - Login settings updated, 6096 - AI default provider set, 6097 - AI access enabled, 6098 - AI access disabled, 6099 - User AI settings updated, 6100 - Subscription balance moved to wallet, 6101 - Docs Cloud config updated, 6102 - Docs Cloud quota report downloaded, 6103 - AI model profile created, 6104 - AI model profile updated, 6105 - AI model profile deleted, 6106 - AI model profile assigned to action, 6107 - AI model profile unassigned from action, 6108 - AI model profile assigned to AI agent action, 6109 - MCP server of AI agent updated, 6110 - Portal blocked, 6111 - Portal unblocked, 6112 - Service spending limit created, 6113 - Service spending limit updated, 6114 - Personal service spending limits set, 6115 - Personal service spending limits disabled, 6116 - Service spending limit deleted, 6117 - Webhook delivery retried, 6119 - App enabled, 6120 - App disabled, 6121 - Rooms linked to AI project, 6122 - Rooms unlinked from AI project, 6123 - AI project model changed, 6124 - AI model BYOK key set, 6125 - AI model BYOK key deleted, 6126 - AI document agent settings updated, 6127 - Promo code applied, 6130 - Personal web plugin of a user updated, 6131 - Personal web plugin of a user deleted, 7000 - Contact admin mail sent, 7001 - Room invite link used, 7002 - User created and added to room, 7003 - Guest created and added to room, 7004 - Contact sales mail sent, 7005 - Suspicious login detected, 9901 - Create client, 9902 - Update client, 9903 - Regenerate secret, 9904 - Delete client, 9905 - Change client activation, 9906 - Change client visibility, 9907 - Revoke user client, 9908 - Generate authorization code token, 9909 - Generate personal access token, -1 - None]",
             "x-enum-varnames": [
               "LoginSuccess",
               "LoginSuccessViaSocialAccount",
@@ -51727,6 +51873,14 @@
               "FileKeysSet",
               "RoomFileKeysRevoked",
               "PrivateLinkOpened",
+              "SkillSetCreated",
+              "SkillSetRenamed",
+              "SkillSetDeleted",
+              "KnowledgeBaseCreated",
+              "KnowledgeBaseRenamed",
+              "KnowledgeBaseDeleted",
+              "SkillSetCopied",
+              "KnowledgeBaseCopied",
               "FileSavedButUserQuotaExceeded",
               "FileNotSavedDueToUserQuota",
               "FileSavedButRoomQuotaExceeded",
@@ -58604,10 +58758,10 @@
               "type": "integer",
               "format": "int32"
             },
-            "description": "IDs of the rooms to unlink. IDs that are not linked to the project are ignored."
+            "description": "IDs of the rooms to unlink. IDs that are not linked to the agent are ignored."
           }
         },
-        "description": "Rooms to unlink from the AI project."
+        "description": "Rooms to unlink from the AI agent."
       },
       "UpdateAiProjectModelRequest": {
         "required": [
@@ -58620,11 +58774,11 @@
               "0198c3f4-6a2e-7c41-9b8d-2f5e7a1c3d90"
             ],
             "type": "string",
-            "description": "ID of the AI model profile that answers in the project's chat; take it from the `id` of a profile that `GET api/2.0/ai/profiles/list` returns.",
+            "description": "ID of the AI model profile that answers in the agent's chat; take it from the `id` of a profile that `GET api/2.0/ai/profiles/list` returns.",
             "format": "uuid"
           }
         },
-        "description": "The AI model to set for the AI project."
+        "description": "The AI model to set for the AI agent."
       },
       "UpdateCommentRequest": {
         "required": [

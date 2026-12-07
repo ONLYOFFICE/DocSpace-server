@@ -602,6 +602,32 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c> and returns its id: the
+    /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI project.
+    /// Call it before anything asks whether the portal has a profile, since that answer is cached.
+    /// </summary>
+    public async Task<Guid> PlantAiProfileAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
+            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@id", id.ToString());
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        return id;
+    }
+
+    /// <summary>
     /// Whether the suite's launch profile starts the resource at all - the environment signal for a feature whose
     /// container only some profiles include (<see cref="ResourceNames.DocSpaceMcp"/>).
     /// </summary>

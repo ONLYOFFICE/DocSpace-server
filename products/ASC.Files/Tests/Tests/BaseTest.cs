@@ -164,7 +164,7 @@ public class BaseTest(
 
         if (PlantsAiProfile)
         {
-            await PlantAiProfileAsync();
+            PlantedAiProfileId = await fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
         }
 
         // NOTE: the owner's root folder tree is provisioned lazily on first access. We intentionally
@@ -182,30 +182,6 @@ public class BaseTest(
     /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
     /// </summary>
     protected Guid PlantedAiProfileId { get; private set; }
-
-    /// <summary>
-    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>. Runs before anything
-    /// asks whether the portal has a profile: that answer is cached for three minutes.
-    /// </summary>
-    private async Task PlantAiProfileAsync()
-    {
-        await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText =
-            """
-            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
-            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
-            """;
-
-        var profileId = Guid.NewGuid();
-        command.Parameters.AddWithValue("@id", profileId.ToString());
-        command.Parameters.AddWithValue("@tenantId", TenantId);
-
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-
-        PlantedAiProfileId = profileId;
-    }
 
     public virtual ValueTask DisposeAsync()
     {

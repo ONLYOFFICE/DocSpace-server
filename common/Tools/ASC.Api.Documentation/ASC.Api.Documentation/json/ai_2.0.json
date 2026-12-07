@@ -785,7 +785,7 @@
           "AI / Agents"
         ],
         "summary": "Change the AI agent quota limit",
-        "description": "Changes the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Changes the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "updateAgentsQuota",
         "requestBody": {
           "content": {
@@ -906,6 +906,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent, even when its quota does not change"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }
@@ -916,7 +924,7 @@
           "AI / Agents"
         ],
         "summary": "Reset the AI agents quota limit",
-        "description": "Resets the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Resets the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "resetAgentsQuota",
         "requestBody": {
           "content": {
@@ -1037,6 +1045,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }
