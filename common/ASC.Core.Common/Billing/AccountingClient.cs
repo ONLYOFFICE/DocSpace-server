@@ -2006,9 +2006,8 @@ public static class AccountingHttpClientExtension
                         }
 
                         // "Customer not found" is a definitive result, not a transient error - retrying won't change it.
-                        // A 404 counts as one only when its detail names a missing customer ("Customer '...' not
-                        // found"); a 400 counts whenever its body says "not found", whatever it names. Every other 404
-                        // and 400 of a GET is retried.
+                        // A 400 or 404 counts as one only when it names a missing customer (see IsCustomerNotFound).
+                        // Every other 404 and 400 of a GET is retried.
                         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
@@ -2071,12 +2070,9 @@ public static class AccountingHttpClientExtension
         var detail = GetProblemDetail(content);
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
-        // A missing customer is a 404 whose detail names the customer ("Customer '...' not found"), or any 400 whose body
-        // says "not found", whatever it names. On the service limit operations the detail has to start with "Customer":
-        // there a "not found" may name something else - a service group the accounting service does not have, a limit -
-        // and reporting that as a missing customer would hide the real reason.
-        if (IsCustomerNotFound(response.StatusCode, content) &&
-            (!serviceLimitRequest || detail.StartsWith("Customer", StringComparison.OrdinalIgnoreCase)))
+        // A missing customer only: a "not found" of something else - a service that is not approved, a service group, a
+        // limit - is reported with its own reason.
+        if (IsCustomerNotFound(response.StatusCode, content))
         {
             return new AccountingCustomerNotFoundException();
         }
@@ -2179,14 +2175,37 @@ public static class AccountingHttpClientExtension
                detail.Contains("not found", StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string CustomerNotFoundCode = "customer_not_found";
+
+    // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
+    // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
+    // A 400 "Service account '...' not found" (a service that is not approved) is not a missing customer.
     private static bool IsCustomerNotFound(HttpStatusCode status, string content)
     {
-        return status switch
+        if (status is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound))
         {
-            HttpStatusCode.BadRequest => content.Contains("not found", StringComparison.OrdinalIgnoreCase),
-            HttpStatusCode.NotFound => IsCustomerNotFoundDetail(GetProblemDetail(content)),
-            _ => false
-        };
+            return false;
+        }
+
+        return GetProblemCode(content) == CustomerNotFoundCode || IsCustomerNotFoundDetail(GetProblemDetail(content));
+    }
+
+    private static string GetProblemCode(string content)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("code", out var code) &&
+                   code.ValueKind == JsonValueKind.String
+                ? code.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static bool IsCustomerNotFoundDetail(string detail)
