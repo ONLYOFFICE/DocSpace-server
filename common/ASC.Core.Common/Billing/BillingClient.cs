@@ -111,7 +111,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     }
 
     public async Task<string> GetPaymentUrlAsync(string portalId, IEnumerable<string> products,
-        string affiliateId = null, string partnerId = null, string campaign = null, string currency = null,
+        string affiliateId = null, string campaign = null, string currency = null,
         string language = null, string customerEmail = null, string quantity = null, string backUrl = null,
         string successUrl = null)
     {
@@ -123,7 +123,6 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             ProductId = Multi(products?.Distinct()),
             PaymentSystemId = [StripePaymentSystemId.ToString()],
             AffiliateId = Optional(affiliateId),
-            PartnerId = Optional(partnerId),
             Campaign = Optional(campaign),
             Currency = Optional(currency),
             Language = Optional(language),
@@ -237,8 +236,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         return await billingApi.CalculateSubscriptionAsync(requestDto);
     }
 
-    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(string partnerId,
-        bool wallet, List<string> productIds)
+    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet,
+        List<string> productIds)
     {
         ArgumentNullException.ThrowIfNull(productIds);
 
@@ -249,8 +248,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         var requestDto = new GetProductsPricesRequestDto
         {
             ProductId = Multi(productIds),
-            PaymentSystemId = [paymentSystemId.ToString()],
-            PartnerId = Optional(partnerId)
+            PaymentSystemId = [paymentSystemId.ToString()]
         };
 
         var prices = await billingApi.GetProductsPricesAsync(requestDto);
@@ -458,7 +456,6 @@ public class GetPaymentUrlRequestDto : BillingPortalRequestDto
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
     public List<string> AffiliateId { get; set; }
-    public List<string> PartnerId { get; set; }
 
     /// <summary>The marketing campaign identifier. The billing service expects the lowercase <c>campaign</c> key.</summary>
     [JsonPropertyName("campaign")]
@@ -548,7 +545,6 @@ public class GetProductsPricesRequestDto
 {
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
-    public List<string> PartnerId { get; set; }
 }
 
 public static class BillingHttpClientExtension

@@ -111,7 +111,6 @@ public class BillingClientTests
         body.GetProperty("ShopUrl")[0].GetString().Should().Be("https://portal/back");
         // Omitted optional parameters must not be sent at all.
         body.TryGetProperty("AffiliateId", out _).Should().BeFalse();
-        body.TryGetProperty("PartnerId", out _).Should().BeFalse();
         body.TryGetProperty("Language", out _).Should().BeFalse();
         body.TryGetProperty("CustomerEmail", out _).Should().BeFalse();
         body.TryGetProperty("Quantity", out _).Should().BeFalse();
@@ -194,7 +193,7 @@ public class BillingClientTests
         var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"11":{"product-1":{"USD":10.5}}}"""));
 
-        var prices = await client.GetProductPriceInfoAsync(null, wallet: true, ["product-1", "product-2"]);
+        var prices = await client.GetProductPriceInfoAsync(wallet: true, ["product-1", "product-2"]);
 
         handler.LastUri!.AbsolutePath.Should().Be("/billing/GetProductsPrices");
 
