@@ -38,11 +38,14 @@ namespace ASC.Core.Common.Tests;
 /// Bug 85753: a change of the mask left a title in place where it touched a letter, a digit or a character outside the
 /// BMP, so an external link named with an emoji glued to the room title, or a Chinese title inside a longer run of
 /// characters, showed the title to administrators outside the room. The change was reverted: a title of three or more
-/// characters is taken wherever it stands.
+/// characters is taken wherever it stands. Bug 85837: such a title was cut out of a user id, a user name or a group
+/// name that held it; the parts of an event that the action's text gives them are now left whole.
 /// </summary>
 public class PrivateTitleMaskTests
 {
     private const string Neutral = "Encrypted room";
+
+    private const string UserId = "d8a18d9a-b32a-44ae-a3c4-aaf4ea5ac2e2";
 
     // A Chinese title and the same title followed by the word "link" with no space, as Chinese text is written.
     private const string ChineseTitle = "\u7814\u7A76\u8BA1\u5212";
@@ -72,6 +75,48 @@ public class PrivateTitleMaskTests
         Mask(part, title).Should().Be(expected);
     }
 
+    [Theory]
+    // the parts the text of the action gives a user id, a user name or a group name
+    [InlineData(MessageAction.FileKeysSet, 1, "ea5", UserId)]
+    [InlineData(MessageAction.RoomFileKeysRevoked, 1, "ea5", UserId)]
+    [InlineData(MessageAction.RoomCreateUser, 0, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomRemoveUser, 0, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomUpdateAccessForUser, 0, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomGroupAdded, 0, "ale", "Sales")]
+    [InlineData(MessageAction.RoomGroupAdded, 2, "ea5", UserId)]
+    [InlineData(MessageAction.RoomUpdateAccessForGroup, 0, "ale", "Sales")]
+    [InlineData(MessageAction.RoomUpdateAccessForGroup, 2, "ea5", UserId)]
+    [InlineData(MessageAction.RoomGroupRemove, 0, "ale", "Sales")]
+    [InlineData(MessageAction.RoomGroupRemove, 1, "ea5", UserId)]
+    [InlineData(MessageAction.RoomChangeOwner, 0, "ea5", UserId)]
+    [InlineData(MessageAction.RoomChangeOwner, 1, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomChangeOwner, 2, "ea5", UserId)]
+    [InlineData(MessageAction.RoomChangeOwner, 3, "rjo", "Marjorie Blanda")]
+    public void UserPart_KeepsATitleThatIsAPieceOfIt(MessageAction action, int index, string title, string text)
+    {
+        MaskPart(action, index, text, title).Should().Be(text);
+    }
+
+    [Theory]
+    // the other parts of the same events: the file or room title, the roles, a flag
+    [InlineData(MessageAction.FileKeysSet, 0)]
+    [InlineData(MessageAction.RoomFileKeysRevoked, 0)]
+    [InlineData(MessageAction.RoomCreateUser, 1)]
+    [InlineData(MessageAction.RoomUpdateAccessForUser, 1)]
+    [InlineData(MessageAction.RoomGroupAdded, 1)]
+    [InlineData(MessageAction.RoomGroupAdded, 3)]
+    [InlineData(MessageAction.RoomUpdateAccessForGroup, 1)]
+    [InlineData(MessageAction.RoomUpdateAccessForGroup, 3)]
+    [InlineData(MessageAction.RoomGroupRemove, 2)]
+    // any part of another action, such as the name of an external link
+    [InlineData(MessageAction.PrivateLinkOpened, 0)]
+    [InlineData(MessageAction.PrivateLinkOpened, 1)]
+    [InlineData(MessageAction.FolderCreated, 0)]
+    public void OtherPart_LosesATitleThatIsAPieceOfIt(MessageAction action, int index)
+    {
+        MaskPart(action, index, "Marjorie Blanda", "rjo").Should().Be($"Ma{Neutral}rie Blanda");
+    }
+
     [Fact]
     public void TitleFields_AreReplacedWhole_AndTheListOfTitlesIsDropped()
     {
@@ -83,7 +128,7 @@ public class PrivateTitleMaskTests
             ["RoomId"] = 7
         }.ToJsonString();
 
-        var result = PrivateTitleMask.Apply(["Plan", json], Neutral);
+        var result = PrivateTitleMask.Apply(["Plan", json], Neutral, (int)MessageAction.FolderCreated);
         var info = JsonNode.Parse(result[^1])!.AsObject();
 
         result[0].Should().Be(Neutral);
@@ -97,6 +142,17 @@ public class PrivateTitleMaskTests
     {
         var json = new JsonObject { ["PrivateTitles"] = new JsonArray(title) }.ToJsonString();
 
-        return PrivateTitleMask.Apply([part, json], Neutral)[0];
+        return PrivateTitleMask.Apply([part, json], Neutral, (int)MessageAction.FolderCreated)[0];
+    }
+
+    // Five parts and the event's JSON, the part at the index holding the text.
+    private static string MaskPart(MessageAction action, int index, string text, string title)
+    {
+        var json = new JsonObject { ["PrivateTitles"] = new JsonArray(title) }.ToJsonString();
+        var parts = Enumerable.Repeat("x", 5).ToList();
+        parts[index] = text;
+        parts.Add(json);
+
+        return PrivateTitleMask.Apply(parts, Neutral, (int)action)[index];
     }
 }

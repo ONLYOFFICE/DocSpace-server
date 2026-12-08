@@ -23,6 +23,13 @@ outside it as well. Names of users stay. Ordinary rooms keep their titles. Every
 - **WHEN** a room quota changes for a private room
 - **THEN** the event lists "Encrypted room"
 
+#### Scenario: Short title inside a user id or a name
+
+- **WHEN** a private room's title is three characters from the middle of a recipient's user id or a member's name, and
+  `setEncryptionInfo` issues file keys to that recipient or the member is invited
+- **THEN** the `action` of the `FileKeysSet` event holds the recipient's id whole, and the invitation event holds the
+  member's name whole
+
 #### Scenario: Title glued to other characters
 
 - **WHEN** a text of a private room's event holds the room title glued to other characters, such as an external link

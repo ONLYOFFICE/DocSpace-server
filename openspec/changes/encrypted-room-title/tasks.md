@@ -71,6 +71,14 @@
 - [x] 6.2 `FilesCommonResource.ErrorMessage_PrivateRoomTypeNotSupported` says "cannot be encrypted" (review finding R3;
   English only, no culture translates it).
 
+## 7. Bug 85837
+
+- [x] 7.1 The mask leaves whole the parts of an event that its action's text gives a user id, a user name or a group
+  name (`PrivateTitleMask.UserParts`); the delta gains the scenario "Short title inside a user id or a name". Verify:
+  the tests of 1.2 and 1.3 return under `[Trait("Bug", "85837")]`, red without the fix and green with it;
+  `PrivateTitleMaskTests.cs::UserPart_KeepsATitleThatIsAPieceOfIt, OtherPart_LosesATitleThatIsAPieceOfIt` red under a
+  mutation of the map. PR12 closed in `openspec/deviations.md`.
+
 ## Workflow follow-up
 
 - Archive the change after merge (`openspec-archive-change`), which folds the delta into `private-rooms/spec.md`.

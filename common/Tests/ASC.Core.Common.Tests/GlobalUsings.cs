@@ -76,6 +76,7 @@ global using ASC.Files.Core.Services.DocumentBuilderService;
 global using ASC.Files.Core.Services.OFormService;
 global using ASC.Files.Core.Text;
 global using ASC.Files.Extensions;
+global using ASC.MessagingSystem.Core;
 global using ASC.Notify;
 global using ASC.Notify.Channels;
 global using ASC.Notify.Cron;
