@@ -316,6 +316,6 @@ $Message</value>
     <value>Приватна папка</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватна кімната</value>
+    <value>Зашифрована кімната</value>
   </data>
 </root>

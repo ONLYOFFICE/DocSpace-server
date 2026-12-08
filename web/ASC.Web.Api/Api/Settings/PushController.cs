@@ -42,6 +42,9 @@ public class PushController(
     FirebaseHelper firebaseHelper)
     : BaseSettingsController(fusionCache, webItemManager)
 {
+    /// <summary>The length of the column that stores a Firebase device token.</summary>
+    internal const int MaxDeviceTokenLength = 255;
+
     /// <remarks>
     /// Registers a mobile device of the calling user for push notifications of the Documents app. First get the
     /// device's Firebase token on the device. The call stores the token with the initial `isSubscribed` state. Any
@@ -50,15 +53,25 @@ public class PushController(
     /// returns the stored registration unchanged. It then ignores `isSubscribed`. To turn an existing registration on
     /// or off, use `PUT api/2.0/settings/push/docsubscribe`. In the response, `application` is always `doc`. Only a
     /// subscribed device gets room activity messages, such as an invitation to a room or a new document. The
-    /// installation also needs Firebase credentials to send them. Send a token of at most 255 characters.
+    /// installation also needs Firebase credentials to send them. If `firebaseDeviceToken` is longer than 255
+    /// characters, the call returns 400.
     /// </remarks>
     /// <summary>Register a push device</summary>
     /// <path>api/2.0/settings/push/docregisterdevice</path>
     [Tags("Security / Firebase")]
     [SwaggerResponse(200, "The stored device registration of the calling user, with the Firebase token, the `doc` application and the subscription state as they are kept", typeof(FirebaseDeviceDto))]
+    [SwaggerResponse(400, "The request body cannot be read, or `firebaseDeviceToken` is longer than 255 characters")]
     [HttpPost("docregisterdevice")]
     public async Task<FirebaseDeviceDto> DocRegisterPusnNotificationDevice(FirebaseRequestsDto inDto)
     {
+        // The column holds 255 characters: a longer token reached the INSERT and the database refused it with a 500
+        // (PostgreSQL, MySQL in strict mode). It is the caller's input, so it is refused with 400 first. Only here: the
+        // subscription change matches the token and answers empty for one that was never registered, a long one too.
+        if (inDto.FirebaseDeviceToken is { Length: > MaxDeviceTokenLength })
+        {
+            throw new ArgumentException($"The Firebase device token is longer than {MaxDeviceTokenLength} characters", nameof(inDto.FirebaseDeviceToken));
+        }
+
         var device = await firebaseHelper.RegisterUserDeviceAsync(inDto.FirebaseDeviceToken, inDto.IsSubscribed, PushConstants.PushDocAppName);
 
         return device?.Map();
@@ -73,12 +86,14 @@ public class PushController(
     /// returns the updated registration. An empty response means that no registration of the caller has this token.
     /// Then nothing changes, so register the device and call again. A device that is turned off keeps its token but
     /// gets no messages. Other devices of the same account do not change. The kinds of notification an account gets
-    /// are a separate setting, returned by `GET api/2.0/settings/notification/{type}`.
+    /// are a separate setting, returned by `GET api/2.0/settings/notification/{type}`. If the request body cannot be
+    /// read, the call returns 400.
     /// </remarks>
     /// <summary>Set push subscription</summary>
     /// <path>api/2.0/settings/push/docsubscribe</path>
     [Tags("Security / Firebase")]
     [SwaggerResponse(200, "The device registration as it stands after the change, or an empty response when no registration of the calling user carries the token that was sent", typeof(FirebaseDeviceDto))]
+    [SwaggerResponse(400, "The request body cannot be read")]
     [HttpPut("docsubscribe")]
     public async Task<FirebaseDeviceDto> SubscribeDocumentsPushNotification(FirebaseRequestsDto inDto)
     {

@@ -222,7 +222,7 @@ SHALL be refused (403, see `room-types`).
 #### Scenario: Validation of the default room or agent quota
 
 - **WHEN** `defaultQuota` is larger than `maxTotalSize`, or on Standalone larger than the portal-wide quota while that is on
-- **THEN** the system answers 500 (the refusal is a plain error, not a validation answer — see `verification.md`)
+- **THEN** the system answers 400 "Failed to set quota per room. The entered value is greater than the total storage." (for an AI agent "per AI agent"), and so does a `defaultQuota` that is not a JSON number, not a whole number, or above the 64-bit range
 - **AND** a value of 0 or less is stored as 0, and `enableQuota:false` keeps the stored size but enforces nothing
 
 ### Requirement: Portal-wide quota of a Standalone installation
@@ -418,13 +418,18 @@ spending limit (`billing`, "Spending limits on the AI services").
 
 #### Scenario: Bulk invitation and a lapsed tariff
 
-- **WHEN** a bulk invitation would exceed the paid limit, or any counted action is attempted while the tariff is in the grace or not-paid state
+- **WHEN** a bulk invitation would exceed the paid limit, or any counted action is attempted while the tariff is restricted: in the grace period without a delayed payment method (`billing`), or not paid
 - **THEN** the bulk invitation is refused as a whole with "The number of admins exceeds the limit: <asked>/<free>.", and the lapsed tariff answers 402 "Your pricing plan does not support this option"
 
 #### Scenario: Paid role for a User or a Guest
 
 - **WHEN** a User or a Guest is invited to a room directly with a paid role, or follows a room invitation link that grants one
 - **THEN** the direct invitation is refused regardless of the quota (403, the type rule in `room-role-permissions`), and the link lowers the role to the highest free role of that room type (see `invitations`)
+
+#### Scenario: Counted action in the grace period of a delayed payment method
+
+- **WHEN** a hosted portal is in the grace period, its billing customer has a delayed payment method, and the owner adds a Room admin or creates the invitation link of a Room admin below the paid-user limit
+- **THEN** the action succeeds as on a paid tariff, and the Room admin keeps that type
 
 ### Requirement: Quota recalculation
 

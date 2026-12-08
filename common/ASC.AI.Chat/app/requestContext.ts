@@ -41,6 +41,7 @@ import type {
   SourceMeta,
 } from "./storage/docspaceFilesApi.js";
 import type { ChatContextSnapshot } from "./storage/chatContextSnapshot.js";
+import type { PluginInstallScope } from "./storage/docspacePeopleApi.js";
 
 const HOP_BY_HOP = new Set<string>([
   "host",
@@ -267,15 +268,15 @@ export function getFileInfoCache(): Map<string, Promise<DocspaceFileInfo | undef
   return als.getStore()?.fileInfoCache;
 }
 
-export function setPortalAdmin(isAdmin: boolean): void {
+export function setPluginScope(scope: PluginInstallScope | "unknown"): void {
   const store = als.getStore();
   if (store) {
-    store.portalAdmin = isAdmin;
+    store.pluginScope = scope;
   }
 }
 
-export function getPortalAdmin(): boolean | undefined {
-  return als.getStore()?.portalAdmin;
+export function getPluginScope(): PluginInstallScope | "unknown" | undefined {
+  return als.getStore()?.pluginScope;
 }
 
 // The entry the current round is attributed to (see RequestContext.sourceMeta).

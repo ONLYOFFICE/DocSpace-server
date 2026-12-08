@@ -58,7 +58,7 @@ public class SetEmbeddingConfigRequestBody
     public EmbeddingProviderType Type { get; init; }
 
     /// <summary>
-    /// The API key for the selected embedding provider. Pass null to keep the existing key unchanged.
+    /// The API key for the selected embedding provider. Required for every type except `None`.
     /// </summary>
     /// <example>sk-example-key-123</example>
     public string? Key { get; init; }

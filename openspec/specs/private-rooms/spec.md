@@ -165,19 +165,29 @@ the all-zero `id`.
 
 ### Requirement: Access keys of a room
 
-`getUserKeysForRoom` SHALL return one entry per key held by each member of an active or archived private room, to any
-member from read access upwards. Only the caller's own entries carry `privateKeyEnc`; another member's entry has the
-public half alone, and an entry without a public half is not reported.
+`getUserKeysForRoom` SHALL return one entry per key held by each member of an active or archived private room, and one entry
+with `isLink:true` per working link of the room, to any member from read access upwards. Only the caller's own entries carry
+`privateKeyEnc`; other entries have the public half alone, and an entry without a public half is not reported.
 
 #### Scenario: Member reads the set
 
 - **WHEN** a Viewer, a Room manager or a DocSpace admin who is a member calls it
 - **THEN** the keys of the members come back, the caller's own with `privateKeyEnc` and the others' without it
 
+#### Scenario: Room with a link
+
+- **WHEN** a member calls it on a room that has a working external link
+- **THEN** the answer also holds the link's id and `linkPublicKey` with `isLink:true` and no `privateKeyEnc`
+
 #### Scenario: Membership changes
 
 - **WHEN** a member is removed or rotates their key
 - **THEN** the removed member gets 403, and the set no longer holds their key or the rotated old value
+
+#### Scenario: Link revoked
+
+- **WHEN** the link is revoked
+- **THEN** the set no longer holds its entry
 
 #### Scenario: Archived room
 
@@ -234,18 +244,24 @@ subfolder, or a malformed id gets 400; an unknown room 404; anonymous 401.
 ### Requirement: Missing file keys of a room
 
 `getRoomMissingFileKeys` SHALL report, as identifiers only, which encrypted files anywhere in a private room each user lacks
-a key for, for the listed `userIds`, or for the room's members when none are listed. A user who misses nothing is left out;
-an unencrypted file and an id outside the portal are never reported.
+a key for, for the listed `userIds`, or for the room's members and working links when none are listed; a link is reported
+for the files it covers with `isLink:true`. A user or link missing nothing is left out; an unencrypted file and an id
+outside the portal are never reported.
 
 #### Scenario: Until the key is written
 
 - **WHEN** a member has no key for a file and it is then issued with `setEncryptionInfo`
 - **THEN** the first answer names the user and `fileIds`, and the second is empty
 
+#### Scenario: Link without a wrap
+
+- **WHEN** a file is uploaded into a folder that has a working link and nobody has wrapped its key for the link
+- **THEN** the answer called without `userIds` names the link with `isLink:true` and that file, and not files outside the folder
+
 #### Scenario: No users listed
 
 - **WHEN** it is called without `userIds`
-- **THEN** only members of the room are checked, and a non-member is not in the answer
+- **THEN** only members and working links of the room are checked, and a non-member is not in the answer
 
 ### Requirement: Who may ask for missing file keys
 
@@ -260,14 +276,24 @@ anonymous 401.
 
 ### Requirement: Issuing file keys
 
-`setEncryptionInfo` SHALL store the key of each named recipient who can read the file and return the others in
-`skippedUserIds`, whatever their order in the request, instead of refusing the whole call. A write that stores something is
-recorded in the file's history; one that stores nothing records nothing.
+`setEncryptionInfo` SHALL store the key of each named recipient who can read the file, a working link that covers the file
+being one, and return the others in `skippedUserIds`, whatever their order in the request, instead of refusing the whole
+call. A write that stores something is recorded in the file's history; one that stores nothing records nothing.
 
 #### Scenario: Recipient who lost access
 
 - **WHEN** the request names a member and somebody who cannot read the file
 - **THEN** the member's key is stored and the other person is returned in `skippedUserIds`
+
+#### Scenario: Wrap for a link
+
+- **WHEN** a member issues a key for a working link of the file, of a folder above it or of the room
+- **THEN** the wrap is stored
+
+#### Scenario: Link that does not cover the file
+
+- **WHEN** a member issues a key for a link of another item, or for a revoked link
+- **THEN** nothing is stored for it and its id is returned in `skippedUserIds`
 
 #### Scenario: Every recipient gone
 
@@ -283,15 +309,16 @@ recorded in the file's history; one that stores nothing records nothing.
 
 ### Requirement: Reading file keys and public keys of a file
 
-`getEncryptionInfo` SHALL return the caller's own key pair and their own wrapped file keys only, and MUST answer 403 to a removed
-member or a member of another private room. `getEncryptionAccess` (`files/file/{fileId}/publickeys`) SHALL list the public key of
-every member who holds one, with `privateKeyEnc` in the caller's own entry only.
+`getEncryptionAccess` (`files/file/{fileId}/publickeys`) admits an anonymous request, for the visitor of a link in its link
+session. `getEncryptionInfo` SHALL return the caller's own key pair and their own wrapped file keys only, and MUST answer
+403 to a removed member or a member of another private room. `getEncryptionAccess` SHALL list the public key of every
+member who holds one, with `privateKeyEnc` in the caller's own entry only.
 
 #### Scenario: Refused public keys
 
-- **WHEN** `getEncryptionAccess` is called anonymously, by a caller who is not a member of the file's room, for an unknown file or
-  for a file outside a private room
-- **THEN** the answer is 401, 403, 404 or 415 respectively
+- **WHEN** `getEncryptionAccess` is called anonymously without a link session, by a caller who is not a member of the
+  file's room, for an unknown file or for a file outside a private room
+- **THEN** the answer is 403, 403, 404 or 415 respectively
 
 #### Scenario: Member reads
 
@@ -328,20 +355,39 @@ keys.
 - **WHEN** the missing key is issued and the call is repeated
 - **THEN** the owner changes and `getRoomMissingFileKeys` reports nothing for the new owner
 
-### Requirement: Reassigning a deleted user's rooms ignores file keys
+### Requirement: A deleted user's private room goes to someone holding a key
 
-Reassigning the rooms of a user being deleted MUST NOT be stopped by a missing file key, since nobody is left to issue it.
+When the rooms of a user whose data is removed (`startRemove`, `deleteMember`) or transferred (`startReassign`) are
+reassigned, a private room MUST go to a user who holds an encryption key: the user who started the removal or the
+recipient of the transfer, else the portal owner. When neither holds one, the room stays with its owner and
+`keptPrivateRoomIds` of `getRemoveProgress` or `getReassignProgress` names it. A missing file key does not stop it.
 
 #### Scenario: Deleted owner
 
-- **WHEN** the rooms of a deleted owner go to somebody without a key for an encrypted file
-- **THEN** the operation finishes without an error and the room has the new owner
+- **WHEN** the removal of a private room's owner is started by a user who holds a key but no key for an encrypted file
+- **THEN** the operation finishes without an error and the room has that user as its owner
+
+#### Scenario: Transfer to a key holder
+
+- **WHEN** the data of a private room's owner is transferred to a user who holds a key
+- **THEN** the operation finishes without an error, `keptPrivateRoomIds` is empty, and the room has that user as its owner
+
+#### Scenario: Nobody holds a key
+
+- **WHEN** neither the user who started the removal nor the portal owner holds a key
+- **THEN** the operation finishes, the room keeps its owner, `keptPrivateRoomIds` of `getRemoveProgress` holds the room id, and its members still read its files
+
+#### Scenario: Kept room handed over
+
+- **WHEN** a DocSpace admin who is a member of the kept room and holds its file keys calls `changeFileOwner` for it afterwards
+- **THEN** the room has the new owner
 
 ### Requirement: Leaving a private room revokes file keys
 
 A user who is removed from a private room, or leaves it, SHALL lose their wrapped file keys for the whole room including
-subfolders, whether or not any client is online, and the revocation is recorded in the audit trail. The other members keep
-theirs, and changing a member's access or the room's owner does not count as leaving.
+subfolders, whether or not any client is online, and the revocation is recorded in the audit trail. The keys are revoked
+before the access is removed, so a user who left holds no key. The other members keep theirs, and changing a member's access
+or the room's owner does not count as leaving.
 
 #### Scenario: Member removed
 
@@ -410,22 +456,34 @@ Deleting a user's personal data SHALL delete all their wrapped file keys.
 
 ### Requirement: Keys and file keys are not backed up
 
-A portal backup MUST NOT contain the personal key pairs or the wrapped file keys.
+A portal backup MUST NOT contain the personal key pairs, the wrapped file keys, nor the key material of links: their sealed
+keys, proof hashes and the wraps of their secrets.
 
 #### Scenario: What a backup leaves out
 
 - **WHEN** the backed-up tables are compared with the schema
-- **THEN** both stores are on the list of intentionally skipped tables
+- **THEN** every store of key material is on the list of intentionally skipped tables
+
+#### Scenario: Restored link
+
+- **WHEN** a portal with a link of a private item is restored from a backup
+- **THEN** the link opens nothing: a visitor's proof is answered as for an invalid link
 
 ### Requirement: Room types that can be private
 
 `createRoom` with `private:true` SHALL work for a Custom, an Editing and a Virtual Data Room. A Public room and a Form filling
-room, which create an external link of their own, MUST be refused with 403. A key set that is empty counts as holding no key.
+room, which create an external link of their own, and an AI agent (`POST api/2.0/ai/agents`) with `private:true` MUST be
+refused with 400 before anything is saved, audited or sent by webhook. A key set that is empty counts as holding no key.
 
 #### Scenario: Type that creates a link
 
 - **WHEN** a caller with keys creates a Public or a Form filling room with `private:true`
-- **THEN** the answer is 403
+- **THEN** the answer is 400, no room with that title exists, and no audit record or `RoomCreated` webhook is left
+
+#### Scenario: Private AI agent
+
+- **WHEN** a caller with keys creates an AI agent with `private:true`
+- **THEN** the answer is 400 and no agent with that title exists
 
 #### Scenario: Keys deleted before creating
 
@@ -460,7 +518,8 @@ stored. The connection stays free for an ordinary room.
 ### Requirement: Settings that need the content in the clear
 
 `createRoom` and `updateRoom` MUST answer 400 when a private room would get indexing, a lifetime or a watermark. Turning them off
-and renaming stay allowed. `createRoomFromTemplate` with such a template fails in its status and makes no room.
+and renaming stay allowed. A private room is never made from a template (see "A private room cannot be duplicated or made a
+template").
 
 #### Scenario: Enabling on update
 
@@ -469,38 +528,63 @@ and renaming stay allowed. `createRoomFromTemplate` with such a template fails i
 
 #### Scenario: Template with indexing
 
-- **WHEN** a private room is created from a template with indexing
-- **THEN** `getRoomCreatingStatus` reports an error and no room with that title exists
+- **WHEN** a private room is requested from a template with indexing
+- **THEN** the answer is 400 and no room with that title exists
 
 ### Requirement: Inviting requires a key
 
-`setRoomSecurity` on a private room MUST answer 403 "does not have an encryption key" for an invitee holding no key. The same call
-succeeds once they hold one. A guest, who cannot hold one, is always refused, though accepted in an ordinary room.
+`setRoomSecurity`, `setSecurityInfo` and `changeFileOwner` on a private room MUST answer 403 when they give a user without a key
+access to the room for the first time; the same call succeeds once they hold one. A member who already has access is not
+checked: they can leave, be removed or get another role, and a previous owner without a key does not stop `changeFileOwner`.
+A guest, who cannot hold a key, is always refused, though accepted in an ordinary room.
 
 #### Scenario: Keyless invitee
 
 - **WHEN** a user without a key is invited, and then invited again after storing one
 - **THEN** the first call is 403 and the second succeeds
 
+#### Scenario: Keyless member
+
+- **WHEN** a member deletes their only key, gets another role, and is then removed
+- **THEN** both calls succeed
+
+#### Scenario: Keyless previous owner
+
+- **WHEN** an owner who deleted their only key hands the room to a member who holds every file key
+- **THEN** `changeFileOwner` succeeds and the room has the new owner
+
 #### Scenario: Group or address without an account
 
 - **WHEN** a group, which an ordinary room accepts, or an e-mail address with no account is invited into a private room
 - **THEN** the group is refused with a 4xx answer and nobody joins the room
 
-### Requirement: No links to a private room
+### Requirement: Links of a private item need key material
 
-`setRoomLink` MUST answer 403 for an external and for an invitation link on a private room, because somebody entering by a link
-holds no key. Revoking an existing link stays possible.
+`setRoomLink`, `setFileExternalLink`, `setFolderPrimaryExternalLink`, `createFilePrimaryExternalLink` and
+`createFolderPrimaryExternalLink` MUST answer 403 for an invitation link on a private item and for an external link without
+key material, because whoever enters by it holds no key. An external link with key material follows "External link of a
+private item". Revoking a link stays possible.
 
 #### Scenario: Creating a link
 
-- **WHEN** the owner sets an external or an invitation link
-- **THEN** the answer is 403
+- **WHEN** the owner sets an invitation link, or an external link without `linkPublicKey`, `linkPrivateKeyEnc` and `linkProofHash`
+- **THEN** the answer is 403 and nothing is stored
+
+#### Scenario: Creating a link with key material
+
+- **WHEN** the owner or a room manager sets an external link with the read access and the three key fields
+- **THEN** the link is stored and the answer carries it with `linkPublicKey` and `passwordRequired`
+
+#### Scenario: Revoking
+
+- **WHEN** a room manager revokes an existing link of a private item
+- **THEN** the link is revoked
 
 ### Requirement: A private room cannot be duplicated or made a template
 
-`duplicateBatchItems` MUST make no copy of a private room, and `createRoomTemplate` from one MUST answer 403. The room's `security`
-reports `Duplicate`, `Copy` and `IndexExport` as false.
+`duplicateBatchItems` MUST make no copy of a private room, and `createRoomTemplate` from one MUST answer 403.
+`createRoomFromTemplate` with `private:true` MUST answer 400 before the operation starts, because a template's files are not
+encrypted. The room's `security` reports `Duplicate`, `Copy` and `IndexExport` as false.
 
 #### Scenario: Duplicate
 
@@ -511,6 +595,11 @@ reports `Duplicate`, `Copy` and `IndexExport` as false.
 
 - **WHEN** the owner creates a template from a private room
 - **THEN** the answer is 403
+
+#### Scenario: Private room from a template
+
+- **WHEN** a caller with keys calls `createRoomFromTemplate` with `private:true`
+- **THEN** the answer is 400 and no room with that title exists
 
 ### Requirement: Content does not cross the border of a private room
 
@@ -635,13 +724,19 @@ submit, or comes from somebody who has no access or lost it. `saveEditingFileFro
 
 ### Requirement: Operations that need open content are refused
 
-`restoreFileVersion` by URL and `getReferenceData` on a file of a private room, and `startFillingFile` on an encrypted form, MUST answer
-403. An encrypted form reports `security.StartFilling` false in Custom and Virtual Data rooms.
+`restoreFileVersion` by URL and `getReferenceData` on a file of a private room, `startFillingFile` on an encrypted form, and
+`updateFileComment` on an encrypted file MUST answer 403, also to the room's owner. An encrypted form reports
+`security.StartFilling` false in Custom and Virtual Data rooms.
 
 #### Scenario: Each of them
 
 - **WHEN** a member calls one of them
 - **THEN** the answer is 403
+
+#### Scenario: Owner comments a version
+
+- **WHEN** the owner of a private room calls `updateFileComment` on an encrypted file
+- **THEN** the answer is 403 and the comment is unchanged
 
 ### Requirement: Encrypted files are offered on the public address
 
@@ -695,13 +790,24 @@ PrivateRooms. `getRootFolders` exposes the section, and `getFolderByFolderId` wi
 
 ### Requirement: The section follows the app
 
-While the end-to-end encrypted rooms app (`e2e-rooms`) is off, `getRootFolders` MUST NOT list the section and `getPrivateRoomsFolder` MUST answer
-404.
+While the end-to-end encrypted rooms app (`e2e-rooms`) is off, `getRootFolders` MUST NOT list the section,
+`getPrivateRoomsFolder` MUST answer 404, no area or filter of `getRoomsFolder` lists a private room, and `createRoom` with
+`private:true` MUST answer 403. Nothing is deleted: once the app is on, the rooms are listed as before.
 
 #### Scenario: App off
 
 - **WHEN** the app is turned off
-- **THEN** the root is absent and the endpoint answers 404
+- **THEN** the root is absent, the endpoint answers 404, and neither the PrivateRooms area nor Active with `privacyFilter=Private` lists the private room
+
+#### Scenario: Creating while off
+
+- **WHEN** a caller with keys creates a room with `private:true` while the app is off
+- **THEN** the answer is 403
+
+#### Scenario: App on again
+
+- **WHEN** the app is turned on again
+- **THEN** the PrivateRooms area lists the room again
 
 ### Requirement: Membership decides who sees a private room
 
@@ -803,3 +909,661 @@ a member's subscription is examined first.
 
 - **WHEN** a private room or a folder in it is created, with subscriptions of a member and of a non-member admin
 - **THEN** the member's receives the payload and the admin's log stays empty
+
+### Requirement: A missing key has a refusal of its own
+
+A 403 for a missing encryption key MUST carry an `error.type` that no refusal for rights carries, so that a client can tell
+the two apart. The message stays "does not have an encryption key".
+
+#### Scenario: Two refusals compared
+
+- **WHEN** an owner invites a user without a key, and a Viewer of the room invites a user with a key
+- **THEN** both answers are 403 and their `error.type` values differ
+
+### Requirement: A refused key check stores nothing
+
+Every key check of a `setRoomSecurity`, `setSecurityInfo` or `changeFileOwner` request on a private room MUST run before its
+first write. When one named user is refused, no access of the request is stored, and no socket event, letter, webhook or
+audit record is sent for it.
+
+#### Scenario: Mixed list
+
+- **WHEN** one request invites a user with a key and, after them, a user without one
+- **THEN** the answer is 403 and neither of them is a member of the room
+
+### Requirement: Groups are not invited to a private room
+
+`setRoomSecurity` and `setSecurityInfo` MUST refuse a group on a private room with 403, whatever keys its people hold, because
+file keys are issued per user. The refusal is not the one for a missing key.
+
+#### Scenario: Group invited
+
+- **WHEN** the owner invites a group whose every member holds a key
+- **THEN** the answer is 403, its `error.type` is not that of a missing key, and the group is not a member
+
+### Requirement: Who receives the keys of a file
+
+`getEncryptionAccess` SHALL list the public keys of the users with access to the file, and the room's owner always, also
+after an owner change. The file's creator is listed only while they are a member of the room. Groups are not listed.
+
+#### Scenario: New owner
+
+- **WHEN** the room is handed to a new owner and `getEncryptionAccess` is read for a file of it
+- **THEN** the new owner's public key is in the answer
+
+#### Scenario: Creator left
+
+- **WHEN** the member who uploaded a file is removed from the room
+- **THEN** their public key is not in the answer
+
+### Requirement: Private entries answer as missing while the app is off
+
+While the `e2e-rooms` app is off, a private room, its folders and its files MUST answer 404 to every caller, members included,
+on `getRoomInfo`, `getFolderByFolderId`, `getFileInfo` and `openEditFile`. The caller's own key operations
+(`privacyroom/keys`) stay open.
+
+#### Scenario: Member reads while off
+
+- **WHEN** a member reads the room, a folder and a file of it while the app is off
+- **THEN** each answer is 404, and reading their own keys succeeds
+
+### Requirement: Form sections hold no private room
+
+`getRoomsFolder` with `searchArea=Forms` or `searchArea=FormTemplates` MUST NOT list a private room, also a Form filling room
+saved as private before such rooms were refused.
+
+#### Scenario: Private form room left from before
+
+- **WHEN** a private Form filling room exists and the Forms area is listed
+- **THEN** the room is not in the answer
+
+### Requirement: Private rooms are not favourites
+
+`addFavorites` MUST skip a private room and a folder inside one, and still answer `true`. `getFavoritesFolder` MUST NOT list
+them, also when they were marked before this rule. Encrypted files are not added either.
+
+#### Scenario: Marking a private room
+
+- **WHEN** a member adds a private room and one of its folders to Favorites
+- **THEN** the answer is `true` and `getFavoritesFolder` lists neither
+
+### Requirement: An encrypted file offers no actions that need its content
+
+The `security` of an encrypted file MUST report `Rename`, `ReadHistory`, `EditHistory`, `Lock`, `CopyLink`, `CustomFilter` and
+`SubmitToFormGallery` as false for every caller, the room's owner included.
+
+#### Scenario: Owner reads the file
+
+- **WHEN** the owner of a private room calls `getFileInfo` on an encrypted file
+- **THEN** each of those flags is false
+
+### Requirement: Private rooms have no AI
+
+The `security` of a private room MUST report `UseAi` as false, and the editor configuration of an encrypted file returned by
+`openEditFile` MUST have `editorConfig.customization.ai.disabled` set to true, whatever the portal's AI setting.
+
+#### Scenario: AI on for the portal
+
+- **WHEN** AI is on for the portal and the owner reads the private room and opens an encrypted file of it
+- **THEN** `security.UseAi` is false and `ai.disabled` is true
+
+### Requirement: Disabling a user deletes their file keys
+
+Disabling a user SHALL delete all their wrapped file keys and record the revocation in the audit trail, in the
+background once the event of the disabling reaches the Files worker, whatever its way (an LDAP synchronization too). `updateMember`,
+`updateUserStatus` and `deleteProfile` also try it before they answer. Their key pair and their memberships stay; once re-enabled, they get file keys only when a member issues them
+again.
+
+#### Scenario: Member disabled and re-enabled
+
+- **WHEN** a member holding file keys is disabled and then re-enabled
+- **THEN** `getRoomMissingFileKeys` names them for every encrypted file of the room, and a revocation record exists
+
+#### Scenario: Disabled by the directory
+
+- **WHEN** an LDAP synchronization disables a member holding file keys
+- **THEN** their file keys are deleted and a revocation record exists, without a request to the API
+
+### Requirement: The owner of a private room cannot be disabled
+
+`updateMember`, `updateUserStatus` and `deleteProfile` MUST answer 403 for a user who owns a private room, with `error.type`
+`ASC.Files.Core.Helpers.PrivateRoomOwnershipException`, and change no account of the request, until the room has another
+owner. An LDAP synchronization still disables such a user; a member DocSpace admin hands the room over then.
+
+#### Scenario: Owner disabled
+
+- **WHEN** the Owner disables the owner of a private room, and again after `changeFileOwner` gave the room to a member
+- **THEN** the first call is 403 and the user stays active, and the second disables them
+
+### Requirement: A member DocSpace admin may hand a private room over
+
+`changeFileOwner` on a private room SHALL be allowed to its owner and to a DocSpace admin who is a member of the room, whatever
+their role there. A DocSpace admin or the Owner who is not a member MUST get 403. The new owner must still hold every file key.
+
+#### Scenario: Member administrator
+
+- **WHEN** a DocSpace admin invited to a private room as a viewer gives it to a member who holds its file keys
+- **THEN** the room has the new owner
+
+#### Scenario: Administrator outside
+
+- **WHEN** a DocSpace admin who is not a member calls `changeFileOwner` for a private room
+- **THEN** the answer is 403 and the owner is unchanged
+
+### Requirement: A user made a guest leaves the private rooms
+
+`startUserTypeUpdate` to `Guest` SHALL give the user's own private rooms to the recipient, take the user out of every
+private room, delete their file keys with a revocation record and delete their key pair with a key deletion record; a
+later type change restores none of it. If the recipient lacks an encryption key or a key of an encrypted file of such a room, the call MUST answer
+403 with the `error.type` of the ownership refusal before anything changes.
+
+#### Scenario: Owner of an archived private room
+
+- **WHEN** the owner of an archived private room is made a guest
+- **THEN** the call answers 403 before anything changes
+
+#### Scenario: Member made a guest
+
+- **WHEN** a member of a private room holding file keys is made a guest, and later a user again
+- **THEN** they are no member of the room, hold no file key and no key pair, the audit trail holds a key deletion
+  record for each of their keys, and inviting them back is refused
+
+#### Scenario: Guest made before this requirement
+
+- **WHEN** the data migration of this change runs on a portal with a guest who is still a member of a private room
+- **THEN** the guest is no member of the room and holds no file key and no key pair, and no audit record is written
+
+#### Scenario: Owner made a guest
+
+- **WHEN** the owner of a private room is made a guest and the recipient holds the keys of its files
+- **THEN** the room has the recipient as its owner and the previous owner is no member
+
+#### Scenario: Recipient cannot take the room
+
+- **WHEN** the recipient lacks the key of an encrypted file of a private room the user owns
+- **THEN** the answer is 403 and the user, the room and the keys are unchanged
+
+### Requirement: Making a member a guest through updateMember leaves the private rooms
+
+`updateMember` with `isUser` true SHALL take the user out of every private room and delete their file keys, link secret
+wraps and key pair, as the type change to `Guest` does. If the user owns a private room, the call MUST answer 403 before
+anything changes: only the type change hands such a room over.
+
+#### Scenario: Member made a guest through updateMember
+
+- **WHEN** a member of a private room holding file keys is made a guest through `updateMember`
+- **THEN** they are no member of the room and hold no file key and no key pair
+
+#### Scenario: Owner made a guest through updateMember
+
+- **WHEN** the owner of a private room is made a guest through `updateMember`
+- **THEN** the answer is 403, and they stay a user who owns the room and keeps their keys
+
+### Requirement: External link of a private item
+
+An external link on a private room, or on a folder or file of one, SHALL be stored with `linkPublicKey`, `linkPrivateKeyEnc`
+and `linkProofHash`, within the limits, the audience rules and the managing roles `shared-links` gives a room of the same
+type. Its access MUST be read; any other access and `denyDownload:true` MUST be refused with 403, storing nothing.
+
+#### Scenario: Limits of the room type
+
+- **WHEN** a private Custom room already has five additional links and another is requested
+- **THEN** the answer is 403, as for an ordinary Custom room
+
+#### Scenario: Private Virtual Data Room
+
+- **WHEN** a link is set on a file of a private Virtual Data Room with access for anyone with the link
+- **THEN** the link is for DocSpace users only, as in an ordinary Virtual Data Room
+
+#### Scenario: Another access
+
+- **WHEN** the link is requested with the editing, review, comment or form filling access
+- **THEN** the answer is 403 and nothing is stored
+
+#### Scenario: Deny-download
+
+- **WHEN** the link is requested with `denyDownload:true`
+- **THEN** the answer is 403 and nothing is stored
+
+#### Scenario: Content creator
+
+- **WHEN** a Content creator of the private room sets a link on a file they created
+- **THEN** the answer is 403
+
+### Requirement: Links of an item of a private room belong to those who manage the room's links
+
+The links of a folder or a file of a private room SHALL be set, revoked and listed by whoever manages the links of the
+room (its owner and room managers), since nobody manages the access of such an item itself. Sharing the item with a user
+or a group MUST stay refused with 403, also when the request carries a link as well.
+
+#### Scenario: Sharing an item of a private room with a member
+
+- **WHEN** the room owner shares a file or a folder of a private room with a user
+- **THEN** the answer is 403 and nothing is stored
+
+#### Scenario: Revoking a link of an item
+
+- **WHEN** the room owner revokes a link of a file or a folder of a private room, and a Content creator revokes another
+- **THEN** the owner's revocation removes the link, and the Content creator's is refused with 403, leaving the link
+
+#### Scenario: Links of an item listed to those who manage the room's links
+
+- **WHEN** the room owner, a reader and a Content creator of a private room list the links of a file or a folder that
+  has a link
+- **THEN** the owner gets the link, and the reader and the Content creator get an empty list
+
+### Requirement: A link of a private item takes an id of its own
+
+A new link of a private item SHALL take a `linkId` that no user, no group and no other link holds; any other id MUST be
+refused with 400, storing nothing and changing nothing of its holder. A revocation SHALL touch the key material of an id
+only when that id is a link of the item it names.
+
+#### Scenario: New link with the id of a user
+
+- **WHEN** the room owner sets a new link on a file of a private room with `linkId` set to a member's id
+- **THEN** the answer is 400, no link is stored and the member keeps every key of the room's files
+
+#### Scenario: New link with the id of another item's link
+
+- **WHEN** the room owner sets a new link on a file with `linkId` set to the id of a link of another file
+- **THEN** the answer is 400 and the other link keeps its key material
+
+#### Scenario: Revoking an id that is not a link of the item
+
+- **WHEN** the room owner revokes, on a folder or a file of a private room, the id of a member or of another item's link
+- **THEN** the member keeps every key of the room's files and the other link keeps its key material
+
+### Requirement: Deleting an item deletes the key material of its links
+
+Deleting a file, a folder or a private room for good SHALL delete the key material and the wraps of the secrets of the
+links of every file and folder it removes, the room itself included, together with their share records.
+
+#### Scenario: File deleted
+
+- **WHEN** a file of a private room that has a link is deleted for good
+- **THEN** the store holds no material of that link, and its id is free for a new link
+
+#### Scenario: Folder deleted
+
+- **WHEN** a folder of a private room that has a link, and holds a file that has another, is deleted for good
+- **THEN** the store holds no material of either link
+
+#### Scenario: Room deleted
+
+- **WHEN** a private room that has a link, and holds a file that has another, is deleted
+- **THEN** the store holds no material of either link
+
+### Requirement: Key material of a link has fixed sizes
+
+`linkPublicKey` and `linkProofHash` SHALL each be canonical base64 of exactly 32 bytes; `linkPrivateKeyEnc` SHALL be a
+non-empty string of at most 4096 characters. An empty, malformed or oversized value, or one left out while another
+of the three is sent, MUST be refused with 400, storing nothing. A new link with none of them gets 403.
+
+#### Scenario: Public key of another length
+
+- **WHEN** `linkPublicKey` decodes to 31 or to 33 bytes
+- **THEN** the answer is 400
+
+#### Scenario: Public key that is not base64
+
+- **WHEN** `linkPublicKey` is not valid base64
+- **THEN** the answer is 400
+
+#### Scenario: Value padded with white space
+
+- **WHEN** `linkPublicKey` or `linkProofHash` is base64 of 32 bytes with spaces before or after it
+- **THEN** the answer is 400
+
+#### Scenario: Empty sealed key
+
+- **WHEN** `linkPrivateKeyEnc` is empty
+- **THEN** the answer is 400
+
+#### Scenario: Sealed key at and over the limit
+
+- **WHEN** `linkPrivateKeyEnc` holds 4096 characters, and then 4097
+- **THEN** the first is stored and the second answers 400
+
+#### Scenario: Proof hash of another length
+
+- **WHEN** `linkProofHash` decodes to 31 or to 33 bytes, or is empty
+- **THEN** the answer is 400
+
+### Requirement: A link of a private item without a password is limited
+
+A link of a private item SHALL carry `passwordRequired:true`, unless it is a link to one file with an expiration date. A
+request that breaks the rule, at creation or at a change, MUST be refused with 403. The password MUST NOT reach the server: a
+request carrying `password` for such a link MUST be refused with 400.
+
+#### Scenario: File link with an expiration date
+
+- **WHEN** a link to one file with an expiration date and `passwordRequired:false` is set
+- **THEN** it is stored
+
+#### Scenario: Outside the rule
+
+- **WHEN** a link with `passwordRequired:false` is set on a folder or a room, or on a file without an expiration date
+- **THEN** the answer is 403
+
+#### Scenario: Expiration removed later
+
+- **WHEN** the expiration date of a file link with `passwordRequired:false` is removed
+- **THEN** the answer is 403 and the link keeps its date
+
+#### Scenario: Password sent
+
+- **WHEN** the request of a link of a private item carries `password`
+- **THEN** the answer is 400 and nothing is stored
+
+### Requirement: A link of a private item is served against its proof
+
+`applyExternalSharePassword` called with `proof` SHALL open the link session and answer `linkPrivateKeyEnc` only when
+SHA-256 of the 32 bytes it encodes equals `linkProofHash`. Without that session
+`getExternalShareData`, `getEncryptionAccess` and the file content MUST answer as for a link that requires a password,
+except to a signed-in member reading a link of the room itself, and `getExternalShareData` SHALL mark the link as private. Wrong proofs SHALL be blocked as wrong passwords.
+
+#### Scenario: Valid proof
+
+- **WHEN** a visitor sends the proof of a link that is neither revoked nor expired
+- **THEN** the answer carries `linkPrivateKeyEnc`, and the files the link covers are served as stored, without conversion
+
+#### Scenario: Missing or wrong proof
+
+- **WHEN** a request names the link without a proof, or with a wrong one
+- **THEN** the answer carries no sealed key, no wrap and no content
+
+#### Scenario: Visitor's page reads the link before the proof
+
+- **WHEN** `getExternalShareData` is called for a link of a private item without a link session
+- **THEN** the status is RequiredPassword, and the answer marks the link as private and carries `passwordRequired`
+
+#### Scenario: Proof sent as the base64 text
+
+- **WHEN** a visitor sends a proof whose base64 text, not the 32 bytes it encodes, hashes to `linkProofHash`
+- **THEN** the proof is wrong and no session opens
+
+#### Scenario: Too many wrong proofs
+
+- **WHEN** wrong proofs for one link keep coming from one address
+- **THEN** the answer is 403 until the block expires, as for wrong passwords
+
+#### Scenario: Link for DocSpace users only
+
+- **WHEN** a visitor who is not signed in sends a valid proof for a link of a private Virtual Data Room
+- **THEN** authentication as a DocSpace user is required first
+
+### Requirement: What a private item holds waits for the proof
+
+While `getExternalShareData` answers RequiredPassword for a link of a private item to a caller who is not a member of
+the room, the answer MUST carry none of `id`, `title`, `type`, `isRoom`, `entityId`, `entityTitle` and `entityType`, so
+that a bare token cannot probe the ids inside the room. A member SHALL keep them, and so SHALL the link session that the
+proof opens.
+
+#### Scenario: Before the proof
+
+- **WHEN** an anonymous visitor or a signed-in non-member reads a room link with `folderId` or `fileId`, or a file link,
+  without a link session
+- **THEN** the status is RequiredPassword and those fields are empty
+
+#### Scenario: A member before the proof
+
+- **WHEN** a member of the room reads a link of a file or a folder inside it without a link session
+- **THEN** the status is RequiredPassword, `isRoomMember` is true, and `id` and `type` name the item
+
+#### Scenario: After the proof
+
+- **WHEN** the visitor reads the link again with the session of a valid proof
+- **THEN** the status is Ok and the fields are there
+
+### Requirement: Wraps for a link are served to its visitor
+
+In a link session of a visitor who is not a member, signed in or not, `getEncryptionAccess` SHALL answer, for a file the
+link covers, the wrap made for the link and the public keys of the room's members, among them the member who made the
+wrap, and 403 for other files; a member's call keeps its answer. A covered file without a wrap SHALL get the link's entry with no wrap, so that the visitor's page can
+say it is not ready yet.
+
+#### Scenario: File with a wrap
+
+- **WHEN** a visitor in a link session asks for the keys of a file the link covers
+- **THEN** the answer carries the wrap made for the link and the public keys of the members, the author of the wrap among
+  them, and no member's private material
+
+#### Scenario: File without a wrap
+
+- **WHEN** a visitor asks for a covered file before any member wrapped its key for the link
+- **THEN** the answer holds the link's entry with no wrap
+
+#### Scenario: File outside the link
+
+- **WHEN** the visitor asks for a file of another folder of the room
+- **THEN** the answer is 403
+
+#### Scenario: Anonymous caller without a link session
+
+- **WHEN** a caller who is not signed in and has opened no link asks for the keys of a file of a private room
+- **THEN** the answer is 403, not 401, since the call is open without signing in, and it carries no key
+
+### Requirement: A visitor of a link reads only
+
+A visitor of a link of a private item SHALL get the read right on the items the link covers and no other: no upload, delete,
+move, copy into the room, rename, sharing or members. `openEditFile` SHALL answer the view mode, and a save callback for
+such a session MUST be refused as an unencrypted save is.
+
+#### Scenario: Opening a document
+
+- **WHEN** a visitor of a link opens an encrypted document, also asking for the edit mode
+- **THEN** the configuration is for viewing and keeps the public document address
+
+#### Scenario: Upload through a link
+
+- **WHEN** a visitor of a link starts an upload into the folder the link covers
+- **THEN** the answer is 403 for a signed-in visitor who is not a member, and 401 for a visitor who has not signed in,
+  as for every operation that changes data and is not open without signing in
+
+#### Scenario: Signed-in visitor without the session
+
+- **WHEN** a signed-in visitor who is not a member opens a covered file without the cookie of the link session
+- **THEN** the answer is 403
+
+### Requirement: The address of a link of a private item carries no secret
+
+The server SHALL build `shareLink` of a link of a private item, and its short address, without a fragment. It SHALL NOT
+shorten, store or pass to an external shortener an address a caller sends. The short address MUST redirect to the stored
+address with no fragment, so that the browser keeps the secret the creator's page appended after `#`. An unknown short
+address MUST redirect to the portal root with an empty fragment, so that the browser drops it.
+
+#### Scenario: Link with key material created
+
+- **WHEN** a manager sets a link with key material on a private file
+- **THEN** `shareLink` in the answer and in `getFileLinks` has no `#`, and the stored short address holds that same address
+
+#### Scenario: Short address opened
+
+- **WHEN** a visitor requests the short address of such a link
+- **THEN** the answer redirects to the stored address of the visitor's page, and its `Location` has no fragment
+
+#### Scenario: Unknown short address
+
+- **WHEN** a request names a short address that `short_links` does not hold, such as a mistyped or cut one
+- **THEN** the answer redirects to the portal root with `Location` ending in `/#`, and the secret appended by the sender
+  does not reach the portal's page
+
+### Requirement: A link of a private item opens the visitor's page
+
+`shareLink` of a link of a private item SHALL be the address of the visitor's page, `share/private?key=<key>` for a room
+or a file and `share/private?key=<key>&folder=<id>` for a folder, whatever the file type; the address of an ordinary
+link, its download address and the editor page MUST NOT be used for it. Ordinary links keep their addresses.
+
+#### Scenario: Link of a document
+
+- **WHEN** a manager sets a link with key material on an encrypted docx
+- **THEN** `shareLink` is `share/private?key=<key>`, and the short address redirects there, not to the editor
+
+#### Scenario: Link of a folder
+
+- **WHEN** a manager sets a link with key material on a folder of a private room
+- **THEN** `shareLink` is `share/private?key=<key>&folder=<id>` with the folder's id
+
+#### Scenario: Ordinary link
+
+- **WHEN** a link is set on an item outside private rooms
+- **THEN** its `shareLink` is the address it had before this change
+
+### Requirement: Managers see how many links a private item has
+
+An item of a private room SHALL report the number of its working external links (`externalLinksCount`) to the room owner
+and the room managers, and none to other members; a revoked or expired link is not counted. The link settings of such an item keep reporting no
+limit outside the link-setting path.
+
+#### Scenario: Item with two links
+
+- **WHEN** a room manager reads a file of a private room that has two working links and one revoked
+- **THEN** the file reports two links
+
+#### Scenario: Reader of the room
+
+- **WHEN** a reader of the room reads the same file
+- **THEN** the file reports no link count
+
+### Requirement: The page of a link visitor admits no third-party script
+
+The page that opens a link of a private item SHALL be served with a Content-Security-Policy whose script and connect sources
+are only the portal, its storage and its Document Server. The domains of the CSP settings, plugins, support chat and tag
+manager MUST NOT be in it. Every other page SHALL keep the portal's policy. `GET security/csp`
+SHALL return that value as `privateLinkHeader` beside `header`, and the proxy SHALL serve the page with it.
+
+#### Scenario: Portal with extra domains
+
+- **WHEN** the portal's CSP settings list a domain and `GET security/csp` is read
+- **THEN** `privateLinkHeader` does not list the domain, while `header`, the policy of every other page, lists it
+
+#### Scenario: The page itself
+
+- **WHEN** the portal's CSP settings list a domain and a visitor loads `share/private` through the proxy
+- **THEN** the page's policy does not list the domain, while another page of the portal lists it
+
+### Requirement: The secret of a link is wrapped for those who manage links
+
+The link operations SHALL accept `linkSecretWraps` for the room owner and room managers only, store them, and answer a wrap
+only to the user it was made for. The wraps of a user who stops managing links SHALL be deleted; the links stay.
+`getRoomLinks` SHALL name the managers who have no wrap of a link's secret.
+
+#### Scenario: Wrap read by its manager
+
+- **WHEN** a room manager reads the links of the room
+- **THEN** each link carries the wrap of its secret made for that manager and no other user's wrap
+
+#### Scenario: Wrap for somebody who does not manage links
+
+- **WHEN** `linkSecretWraps` names an Editor of the room or a non-member
+- **THEN** the answer is 400 and nothing is stored
+
+#### Scenario: Manager loses the role
+
+- **WHEN** a room manager is removed from the room or given a lower role
+- **THEN** the wraps made for that user are deleted and the links of the room keep working
+
+#### Scenario: New manager
+
+- **WHEN** a member becomes a room manager
+- **THEN** `getRoomLinks` names that member among the managers without a wrap until another manager adds one
+
+### Requirement: Replacing the password of a link of a private item
+
+A user who manages links SHALL replace `linkPrivateKeyEnc` and `linkProofHash` of a link, with `passwordRequired`. The link
+keeps its id, `linkPublicKey` and its wraps, and the earlier proof MUST be refused from then on. A request that changes
+`linkPublicKey` MUST be refused with 400.
+
+#### Scenario: Password replaced
+
+- **WHEN** a manager sends a new sealed key and proof hash for a link
+- **THEN** the earlier proof is answered as a wrong one and the new one opens the link session
+
+#### Scenario: Public key in the same request
+
+- **WHEN** the request carries another `linkPublicKey`
+- **THEN** the answer is 400 and nothing changes
+
+### Requirement: Revoking a link deletes its key material
+
+Revoking a link of a private item SHALL delete its `linkPrivateKeyEnc`, `linkProofHash`, the wraps made for it and the
+wraps of its secret, and end the sessions opened with it.
+
+#### Scenario: Link revoked
+
+- **WHEN** a room manager revokes a link and a visitor of it asks for a file key
+- **THEN** the store holds no material of the link and the visitor is answered as for an invalid link
+
+### Requirement: The portal switches external links of private rooms
+
+A portal setting, on by default, SHALL allow external links of private items; only the portal owner and DocSpace admins
+SHALL change it (`PUT files/settings/external/private`), and `getFilesSettings` SHALL report it as `privateRoomLinks`. While it is off, setting such a link MUST answer 403 and an existing
+one MUST be served as an invalid link; nothing is deleted.
+
+#### Scenario: Setting off
+
+- **WHEN** the setting is off and a room manager sets a link on a private item
+- **THEN** the answer is 403
+
+#### Scenario: Changed by somebody else
+
+- **WHEN** a room manager who is not a DocSpace admin changes the setting
+- **THEN** the answer is 403
+
+#### Scenario: Setting on again
+
+- **WHEN** the setting is turned on again
+- **THEN** the links stored before are served as they were
+
+### Requirement: Links of private items follow the app
+
+While the end-to-end encrypted rooms app (`e2e-rooms`) is off, setting an external link on a private item MUST answer 403
+and a link the item holds MUST be served as an invalid link. The links SHALL NOT be deleted and SHALL work again when the app
+is turned on.
+
+#### Scenario: App off and on
+
+- **WHEN** the app is turned off and a visitor sends a valid proof, and then the app is turned on
+- **THEN** the first answer is as for an invalid link and the link is served after
+
+### Requirement: No link in a private Virtual Data Room that restricts downloading
+
+While the room-wide restriction on downloading and copying is on in a private Virtual Data Room, setting an external link on
+an item of the room MUST answer 403, and a link the room holds MUST be served as an invalid link. The links SHALL NOT be
+deleted and SHALL work again when the restriction is turned off.
+
+#### Scenario: Link requested with the restriction on
+
+- **WHEN** a room manager sets a link on a file of such a room
+- **THEN** the answer is 403
+
+#### Scenario: Restriction turned on and off
+
+- **WHEN** the restriction is turned on in a room that holds a link, and then off
+- **THEN** the link is served as invalid while it is on and is served again after
+
+### Requirement: Links of an archived private room are not served
+
+Setting an external link on an archived private room, or on an item of one, MUST answer 403, and a link the room held MUST be
+served as an invalid link while it is archived. The links SHALL NOT be deleted and SHALL work again when the room is
+restored.
+
+#### Scenario: Visitor of a link of an archived room
+
+- **WHEN** a visitor sends a valid proof for a link of a room that has since been archived
+- **THEN** the answer is as for an invalid link
+
+#### Scenario: Room restored
+
+- **WHEN** the room is restored
+- **THEN** the link is served again
+
+### Requirement: Links of private items are audited
+
+Creating, changing, revoking and opening a link of a private item SHALL be recorded in the audit trail, the room named as
+"Titles in the audit trail" states. An opening (`PrivateLinkOpened`) is recorded once per link session, not per file read.
+
+#### Scenario: Created and opened
+
+- **WHEN** a manager creates a link and a visitor opens it with a valid proof
+- **THEN** both events are on record and neither names the room by its title

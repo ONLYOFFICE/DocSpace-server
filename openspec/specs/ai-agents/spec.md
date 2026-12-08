@@ -517,6 +517,11 @@ project (403) and a `profileId` naming a catalogue profile that can chat (missin
 400, the project keeping its model), replace the previous choice, be audited and pushed to clients. An
 Instructions room or an unknown id answers 404 on either route.
 
+#### Scenario: Same model again
+
+- **WHEN** the owner of the project sets the profile the project already runs on
+- **THEN** the system answers 200, and nothing is audited, pushed to clients or raised as `agent.updated`
+
 #### Scenario: Image profile refused
 
 - **WHEN** the owner of the project sets an image-only profile on a project that runs on a chat profile
@@ -2349,9 +2354,9 @@ by `UsedSpace` SHALL order projects by title.
 - **WHEN** a member uploads a file into a project, and another member and the project's owner each call `getRoomInfo`
 - **THEN** `usedSpace` is positive for the owner and null for the member
 
-#### Scenario: Used space in a room webhook
+#### Scenario: Used space in an agent webhook
 
-- **WHEN** the owner and a Content creator of a project each subscribe to `room.updated`, and the owner renames the project
+- **WHEN** the owner and a Content creator of a project each subscribe to every event, which includes `agent.updated`, and the owner renames the project
 - **THEN** the owner's payload carries `usedSpace` and the Content creator's does not
 
 #### Scenario: Sorting by used space
@@ -2783,6 +2788,56 @@ an AI project included, SHALL NOT carry the field.
 
 - **WHEN** a room is linked to two projects, the owner of the first unlinks it with `unlinkProjectSources`, and the second project is then deleted with `deleteRoom`
 - **THEN** `getRoomInfo` of the room carries `linkedProjectsCount` 1 after the unlink and 0 after the deletion has completed
+
+### Requirement: Model and linked rooms of an AI project
+
+An AI project SHALL carry `aiSummary` in `getRoomsFolder`, `getRootFolders`, `getRoomInfo`, `createRoom`, `updateRoom`
+and the `current` of `getFolderByFolderId`: `model`, its own chat model, null when it has none or, while the models
+can be read, its profile is gone; `skillSets` and `knowledgeBases`, every linked Instructions or Knowledge room, by
+title, then id. A room of another type SHALL NOT carry the field.
+
+#### Scenario: Model and linked rooms in the list
+
+- **WHEN** the owner links the Instructions rooms "Beta skills" and "alpha skills" to a project, chooses its model with `setProjectModel` and lists the section with `getRoomsFolder` and `searchArea=AiHub`
+- **THEN** the project carries the profile's `profileId` and `name`, `skillSets` "alpha skills" then "Beta skills", and an empty `knowledgeBases`
+
+#### Scenario: Linked rooms with one title
+
+- **WHEN** a project is linked to two Instructions rooms with the same title
+- **THEN** `skillSets` lists them by id
+
+#### Scenario: Project without a model and links
+
+- **WHEN** the owner lists the section with a project that has no model of its own and no linked room
+- **THEN** the project carries a null `model` and empty `skillSets` and `knowledgeBases`
+
+#### Scenario: Gateway that does not answer
+
+- **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
+- **THEN** a project with a model of its own carries its `profileId` with a null `name`
+
+### Requirement: Indexing state of a Knowledge room
+
+A Knowledge room SHALL carry `vectorizationStatus` in `getRoomsFolder` and `getRoomInfo`, taken over its files:
+`Failed` when the indexing of one failed, otherwise `InProgress` while one is indexed, otherwise `Completed`; null
+when no file is queued for indexing. A file taken out of the index SHALL NOT count. Another room type SHALL NOT
+carry the field. `update-folder` SHALL be sent for the room when `aiVectorizationStartTask` queues its files and
+when the indexing of one of them ends.
+
+#### Scenario: One file failed
+
+- **WHEN** a Knowledge room holds a file indexed, one being indexed and one whose indexing failed
+- **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`
+
+#### Scenario: Room without a queued file
+
+- **WHEN** no file of a Knowledge room is queued for indexing
+- **THEN** the room carries no `vectorizationStatus`
+
+#### Scenario: Indexing of an uploaded file ends
+
+- **WHEN** the owner watches the AI rooms section and uploads a file into a Knowledge room
+- **THEN** the owner receives `update-folder` for the room once the file's indexing ends
 
 ### Requirement: Listing the projects that use a room
 

@@ -614,7 +614,7 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
     <value>Forma dəyişdirildi. Bu qaralama köhnəlmişdir və göndərilə bilməz.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Bu əməliyyat yalnız şəxsi otaqda mövcuddur</value>
+    <value>Bu əməliyyat yalnız şifrələnmiş otaqda mövcuddur</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Söhbət çıxışları</value>
@@ -656,6 +656,6 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
     <value>Bu portala qoşulmuş sənəd serveri şifrələnmiş fayllarla işləyə bilmir</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Özəl otaq üçüncü tərəf yaddaşında yaradıla bilməz</value>
+    <value>Şifrələnmiş otaq üçüncü tərəf yaddaşında yaradıla bilməz</value>
   </data>
 </root>

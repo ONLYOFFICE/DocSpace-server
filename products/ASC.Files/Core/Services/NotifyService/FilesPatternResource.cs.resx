@@ -316,6 +316,6 @@ $__AuthorName odstranil agenta AI: $RoomTitle</value>
     <value>Soukromá složka</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Soukromá místnost</value>
+    <value>Šifrovaná místnost</value>
   </data>
 </root>

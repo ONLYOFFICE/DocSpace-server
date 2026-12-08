@@ -316,6 +316,6 @@ $__AuthorName heeft de AI-agent verwijderd: $RoomTitle</value>
     <value>Privémap</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privékamer</value>
+    <value>Versleutelde kamer</value>
   </data>
 </root>

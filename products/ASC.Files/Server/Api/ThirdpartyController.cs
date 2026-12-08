@@ -281,7 +281,8 @@ public class ThirdpartyController(
     /// account, a title that is empty after the call removes invalid characters also returns 403. If no account has the
     /// `providerId`, the call returns 404. To create a room on the account, use
     /// `POST api/2.0/files/rooms/thirdparty/{id}`. To connect backup storage, use
-    /// `POST api/2.0/files/thirdparty/backup`.
+    /// `POST api/2.0/files/thirdparty/backup`. If the service does not answer the check of the credentials, the call
+    /// returns 502 and saves nothing.
     /// </remarks>
     /// <summary>Connect a third-party account</summary>
     /// <path>api/2.0/files/thirdparty</path>
@@ -291,6 +292,7 @@ public class ThirdpartyController(
     [SwaggerResponse(400, "The request body cannot be read or has no `customerTitle` or `providerKey`, `providerId` is neither a number nor a numeric string, or, for a new account, `providerKey` names no known storage service, the `token` or `password` the service needs is missing, or `url` is missing or is not an HTTP address for a service that needs it")]
     [SwaggerResponse(403, "The caller cannot create rooms, the portal-wide third-party switch is off or no storage service is enabled, the title of a new account is empty once invalid characters are removed, the service rejects the credentials, or `providerId` names an account connected by another member")]
     [SwaggerResponse(404, "`providerId` names no third-party account on the portal")]
+    [SwaggerResponse(502, "The storage service did not answer when the credentials were checked; nothing is saved")]
     [HttpPost("thirdparty")]
     public async Task<FolderDto<string>> SaveThirdParty(ThirdPartyRequestDto inDto)
     {
@@ -320,7 +322,8 @@ public class ThirdpartyController(
     /// `token` or `password` also returns 400. The call returns 403 if third-party storage is turned off or the service
     /// rejects the credentials. While no backup account exists, a title that is empty after the call removes invalid
     /// characters also returns 403. The list of `GET api/2.0/files/thirdparty` does not have this account. To read it,
-    /// use `GET api/2.0/files/thirdparty/backup`. To remove it, use `DELETE api/2.0/files/thirdparty/{providerId}`.
+    /// use `GET api/2.0/files/thirdparty/backup`. To remove it, use `DELETE api/2.0/files/thirdparty/{providerId}`. If
+    /// the service does not answer the check of the credentials, the call returns 502 and saves nothing.
     /// </remarks>
     /// <summary>Connect the third-party backup storage</summary>
     /// <path>api/2.0/files/thirdparty/backup</path>
@@ -329,6 +332,7 @@ public class ThirdpartyController(
     [SwaggerResponse(200, "The root folder of the backup storage account", typeof(FolderDto<string>))]
     [SwaggerResponse(400, "The request body cannot be read, `providerKey` names no known storage service, `url` is missing or is not an HTTP address for a service that needs it, or, while no backup account is connected yet, the `token` or `password` the service needs is missing")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, the portal-wide third-party switch is off or no storage service is enabled, the service rejects the credentials, or, while no backup account is connected yet, the title is empty once invalid characters are removed")]
+    [SwaggerResponse(502, "The storage service did not answer when the credentials were checked; nothing is saved")]
     [HttpPost("thirdparty/backup")]
     public async Task<FolderDto<string>> SaveThirdPartyBackup(ThirdPartyBackupRequestDto inDto)
     {

@@ -41,7 +41,6 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class TariffServiceProductPriceTests
 {
-    private const string PartnerId = "partner-1";
     private const int StripePaymentSystemId = 9;
     private const int AccountingPaymentSystemId = 11;
 
@@ -55,12 +54,12 @@ public class TariffServiceProductPriceTests
                 ? TransportFault()
                 : Reply(HttpStatusCode.OK, ServicesPage(("backup", 10m))));
 
-        var first = await service.GetProductPriceInfoAsync(PartnerId, true, ["1011", "backup"]);
+        var first = await service.GetProductPriceInfoAsync(true, ["1011", "backup"]);
 
         first["1011"].Should().Equal(Usd(20m));
         first["backup"].Should().BeEmpty();
 
-        var second = await service.GetProductPriceInfoAsync(PartnerId, true, ["1011", "backup"]);
+        var second = await service.GetProductPriceInfoAsync(true, ["1011", "backup"]);
 
         second["1011"].Should().Equal(Usd(20m));
         second["backup"].Should().Equal(Usd(10m));
@@ -76,8 +75,8 @@ public class TariffServiceProductPriceTests
             _ => Reply(HttpStatusCode.OK, Prices(StripePaymentSystemId, ("1001", 30m), ("1002", 40m))),
             NotExpected);
 
-        await service.GetProductPriceInfoAsync(PartnerId, false, ["1001"]);
-        var prices = await service.GetProductPriceInfoAsync(PartnerId, false, ["1001", "1002"]);
+        await service.GetProductPriceInfoAsync(false, ["1001"]);
+        var prices = await service.GetProductPriceInfoAsync(false, ["1001", "1002"]);
 
         prices["1001"].Should().Equal(Usd(30m));
         prices["1002"].Should().Equal(Usd(40m));
@@ -97,9 +96,9 @@ public class TariffServiceProductPriceTests
                 : Reply(HttpStatusCode.OK, Prices(StripePaymentSystemId, ("1001", 30m), ("1002", 40m))),
             NotExpected);
 
-        await service.GetProductPriceInfoAsync(PartnerId, false, ["1001"]);
-        var failed = await service.GetProductPriceInfoAsync(PartnerId, false, ["1001", "1002"]);
-        var recovered = await service.GetProductPriceInfoAsync(PartnerId, false, ["1001", "1002"]);
+        await service.GetProductPriceInfoAsync(false, ["1001"]);
+        var failed = await service.GetProductPriceInfoAsync(false, ["1001", "1002"]);
+        var recovered = await service.GetProductPriceInfoAsync(false, ["1001", "1002"]);
 
         failed["1001"].Should().Equal(Usd(30m));
         failed["1002"].Should().BeEmpty();
@@ -116,8 +115,8 @@ public class TariffServiceProductPriceTests
             _ => Reply(HttpStatusCode.OK, Prices(AccountingPaymentSystemId)),
             NotExpected);
 
-        var first = await service.GetProductPriceInfoAsync(PartnerId, true, ["1099"]);
-        var second = await service.GetProductPriceInfoAsync(PartnerId, true, ["1099"]);
+        var first = await service.GetProductPriceInfoAsync(true, ["1099"]);
+        var second = await service.GetProductPriceInfoAsync(true, ["1099"]);
 
         first["1099"].Should().BeEmpty();
         second["1099"].Should().BeEmpty();

@@ -74,6 +74,35 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task OpenCustomerSession_WithAParticipant_PostsTheNameSoItsLimitsAreChecked()
+    {
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"sessionId":42,"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10, "3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+
+        handler.LastMethod.Should().Be(HttpMethod.Post);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/session/open");
+
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        body.RootElement.GetProperty("customerName").GetString().Should().Be("portal-1");
+        body.RootElement.GetProperty("customerParticipantName").GetString().Should().Be("3f2504e0-4f89-11d3-9a0c-0305e82c3301");
+    }
+
+    [Fact]
+    public async Task OpenCustomerSession_WithoutAParticipant_OmitsTheName()
+    {
+        // A scheduled backup has no user; an absent field is "no participant".
+        var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            """{"sessionId":42,"reservedAmount":1.5,"currency":"USD","expire":"2026-11-27T12:00:00Z"}"""));
+
+        await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        body.RootElement.TryGetProperty("customerParticipantName", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CloseCustomerSession_PostsToSessionClosePathWithTheIdInIt()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.NoContent, ""));
@@ -284,6 +313,78 @@ public class AccountingClientTests
         await act.Should().ThrowExactlyAsync<AccountingCustomerNotFoundException>();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task CustomerNotFoundCode_ThrowsAccountingCustomerNotFoundException(HttpStatusCode status)
+    {
+        // The detail does not start with "Customer", so only the code can say that the customer is missing.
+        var (client, _) = CreateAccountingClient(_ => Reply(status,
+            """{"title":"Error","detail":"The account of session '5' is gone","code":"customer_not_found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        await act.Should().ThrowExactlyAsync<AccountingCustomerNotFoundException>();
+    }
+
+    [Fact]
+    public async Task BadRequestWithServiceNotFoundCode_ThrowsAccountingServiceNotFoundException()
+    {
+        // A service that is a draft or rejected in the accounting service. The portal still has a customer: taking it
+        // for a missing one would make a scheduled backup drop the schedule.
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"title":"Bad request","status":400,"detail":"Service account 'backup' not found","code":"service_not_found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingServiceNotFoundException>())
+            .Which.Message.Should().Be("The service is not available: Service account 'backup' not found");
+    }
+
+    [Fact]
+    public async Task BadRequestWithServiceNotFoundCodeAndNoReason_DoesNotShowTheBody()
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"status":400,"instance":"/customer/portal-1/session","code":"service_not_found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingServiceNotFoundException>())
+            .Which.Message.Should().Be("The service is not available");
+    }
+
+    [Theory]
+    [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found"}""")]
+    [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found","code":"bad_request"}""")]
+    public async Task BadRequestOfAServiceWithoutTheServiceCode_IsAPlainFailure(string body)
+    {
+        // Without the code the answer is neither a missing customer nor a service known to be unavailable.
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest, body));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        var failure = (await act.Should().ThrowExactlyAsync<AccountingException>()).Which;
+
+        failure.Message.Should().Contain("Service account 'backup' not found");
+        failure.RequestRefused.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task StatusOtherThanBadRequest_IsNotARefusedRequest(HttpStatusCode status)
+    {
+        // Only a 400 says the request itself is refused; a 408 or a 429 may pass on the next try.
+        var (client, _) = CreateAccountingClient(_ => Reply(status, "{}"));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingException>())
+            .Which.RequestRefused.Should().BeFalse();
+    }
+
     [Fact]
     public async Task OtherErrorResponse_ThrowsAccountingExceptionWithStatusAndBody()
     {
@@ -293,6 +394,36 @@ public class AccountingClientTests
 
         (await act.Should().ThrowExactlyAsync<AccountingException>())
             .Which.Message.Should().Contain("InternalServerError").And.Contain("boom");
+    }
+
+    /// <summary>
+    /// A server error is a failure of the accounting service, which the API reports as 502; any other status that no
+    /// subclass maps answers a request of ours and stays a plain failure, 500.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    public async Task OtherErrorResponse_IsAServiceFailureOnlyForServerErrors(HttpStatusCode status, bool serviceFailed)
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(status, "boom"));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingException>())
+            .Which.ServiceFailed.Should().Be(serviceFailed);
+    }
+
+    [Fact]
+    public async Task TransportFailure_IsAServiceFailure()
+    {
+        var (client, _) = CreateAccountingClient(HttpStub.Unreachable());
+
+        var act = async () => await client.GetAllCurrenciesAsync();
+
+        (await act.Should().ThrowExactlyAsync<AccountingException>())
+            .Which.ServiceFailed.Should().BeTrue();
     }
 
     [Fact]
@@ -326,16 +457,16 @@ public class AccountingClientTests
     }
 
     [Fact]
-    public async Task GetRequest_BadRequestThatNamesNothingMissing_IsRetried()
+    public async Task GetRequest_BadRequest_IsNotRetried()
     {
-        // Only a 400 that says "not found" is definitive; any other 400 of a GET is asked again.
+        // A 400 is an answer about the request, whatever it names: asking again cannot change it.
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
             """{"title":"Bad request","status":400,"detail":"The request is not valid"}"""));
 
         var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<AccountingException>();
-        handler.CallCount.Should().Be(3);
+        handler.CallCount.Should().Be(1);
     }
 
     [Theory]

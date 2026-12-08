@@ -272,7 +272,8 @@ public class FileConverter(
     TempStream tempStream,
     IHttpContextAccessor httpContextAccessor,
     WebhookManager webhookManager,
-    NotifyClient notifyClient)
+    NotifyClient notifyClient,
+    ILogger<FileConverter> logger)
 {
     public bool EnableAsUploaded => fileUtility.ExtsMustConvert.Count > 0 && !string.IsNullOrEmpty(filesLinkUtility.DocServiceConverterUrl);
 
@@ -360,14 +361,10 @@ public class FileConverter(
         request.RequestUri = new Uri(convertUri);
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
-        var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-        }
+        var response = await SendToDocServiceAsync(httpClient, request);
 
-        return await ResponseStream.FromMessageAsync(response);
+        return await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
     }
 
     public async Task<FileOperationResult> ExecSynchronouslyAsync<T>(File<T> file, bool updateIfExist, string outputType)
@@ -550,39 +547,12 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
-        try
-        {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+        newFile.ContentLength = convertedFileStream.Length;
+        newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
 
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-            newFile.ContentLength = convertedFileStream.Length;
-            newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
-
-            if (!isNewFile)
-            {
-                await socketManager.UpdateFileAsync(newFile);
-            }
-            else
-            {
-                await socketManager.CreateFileAsync(newFile);
-            }
-        }
-        catch (HttpRequestException e)
-        {
-            var errorString = $"HttpRequestException: {e.StatusCode}";
-
-            if (e.StatusCode != HttpStatusCode.NotFound)
-            {
-                errorString += $" Error {e.Message}";
-            }
-
-            throw new Exception(errorString);
-        }
+        await NotifyConvertedFileAsync(newFile, isNewFile);
 
         await filesMessageService.SendAsync(MessageAction.FileConverted, newFile, MessageInitiator.DocsService, newFile.Title);
 
@@ -668,32 +638,45 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+
+        return await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+    }
+
+    /// <summary>
+    /// Fetches the converted copy from the address the document service gave. A failed send, an answer with an error
+    /// and a body that breaks off were plain exceptions, a 500; they are failures of the document service, a 502, as
+    /// for the conversion itself. Only these steps are: the save of the copy, its audit and its marks keep their own
+    /// statuses. No token is passed, so a cancelled send is the client's timeout. The message of the failure names the
+    /// internal address of the document service: it stays inside.
+    /// </summary>
+    private static async Task<HttpResponseMessage> SendToDocServiceAsync(HttpClient httpClient, HttpRequestMessage request)
+    {
+        HttpResponseMessage response;
         try
         {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-
-            newFile = await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            var errorString = $"HttpRequestException: {e.StatusCode}";
-
-            if (e.StatusCode != HttpStatusCode.NotFound)
-            {
-                errorString += $" Error {e.Message}";
-            }
-
-            throw new Exception(errorString);
+            throw DocServiceReadFailed(e);
         }
 
-        return newFile;
+        if (!response.IsSuccessStatusCode)
+        {
+            var statusCode = response.StatusCode;
+            response.Dispose();
+
+            throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {statusCode}");
+        }
+
+        return response;
+    }
+
+    private static CustomHttpException DocServiceReadFailed(Exception e)
+    {
+        return new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
     }
 
     /// <summary>
@@ -714,14 +697,7 @@ public class FileConverter(
         newFile.ContentLength = convertedFileStream.Length;
         newFile = await daoFactory.GetFileDao<T>().SaveFileAsync(newFile, convertedFileStream);
 
-        if (!isNewFile)
-        {
-            await socketManager.UpdateFileAsync(newFile);
-        }
-        else
-        {
-            await socketManager.CreateFileAsync(newFile);
-        }
+        await NotifyConvertedFileAsync(newFile, isNewFile);
 
         if (headers != null)
         {
@@ -735,6 +711,29 @@ public class FileConverter(
         await fileMarker.MarkAsNewAsync(newFile);
 
         return newFile;
+    }
+
+    /// <summary>
+    /// Tells the open clients about a converted file that is saved. Best effort: a failure of the socket service once
+    /// the file is stored used to fail the conversion as well; it is logged instead.
+    /// </summary>
+    private async Task NotifyConvertedFileAsync<T>(File<T> newFile, bool isNewFile)
+    {
+        try
+        {
+            if (!isNewFile)
+            {
+                await socketManager.UpdateFileAsync(newFile);
+            }
+            else
+            {
+                await socketManager.CreateFileAsync(newFile);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningConvertedFileNotice($"{newFile.Id}", e);
+        }
     }
 
     /// <summary>

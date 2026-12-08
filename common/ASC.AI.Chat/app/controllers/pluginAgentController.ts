@@ -31,11 +31,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // GET plugin-agent: whether the caller can have a plugin built in the chat, which is what a
-// client asks before it offers that (the button on the plugins page of the settings). The
-// answer is the offer of the chat's plugin tools itself (`pluginAgentAvailable`): a sandbox
-// named by the installation, the plugin skill, and a caller who is the owner or a DocSpace
-// admin. It names no reason: an installation without a plugin agent and a caller who may not
-// use one answer alike.
+// client asks before it offers that (the button on the Plugin SDK page of the Developer Tools).
+// The answer is the offer of the chat's plugin tools itself (`pluginAgentAvailable`): a sandbox
+// named by the installation, the plugin skill, plugins and their upload switched on, and a caller
+// who is the owner or a DocSpace admin, who installs for the portal, or any other member but a
+// Guest where the installation switches personal plugins on too and the portal does not limit the
+// developer tools to admins, who installs for themselves. It names no reason: an installation
+// without a plugin agent and a caller who may not use one answer alike.
 
 import { asyncHandler } from "./_helpers.js";
 import { assertAiAccess } from "./aiAccess.js";

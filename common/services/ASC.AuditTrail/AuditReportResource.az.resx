@@ -154,7 +154,7 @@
     <value>Agentin adı dəyişdirildi: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agentlər</value>
+    <value>Süni İntellekt-Çat</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AI provayderi yaradıldı: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Qovluqlar [{0}]. Oxunmuş kimi işarələndi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} yaradıldı</value>
+    <value>Şifrələmə açarı {0} yaradıldı</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} silindi</value>
+    <value>Şifrələmə açarı {0} silindi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Şəxsi otaq şifrələmə açarı {0} yeniləndi</value>
+    <value>Şifrələmə açarı {0} yeniləndi</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Şübhəli giriş aşkarlandı: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Tətbiq deaktiv edildi: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>{0} Sİ layihəsinə bağlanan otaqlar: [{1}]</value>
+    <value>{0} AI agentinə bağlanan bacarıq dəstləri və bilik bazaları: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>{0} Sİ layihəsindən ayrılan otaqlar: [{1}]</value>
+    <value>{0} AI agentindən ayrılan bacarıq dəstləri və bilik bazaları: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>{0} Sİ layihəsinin AI modeli {1} olaraq dəyişdirildi</value>
+    <value>{0} AI agentinin AI modeli {1} olaraq dəyişdirildi</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Bilik bazası kopyalandı: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Bilik bazası yaradıldı</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Bilik bazası silindi</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Bilik bazasının adı dəyişdirildi: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Bacarıq dəsti kopyalandı: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Bacarıq dəsti yaradıldı</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Bacarıq dəsti silindi</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Bacarıq dəstinin adı dəyişdirildi: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook çatdırılması yenidən cəhd edildi: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>{0} üçün fayl açarları verildi: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Şəxsi otaq</value>
+    <value>Şifrələnmiş otaq</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} otağındakı fayl açarları ləğv edildi: {1}</value>
