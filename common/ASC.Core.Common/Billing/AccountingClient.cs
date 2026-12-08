@@ -2137,7 +2137,8 @@ public static class AccountingHttpClientExtension
         // A server error is a failure of the accounting service itself; any other status answers a request of ours.
         return new AccountingException($"Accounting request failed with status code {response.StatusCode} {content}")
         {
-            ServiceFailed = (int)response.StatusCode >= 500
+            ServiceFailed = (int)response.StatusCode >= 500,
+            RequestRefused = response.StatusCode == HttpStatusCode.BadRequest
         };
     }
 
@@ -2261,6 +2262,12 @@ public class AccountingException : Exception
     /// side of the accounting service, not of the request, and the API reports it as 502. False for every other failure.
     /// </summary>
     public bool ServiceFailed { get; init; }
+
+    /// <summary>
+    /// The service answered 400 and the answer names neither a missing customer nor another known reason: it refuses
+    /// the request as it was sent. False for every other failure, a 408 or a 429 among them.
+    /// </summary>
+    public bool RequestRefused { get; init; }
 }
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);

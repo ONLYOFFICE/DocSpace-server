@@ -41,10 +41,10 @@ public enum ScheduledBackupFailure
     /// <summary>The portal may not make the backup: the schedule is deleted and its admins get the failure letter.</summary>
     Remove,
 
-    /// <summary>The accounting service refused the request itself: this run is skipped, the schedule is kept.</summary>
+    /// <summary>The accounting service does not sell the service or answered 400: this run is skipped, the schedule is kept.</summary>
     Skip,
 
-    /// <summary>Anything else, a service that did not answer among it: the schedule stays due for the next pass.</summary>
+    /// <summary>Anything else, a service that did not answer, a 408 or a 429 among it: the schedule stays due for the next pass.</summary>
     TryNextPass
 }
 
@@ -58,11 +58,13 @@ public static class BackupSchedulerRetry
     {
         return exception switch
         {
+            // A spending limit of the portal refuses the charge as a missing payment does.
             TenantQuotaException or BillingException or AccountingPaymentRequiredException or AccountingCustomerNotFoundException
+                or AccountingServiceLimitExceededException
                 => ScheduledBackupFailure.Remove,
-            // An answer to the request, not a failure of the service: the service is not sold, or the request is
-            // refused for a reason the next minutes do not change. Left due, the schedule would be tried on every pass.
-            AccountingException { ServiceFailed: false } => ScheduledBackupFailure.Skip,
+            // The service is not sold, or the request is refused as it was sent. Left due, the schedule would be
+            // tried on every pass.
+            AccountingServiceNotFoundException or AccountingException { RequestRefused: true } => ScheduledBackupFailure.Skip,
             _ => ScheduledBackupFailure.TryNextPass
         };
     }
@@ -74,7 +76,7 @@ public static class BackupSchedulerRetry
             MaxRetryAttempts = 3,
             Delay = TimeSpan.FromSeconds(1),
             BackoffType = DelayBackoffType.Exponential,
-            // A request the accounting service refused stays refused for the next seconds too.
+            // A run to skip is not tried again within the pass either.
             ShouldHandle = new PredicateBuilder<Session>()
                 .Handle<Exception>(exception => OutcomeOf(exception) != ScheduledBackupFailure.Skip)
                 .HandleResult(result => result == null)

@@ -363,8 +363,26 @@ public class AccountingClientTests
 
         var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
 
+        var failure = (await act.Should().ThrowExactlyAsync<AccountingException>()).Which;
+
+        failure.Message.Should().Contain("Service account 'backup' not found");
+        failure.RequestRefused.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task StatusOtherThanBadRequest_IsNotARefusedRequest(HttpStatusCode status)
+    {
+        // Only a 400 says the request itself is refused; a 408 or a 429 may pass on the next try.
+        var (client, _) = CreateAccountingClient(_ => Reply(status, "{}"));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
         (await act.Should().ThrowExactlyAsync<AccountingException>())
-            .Which.Message.Should().Contain("Service account 'backup' not found");
+            .Which.RequestRefused.Should().BeFalse();
     }
 
     [Fact]

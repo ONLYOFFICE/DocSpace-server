@@ -630,12 +630,17 @@ the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed 
 
 #### Scenario: Paid session refused for another reason of the request
 
-- **WHEN** the scheduler needs a paid session and the billing service refuses the request with an answer that is neither a missing payment, a missing customer nor a server error
+- **WHEN** the scheduler needs a paid session and the billing service answers 400 without naming a missing customer or a service that is not sold
 - **THEN** the run is skipped as for a service that is not sold, so the schedule is not tried again on every pass
+
+#### Scenario: Paid session refused by a spending limit
+
+- **WHEN** the scheduler needs a paid session and a spending limit of the portal refuses the charge
+- **THEN** the schedule is deleted and the DocSpace admins get the "scheduled backup failed" letter with the reason, as when the wallet cannot pay
 
 #### Scenario: Billing service does not answer
 
-- **WHEN** the scheduler needs a paid session and the billing service does not answer or answers with a server error
+- **WHEN** the scheduler needs a paid session and the billing service does not answer, or answers with a server error, a 408, a 429 or another status no scenario above names
 - **THEN** `lastBackupTime` is not updated and the schedule is tried again on the next pass
 
 #### Scenario: Grace period of a delayed payment method

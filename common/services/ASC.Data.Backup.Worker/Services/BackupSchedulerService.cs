@@ -169,9 +169,8 @@ public sealed class BackupSchedulerService(
             }
             catch (Exception ex) when (BackupSchedulerRetry.OutcomeOf(ex) == ScheduledBackupFailure.Skip)
             {
-                // The accounting service refused the paid session for a reason other than the payment: the backup
-                // service is not sold, or the request itself is refused. The schedule is kept and this run is
-                // skipped: the next one is tried at its own time.
+                // The accounting service does not sell the backup service, or answered 400 to the request of a paid
+                // session. The schedule is kept and this run is skipped: the next one is tried at its own time.
                 logger.WarningBackupRunSkipped(schedule.TenantId, ex);
 
                 try

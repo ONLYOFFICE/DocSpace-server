@@ -64,7 +64,7 @@ public class BackupSchedulerRetryTests
         ValueTask<Session> Reserve(CancellationToken _)
         {
             calls++;
-            throw new AccountingException("Accounting request failed with status code BadRequest");
+            throw new AccountingException("Accounting request failed with status code BadRequest") { RequestRefused = true };
         }
 
         var act = async () => await CreatePipeline().ExecuteAsync(Reserve, TestContext.Current.CancellationToken);
@@ -96,9 +96,14 @@ public class BackupSchedulerRetryTests
         { new BillingException("The option is not allowed"), ScheduledBackupFailure.Remove },
         { new AccountingPaymentRequiredException(), ScheduledBackupFailure.Remove },
         { new AccountingCustomerNotFoundException(), ScheduledBackupFailure.Remove },
+        { new AccountingServiceLimitExceededException("Service limit exceeded for customer"), ScheduledBackupFailure.Remove },
         { new AccountingServiceNotFoundException(), ScheduledBackupFailure.Skip },
         // A 400 "not found" without the code of a missing customer or of a service that is not sold.
-        { new AccountingException("Accounting request failed with status code BadRequest"), ScheduledBackupFailure.Skip },
+        { new AccountingException("Accounting request failed with status code BadRequest") { RequestRefused = true }, ScheduledBackupFailure.Skip },
+        // A 401, a 408 or a 429: an answer, but not one that refuses the request for good.
+        { new AccountingException("Accounting request failed with status code TooManyRequests"), ScheduledBackupFailure.TryNextPass },
+        { new AccountingNotFoundException(), ScheduledBackupFailure.TryNextPass },
+        { new AccountingNotConfiguredException(), ScheduledBackupFailure.TryNextPass },
         { new AccountingException("The accounting service did not answer") { ServiceFailed = true }, ScheduledBackupFailure.TryNextPass },
         { new InvalidOperationException("The lock could not be taken"), ScheduledBackupFailure.TryNextPass }
     };
