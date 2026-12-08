@@ -118,16 +118,16 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="ActionAgentCreated" xml:space="preserve">
-    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; δημιούργησε έναν νέο εκπρόσωπο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; δημιούργησε έναν νέο AI πράκτορα: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentRemoved" xml:space="preserve">
-    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; διέγραψε τον εκπρόσωπο: &lt;b&gt;{1}&lt;/b&gt;</value>
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; διέγραψε τον AI πράκτορα: &lt;b&gt;{1}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentRenamed" xml:space="preserve">
-    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; μετονόμασε τον εκπρόσωπο: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; μετονόμασε τον AI πράκτορα: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentUpdateAccessForUser" xml:space="preserve">
-    <value>Στον/Στην &lt;b&gt;{0}&lt;/b&gt; ανατέθηκε ο ρόλος του &lt;b&gt;{1}&lt;/b&gt; στον εκπρόσωπο: &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
+    <value>Στον/Στην &lt;b&gt;{0}&lt;/b&gt; ανατέθηκε ο ρόλος του &lt;b&gt;{1}&lt;/b&gt; στον AI πράκτορα: &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
   </data>
   <data name="ActionFileCreated" xml:space="preserve">
     <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; δημιούργησε ένα νέο έγγραφο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; στο δωμάτιο: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
@@ -139,7 +139,7 @@
     <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; μεταφόρτωσε ένα νέο έγγραφο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; στο δωμάτιο: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
   <data name="ActionFileUploadedToAgentKnowledge" xml:space="preserve">
-    <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; ανέβασε ένα νέο έγγραφο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; στη βάση γνώσεων του παράγοντα τεχνητής νοημοσύνης: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
+    <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; ανέβασε ένα νέο έγγραφο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; στη βάση γνώσεων του AI πράκτορα: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
   <data name="ActionNewComment" xml:space="preserve">
     <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; πρόσθεσε ένα νέο σχόλιο στην έκδοση του εγγράφου: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; στο δωμάτιο: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
@@ -160,7 +160,7 @@
     <value>Στον χρήστη &lt;b&gt;{0}&lt;/b&gt; ανατέθηκε ο ρόλος &lt;b&gt;{1}&lt;/b&gt; στο δωμάτιο: &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
   </data>
   <data name="ActionUserAddedToAgent" xml:space="preserve">
-    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; προστέθηκε στον εκπρόσωπο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; προστέθηκε στον AI πράκτορα: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
   </data>
   <data name="ActionUserAddedToRoom" xml:space="preserve">
     <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; προστέθηκε στο δωμάτιο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
@@ -169,7 +169,7 @@
     <value>Προστέθηκε νέος χρήστης: &lt;b&gt;{0} ({1})&lt;/b&gt; - &lt;b&gt;{2}&lt;/b&gt;</value>
   </data>
   <data name="ActionUserRemovedFromAgent" xml:space="preserve">
-    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; αφαιρέθηκε από τον εκπρόσωπο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; αφαιρέθηκε από τον AI πράκτορα: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
   </data>
   <data name="ActionUserRemovedFromRoom" xml:space="preserve">
     <value>Ο χρήστης &lt;b&gt;{0}&lt;/b&gt; αφαιρέθηκε από το δωμάτιο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
@@ -259,7 +259,7 @@
     <value>Κάντε κλικ εδώ για να συνδεθείτε στην πύλη</value>
   </data>
   <data name="ButtonJoinAgent" xml:space="preserve">
-    <value>Συμμετοχή στον εκπρόσωπο</value>
+    <value>Συμμετοχή στον AI πράκτορα</value>
   </data>
   <data name="ButtonJoinRoom" xml:space="preserve">
     <value>Συμμετοχή στο δωμάτιο</value>
@@ -1262,7 +1262,7 @@ $activity
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; font-weight: 700; line-height: 19px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 24px; text-align: center;"&gt;Το τρέχον τιμολογιακό σας πρόγραμμα είναι ΒΑΣΙΚΟ. Είναι απολύτως δωρεάν και περιλαμβάνει:&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Work Sans', Helvetica, Arial, Tahoma; Margin: 0; padding-left: 40px; padding-right: 40px; padding-top: 0px; padding-bottom: 44px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #ffffff; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; max-width: 600px; padding: 0; vertical-align: top; width: 100%;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" colspan="2" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 520px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Έγγραφα, Αρχεία, Δωμάτια, Φόρμες, Εκπρόσωποι AI&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;3 διαχειριστές&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Έως 12 δωμάτια&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Απεριόριστος αριθμός χρηστών και επισκεπτών&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;2 GB χώρος στον δίσκο&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Work Sans', Helvetica, Arial, Tahoma; Margin: 0; padding-left: 40px; padding-right: 40px; padding-top: 0px; padding-bottom: 44px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #ffffff; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; max-width: 600px; padding: 0; vertical-align: top; width: 100%;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" colspan="2" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 520px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Έγγραφα, Αρχεία, Δωμάτια, Φόρμες, AI πράκτορες&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;3 διαχειριστές&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Έως 12 δωμάτια&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Απεριόριστος αριθμός χρηστών και επισκεπτών&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;2 GB χώρος στον δίσκο&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; font-weight: 700; line-height: 19px; Margin: 0; padding: 0px 40px 24px; vertical-align: top; text-align: center;"&gt;Απολαύστε έναν νέο τρόπο συνεργασίας σε έγγραφα!&lt;/td&gt;&lt;/tr&gt;
 
@@ -1286,7 +1286,7 @@ $TrulyYours</value>
 $TrulyYours</value>
   </data>
   <data name="pattern_saas_admin_ai_agents_v1" xml:space="preserve">
-    <value>&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.33em; letter-spacing: -0.02em; Margin: 0; padding: 32px 40px 32px; text-align: center;"&gt;Δουλέψτε πιο γρήγορα στο ${LetterLogoText} με &lt;span style="color: #FF6F3D; white-space: nowrap;"&gt;Εκπροσώπους AI&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+    <value>&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.33em; letter-spacing: -0.02em; Margin: 0; padding: 32px 40px 32px; text-align: center;"&gt;Δουλέψτε πιο γρήγορα στο ${LetterLogoText} με &lt;span style="color: #FF6F3D; white-space: nowrap;"&gt;AI πράκτορες&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 8px; text-align: center;"&gt;Γεια σας, $UserName!&lt;/td&gt;&lt;/tr&gt;
 
@@ -1298,7 +1298,7 @@ $TrulyYours</value>
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Κατανοεί πραγματικά τα αρχεία σας&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Η τεχνητή νοημοσύνη του ${LetterLogoText} δεν διαβάζει τα έγγραφά σας απλώς ως απλό κείμενο. Κατανοεί τη δομή τους, το πλαίσιο και το πώς συνδέονται όλα. Έτσι, όταν ρωτάτε κάτι, παίρνετε απαντήσεις που πραγματικά βγάζουν νόημα.&lt;br /&gt;&lt;br /&gt;Ακόμη καλύτερα, λαμβάνετε παραπομπές με δυνατότητα κλικ στο ακριβές σημείο του αρχείου σας. Ρωτήστε κάτι και μεταβείτε κατευθείαν στη σωστή παράγραφο, στον πίνακα ή στο κελί.&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Αφήστε τους Εκπροσώπους AI να κάνουν τη ρουτίνα&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Σκεφτείτε τους Εκπροσώπους AI ως βοηθούς που αναλαμβάνουν αυτόματα για εσάς εργασίες πολλών βημάτων. Μπορούν να:&lt;br /&gt;&lt;br /&gt;• Εκτελούν ολόκληρες ροές εργασίας εγγράφων από την αρχή ως το τέλος&lt;br /&gt;• Λειτουργούν σε όλες τις εφαρμογές σας του ${LetterLogoText} και πέρα από αυτές&lt;br /&gt;• Συνδέονται με τα αγαπημένα σας εξωτερικά εργαλεία&lt;br /&gt;• Αντλούν πληροφορίες σε πραγματικό χρόνο μέσω αναζήτησης στον ιστό&lt;br /&gt;• Αξιοποιούν την εσωτερική γνώση της ομάδας σας&lt;br /&gt;&lt;br /&gt;Εσείς επικεντρώνεστε στις σημαντικές αποφάσεις και τα υπόλοιπα τα αναλαμβάνουν οι εκπρόσωποι.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Αφήστε τους AI πράκτορες να κάνουν τη ρουτίνα&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Σκεφτείτε τους AI πράκτορες ως βοηθούς που αναλαμβάνουν αυτόματα για εσάς εργασίες πολλών βημάτων. Μπορούν να:&lt;br /&gt;&lt;br /&gt;• Εκτελούν ολόκληρες ροές εργασίας εγγράφων από την αρχή ως το τέλος&lt;br /&gt;• Λειτουργούν σε όλες τις εφαρμογές σας του ${LetterLogoText} και πέρα από αυτές&lt;br /&gt;• Συνδέονται με τα αγαπημένα σας εξωτερικά εργαλεία&lt;br /&gt;• Αντλούν πληροφορίες σε πραγματικό χρόνο μέσω αναζήτησης στον ιστό&lt;br /&gt;• Αξιοποιούν την εσωτερική γνώση της ομάδας σας&lt;br /&gt;&lt;br /&gt;Εσείς επικεντρώνεστε στις σημαντικές αποφάσεις και τα υπόλοιπα τα αναλαμβάνουν οι AI πράκτορες.&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Μαζί με την ομάδα σας είναι καλύτερα&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Η δουλειά πάει πάντα καλύτερα όταν δεν την κάνετε μόνοι. Προσκαλέστε τους συναδέλφους σας, ορίστε δικαιώματα πρόσβασης με λίγα κλικ και μοιραστείτε αρχεία, ιδέες και εργασίες σε ένα μέρος. Η συνεργασία παραμένει απλή και ασφαλής.&lt;/td&gt;&lt;/tr&gt;
 
@@ -1351,7 +1351,7 @@ $TrulyYours</value>
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;3. ${LetterLogoText} Φόρμες — συγκεντρώστε και κατανοήστε τα δεδομένα σας&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Δημιουργήστε έξυπνες φόρμες, συγκεντρώστε απαντήσεις και μετατρέψτε τες σε σαφή συμπεράσματα:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Αυτόματα παραγόμενες φόρμες&lt;/b&gt; και έτοιμα πρότυπα για γρήγορο ξεκίνημα.&lt;br /&gt;• &lt;b&gt;Συλλογή δεδομένων&lt;/b&gt; μέσα από φόρμες που μοιράζονται εύκολα.&lt;br /&gt;• &lt;b&gt;Ανάλυση δεδομένων και συμπεράσματα&lt;/b&gt; που σας βοηθούν να κατανοήσετε κάθε απάντηση.&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;4. ${LetterLogoText} Εκπρόσωποι AI — ο χρήσιμος βοηθός σας&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Αφήστε την τεχνητή νοημοσύνη να αναλάβει τη ρουτίνα, ώστε να επικεντρωθείτε σε ό,τι μετράει περισσότερο:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Συγγραφή και παραγωγή περιεχομένου με AI:&lt;/b&gt; συντάξτε και βελτιώστε κείμενο σε δευτερόλεπτα.&lt;br /&gt;• &lt;b&gt;Σύνοψη:&lt;/b&gt; αντλήστε αμέσως τα βασικά σημεία από μεγάλα έγγραφα.&lt;br /&gt;• &lt;b&gt;Έξυπνη αναζήτηση περιεχομένου:&lt;/b&gt; βρείτε ακριβώς αυτό που ψάχνετε.&lt;br /&gt;• &lt;b&gt;Ομαδική συνεργασία με τη βοήθεια AI:&lt;/b&gt; δουλέψτε πιο έξυπνα, μαζί.&lt;br /&gt;• &lt;b&gt;Ενσωμάτωση διακομιστή MCP:&lt;/b&gt; συνδεθείτε με τα αγαπημένα σας εργαλεία.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;4. ${LetterLogoText} AI πράκτορες — ο χρήσιμος βοηθός σας&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Αφήστε την τεχνητή νοημοσύνη να αναλάβει τη ρουτίνα, ώστε να επικεντρωθείτε σε ό,τι μετράει περισσότερο:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Συγγραφή και παραγωγή περιεχομένου με AI:&lt;/b&gt; συντάξτε και βελτιώστε κείμενο σε δευτερόλεπτα.&lt;br /&gt;• &lt;b&gt;Σύνοψη:&lt;/b&gt; αντλήστε αμέσως τα βασικά σημεία από μεγάλα έγγραφα.&lt;br /&gt;• &lt;b&gt;Έξυπνη αναζήτηση περιεχομένου:&lt;/b&gt; βρείτε ακριβώς αυτό που ψάχνετε.&lt;br /&gt;• &lt;b&gt;Ομαδική συνεργασία με τη βοήθεια AI:&lt;/b&gt; δουλέψτε πιο έξυπνα, μαζί.&lt;br /&gt;• &lt;b&gt;Ενσωμάτωση διακομιστή MCP:&lt;/b&gt; συνδεθείτε με τα αγαπημένα σας εργαλεία.&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: center;"&gt;Έτοιμοι για εξερεύνηση; Ανοίξτε το ${LetterLogoText} σας και δοκιμάστε κάθε εφαρμογή μόνοι σας. Λίγα μόνο κλικ αρκούν για να δείτε πόσο πιο εύκολη μπορεί να γίνει η δουλειά σας.&lt;/td&gt;&lt;/tr&gt;
 
@@ -1400,7 +1400,7 @@ $TrulyYours</value>
   <data name="pattern_saas_agent_invite" xml:space="preserve">
     <value>Γεια σας!
 
-Σας προσκαλούμε να συμμετάσχετε σε έναν εκπρόσωπο στο "${__VirtualRootPath}":"${__VirtualRootPath}". Αποδεχτείτε την πρόσκληση κάνοντας κλικ στον σύνδεσμο:
+Σας προσκαλούμε να συμμετάσχετε σε έναν AI πράκτορα στο "${__VirtualRootPath}":"${__VirtualRootPath}". Αποδεχτείτε την πρόσκληση κάνοντας κλικ στον σύνδεσμο:
 
 $OrangeButton
 
@@ -1411,7 +1411,7 @@ $TrulyYours</value>
   <data name="pattern_saas_agent_invite_existing_user" xml:space="preserve">
     <value>Γεια σας!
 
-Ο/Η $__AuthorName σάς προσκάλεσε να συμμετάσχετε στον εκπρόσωπο "$Message":"$InviteLink" στο "${__VirtualRootPath}":"${__VirtualRootPath}".
+Ο/Η $__AuthorName σάς προσκάλεσε να συμμετάσχετε στον AI πράκτορα "$Message":"$InviteLink" στο "${__VirtualRootPath}":"${__VirtualRootPath}".
 
 $OrangeButton
 
@@ -1644,7 +1644,7 @@ $TrulyYours</value>
   <data name="pattern_user_agent_role_changed" xml:space="preserve">
     <value>Γεια σας!
 
-Σας έχει ανατεθεί ένας νέος ρόλος στον παράγοντα τεχνητής νοημοσύνης ${LetterLogoText} "${RoomTitle}":"${RoomUrl}": ${UserRole}.
+Σας έχει ανατεθεί ένας νέος ρόλος στον AI πράκτορα ${LetterLogoText} "${RoomTitle}":"${RoomUrl}": ${UserRole}.
 
 Μάθετε περισσότερα σχετικά με τους ρόλους και τα δικαιώματα δωματίου στο "Κέντρο βοήθειας":"${HelpCenterUrl}".
 
@@ -1901,7 +1901,7 @@ $TrulyYours</value>
     <value>Αξιοποιήστε περισσότερο το ${LetterLogoText} με χρήσιμα πρόσθετα</value>
   </data>
   <data name="subject_saas_admin_ai_agents_v1" xml:space="preserve">
-    <value>Δουλέψτε πιο γρήγορα στο ${LetterLogoText} με Εκπροσώπους AI</value>
+    <value>Δουλέψτε πιο γρήγορα στο ${LetterLogoText} με AI πράκτορες</value>
   </data>
   <data name="subject_saas_admin_configure_v1" xml:space="preserve">
     <value>Ρυθμίστε το ${LetterLogoText} σας</value>
@@ -1922,7 +1922,7 @@ $TrulyYours</value>
     <value>Εγγραφείτε στο ${LetterLogoText}</value>
   </data>
   <data name="subject_saas_agent_invite_existing_user" xml:space="preserve">
-    <value>Έχετε προσκληθεί στον εκπρόσωπο ${LetterLogoText}</value>
+    <value>Έχετε προσκληθεί στον AI πράκτορα ${LetterLogoText}</value>
   </data>
   <data name="subject_saas_docspace_invite" xml:space="preserve">
     <value>Εγγραφείτε στο ${LetterLogoText}</value>
@@ -2023,8 +2023,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; ανέβασε ένα νέο έγγραφο: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; σε: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; δημιούργησε μια νέα βάση γνώσης: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; μετονόμασε τη βάση γνώσης: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; πρόσθεσε ένα νέο σχόλιο στην έκδοση του εγγράφου: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; σε: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; δημιούργησε ένα νέο σύνολο δεξιοτήτων: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>Ο/Η &lt;b&gt;{0}&lt;/b&gt; μετονόμασε το σύνολο δεξιοτήτων: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Ύποπτη σύνδεση στον λογαριασμό σας ${LetterLogoText}</value>
@@ -2062,6 +2074,6 @@ $TrulyYours</value>
     <value>Απαιτείται ενέργεια: Η αυτόματη ανανέωση δεν είναι διαθέσιμη για το ${LetterLogoText} Wallet σας</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Ιδιωτικό δωμάτιο</value>
+    <value>Κρυπτογραφημένο δωμάτιο</value>
   </data>
 </root>

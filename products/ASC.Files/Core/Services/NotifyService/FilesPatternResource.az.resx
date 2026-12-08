@@ -316,6 +316,6 @@ $__AuthorName AI agentini sildi: $RoomTitle</value>
     <value>Şəxsi qovluq</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Şəxsi otaq</value>
+    <value>Şifrələnmiş otaq</value>
   </data>
 </root>

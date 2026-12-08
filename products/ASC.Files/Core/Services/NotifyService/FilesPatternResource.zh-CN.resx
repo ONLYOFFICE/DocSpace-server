@@ -315,6 +315,6 @@ $__AuthorName 删除了 AI 代理：$RoomTitle</value>
     <value>私密文件夹</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>私密房间</value>
+    <value>加密房间</value>
   </data>
 </root>

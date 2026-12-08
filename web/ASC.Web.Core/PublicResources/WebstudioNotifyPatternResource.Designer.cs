@@ -160,6 +160,24 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; created a new knowledge base: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionKnowledgeBaseCreated {
+            get {
+                return ResourceManager.GetString("ActionKnowledgeBaseCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; renamed the knowledge base: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href=&quot;{2}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionKnowledgeBaseRenamed {
+            get {
+                return ResourceManager.GetString("ActionKnowledgeBaseRenamed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; added a new comment to the document version: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; in the room: &lt;a href=&quot;{3}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;.
         /// </summary>
         public static string ActionNewComment {
@@ -219,6 +237,24 @@ namespace ASC.Web.Core.PublicResources {
         public static string ActionRoomUpdateAccessForUser {
             get {
                 return ResourceManager.GetString("ActionRoomUpdateAccessForUser", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; created a new skill set: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionSkillSetCreated {
+            get {
+                return ResourceManager.GetString("ActionSkillSetCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; renamed the skill set: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href=&quot;{2}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionSkillSetRenamed {
+            get {
+                return ResourceManager.GetString("ActionSkillSetRenamed", resourceCulture);
             }
         }
         
@@ -2450,7 +2486,7 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
+        ///   Looks up a localized string similar to Encrypted room.
         /// </summary>
         public static string PrivateRoomTitle {
             get {

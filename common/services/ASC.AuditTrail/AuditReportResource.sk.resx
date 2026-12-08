@@ -154,7 +154,7 @@
     <value>Agent bol premenovaný: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agenti</value>
+    <value>AI Chat</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AI provider bol vytvorený: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Priečinky [{0}]. Označené ako prečítané</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol vytvorený</value>
+    <value>Šifrovací kľúč {0} bol vytvorený</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol odstránený</value>
+    <value>Šifrovací kľúč {0} bol odstránený</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Šifrovací kľúč súkromnej miestnosti {0} bol aktualizovaný</value>
+    <value>Šifrovací kľúč {0} bol aktualizovaný</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Bolo zistené podozrivé prihlásenie: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Aplikácia bola vypnutá: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Miestnosti prepojené s projektom AI {0}: [{1}]</value>
+    <value>Sady zručností a znalostné bázy prepojené s agentom AI {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Miestnosti odpojené od projektu AI {0}: [{1}]</value>
+    <value>Sady zručností a znalostné bázy odpojené od agenta AI {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Model AI projektu AI {0} bol zmenený na {1}</value>
+    <value>Model AI agenta AI {0} bol zmenený na {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Skopírovaná znalostná báza: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Znalostná báza bola vytvorená</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Znalostná báza bola odstránená</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Znalostná báza bola premenovaná: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skopírovaná sada zručností: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Sada zručností bola vytvorená</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Sada zručností bola odstránená</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Sada zručností bola premenovaná: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručenie webhooku bolo zopakované: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Kľúče súborov boli vydané pre {0} používateľom: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Súkromná miestnosť</value>
+    <value>Šifrovaná miestnosť</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Kľúče súborov v miestnosti {0} boli odstránené pre: {1}</value>

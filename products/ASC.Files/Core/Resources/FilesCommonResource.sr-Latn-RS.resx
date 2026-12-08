@@ -620,7 +620,7 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
     <value>Skladište ne može biti isključeno dok ga soba koristi. Umesto toga izbrišite sobu</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ova radnja je dostupna samo u privatnoj sobi</value>
+    <value>Ova radnja je dostupna samo u šifrovanoj sobi</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Pretraži u metapodacima datoteke</value>
@@ -656,6 +656,6 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
     <value>Server dokumenata povezan sa ovim portalom ne može da radi sa šifrovanim fajlovima</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Privatna soba ne može da se kreira na spoljnom skladištu</value>
+    <value>Šifrovana soba ne može da se kreira na spoljnom skladištu</value>
   </data>
 </root>

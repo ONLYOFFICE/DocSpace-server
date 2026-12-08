@@ -35,7 +35,8 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.AuditTrail;
 
 /// <summary>
 /// The audit trail is read by administrators who may not be in a private room: it keeps the record of what happened
-/// there and names the room neutrally. Its members still read the real titles in the history of the room.
+/// there and names the room neutrally. Its members still read the real titles in the history of the room. Bug 85753:
+/// the neutral name was "Private room" after the room type had been renamed "Encrypted room"; it is now "Encrypted room".
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]
@@ -43,7 +44,7 @@ public class AuditPrivateRoomTitleTests(
     AspireAppFixture fixture)
     : AuditTrailTestBase(fixture)
 {
-    private const string NeutralTitle = "Private room";
+    private const string NeutralTitle = "Encrypted room";
 
     protected override bool NeedsLazyResources => true;
 
@@ -82,6 +83,7 @@ public class AuditPrivateRoomTitleTests(
     }
 
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task RoomCreated_KeepsTheRecordAndNamesTheRoomNeutrally()
     {
         var (creator, roomId, title) = await CreatePrivateRoomAsync();
@@ -92,7 +94,7 @@ public class AuditPrivateRoomTitleTests(
         var created = events.Find(e => Concerns(e, roomId));
         created.Should().NotBeNull("the record stays, only the title is hidden");
         created!.UserId.Should().Be(creator.Id);
-        created.Context.Should().Contain(NeutralTitle);
+        created.Context.Should().Be($"Rooms: {NeutralTitle}");
         ShouldNotName(events, title);
     }
 
@@ -164,6 +166,7 @@ public class AuditPrivateRoomTitleTests(
     }
 
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task RoomQuotaChanged_HidesTheRoomInTheList()
     {
         var (_, roomId, title) = await CreatePrivateRoomAsync();

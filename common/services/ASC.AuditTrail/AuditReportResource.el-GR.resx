@@ -130,7 +130,7 @@
     <value>Ετικέτες που προστέθηκαν: [{1}]</value>
   </data>
   <data name="AddedServerToAgent" xml:space="preserve">
-    <value>Προστέθηκε διακομιστής MCP {0} στον εκπρόσωπο</value>
+    <value>Προστέθηκε διακομιστής MCP {0} στον AI πράκτορα</value>
   </data>
   <data name="AdministratorAdded" xml:space="preserve">
     <value>Προστέθηκε Διαχειριστής: {0}</value>
@@ -145,16 +145,16 @@
     <value>Διαχειριστές [{0}]. Πλήρης πρόσβαση ανοιχτή</value>
   </data>
   <data name="AgentCreated" xml:space="preserve">
-    <value>Δημιουργήθηκε εκπρόσωπος</value>
+    <value>Δημιουργήθηκε AI πράκτορας</value>
   </data>
   <data name="AgentDeleted" xml:space="preserve">
-    <value>Διαγράφηκε εκπρόσωπος</value>
+    <value>Διαγράφηκε AI πράκτορας</value>
   </data>
   <data name="AgentRenamed" xml:space="preserve">
-    <value>Εκπρόσωπος που μετονομάστηκε: {0}</value>
+    <value>Μετονομάστηκε AI πράκτορας: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Εκπρόσωποι</value>
+    <value>Συνομιλία AI</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Πάροχος AI που δημιουργήθηκε: {0}</value>
@@ -274,13 +274,13 @@
     <value>Έγινε ενημέρωση ρυθμίσεων προσαρμοσμένης πλοήγησης</value>
   </data>
   <data name="CustomQuotaPerAiAgentChanged" xml:space="preserve">
-    <value>Εκπρόσωποι AI [{0}]. Ορίστε προσαρμοσμένο όριο αποθήκευσης για εκπροσώπους AI: {1}</value>
+    <value>AI πράκτορες [{0}]. Ορίστε προσαρμοσμένο όριο αποθήκευσης για AI πράκτορες: {1}</value>
   </data>
   <data name="CustomQuotaPerAiAgentDefault" xml:space="preserve">
-    <value>Εκπρόσωποι AI [{0}]. Ορίστε προεπιλεγμένο όριο αποθήκευσης για εκπροσώπους AI: {1}</value>
+    <value>AI πράκτορες [{0}]. Ορίστε προεπιλεγμένο όριο αποθήκευσης για AI πράκτορες: {1}</value>
   </data>
   <data name="CustomQuotaPerAiAgentDisabled" xml:space="preserve">
-    <value>Εκπρόσωποι AI [{0}]. Απενεργοποιημένο όριο αποθήκευσης για εκπροσώπους ΑΙ</value>
+    <value>AI πράκτορες [{0}]. Απενεργοποιημένο όριο αποθήκευσης για AI πράκτορες</value>
   </data>
   <data name="CustomQuotaPerRoomChanged" xml:space="preserve">
     <value>Δωμάτια [{0}]. Ορισμός προσαρμοσμένης ποσόστωσης αποθήκευσης για δωμάτια: {1}</value>
@@ -316,7 +316,7 @@
     <value>Ετικέτες που διαγράφηκαν: [{1}]</value>
   </data>
   <data name="DeletedServerFromAgent" xml:space="preserve">
-    <value>Διαγραφή διακομιστή MCP {0} από εκπρόσωπο</value>
+    <value>Διαγραφή διακομιστή MCP {0} από AI πράκτορα</value>
   </data>
   <data name="DetachActionType" xml:space="preserve">
     <value>Αποσύνδεση</value>
@@ -787,10 +787,10 @@
     <value>Η Λίστα Προϊόντων Ενημερώθηκε</value>
   </data>
   <data name="QuotaPerAiAgentChanged" xml:space="preserve">
-    <value>Ορισμός προεπιλεγμένου ορίου αποθήκευσης για εκπροσώπους AI: {0}</value>
+    <value>Ορισμός προεπιλεγμένου ορίου αποθήκευσης για AI πράκτορες: {0}</value>
   </data>
   <data name="QuotaPerAiAgentDisabled" xml:space="preserve">
-    <value>Απενεργοποίηση προεπιλεγμένου ορίου αποθήκευσης για εκπροσώπους ΑΙ</value>
+    <value>Απενεργοποίηση προεπιλεγμένου ορίου αποθήκευσης για AI πράκτορες</value>
   </data>
   <data name="QuotaPerPortalChanged" xml:space="preserve">
     <value>Ορισμός προεπιλεγμένης ποσόστωσης αποθήκευσης: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Φάκελοι [{0}]. Επισημάνθηκαν ως αναγνωσμένοι</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} δημιουργήθηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} δημιουργήθηκε</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} διαγράφηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} διαγράφηκε</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Το κλειδί κρυπτογράφησης ιδιωτικού δωματίου {0} ενημερώθηκε</value>
+    <value>Το κλειδί κρυπτογράφησης {0} ενημερώθηκε</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Εντοπίστηκε ύποπτη σύνδεση: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Η εφαρμογή απενεργοποιήθηκε: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Δωμάτια συνδέθηκαν με το έργο ΤΝ {0}: [{1}]</value>
+    <value>Σύνολα δεξιοτήτων και βάσεις γνώσης συνδέθηκαν με τον AI πράκτορα {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Δωμάτια αποσυνδέθηκαν από το έργο ΤΝ {0}: [{1}]</value>
+    <value>Σύνολα δεξιοτήτων και βάσεις γνώσης αποσυνδέθηκαν από τον AI πράκτορα {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Το μοντέλο AI του έργου ΤΝ {0} άλλαξε σε {1}</value>
+    <value>Το μοντέλο AI του AI πράκτορα {0} άλλαξε σε {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Η βάση γνώσης αντιγράφηκε: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Δημιουργήθηκε βάση γνώσης</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Διαγράφηκε βάση γνώσης</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Μετονομάστηκε βάση γνώσης: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Το σύνολο δεξιοτήτων αντιγράφηκε: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Δημιουργήθηκε σύνολο δεξιοτήτων</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Διαγράφηκε σύνολο δεξιοτήτων</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Μετονομάστηκε σύνολο δεξιοτήτων: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Η παράδοση του webhook επαναλήφθηκε: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Τα κλειδιά αρχείων εκδόθηκαν για το {0} προς: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Ιδιωτικό δωμάτιο</value>
+    <value>Κρυπτογραφημένο δωμάτιο</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Τα κλειδιά αρχείων στο δωμάτιο {0} αφαιρέθηκαν για: {1}</value>

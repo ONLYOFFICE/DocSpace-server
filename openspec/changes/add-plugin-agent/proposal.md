@@ -6,12 +6,15 @@ A portal admin who wants a DocSpace plugin today has to set up the Plugins SDK t
 hand and upload the package in the settings. ONLYOFFICE publishes an agent skill for exactly this work
 (`apps-plugin-sdk` of `ONLYOFFICE/agent-skills`: references, a project generator and a validator), and the AI
 chat already delegates long tasks to an agent (`document_agent`). Putting the two together lets an admin
-describe a plugin in the chat and get it built, checked and installed without leaving the portal.
+describe a plugin in the chat and get it built, checked and installed without leaving the portal, and lets
+any other member but a Guest do the same for a plugin of their own where personal plugins are allowed.
 
 ## What Changes
 
 - The AI chat offers a new delegating tool, `plugin_agent`, to the owner and DocSpace admins of a portal
-  whose installation configures a plugin agent. The tool hands a description of a plugin to a sub-agent that
+  whose installation configures a plugin agent and switches plugins and their upload on, and to its other
+  members but Guests where the installation switches personal plugins on too and the portal does not limit
+  its developer tools to admins; such a member installs a plugin for themselves alone. The tool hands a description of a plugin to a sub-agent that
   runs inside the ASC.AI.Chat process, as a background task of the chat round that called it; the call waits
   for the task and shows its steps, like `document_agent` does. Unlike it, the call asks for approval under
   the default permission mode too.
@@ -57,7 +60,14 @@ None.
 `plugins` is touched but not changed: `install_plugin` calls `addWebPluginFromFile`
 (`POST api/2.0/settings/webplugins`) as any client would, and relies on "Installation-wide plugin switches",
 "Uploading a plugin package", "Contents of a plugin package", "Plugin name and uniqueness", "Re-uploading a
-plugin under the same name" and "Portal plugin count limit" exactly as they are.
+plugin under the same name" and "Portal plugin count limit" as they stand or, all but "Contents of a plugin
+package", as the open change `personal-web-plugins` amends them. A member's installation calls it with `personal=true` and relies on the requirements that change adds
+("Switch for personal plugins", "Personal plugins while developer tools are limited", "Personal plugins", "A
+plugin name belongs to the higher level", "Personal plugin count limit", "Size limit of a member's policy
+header"); it is archived before this one. `portal-settings` and `webhooks-and-api-keys` are read, not
+changed: a member's scope comes from `getPortalSettings` (`plugins`, `limitedAccessDevToolsForUsers`), the
+latter the Developer Tools restriction of "Reading and changing the Developer Tools restriction", which no
+requirement of `portal-settings` names yet.
 
 ## Breaks current behaviour
 
@@ -71,8 +81,9 @@ One requirement is modified, `ai-agents` "Pre-approving tools", in its scenarios
   pauses again. Only this tool's entry is taken out, and only from the caller's own list; the list is read
   anew and written back whole, as every write of it is, so a change the user makes to it in the same moment
   can be lost.
-- **Who is affected**: only the owner and DocSpace admins of a portal with a plugin agent, since nobody else
-  is offered the tool. In the web client the "always allow" choice on this tool's dialog has no lasting
+- **Who is affected**: the owner and DocSpace admins of a portal with a plugin agent, and its other members
+  but Guests where the installation switches plugins, their upload and personal plugins on and the portal
+  does not limit its developer tools to admins, since nobody else is offered the tool. In the web client the "always allow" choice on this tool's dialog has no lasting
   effect and that call installs nothing; the client shows the tool's answer, which says to ask again. The
   operations the tool is reached through are unchanged (no field or status changes); webhooks,
   socket events, backup and restore, the portal migration and stored data are not affected, as the list is
@@ -81,14 +92,15 @@ One requirement is modified, `ai-agents` "Pre-approving tools", in its scenarios
 Two more requirements keep their letter and are named because one tool behaves unlike the others under
 them: "Tool permission mode of a user" (under `allow` "every call runs without asking") and "Tool calls and
 the approval pause" ("a tool that … is pre-approved runs unasked"). An `install_plugin` call does run
-unasked there, as they say; what it does is answer that nothing was installed, so an admin in `allow` mode
+unasked there, as they say; what it does is answer that nothing was installed, so a caller in `allow` mode
 cannot install a plugin from the chat until the mode is changed.
 
 Everything else is added behaviour:
 
 - **Web client (`../client`)**: the tools reach it through the existing tool-call and approval flow of the
   chat; a client that knows nothing of them shows them as any other tool call. A portal without a configured
-  plugin agent, and every member who is not the owner or a DocSpace admin, sees the chat as before.
+  plugin agent or with plugins or their upload off, a Guest, and a member who is neither the owner nor a DocSpace admin where the
+  installation switches personal plugins off or the portal limits its developer tools to admins see the chat as before.
 - **Published SDKs and the OpenAPI document**: one operation is added to the AI chat's document
   (`aichat_2.0.json`), `aiSettingsGetPluginAgent`; no operation is removed or changed, and
   `docspace-backend.yaml` is untouched. The registry route lives outside the API prefix the portal forwards to
@@ -113,6 +125,7 @@ No row of `openspec/deviations.md` is touched.
   change writes the client side only and states what it needs from the sandbox (design.md). With the
   registry route on, ASC.AI.Chat itself needs outbound access to the npm registry. Without the
   configuration block the feature is off and nothing else changes.
-- **Security**: a built plugin runs in the browser of every user of the portal, and may bundle any npm
-  package. The gates are the admin-only offer, the validator before delivery and the approval before an
-  installation; see design.md, Risks.
+- **Security**: a plugin an admin installs runs in the browser of every user of the portal, one a member
+  installs for themselves in that member's browser alone, and either may bundle any npm package. The gates
+  are the offer by role (a portal installation for admins only), the validator before delivery and the
+  approval before an installation; see design.md, Risks.

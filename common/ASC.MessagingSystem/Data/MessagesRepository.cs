@@ -52,6 +52,8 @@ public class MessagesRepository(
         MessageAction.PortalRenamed,
         MessageAction.RoomCreated,
         MessageAction.AgentCreated,
+        MessageAction.SkillSetCreated,
+        MessageAction.KnowledgeBaseCreated,
         MessageAction.FileOpenedForChange,
         MessageAction.FormOpenedForFilling
     ];

@@ -301,8 +301,10 @@ public class MigrationController(
     /// `POST api/2.0/migration/clear`. The clean-up deletes the job and the uploaded backup, and the imported data
     /// stays. The call returns an empty body. After it, `GET api/2.0/migration/status` returns an empty result. Also,
     /// `GET api/2.0/migration/logs` returns 404, so download the log first. You can repeat the call with `false`.
-    /// With `true`, do not repeat it. A repeat can send the emails again. It returns 400 if the body has no
-    /// `isSendWelcomeEmail`.
+    /// With `true`, do not repeat it. A repeat before the clean-up ends can send the emails again, and after it the
+    /// call returns 404. With `true`, the call also returns 404 if there is no job or the job ended before it imported
+    /// users. With `true`, it returns 409 while the job still runs and has not imported users yet. It returns 400 if
+    /// the body has no `isSendWelcomeEmail`.
     /// </remarks>
     /// <summary>
     /// Finish migration
@@ -312,6 +314,8 @@ public class MigrationController(
     [SwaggerResponse(200, "The activation emails have been sent if they were asked for and the clean-up has been queued. The response carries no content")]
     [SwaggerResponse(400, "The request body cannot be read or has no `isSendWelcomeEmail`")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator")]
+    [SwaggerResponse(404, "With `isSendWelcomeEmail`, there is no migration job, or the job ended before it imported users")]
+    [SwaggerResponse(409, "With `isSendWelcomeEmail`, the migration job is still running and has not imported users yet")]
     [HttpPost("finish")]
     public async Task FinishMigration(FinishDto inDto)
     {
@@ -319,11 +323,26 @@ public class MigrationController(
 
         if (inDto.IsSendWelcomeEmail)
         {
+            // No job was a plain exception, and a job that has not reached the user step - a parse pass, an import
+            // still running or stopped before it - has no list of imported users, so the loop below threw a
+            // NullReferenceException: each a 500. No such import is a 404, as for the log; a job still running is a
+            // 409, since the call can succeed once it ends.
             var status = await migrationCore.GetStatusAsync();
             if (status == null)
             {
-                throw new Exception(MigrationResource.MigrationProgressException);
+                throw new ItemNotFoundException(MigrationResource.MigrationProgressException);
             }
+
+            if (status.ImportedUsers == null)
+            {
+                if (!status.IsCompleted)
+                {
+                    throw new CustomHttpException(HttpStatusCode.Conflict, "The migration job is still running");
+                }
+
+                throw new ItemNotFoundException(MigrationResource.MigrationProgressException);
+            }
+
             var emails = status.ImportedUsers;
             foreach (var email in emails)
             {

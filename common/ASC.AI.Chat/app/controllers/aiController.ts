@@ -559,8 +559,10 @@ const engine = new AIEngine({
     toolsAdapter,
     formAnalysisSubAgent,
     documentAgentTools,
-    // `plugin_agent` and `install_plugin`, for the owner and the DocSpace admins of a portal
-    // whose installation names a sandbox. Both groups are approval-required.
+    // `plugin_agent` and `install_plugin`, where the installation names a sandbox and switches
+    // plugins and their upload on, for the owner and the DocSpace admins of a portal, and for its
+    // other members but Guests where they may install personal plugins (`pluginInstallScope`).
+    // Both groups are approval-required.
     pluginAgentTools,
     // The caller's sandbox as tools of the chat's own model, on an installation that names
     // one (`ai.sandbox`).

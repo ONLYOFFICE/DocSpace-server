@@ -620,7 +620,7 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
     <value>Bir oda kullanırken depolama alanının bağlantısı kesilemez. Bunun yerine odayı silin</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Bu işlem yalnızca özel bir odada gerçekleştirilebilir</value>
+    <value>Bu işlem yalnızca şifreli bir odada gerçekleştirilebilir</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Dosya meta verilerinde ara</value>
@@ -656,6 +656,6 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
     <value>Bu portala bağlı belge sunucusu şifrelenmiş dosyalarla çalışamaz</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Üçüncü taraf depolamada özel oda oluşturulamaz</value>
+    <value>Üçüncü taraf depolamada şifreli oda oluşturulamaz</value>
   </data>
 </root>
