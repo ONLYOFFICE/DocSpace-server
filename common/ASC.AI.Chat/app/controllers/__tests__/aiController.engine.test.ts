@@ -190,14 +190,16 @@ describe("the engine the controller builds", () => {
     ]);
   });
 
-  it("composes the chat's sandbox tools into the adapter, after the plugin agent's", async () => {
+  it("composes the chat's sandbox and skill tools into the adapter, after the plugin agent's", async () => {
     const { deps } = await load();
     const { pluginAgentTools } = await import("../../pluginAgent/pluginAgentTools.js");
     const { sandboxTools } = await import("../../sandbox/sandboxTools.js");
+    const { skillTools } = await import("../../skills/skillTools.js");
 
     const { adapters } = deps.toolsAdapter as { adapters: unknown[] };
-    expect(adapters.at(-2)).toBe(pluginAgentTools);
-    expect(adapters.at(-1)).toBe(sandboxTools);
+    expect(adapters.at(-3)).toBe(pluginAgentTools);
+    expect(adapters.at(-2)).toBe(sandboxTools);
+    expect(adapters.at(-1)).toBe(skillTools);
   });
 
   it("reads the round's source back from the request context", async () => {
@@ -213,7 +215,7 @@ describe("the engine the controller builds", () => {
     expect(deps.resolveSource()).toBeUndefined();
   });
 
-  it("lists the system, custom, integration, document agent, plugin agent and sandbox groups as the ones the asking mode pauses", async () => {
+  it("lists the system, custom, integration, document agent, plugin agent, sandbox and skill groups as the ones the asking mode pauses", async () => {
     const { deps, getServerTypes, context, inRequestContext } = await load();
     getServerTypes.mockReturnValue(["portal-mcp"]);
 
@@ -230,6 +232,7 @@ describe("the engine the controller builds", () => {
       "plugin-agent",
       "plugin-install",
       "chat-sandbox",
+      "skills",
     ]);
   });
 
