@@ -39,7 +39,7 @@ namespace ASC.Core.Common.Tests;
 /// BMP, so an external link named with an emoji glued to the room title, or a Chinese title inside a longer run of
 /// characters, showed the title to administrators outside the room. The change was reverted: a title of three or more
 /// characters is taken wherever it stands. Bug 85837: such a title was cut out of a user id, a user name or a group
-/// name that held it; the parts of an event that the action's text gives them are now left whole.
+/// name that held it; the parts of an event that the writers of its action fill with them are now left whole.
 /// </summary>
 public class PrivateTitleMaskTests
 {
@@ -76,7 +76,7 @@ public class PrivateTitleMaskTests
     }
 
     [Theory]
-    // the parts the text of the action gives a user id, a user name or a group name
+    // the parts the writers of the action fill with a user id, a user name, an email or a group name
     [InlineData(MessageAction.FileKeysSet, 1, "ea5", UserId)]
     [InlineData(MessageAction.RoomFileKeysRevoked, 1, "ea5", UserId)]
     [InlineData(MessageAction.RoomCreateUser, 0, "rjo", "Marjorie Blanda")]
@@ -92,17 +92,26 @@ public class PrivateTitleMaskTests
     [InlineData(MessageAction.RoomChangeOwner, 1, "rjo", "Marjorie Blanda")]
     [InlineData(MessageAction.RoomChangeOwner, 2, "ea5", UserId)]
     [InlineData(MessageAction.RoomChangeOwner, 3, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.UserFileUpdated, 0, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomInviteResend, 0, "rjo", "marjorie@example.com")]
+    [InlineData(MessageAction.RoomInviteResend, 1, "ea5", UserId)]
     public void UserPart_KeepsATitleThatIsAPieceOfIt(MessageAction action, int index, string title, string text)
     {
         MaskPart(action, index, text, title).Should().Be(text);
     }
 
     [Theory]
-    // the other parts of the same events: the file or room title, the roles, a flag
+    // the other parts of the same events: the file or room title, the roles, a flag, and the part after the last one
+    // the map keeps
     [InlineData(MessageAction.FileKeysSet, 0)]
     [InlineData(MessageAction.RoomFileKeysRevoked, 0)]
     [InlineData(MessageAction.RoomCreateUser, 1)]
+    [InlineData(MessageAction.RoomRemoveUser, 1)]
     [InlineData(MessageAction.RoomUpdateAccessForUser, 1)]
+    [InlineData(MessageAction.RoomUpdateAccessForUser, 2)]
+    [InlineData(MessageAction.RoomChangeOwner, 4)]
+    [InlineData(MessageAction.UserFileUpdated, 1)]
+    [InlineData(MessageAction.RoomInviteResend, 2)]
     [InlineData(MessageAction.RoomGroupAdded, 1)]
     [InlineData(MessageAction.RoomGroupAdded, 3)]
     [InlineData(MessageAction.RoomUpdateAccessForGroup, 1)]

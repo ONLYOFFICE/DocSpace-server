@@ -73,11 +73,13 @@
 
 ## 7. Bug 85837
 
-- [x] 7.1 The mask leaves whole the parts of an event that its action's text gives a user id, a user name or a group
-  name (`PrivateTitleMask.UserParts`); the delta gains the scenario "Short title inside a user id or a name". Verify:
-  the tests of 1.2 and 1.3 return under `[Trait("Bug", "85837")]`, red without the fix and green with it;
-  `PrivateTitleMaskTests.cs::UserPart_KeepsATitleThatIsAPieceOfIt, OtherPart_LosesATitleThatIsAPieceOfIt` red under a
-  mutation of the map. PR12 closed in `openspec/deviations.md`.
+- [x] 7.1 The mask leaves whole the parts of an event that the writers of its action fill with a user id, a user name,
+  an email or a group name (`PrivateTitleMask.UserParts`); the delta gains the scenario "Short title inside a user id or
+  a name". Verify: the tests of 1.2 and 1.3 return under `[Trait("Bug", "85837")]`, red without the fix and green with
+  it; `PrivateTitleMaskTests.cs::UserPart_KeepsATitleThatIsAPieceOfIt` red without the map,
+  `OtherPart_LosesATitleThatIsAPieceOfIt` red under a mutation that widens it. PR12 closed in `openspec/deviations.md`.
+- [x] 7.2 Hand-over fixes: `UserFileUpdated` and `RoomInviteResend` join the map; the form filling events stay out
+  (design, Risks). Verify: their rows in both theories, each red under a mutation of its arm.
 
 ## Workflow follow-up
 

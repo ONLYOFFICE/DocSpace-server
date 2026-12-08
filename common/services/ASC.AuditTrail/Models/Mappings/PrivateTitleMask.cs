@@ -55,14 +55,18 @@ public static class PrivateTitleMask
         nameof(EventDescription<int>.FromParentTitle)
     ];
 
-    // The parts of a description that hold user ids, user names or group names, by the action of the event: the texts of
-    // AuditReportResource put them at these places. A title of three or more characters would be cut out of them where it
-    // is a piece of one, so they are left whole; every other part still loses the titles.
+    // The parts of a description that hold user ids, user names, emails or group names, by the action of the event: the
+    // writers of the action put them at these places. A title of three or more characters would be cut out of them where
+    // it is a piece of one, so they are left whole; every other part still loses the titles. An action goes in only when
+    // its writers never leave a part before the title null: a null part is not stored, and the title would move into its
+    // place.
     private static ReadOnlySpan<int> UserParts(int action)
     {
         return (MessageAction)action switch
         {
-            MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomUpdateAccessForUser => [0],
+            MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomUpdateAccessForUser
+                or MessageAction.UserFileUpdated => [0],
+            MessageAction.RoomInviteResend => [0, 1],
             MessageAction.RoomGroupAdded or MessageAction.RoomUpdateAccessForGroup => [0, 2],
             MessageAction.RoomGroupRemove => [0, 1],
             MessageAction.RoomChangeOwner => [0, 1, 2, 3],
