@@ -43,6 +43,8 @@ public class PluginThemeTests(AspireAppFixture fixture) : BaseTest(fixture)
     private const string ThemePath = "api/2.0/people/theme";
     private const string Sepia = "sepia-theme:sepia";
 
+    public static readonly TheoryData<string?> BlankPluginThemes = new() { null, "", "   ", new string(' ', 255) };
+
     [Fact]
     public async Task ChangePortalTheme_WithPluginTheme_StoresItForThemeAndSelf()
     {
@@ -64,9 +66,7 @@ public class PluginThemeTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
+    [MemberData(nameof(BlankPluginThemes))]
     public async Task ChangePortalTheme_WithoutPluginTheme_ClearsTheStoredOne(string? pluginTheme)
     {
         var raw = new RawApiClient(_peopleClient);
@@ -105,17 +105,22 @@ public class PluginThemeTests(AspireAppFixture fixture) : BaseTest(fixture)
         read.Should().Be(new ThemeAnswer("Dark", pluginTheme));
     }
 
-    [Fact]
-    public async Task ChangePortalTheme_PluginThemeOver255Characters_Returns400()
+    [Theory]
+    [InlineData('a')]
+    [InlineData(' ')]
+    public async Task ChangePortalTheme_PluginThemeOver255Characters_Returns400(char filler)
     {
         var raw = new RawApiClient(_peopleClient);
+        var ct = TestContext.Current.CancellationToken;
 
         using var response = await raw.PutAsync(
             ThemePath,
-            new { theme = "Dark", pluginTheme = new string('a', 256) },
-            TestContext.Current.CancellationToken);
+            new { theme = "Dark", pluginTheme = new string(filler, 256) },
+            ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
 
         ((int)response.StatusCode).Should().Be(400);
+        body.Should().Contain("PluginTheme must be a string with a maximum length of 255");
     }
 
     private sealed record ThemeAnswer(string Theme, string? PluginTheme);
