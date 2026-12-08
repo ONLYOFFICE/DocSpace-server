@@ -123,10 +123,10 @@ const CREATE_SKILL_TOOL: TMCPItem = {
     required: ["title", "description", "instructions"],
   },
   serverType: SKILLS_TYPE,
-  // The group is listed in `systemServerTypes`, so the "ask" mode pauses a call. No approval of
-  // its own: the call creates one file in a room the caller may create files in, as a save of
-  // the document agent or of the sandbox does.
-  requireApproval: false,
+  // Asks under the default permission mode too, as `install_plugin` does: the call puts a file
+  // into a room that other people's chats read their skills from. The user may pre-approve it,
+  // and the mode that runs every tool unasked runs it as well.
+  requireApproval: true,
   enabled: true,
 };
 

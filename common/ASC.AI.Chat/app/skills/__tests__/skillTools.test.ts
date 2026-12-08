@@ -120,7 +120,7 @@ describe("who is offered create_skill", () => {
     expect(groups["skills"]?.map((tool) => tool.name)).toEqual(["create_skill"]);
     expect(groups["skills"]?.[0]).toMatchObject({
       serverType: "skills",
-      requireApproval: false,
+      requireApproval: true,
       enabled: true,
       inputSchema: { required: ["title", "description", "instructions"] },
     });
@@ -136,6 +136,8 @@ describe("who is offered create_skill", () => {
 
   it.each([
     ["a room of another type", () => HttpResponse.json(folderDto())],
+    ["a knowledge base", () => HttpResponse.json(folderDto({ type: 39, roomType: 11 }))],
+    ["a folder inside a set of skills", () => HttpResponse.json(folderDto({ type: 0 }))],
     [
       "an Instructions room the caller cannot create in",
       () => HttpResponse.json(skillSet({ security: { Read: true, Create: false } })),
@@ -228,6 +230,8 @@ describe("create_skill", () => {
 
   it.each([
     ["a room of another type", () => HttpResponse.json(folderDto())],
+    ["a knowledge base", () => HttpResponse.json(folderDto({ type: 39, roomType: 11 }))],
+    ["a folder inside a set of skills", () => HttpResponse.json(folderDto({ type: 0 }))],
     [
       "a room the caller cannot create in",
       () => HttpResponse.json(skillSet({ security: { Read: true, Create: false } })),

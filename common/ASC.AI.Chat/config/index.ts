@@ -511,9 +511,8 @@ export function getPluginAgent(): PluginAgentConfig | undefined {
   };
 }
 
-// Group key of the chat's skill tool (`create_skill`). Listed in `systemServerTypes`: the "ask"
-// permission mode pauses a call, the default mode does not (the tool asks for no approval of its
-// own: it creates one file in a room the caller may create files in).
+// Group key of the chat's skill tool (`create_skill`). Listed in `systemServerTypes`; the tool
+// asks for approval of its own as well, so the default permission mode pauses a call too.
 export const SKILLS_TYPE = "skills";
 
 // Group key of the chat's own sandbox tools. Listed in `systemServerTypes`: the "ask" permission
