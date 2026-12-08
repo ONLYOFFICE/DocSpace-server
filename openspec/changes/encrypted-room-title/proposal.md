@@ -7,7 +7,7 @@ room", "Encrypted rooms"), but the server still says "Private room" in the texts
 error messages. So the audit trail
 names every encrypted room "Rooms: Private room" (bug 85753). The same bug's screenshot also shows a second defect: the
 title mask of the audit trail replaced a three-character room title inside a recipient's user id
-(`…-351d336cPrivate roomb`), although the requirement says names of users stay. That defect is not fixed here (see
+(`…-351d336cPrivate roomb`), although the requirement says names of users stay. Bug 85837 fixes it in this change (see
 "Title mask" below).
 
 ## What Changes
@@ -23,11 +23,12 @@ title mask of the audit trail replaced a three-character room title inside a rec
   account, passing them on, the portal switch) say "encrypted room(s)" or "encrypted".
 - Every one of these texts that has translations gets the new term in all 29 server cultures, from the client's own
   terms in each language. Eight of the ten error messages have no translation in any culture and change in English only.
-- Title mask: unchanged, it replaces a title of three or more characters wherever it stands. A first version of this
-  change left a title in place where it was glued to a letter, a digit or a character outside the BMP, to keep user ids
-  and names whole; it let an external link named with an emoji glued to the room title, or a Chinese title inside a
-  longer run of characters, show the title to administrators outside the room, and was reverted. The cut into user ids
-  and names stays a known defect (`openspec/deviations.md` PR12) for a fix of its own.
+- Title mask: it still replaces a title of three or more characters wherever it stands, except in the parts of an event
+  that the writers of its action fill with a user id, a user name, an email or a group name, which it leaves whole
+  (bug 85837, `openspec/deviations.md` PR12). A first version of this change left a title in place where it was glued to
+  a letter, a digit or a character outside the BMP; it let an external link named with an emoji glued to the room title,
+  or a Chinese title inside a longer run of characters, show the title to administrators outside the room, and was
+  reverted.
 - Not changed: the title of the legacy desktop `Privacy` folder (`FolderType.Privacy`, "Private Room"), which is a
   different feature; the API names (`private`, `PrivateRooms`, `files/@private`) and the stored events; the API
   documentation texts (the `[Description]` of the `PrivacyRoomKey*` members of `MessageAction`, enum and tag texts) and
@@ -65,6 +66,7 @@ None.
 
 - Resources: `AuditReportResource` (4 keys), `FilesPatternResource` and `WebstudioNotifyPatternResource` (1 key each),
   `FilesCommonResource` (the error messages that name the type), English and 29 cultures each.
-- Code: none beyond the resources (the change of the title mask was reverted); no API, DTO or schema change.
+- Code: the resources, and the title mask of the audit trail (`PrivateTitleMask`, bug 85837); no API, DTO or schema
+  change.
 - Tests: the audit title tests, the private link audit test, the private room letter tests of the notify suite, and a
   unit table of the mask (`PrivateTitleMaskTests`) that holds it to hiding a glued title.
