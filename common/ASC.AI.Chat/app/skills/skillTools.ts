@@ -39,12 +39,18 @@
 // Offered in a round whose folder is an Instructions room the caller may create files in. The
 // tool takes no room among its arguments: the room is the folder of the request that runs the
 // call, checked under the caller's rights in that request.
+//
+// That folder is where the user is only outside an AI project. A round of a project is given
+// the first context folder picked in the project, or My documents (`applyAiProjectChatContext`);
+// were that folder an Instructions room, the skill would be saved into a room the user has not
+// open and the approval card does not name. So a project round has no `create_skill`.
 
 import type { TMCPItem, ToolCallOptions, ToolsAdapter } from "@onlyoffice/ai-chat/core";
 
 import { SKILL_CREATE_TYPE } from "../../config/index.js";
 import logger from "../log.js";
 import { isObject } from "../narrow.js";
+import { isAiProjectRound } from "../requestContext.js";
 import { DocspaceApiHttpError, getFolderInfoCached } from "../storage/docspaceFilesApi.js";
 import { UpstreamShapeError } from "../storage/upstreamShape.js";
 import type { DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
@@ -138,6 +144,9 @@ const CREATE_SKILL_TOOL: TMCPItem = {
 function takesSkills(info: DocspaceFolderInfo | undefined): boolean {
   return info !== undefined && isInstructionsRoom(info) && info.canCreate !== false;
 }
+
+const IN_AN_AI_PROJECT =
+  "Skills are created in a set of skills the user has open, and this conversation is in an AI project. Nothing was created.";
 
 const NOT_A_SET_OF_SKILLS =
   "The room is not a set of skills the user can create files in. Nothing was created.";
@@ -271,7 +280,7 @@ export const skillTools: ToolsAdapter = {
   // Asked on every chat round, and nothing here fails the round. The folder is the round's own,
   // which a primed round already holds, so the offer costs no request of its own there.
   async getTools(entityId?: string): Promise<Record<string, TMCPItem[]>> {
-    if (!entityId) {
+    if (!entityId || isAiProjectRound()) {
       return {};
     }
     let offered: boolean;
@@ -297,6 +306,9 @@ export const skillTools: ToolsAdapter = {
     }
     if (!entityId) {
       return "Skills are created in a set of skills, and this conversation is in no room. Nothing was created.";
+    }
+    if (isAiProjectRound()) {
+      return IN_AN_AI_PROJECT;
     }
     try {
       return await createSkill(isObject(args) ? args : {}, entityId);

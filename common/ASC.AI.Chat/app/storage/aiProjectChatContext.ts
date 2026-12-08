@@ -57,6 +57,7 @@ import type { Profile } from "@onlyoffice/ai-chat/core";
 import { getArray, getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import logger from "../log.js";
+import { markAiProjectRound } from "../requestContext.js";
 import { objectOrNone, UpstreamShapeError } from "./upstreamShape.js";
 
 /** The ids of the rooms linked to a project, by kind, in the order the server lists them. */
@@ -285,6 +286,8 @@ export async function applyAiProjectChatContext(
     await refreshContextRoomSkills(body);
     return null;
   }
+  // From here the round's folder is the project's choice, not the user's location.
+  markAiProjectRound();
   if (!context.canChat) {
     return {
       status: 403,

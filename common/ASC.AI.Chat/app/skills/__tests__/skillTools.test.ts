@@ -44,6 +44,7 @@ import {
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
+import { markAiProjectRound } from "../../requestContext.js";
 import { MAX_DESCRIPTION_LENGTH } from "../generateSkill.js";
 import { MAX_INSTRUCTIONS_CHARS, skillTools } from "../skillTools.js";
 
@@ -392,6 +393,25 @@ describe("create_skill", () => {
 
     expect(value).toContain(said);
     expect(value).toContain("Nothing was created.");
+    expect(inserts).toEqual([]);
+  });
+
+  // The folder of a project round is a context folder picked in the project, not a room the
+  // user has open: an Instructions room there gets no skill.
+  it("is not offered and writes nothing in a round of an AI project, asking the portal for nothing", async () => {
+    const [groups, answer] = await inRequestContext({ authorization: "Bearer user" }, async () => {
+      markAiProjectRound();
+      return [
+        await skillTools.getTools("30"),
+        await skillTools.callTool("create_skill", SKILL, "30"),
+      ];
+    });
+
+    expect(groups).toEqual({});
+    expect(answer).toBe(
+      "Skills are created in a set of skills the user has open, and this conversation is in an AI project. Nothing was created.",
+    );
+    expect(upstream.seen).toEqual([]);
     expect(inserts).toEqual([]);
   });
 
