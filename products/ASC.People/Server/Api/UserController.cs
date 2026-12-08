@@ -1819,10 +1819,11 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the
-    /// account, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the
-    /// caller has never chosen a theme, the call returns `System`. The `theme` field of `GET api/2.0/people/@self` has
-    /// the same value.
+    /// Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The `pluginTheme` field has
+    /// the plugin theme drawn over it. The theme belongs to the account, not to the portal. Any signed-in user can
+    /// call it, including a guest. The call is read-only. If the caller has never chosen a theme, the call returns
+    /// `System` with no `pluginTheme`. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the
+    /// same values.
     /// </remarks>
     /// <summary>
     /// Get the portal theme
@@ -1839,10 +1840,12 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The theme belongs to the account, not
-    /// to the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
-    /// the same body. It returns the saved theme. If the body has no `theme`, the call returns 400. The `theme` field
-    /// of `GET api/2.0/people/@self` has the same value.
+    /// Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The optional `pluginTheme` sets the
+    /// plugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.
+    /// The portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to
+    /// the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
+    /// the same body. It returns the saved theme. If the body has no `theme`, or `pluginTheme` is too long, the call
+    /// returns 400. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.
     /// </remarks>
     /// <summary>
     /// Change the portal theme
@@ -1850,13 +1853,14 @@ public class UserController(
     /// <path>api/2.0/people/theme</path>
     [Tags("People / Theme")]
     [SwaggerResponse(200, "The interface theme that was stored", typeof(DarkThemeSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `theme`")]
+    [SwaggerResponse(400, "The request body cannot be read, has no `theme`, or has a `pluginTheme` longer than 255 characters")]
     [HttpPut("theme")]
     public async Task<DarkThemeSettingsDto> ChangePortalTheme(DarkThemeSettingsRequestDto inDto)
     {
         var darkThemeSettings = new DarkThemeSettings
         {
-            Theme = inDto.Theme
+            Theme = inDto.Theme,
+            PluginTheme = string.IsNullOrWhiteSpace(inDto.PluginTheme) ? null : inDto.PluginTheme
         };
 
         await settingsManager.SaveForCurrentUserAsync(darkThemeSettings);
@@ -1866,9 +1870,9 @@ public class UserController(
 
     /// <remarks>
     /// Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call
-    /// it, including a guest. The call is read-only and works on an unpaid portal. This call alone fills four fields:
-    /// `theme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has the
-    /// seconds left in the session. The call fills it only if less than a day is left or the portal has a custom
+    /// it, including a guest. The call is read-only and works on an unpaid portal. Only this call fills `theme`,
+    /// `pluginTheme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has
+    /// the seconds left in the session. The call fills it only if less than a day is left or the portal has a custom
     /// session lifetime. So an empty value does not mean an endless session. To read another account, use
     /// `GET api/2.0/people/{userId}`.
     /// </remarks>
@@ -1886,7 +1890,10 @@ public class UserController(
 
         var result = await employeeFullDtoHelper.GetFullAsync(user);
 
-        result.Theme = (await settingsManager.LoadForCurrentUserAsync<DarkThemeSettings>()).Theme;
+        var themeSettings = await settingsManager.LoadForCurrentUserAsync<DarkThemeSettings>();
+
+        result.Theme = themeSettings.Theme;
+        result.PluginTheme = themeSettings.PluginTheme;
 
         var (loginEventId, expiration) = cookieStorage.GetLoginEventIdFromCookie(cookiesManager.GetCookies(CookiesType.AuthKey));
 

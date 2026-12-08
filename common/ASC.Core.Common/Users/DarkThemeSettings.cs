@@ -49,6 +49,12 @@ public class DarkThemeSettings : ISettings<DarkThemeSettings>
     /// <example>Dark</example>
     public DarkThemeSettingsType Theme { get; init; }
 
+    /// <summary>
+    /// The plugin theme drawn over the theme type, or null for the theme type alone.
+    /// </summary>
+    /// <example>sepia-theme:sepia</example>
+    public string PluginTheme { get; init; }
+
     public DarkThemeSettings GetDefault()
     {
         return new DarkThemeSettings

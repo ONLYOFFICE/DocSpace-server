@@ -34,7 +34,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | User 403 "Access denied" on the Owner | `P/GetProfileByUserIdTests.cs:58` | TEST-CONFIRMED [run: PASS] |
 | Guest 403; removed profile 404; anonymous 401 | `P/GetProfileByUserIdTests.cs:71,84,98` | TEST-CONFIRMED [run: PASS] (by name) |
 | **Reading a profile by email** | | |
-| Own address, every type, same as self profile | `P/GetProfileByEmailTests.cs:49` | TEST-CONFIRMED [run: PASS] |
+| Own address, every type: the caller's own profile (`id`, names and `email` match `getSelfProfile`) | `P/GetProfileByEmailTests.cs::GetProfileByEmail_LookingUpOwnEmail_ShouldReturnOwnProfile` | TEST-CONFIRMED [run: PASS] |
 | Owner→admin, admin→Room admin, Room admin→User succeed | `P/GetProfileByEmailTests.cs:78` | TEST-CONFIRMED [run: PASS] |
 | User/Guest on another 403; unknown 404; anonymous 401 | `P/GetProfileByEmailTests.cs:116,130,102,91` | TEST-CONFIRMED [run: PASS] (by name) |
 | `encemail` decrypted; no address 400 | `P/ProfileLookupRulesTests.cs:44`; `UserController.cs::GetProfileByEmail` | TEST-CONFIRMED [run: PASS] for the 400; `encemail` decryption stays CODE-ONLY (needs an address encrypted with the instance key) |
@@ -134,6 +134,11 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Default System; cycles through three themes, every type | `H/ThemeTests.cs:43-85,88-95` | TEST-CONFIRMED [run: PASS] |
 | Stored per caller | `H/ThemePerAccountTests.cs:43,61` | TEST-CONFIRMED [run: PASS] |
 | Anonymous 401 | `H/ThemePermissionsTests.cs:42,53` | TEST-CONFIRMED [run: PASS] (by name) |
+| **Plugin theme of an account** | | |
+| Stored, returned by `getPortalTheme` and `getSelfProfile`; a plugin the portal does not have is accepted | `H/PluginThemeTests.cs::ChangePortalTheme_WithPluginTheme_StoresItForThemeAndSelf` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| Cleared by a missing, empty or blank `pluginTheme` | `H/PluginThemeTests.cs::ChangePortalTheme_WithoutPluginTheme_ClearsTheStoredOne` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| 255 characters with no colon stored as given, 256 characters 400 | `H/PluginThemeTests.cs::ChangePortalTheme_PluginTheme255Characters_IsStored, ChangePortalTheme_PluginThemeOver255Characters_Returns400` | TEST-CONFIRMED [run: NOT-IN-RUN] |
+| `pluginTheme` of a profile filled by `getSelfProfile` only | `UserController.cs::GetSelfProfile`; `common/ASC.Api.Core/Model/EmployeeFullDto.cs::PluginTheme` | CODE-ONLY |
 | **Whether a reassignment is necessary** | | |
 | Owner, admin true; non-admin 403. The tests send no `userId`, so they prove only "true when rooms exist", not "this user's rooms" | `D/NecessaryReassignTests.cs:43-78` | TEST-CONFIRMED [run: PASS] |
 | Peer admin 403; Guest conversion counts shared entries | `D/UserDataRulesTests.cs:45,58,74` | TEST-CONFIRMED [run: PASS] |

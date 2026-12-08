@@ -45,7 +45,7 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 #### Scenario: Own address
 
 - **WHEN** any user type looks up their own email
-- **THEN** the answer is the same profile `getSelfProfile` returns
+- **THEN** the answer is the caller's own profile
 
 #### Scenario: Someone else's address
 
@@ -535,6 +535,30 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 - **WHEN** any user type sets Base, then Dark, then System
 - **THEN** each answer holds the theme just set
+
+### Requirement: Plugin theme of an account
+
+`changePortalTheme` SHALL keep, next to the theme, an optional `pluginTheme` of at most 255 characters as given: the web client writes `<plugin name>:<theme key>`, and the server checks neither that format nor the plugin. `getPortalTheme` and `getSelfProfile` SHALL return it as `pluginTheme`. A change without `pluginTheme`, or with a blank one, SHALL clear it.
+
+#### Scenario: Plugin theme
+
+- **WHEN** a member sets Dark with `pluginTheme` `sepia-theme:sepia`
+- **THEN** the answer, `getPortalTheme` and `getSelfProfile` all hold Dark and that plugin theme
+
+#### Scenario: Plain theme clears the plugin theme
+
+- **WHEN** a member who has a plugin theme sets Base without `pluginTheme`, with an empty one, or with spaces only
+- **THEN** `getPortalTheme` holds Base and no plugin theme
+
+#### Scenario: Longest plugin theme
+
+- **WHEN** a member sends a `pluginTheme` of 255 characters with no colon
+- **THEN** the answer and `getPortalTheme` hold that value
+
+#### Scenario: Plugin theme too long
+
+- **WHEN** a member sends a `pluginTheme` of 256 characters
+- **THEN** the answer is 400
 
 ### Requirement: Whether a reassignment is necessary
 

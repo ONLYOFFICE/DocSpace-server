@@ -206,6 +206,13 @@ public class EmployeeFullDto : EmployeeDto, IAccountEntryDto
     public DarkThemeSettingsType? Theme { get; set; }
 
     /// <summary>
+    /// The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its
+    /// themes joined by a colon. Only `GET api/2.0/people/@self` fills it. Null in other answers and when the account uses `theme` alone.
+    /// </summary>
+    /// <example>sepia-theme:sepia</example>
+    public string PluginTheme { get; set; }
+
+    /// <summary>
     /// The user quota limit.
     /// </summary>
     /// <example>1073741824</example>
