@@ -701,10 +701,14 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
         // `FolderDto.Security` is computed for the folder view-model while
         // `FileUploader` re-checks the right server-side, so the preflight
         // above can pass on a target the upload still refuses. Give the image
-        // the same second chance a refused scope gets.
-        if (!(err instanceof DocspaceApiHttpError) || err.status !== 403) {
+        // the same second chance a refused scope gets. A 400 is a folder
+        // that takes no picture at all: an Instructions room holds Markdown
+        // files only (`ErrorMessage_InstructionsRoomMarkdownOnly`) and reads
+        // `Create: true` all the same.
+        if (!(err instanceof DocspaceApiHttpError) || (err.status !== 403 && err.status !== 400)) {
           throw err;
         }
+        const refused = err.status;
         creating = undefined;
         stage = "my-documents";
         const myDocumentsId = await getMyDocumentsFolderId();
@@ -712,7 +716,7 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
           throw err;
         }
         logger.warn(
-          `uploadToolImage: insert into folder ${targetFolderId} was refused (403) ` +
+          `uploadToolImage: insert into folder ${targetFolderId} was refused (${refused}) ` +
             `-> retrying into My documents ${myDocumentsId}`,
         );
         stage = "insert-retry";

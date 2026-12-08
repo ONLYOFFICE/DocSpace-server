@@ -1048,24 +1048,31 @@ describe("createMany of a generated image", () => {
     );
   });
 
-  it("retries into My documents when the insert into the folder is refused with 403", async () => {
-    const inserts = filesApi({
-      folder: () => HttpResponse.json(folderDto()),
-      insert: (folder) =>
-        folder === "12"
-          ? HttpResponse.text("denied", { status: 403, statusText: "Forbidden" })
-          : HttpResponse.json(fileDto({ id: 91 })),
-    });
-    saveRecords();
+  it.each([
+    [403, "Forbidden"],
+    // An Instructions room: only Markdown files may be added to it.
+    [400, "Bad Request"],
+  ])(
+    "retries into My documents when the insert into the folder is refused with %i",
+    async (status, statusText) => {
+      const inserts = filesApi({
+        folder: () => HttpResponse.json(folderDto()),
+        insert: (folder) =>
+          folder === "12"
+            ? HttpResponse.text("denied", { status, statusText })
+            : HttpResponse.json(fileDto({ id: 91 })),
+      });
+      saveRecords();
 
-    await expect(
-      new HttpAttachmentsStorage().createMany([tool({ entityId: "12" })]),
-    ).resolves.toStrictEqual([recorded("91")]);
-    expect(inserts.map((i) => i.folder)).toEqual(["12", "4"]);
-    expect(logged("warn")).toEqual([
-      "uploadToolImage: insert into folder 12 was refused (403) -> retrying into My documents 4",
-    ]);
-  });
+      await expect(
+        new HttpAttachmentsStorage().createMany([tool({ entityId: "12" })]),
+      ).resolves.toStrictEqual([recorded("91")]);
+      expect(inserts.map((i) => i.folder)).toEqual(["12", "4"]);
+      expect(logged("warn")).toEqual([
+        `uploadToolImage: insert into folder 12 was refused (${status}) -> retrying into My documents 4`,
+      ]);
+    },
+  );
 
   it.each([
     [
