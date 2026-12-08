@@ -1844,8 +1844,9 @@ public class UserController(
     /// plugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.
     /// The portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to
     /// the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
-    /// the same body. It returns the saved theme. If the body has no `theme`, or `pluginTheme` is too long, the call
-    /// returns 400. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.
+    /// the same body. It returns the saved theme. If the body has no `theme`, or `pluginTheme`, blank or not, is longer
+    /// than 255 characters, the call returns 400. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self`
+    /// have the same values.
     /// </remarks>
     /// <summary>
     /// Change the portal theme

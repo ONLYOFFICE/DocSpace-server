@@ -538,7 +538,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 
 ### Requirement: Plugin theme of an account
 
-`changePortalTheme` SHALL keep, next to the theme, an optional `pluginTheme` of at most 255 characters as given: the web client writes `<plugin name>:<theme key>`, and the server checks neither that format nor the plugin. `getPortalTheme` and `getSelfProfile` SHALL return it as `pluginTheme`. A change without `pluginTheme`, or with a blank one, SHALL clear it.
+`changePortalTheme` SHALL keep, next to the theme, an optional `pluginTheme` of at most 255 characters as given: the web client writes `<plugin name>:<theme key>`, and the server checks neither that format nor the plugin. `getPortalTheme` and `getSelfProfile` SHALL return it as `pluginTheme`. A change without `pluginTheme`, or with a blank one of at most 255 characters, SHALL clear it.
 
 #### Scenario: Plugin theme
 
