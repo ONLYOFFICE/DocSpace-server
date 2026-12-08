@@ -81,12 +81,25 @@ public class DocumentBuilderFormFiller(
     private const string ListScriptName = "ListFormFields.docbuilder";
     private const string ListFailureHint = "The document service could not open the file: it may be damaged";
 
-    // the fields are listed while the request waits, so the build gets less time than a queued one
-    private static readonly TimeSpan _listFieldsTimeout = TimeSpan.FromMinutes(2);
+    /// <summary>
+    /// How long the build that lists the fields may take: the fields are listed while the request waits, so the build
+    /// gets less time than a queued one.
+    /// </summary>
+    public static readonly TimeSpan ListFieldsTimeout = TimeSpan.FromMinutes(2);
 
     // the key holds the version and the modification time, so an entry is never older than the file; the duration only
     // bounds how long the field values stay in the cache
     private static readonly TimeSpan _fieldsCacheDuration = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long a listing waits for another listing of the same file, to read its fields then: the build time of that
+    /// listing, and a minute for the copy of the file to the temporary storage, which no deadline bounds. The holder of
+    /// the file lock takes no lock after it.
+    /// </summary>
+    public static readonly TimeSpan SameFileListingWait = ListFieldsTimeout + TimeSpan.FromMinutes(1);
+
+    // a failure that lasts is reported once in this while per portal and kind of failure, not on every listing
+    private static readonly TimeSpan _fieldsWarningInterval = TimeSpan.FromMinutes(10);
 
     private const string SubmitSignReason = "Form submitted";
 
@@ -165,10 +178,10 @@ public class DocumentBuilderFormFiller(
 
     /// <summary>
     /// Lists the fields of a PDF form as the fill takes their values, marks the ones that are the caller's, and tells
-    /// whether the caller can fill the form now. The form is read by the document builder while the call waits, unless
-    /// the fields of the same version of the file were read a short while ago.
+    /// the caller's roles and whether the caller can fill the form now. The form is read by the document builder while
+    /// the call waits, unless the fields of the same version of the file were read a short while ago.
     /// </summary>
-    public async Task<FormFieldsDto> GetFieldsAsync(int fileId, bool mine, CancellationToken cancellationToken)
+    public async Task<(List<string> YourRoles, bool CanFill, List<FormFieldDto> Fields)> GetFieldsAsync(int fileId, bool mine, CancellationToken cancellationToken)
     {
         if (authContext.CurrentAccount.ID == ASC.Core.Configuration.Constants.Guest.ID)
         {
@@ -228,12 +241,7 @@ public class DocumentBuilderFormFiller(
             }
         }
 
-        return new FormFieldsDto
-        {
-            YourRoles = ownRoles?.Order(StringComparer.Ordinal).ToList(),
-            CanFill = target != null && !(list.PlainPdf && target.RoleName != null),
-            Fields = fields
-        };
+        return (ownRoles?.Order(StringComparer.Ordinal).ToList(), target != null && !(list.PlainPdf && target.RoleName != null), fields);
     }
 
     /// <summary>
@@ -322,8 +330,10 @@ public class DocumentBuilderFormFiller(
     }
 
     /// <summary>
-    /// The fields of the file as the listing script reads them, kept for a while by the version of the file. A read is
-    /// made under a lock per user, so that one user keeps at most one listing build busy at a time.
+    /// The fields of the file as the listing script reads them, kept for a while by the version of the file. A listing
+    /// that does not find them takes a lock per user, so that one user runs one listing at a time, and inside it a lock
+    /// per file, so that the members who list one form wait for one build and read its fields. The file lock is only
+    /// ever taken while the user lock is held, never the other way round.
     /// </summary>
     private async Task<FormFieldList> GetFieldListAsync(File<int> file, CancellationToken cancellationToken)
     {
@@ -336,29 +346,31 @@ public class DocumentBuilderFormFiller(
             return cached.Value;
         }
 
-        IDistributedLockHandle handle;
+        await using var userLock = await AcquireListingLockAsync(GetFieldsLockKey(tenantId, authContext.CurrentAccount.ID), default, "Another listing of form fields of yours is still running: try again later", cancellationToken);
+        await using var fileLock = await AcquireListingLockAsync(GetFieldsFileLockKey(tenantId, file.Id), SameFileListingWait, "Another listing of the fields of this form is still running: try again later", cancellationToken);
+
+        // a listing of the same version that ran while this one waited
+        cached = await fusionCache.TryGetAsync<FormFieldList>(key, token: cancellationToken);
+        if (cached.HasValue)
+        {
+            return cached.Value;
+        }
+
+        var list = await ReadFieldsAsync(file, cancellationToken);
+        await fusionCache.SetAsync(key, list, _fieldsCacheDuration, token: cancellationToken);
+
+        return list;
+    }
+
+    private async Task<IDistributedLockHandle> AcquireListingLockAsync(string key, TimeSpan wait, string busyMessage, CancellationToken cancellationToken)
+    {
         try
         {
-            handle = await distributedLockProvider.TryAcquireFairLockAsync(GetFieldsLockKey(tenantId, authContext.CurrentAccount.ID), cancellationToken: cancellationToken);
+            return await distributedLockProvider.TryAcquireFairLockAsync(key, wait, cancellationToken: cancellationToken);
         }
         catch (DistributedLockException)
         {
-            throw new CustomHttpException(HttpStatusCode.TooManyRequests, "Another listing of form fields of yours is still running: try again later");
-        }
-
-        await using (handle)
-        {
-            // a listing of the same version that ran while this one waited
-            cached = await fusionCache.TryGetAsync<FormFieldList>(key, token: cancellationToken);
-            if (cached.HasValue)
-            {
-                return cached.Value;
-            }
-
-            var list = await ReadFieldsAsync(file, cancellationToken);
-            await fusionCache.SetAsync(key, list, _fieldsCacheDuration, token: cancellationToken);
-
-            return list;
+            throw new CustomHttpException(HttpStatusCode.TooManyRequests, busyMessage);
         }
     }
 
@@ -376,11 +388,44 @@ public class DocumentBuilderFormFiller(
         return string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfields{userId}");
     }
 
+    public static string GetFieldsFileLockKey(int tenantId, int fileId)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfieldsfile{fileId}");
+    }
+
+    /// <summary>
+    /// The mark that keeps a failed listing from being logged again for a while. A failure of the document service (it
+    /// fails, is unreachable or answers too late) has one mark per portal; an answer that does not read as the fields
+    /// has one per file, so that it hides neither a failure of the service nor the answer for another file.
+    /// </summary>
+    public static string GetFieldsWarningCacheKey(int tenantId, int fileId, Exception failure)
+    {
+        return failure is JsonException or InvalidOperationException
+            ? string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfieldswarned{fileId}")
+            : string.Create(CultureInfo.InvariantCulture, $"{tenantId}formfieldswarned");
+    }
+
+    /// <summary>
+    /// Whether a lasting failure is to be logged now: true the first time, then false until <paramref name="interval"/>
+    /// has passed since the mark was set. Two callers that look at once may both get true.
+    /// </summary>
+    public static async Task<bool> TakeWarningTurnAsync(IFusionCache cache, string key, TimeSpan interval)
+    {
+        if ((await cache.TryGetAsync<bool>(key)).HasValue)
+        {
+            return false;
+        }
+
+        await cache.SetAsync(key, true, interval);
+
+        return true;
+    }
+
     private async Task<FormFieldList> ReadFieldsAsync(File<int> file, CancellationToken cancellationToken)
     {
         try
         {
-            var json = await formFieldsExtractor.ReadFileAsync(file, ListScriptName, _listFieldsTimeout, cancellationToken);
+            var json = await formFieldsExtractor.ReadFileAsync(file, ListScriptName, ListFieldsTimeout, cancellationToken);
 
             return JsonSerializer.Deserialize<FormFieldList>(json, _resultOptions)
                 ?? throw new InvalidOperationException("The document service returned no fields of the form");
@@ -392,11 +437,27 @@ public class DocumentBuilderFormFiller(
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             // a timeout, an unreachable service or an answer that does not read says nothing about the caller's file
-            logger.WarnFieldsNotListed(ex, file.Id);
+            if (await IsFieldsWarningDueAsync(file.Id, ex))
+            {
+                logger.WarnFieldsNotListed(ex, file.Id);
+            }
 
             throw new CustomHttpException(HttpStatusCode.BadGateway, ex is TimeoutException
-                ? $"The document service did not read the form within {_listFieldsTimeout.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes"
+                ? $"The document service did not read the form within {ListFieldsTimeout.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes"
                 : "The document service could not read the form: try again later");
+        }
+    }
+
+    // a cache that cannot be reached must not replace the failure being reported, so it lets the warning through
+    private async Task<bool> IsFieldsWarningDueAsync(int fileId, Exception failure)
+    {
+        try
+        {
+            return await TakeWarningTurnAsync(fusionCache, GetFieldsWarningCacheKey(tenantManager.GetCurrentTenantId(), fileId, failure), _fieldsWarningInterval);
+        }
+        catch (Exception)
+        {
+            return true;
         }
     }
 
@@ -425,11 +486,16 @@ public class DocumentBuilderFormFiller(
     private async Task<File<int>> FillDraftAsync(FormTarget target, string fields, BuilderSign sign, IDictionary<string, StringValues> headers, Func<Task> heartbeat, CancellationToken cancellationToken)
     {
         var submit = sign != null;
+        var userName = await GetUserNameAsync();
         var (draft, created) = target.Draft != null ? (target.Draft, false) : await GetDraftAsync(target);
 
         File<int> result;
         try
         {
+            // the draft as stored, as the check before the save reads it again: a draft just created holds the time of
+            // its save more precisely than the database keeps it
+            draft = (await daoFactory.GetFileDao<int>().GetFileAsync(draft.Id)).NotFoundIfNull("File not found");
+
             await CheckNotEditedAsync(draft);
 
             var (formUrl, formsDataUrl) = await BuildAsync(draft, fields, null, false, submit, sign, heartbeat, cancellationToken);
@@ -463,7 +529,7 @@ public class DocumentBuilderFormFiller(
         {
             // the draft stays in "In progress", for the owner to go on with in the editor or to submit later
             await AnnounceUpdateAsync(result);
-            await savedFileAnnouncer.AnnounceAsync(result, false, false, await GetUserNameAsync(), headers);
+            await savedFileAnnouncer.AnnounceAsync(result, false, false, userName, headers);
 
             return result;
         }
@@ -472,7 +538,7 @@ public class DocumentBuilderFormFiller(
         await DeleteDraftAsync(draft, target.Form);
 
         // a draft is always a copy of a form of the room
-        await savedFileAnnouncer.AnnounceAsync(result, true, true, await GetUserNameAsync(), headers);
+        await savedFileAnnouncer.AnnounceAsync(result, true, true, userName, headers);
 
         return result;
     }
@@ -485,6 +551,7 @@ public class DocumentBuilderFormFiller(
     {
         var submit = sign != null;
         var form = target.Form;
+        var userName = await GetUserNameAsync();
 
         await CheckNotEditedAsync(form);
 
@@ -511,7 +578,8 @@ public class DocumentBuilderFormFiller(
                     FilesCommonResource.CommentSubmitFillForm,
                     checkRight: false,
                     forceSave: ForcesaveType.UserSubmit,
-                    formsDataUrl: formsDataUrl);
+                    formsDataUrl: formsDataUrl,
+                    submissionClaim: fresh.SubmissionLocked ? new FormSubmissionClaim(fresh.Target.RoleName, fresh.Target.RoleFilled, fresh.Target.Completes) : null);
             }
         }
 
@@ -522,7 +590,6 @@ public class DocumentBuilderFormFiller(
 
         // the submission of the form itself writes no FormSubmit record: it has no original form, and the records of a
         // virtual data room come from the submission itself
-        var userName = await GetUserNameAsync();
         if (saved != null)
         {
             await savedFileAnnouncer.AnnounceAsync(saved, false, false, userName, headers);
@@ -538,40 +605,72 @@ public class DocumentBuilderFormFiller(
 
     /// <summary>
     /// The build reads the file and takes long. Before the save, under a lock per file that keeps two fills apart, the
-    /// file is resolved again: a version saved meanwhile, a turn of the roles that moved, a stop, a lock or an editor
-    /// session refuses the fill instead of overwriting what happened during the build. Answers with the lock and the
-    /// fresh target. <paramref name="built"/> is the target the build was made for, null for a draft.
+    /// file is resolved again: a save meanwhile (see <see cref="FormFileStamp"/>), a turn of the roles that moved, a
+    /// stop, a lock or an editor session refuses the fill instead of overwriting what happened during the build. A
+    /// submission in a virtual data room also takes the submission lock of the form after the fill lock, so that no
+    /// submission from the editor moves the turn between this check and the fill's own submission. Answers with the
+    /// locks and the fresh target. <paramref name="source"/> is the file as stored when the build read it;
+    /// <paramref name="built"/> is the target the build was made for, null for a draft.
     /// </summary>
     private async Task<RecheckedTarget> LockAndRecheckAsync(File<int> source, FormTarget built, bool submit)
     {
         var handle = await distributedLockProvider.TryAcquireFairLockAsync(GetFillLockKey(source.Id));
+        IDistributedLockHandle submission = null;
         try
         {
+            if (submit && built?.Mode == FillMode.VirtualDataRoom)
+            {
+                submission = await distributedLockProvider.TryAcquireFairLockAsync(FormRoleQueue.GetSubmissionLockKey(source.Id));
+            }
+
             var fresh = await ResolveAsync(source.Id, submit);
             var current = fresh.Draft ?? fresh.Form;
 
-            CheckUnchanged(source.Version, current.Version, built?.RoleName, fresh.RoleName, built?.RoleFilled ?? false, fresh.RoleFilled, built?.Completes ?? false, fresh.Completes);
+            CheckUnchanged(FormFileStamp.Of(source), FormFileStamp.Of(current), built?.RoleName, fresh.RoleName, built?.RoleFilled ?? false, fresh.RoleFilled, built?.Completes ?? false, fresh.Completes);
             await CheckNotEditedAsync(current);
 
-            return new RecheckedTarget(handle, fresh);
+            return new RecheckedTarget(fresh, submission != null, ReleaseLocksAsync);
         }
         catch
         {
-            await handle.DisposeAsync();
+            await ReleaseLocksAsync();
             throw;
+        }
+
+        async ValueTask ReleaseLocksAsync()
+        {
+            if (submission != null)
+            {
+                await ReleaseLockAsync(submission, source.Id);
+            }
+
+            await ReleaseLockAsync(handle, source.Id);
+        }
+    }
+
+    private async ValueTask ReleaseLockAsync(IDistributedLockHandle handle, int formId)
+    {
+        try
+        {
+            await handle.DisposeAsync();
+        }
+        catch (Exception e)
+        {
+            logger.WarnFillLockNotReleased(e, formId);
         }
     }
 
     public static string GetFillLockKey(int fileId) => fileId + "_fill";
 
     /// <summary>
-    /// Refuses a fill whose file got another version during the build, whose role is no longer the one to fill, whose
-    /// submission now fills its role or no longer does (the build marked the role filled only for the last user of it),
-    /// or whose submission now completes the form or no longer does: the build signed only a completing one.
+    /// Refuses a fill whose file was saved (as a new version or over the same one), or renamed during the build, whose
+    /// role is no longer the one to fill, whose submission now fills its role or no longer does (the build marked the
+    /// role filled only for the last user of it), or whose submission now completes the form or no longer does: the
+    /// build signed only a completing one.
     /// </summary>
-    public static void CheckUnchanged(int builtVersion, int currentVersion, string builtRole, string currentRole, bool builtRoleFilled, bool currentRoleFilled, bool builtCompletes, bool currentCompletes)
+    public static void CheckUnchanged(FormFileStamp built, FormFileStamp current, string builtRole, string currentRole, bool builtRoleFilled, bool currentRoleFilled, bool builtCompletes, bool currentCompletes)
     {
-        if (builtVersion != currentVersion)
+        if (built != current)
         {
             throw new InvalidOperationException("The form was changed while it was being filled: fill it again");
         }
@@ -777,7 +876,8 @@ public class DocumentBuilderFormFiller(
             FolderType.FillingFormsRoom => await ResolveFillingRoomAsync(file, await GetRoomAsync(roomId, place?.Room)),
             FolderType.VirtualDataRoom => await ResolveVirtualDataRoomAsync(file, await GetRoomAsync(roomId, place?.Room), place?.Roles),
             FolderType.USER => await ResolvePersonalAsync(file),
-            _ => throw new ArgumentException("Only a form in \"My documents\", a room for filling forms or a virtual data room can be filled this way", "fileId")
+            // the right to fill forms is given in these places only, so a form anywhere else is refused as without it
+            _ => throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException)
         };
     }
 
@@ -987,7 +1087,7 @@ public class DocumentBuilderFormFiller(
 
         if (result.Invalid is { Count: > 0 })
         {
-            throw new ArgumentException($"A value does not fit its field: {Quote(result.Invalid)}. A check box takes true or false, a list one of its items, a date a valid date, a text no more characters than its limit", "fields");
+            throw new ArgumentException($"A value does not fit its field: {Quote(result.Invalid)}. A check box takes true or false, a list one of its items, a date a valid date, a text no more characters than its limit, a field of several parts one text per part joined by dots", "fields");
         }
 
         if (submit && result.Missing is { Count: > 0 })
@@ -1063,10 +1163,22 @@ public class DocumentBuilderFormFiller(
 
     private sealed record FormTarget(FillMode Mode, File<int> Form, File<int> Draft, Folder<int> Room, string RoleName = null, bool RoleFilled = false, bool Completes = false);
 
-    private sealed record RecheckedTarget(IDistributedLockHandle Handle, FormTarget Target) : IAsyncDisposable
+    // the locks of a fill that passed its check before the save: the fill lock, and the submission lock of a submission
+    // in a virtual data room, released in the opposite order
+    private sealed record RecheckedTarget(FormTarget Target, bool SubmissionLocked, Func<ValueTask> ReleaseLocks) : IAsyncDisposable
     {
-        public ValueTask DisposeAsync() => Handle.DisposeAsync();
+        public ValueTask DisposeAsync() => ReleaseLocks();
     }
+}
+
+/// <summary>
+/// What a fill compares to tell that the file was not changed while it was built: the version number, the modification
+/// time, which a save and a rename set, and the size, since a save can replace a version under the same number and
+/// MySQL keeps the time as a <c>datetime</c> of whole seconds (<c>DbFile</c>).
+/// </summary>
+public sealed record FormFileStamp(int Version, DateTime ModifiedOn, long ContentLength)
+{
+    public static FormFileStamp Of(File<int> file) => new(file.Version, file.ModifiedOn, file.ContentLength);
 }
 
 /// <summary>
@@ -1086,7 +1198,10 @@ public sealed class FillResult
     /// <summary>The form is filled by a role, and the document service tells no field's role.</summary>
     public bool RolesUnsupported { get; init; }
 
-    /// <summary>The keys whose value does not fit the field: a check box, a list, a date or a text over its limit.</summary>
+    /// <summary>
+    /// The keys whose value does not fit the field: a check box, a list, a date, a text over its limit, or a field of
+    /// several parts given another number of parts.
+    /// </summary>
     public List<string> Invalid { get; init; }
 
     /// <summary>

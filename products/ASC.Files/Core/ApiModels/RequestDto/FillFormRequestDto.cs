@@ -55,7 +55,8 @@ public class FillFormRequestDto
     /// <summary>
     /// Values keyed by the key of each field, as the form author set it. Text as it should appear; a date as
     /// `yyyy-MM-dd` or an ISO 8601 date and time, read in the time zone of the document service when it has no offset; a list item or a radio button by its name; a check box as `true` or
-    /// `false`; a field made of several parts as the parts joined by dots.
+    /// `false`; a field made of several parts as one text per part, as many as it has, joined by dots, with no dot
+    /// inside a part, or an empty text for none.
     /// </summary>
     /// <example>{"applicant": "Robert Brown", "start": "2026-10-01", "kind": "Paid", "approved": "true"}</example>
     public required Dictionary<string, string> Fields { get; set; }

@@ -40,6 +40,11 @@ namespace ASC.Files.Core.Core.Entries;
 public static class FormRoleQueue
 {
     /// <summary>
+    /// The lock under which a submission reads the turn of a form and marks the role, whoever submits it.
+    /// </summary>
+    public static string GetSubmissionLockKey<T>(T formId) => formId + "_vdrsubmit";
+
+    /// <summary>
     /// Whose turn it is and what the submission of the caller's role leads to. A form without roles is filled by no
     /// role, and its submission changes no role. Otherwise the step is the lowest sequence with a role not submitted,
     /// and the caller's role is their role not submitted with the lowest sequence, which has to be of that step. Once
@@ -89,6 +94,22 @@ public static class FormRoleQueue
         var next = later.Min(r => r.Sequence);
 
         return new FormRoleTurn(RoleTurnRefusal.None, myRole, next, later.Where(r => r.Sequence == next).Select(r => r.UserId).Distinct().ToList());
+    }
+}
+
+/// <summary>
+/// A submission whose caller holds the submission lock of the form (<see cref="FormRoleQueue.GetSubmissionLockKey"/>)
+/// and built the form for one turn: the role, whether the submission fills it and whether it completes the form. A turn
+/// decided under the lock that differs from it refuses the submission.
+/// </summary>
+public sealed record FormSubmissionClaim(string RoleName, bool RoleFilled, bool Completes)
+{
+    public bool Matches(FormRoleTurn turn)
+    {
+        return turn.Refusal == RoleTurnRefusal.None
+            && string.Equals(turn.RoleName, RoleName, StringComparison.Ordinal)
+            && turn.RoleFilled == RoleFilled
+            && turn.Completes == Completes;
     }
 }
 

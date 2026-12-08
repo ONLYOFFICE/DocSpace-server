@@ -51,7 +51,7 @@ public class SavedFileAnnouncer(
     {
         var properties = await daoFactory.GetFileDao<T>().GetProperties(fileId);
 
-        return properties?.FormFilling is { } formFilling && !Equals(formFilling.OriginalFormId, default(T));
+        return properties?.FormFilling is { } formFilling && !EqualityComparer<T>.Default.Equals(formFilling.OriginalFormId, default);
     }
 
     /// <summary>

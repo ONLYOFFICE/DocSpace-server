@@ -51,7 +51,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 401);
+        await AssertUnauthorizedAsync(response);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(int.MaxValue);
 
         // Assert
-        await AssertRefusedAsync(response, 404);
+        await AssertRefusedAsync(response, 404, "File not found");
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id, []);
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "Give a value for at least one field (Parameter 'fields')");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id, fields);
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "At most 1000 fields can be filled at once (Parameter 'fields')");
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id, new Dictionary<string, string> { [" "] = "x" });
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "A field key must not be empty (Parameter 'fields')");
     }
 
     // the first fill is only queued, so the second request meets it still queued or running
@@ -134,7 +134,7 @@ public class FillFormRequestTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, "A document builder script or form fill of yours is already queued or running; wait until it finishes");
 
         await WaitLongOperation();
     }

@@ -48,9 +48,10 @@ public class FormFieldsDto
     public List<string> YourRoles { get; set; }
 
     /// <summary>
-    /// True when `POST api/2.0/docs/fillForm` without `submit` would accept this form from the caller now; false when the
-    /// caller has no right to fill it, another role has the turn, the filling is stopped or done, or the form is a PDF
-    /// from another editor whose roles the fill cannot tell apart.
+    /// True when `POST api/2.0/docs/fillForm` without `submit` would accept this form from the caller now; false when it
+    /// would refuse it, for example when the caller has no right to fill it, another role has the turn, the filling is
+    /// stopped or done, the form is locked or open in the editor, or the form is a PDF from another editor whose roles the
+    /// fill cannot tell apart.
     /// </summary>
     /// <example>true</example>
     public required bool CanFill { get; set; }

@@ -36,15 +36,21 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// How the document builder keeps the role marks of a PDF form, run against a real document service: the fill script
 /// marks a role filled only as it is told, the signing build's re-save as "form" keeps the marks, and a save as "pdf"
-/// leaves no form fields. Skipped unless DOCSPACE_TEST_DOCSERVICE_URL (the address the test calls the service by, such
-/// as http://localhost:8085/) and DOCSPACE_TEST_DOCSERVICE_SECRET (its JWT secret) are set. The service fetches the
-/// forms it saved at DOCSPACE_TEST_DOCSERVICE_SELF_URL, the address it reaches itself by, http://localhost/ by default.
+/// leaves no form fields. Also what the fill and the signature of a submitted form rest on: the service signs the PDF
+/// of a build asked to sign that saves one PDF and nothing else, and not the PDFs of the fill build, which saves two
+/// and a text; the fill script refuses a text over the limit of its field, and a field of several parts given another
+/// number of parts. Skipped unless DOCSPACE_TEST_DOCSERVICE_URL
+/// (the address the test calls the service by, such as http://localhost:8085/) and DOCSPACE_TEST_DOCSERVICE_SECRET (its
+/// JWT secret) are set. The service fetches the forms it saved at DOCSPACE_TEST_DOCSERVICE_SELF_URL, the address it
+/// reaches itself by, http://localhost/ by default.
 /// </summary>
 public class FillFormBuilderCharacterizationTests
 {
     private static readonly string? _url = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_URL");
     private static readonly string? _secret = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_SECRET");
     private static readonly string _selfUrl = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_SELF_URL") ?? "http://localhost/";
+
+    private static readonly JsonSerializerOptions _resultOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly IHttpClientFactory _clientFactory = new ServiceCollection().AddHttpClient().BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
 
@@ -101,16 +107,110 @@ public class FillFormBuilderCharacterizationTests
         marks.HasForms.Should().BeFalse();
     }
 
-    private static async Task<Dictionary<string, string>> FillAsync(bool roleFilled, bool completes)
+    [Fact]
+    public async Task ResaveScript_AskedToSign_SavesASignedPdf()
+    {
+        var filled = await FillAsync(roleFilled: true, completes: true);
+        var script = DocumentBuilderFormFiller.CreateResaveScript(Self(filled[DocumentBuilderFormFiller.GetFilledFileName(false)]), DocumentBuilderFormFiller.GetSaveFormat(false));
+
+        var signed = await RunAsync(script, null, DocumentBuilderFormFiller.CreateSubmitSign("https://portal.example.com"));
+
+        IsSigned(await DownloadAsync(signed.Values.Single())).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FillScript_AskedToSign_SavesNoSignedPdf()
+    {
+        var filled = await FillAsync(roleFilled: true, completes: true, DocumentBuilderFormFiller.CreateSubmitSign("https://portal.example.com"));
+
+        IsSigned(await DownloadAsync(filled[DocumentBuilderFormFiller.GetFilledFileName(false)])).Should().BeFalse();
+        IsSigned(await DownloadAsync(filled[DocumentBuilderFormFiller.GetFilledFileName(true)])).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("12345", false)]
+    [InlineData("123456", true)]
+    public async Task FillScript_TextOverTheLimitOfItsField_IsReportedInvalid(string value, bool invalid)
+    {
+        SkipWithoutService();
+
+        var source = (await RunAsync(MakeLimitedFormScript, null)).Values.Single();
+        var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource("FillFormFields.docbuilder");
+        var script = DocumentBuilderFormFiller.CreateFillScript(template!, Self(source), null, false, false, false);
+
+        var urls = await RunAsync(script, JsonSerializer.Serialize(new Dictionary<string, string> { ["short"] = value }));
+        var text = await _clientFactory.CreateClient().GetStringAsync(urls["formsdata.txt"], TestContext.Current.CancellationToken);
+        var result = JsonSerializer.Deserialize<FillResult>(text.Trim('\uFEFF', ' ', '\r', '\n'), _resultOptions)!;
+
+        (result.Invalid ?? []).Contains("short").Should().Be(invalid);
+    }
+
+    [Theory]
+    [InlineData("12.34", false)]
+    [InlineData("", false)]
+    [InlineData("12", true)]
+    [InlineData("1.2.3", true)]
+    public async Task FillScript_FieldOfTwoPartsGivenAnotherNumberOfParts_IsReportedInvalid(string value, bool invalid)
+    {
+        SkipWithoutService();
+
+        var source = (await RunAsync(MakeComplexFormScript, null)).Values.Single();
+        var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource("FillFormFields.docbuilder");
+        var script = DocumentBuilderFormFiller.CreateFillScript(template!, Self(source), null, false, false, false);
+
+        var urls = await RunAsync(script, JsonSerializer.Serialize(new Dictionary<string, string> { ["phone"] = value }));
+        var text = await _clientFactory.CreateClient().GetStringAsync(urls["formsdata.txt"], TestContext.Current.CancellationToken);
+        var result = JsonSerializer.Deserialize<FillResult>(text.Trim('\uFEFF', ' ', '\r', '\n'), _resultOptions)!;
+
+        (result.Invalid ?? []).Contains("phone").Should().Be(invalid);
+    }
+
+    // a field of two text parts
+    private const string MakeComplexFormScript = """
+        builder.CreateFile("pdf");
+        var doc = Api.GetDocument();
+        var field = Api.CreateComplexForm({ key: "phone", required: false, placeholder: "p" });
+        field.Add(Api.CreateTextForm({ key: "code", required: false, placeholder: "c" }));
+        field.Add(".");
+        field.Add(Api.CreateTextForm({ key: "number", required: false, placeholder: "n" }));
+        doc.GetElement(0).AddElement(field);
+        builder.SaveFile("form", "source.pdf");
+        builder.CloseFile();
+        """;
+
+    // a text field that takes at most five characters
+    private const string MakeLimitedFormScript = """
+        builder.CreateFile("pdf");
+        var doc = Api.GetDocument();
+        var field = Api.CreateTextForm({ key: "short", required: false, placeholder: "s", maxCharacters: 5 });
+        doc.GetElement(0).AddElement(field);
+        builder.SaveFile("form", "source.pdf");
+        builder.CloseFile();
+        """;
+
+    private static void SkipWithoutService()
     {
         Assert.SkipUnless(!string.IsNullOrEmpty(_url) && !string.IsNullOrEmpty(_secret),
             "DOCSPACE_TEST_DOCSERVICE_URL and DOCSPACE_TEST_DOCSERVICE_SECRET name no document service to run the builder on.");
+    }
+
+    // a signed PDF carries a signature dictionary with the byte range the signature covers
+    private static bool IsSigned(byte[] pdf) => Encoding.Latin1.GetString(pdf).Contains("/ByteRange", StringComparison.Ordinal);
+
+    private static async Task<byte[]> DownloadAsync(string url)
+    {
+        return await _clientFactory.CreateClient().GetByteArrayAsync(url, TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<Dictionary<string, string>> FillAsync(bool roleFilled, bool completes, DocumentService.BuilderSign? sign = null)
+    {
+        SkipWithoutService();
 
         var source = (await RunAsync(MakeFormScript, null)).Values.Single();
         var template = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource("FillFormFields.docbuilder");
         var script = DocumentBuilderFormFiller.CreateFillScript(template!, Self(source), "A", roleFilled, true, completes);
 
-        return await RunAsync(script, """{"fa":"filled"}""");
+        return await RunAsync(script, """{"fa":"filled"}""", sign);
     }
 
     private static async Task<Marks> ReadMarksAsync(string url)
@@ -134,10 +234,10 @@ public class FillFormBuilderCharacterizationTests
         return new Marks(marks["hasForms"]!.GetValue<bool>(), marks["a"]!.GetValue<bool>(), marks["b"]!.GetValue<bool>());
     }
 
-    private static async Task<Dictionary<string, string>> RunAsync(string script, string? argument)
+    private static async Task<Dictionary<string, string>> RunAsync(string script, string? argument, DocumentService.BuilderSign? sign = null)
     {
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(script));
-        var body = new DocumentService.BuilderFromFileBody { Async = false, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument) };
+        var body = new DocumentService.BuilderFromFileBody { Async = false, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument), Sign = sign };
 
         var (_, urls) = await DocumentService.DocbuilderRequestFromFileAsync(_url!.TrimEnd('/') + "/docbuilder/from-file", stream, "script.docbuilder", body, _secret, true, _clientFactory);
 

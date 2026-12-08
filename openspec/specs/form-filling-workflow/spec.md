@@ -607,8 +607,8 @@ copy of one (403 otherwise) and readable by the caller.
 When a participant submits their step the server SHALL mark their role submitted with the time and SHALL
 either notify the accounts of the next step ("your turn") or, when no step is left, mark the form completed.
 `Stop` on a VDR form SHALL record the interruption and refuse further step submissions until `Resume` clears
-the record. Removing a room member who still holds an unfinished role SHALL be refused unless the request is
-forced.
+the record; a submission out of turn SHALL change no role. Removing a room member who still holds an
+unfinished role SHALL be refused unless the request is forced.
 
 #### Scenario: Last step completes the form
 
@@ -619,6 +619,11 @@ forced.
 
 - **WHEN** `Stop` is applied to a VDR form
 - **THEN** the stop time and the interrupting account and role are recorded, the other participants are notified and further step submissions are refused until `Resume` clears the record
+
+#### Scenario: Submission out of turn or of a completed form
+
+- **WHEN** a participant whose role belongs to a later step, or any participant of a form whose roles are all submitted, submits the form
+- **THEN** no role changes, the form is not completed, and no `form.filled.out` webhook, step history entry or step notification is sent
 
 #### Scenario: Member with an unfinished role removed
 
@@ -679,15 +684,22 @@ Form Filler or Content creator access) are in `invitations`.
 ### Requirement: Webhook events of the workflow
 
 The server SHALL offer three webhook triggers for forms (release notes v3.7), available to DocSpace admins, Room
-admins and Users: `form.submit`, emitted when the editors deliver a user-submit forced save of a file that has
-an original form behind it; `form.filled.out`, emitted when the last step of a Virtual Data Room form is
-submitted and the form becomes complete; `form.stopped`, emitted on the `Stop` action and on the `Edit` action
-of a started form in a Form filling room.
+admins and Users: `form.submit`, emitted on a user-submit forced save from the editors and on a `docs/fillForm` submission;
+`form.filled.out`, emitted when the submitted
+last step of a Virtual Data Room form completes it; `form.stopped`, emitted on the `Stop` action and on the
+`Edit` action of a started form in a Form filling room.
 
 #### Scenario: Submit payload
 
 - **WHEN** a `form.submit` webhook is published
-- **THEN** its submitted-form payload is addressed by the original form
+- **THEN** its submitted-form payload is addressed by the original form, or by the submitted file when it has no
+  original form. When the original form is no longer stored, no `form.submit` webhook is published.
+  A form in the trash is still stored.
+
+#### Scenario: Submission through fillForm emits form.submit
+
+- **WHEN** a fill queued by `POST /api/2.0/docs/fillForm` with `submit` saves the submission, of a draft of a Form filling room or of a step of a Virtual Data Room form
+- **THEN** a `form.submit` webhook is published for the submitted file
 
 #### Scenario: Stop emits form.stopped
 

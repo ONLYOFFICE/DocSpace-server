@@ -34,9 +34,7 @@
 namespace ASC.Files.Tests.Tests._01_Files.FormFilling.FillForm;
 
 /// <summary>
-/// <c>GET /api/2.0/docs/formFields/{fileId}</c>: what is refused before the document builder reads the form. A listing
-/// that reaches the builder cannot succeed on this host, so the fields themselves, <c>mine</c> and <c>canFill</c> are
-/// covered by the unit tests of <c>DocumentBuilderFormFiller</c> only.
+/// Refusals returned by <c>GET /api/2.0/docs/formFields/{fileId}</c> before the document builder reads the form.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "FillForm")]
@@ -53,7 +51,7 @@ public class FormFieldsTests(AspireAppFixture fixture) : FillFormTestBase(fixtur
         using var response = await GetFormFieldsAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 401);
+        await AssertUnauthorizedAsync(response);
     }
 
     [Fact]
@@ -66,7 +64,7 @@ public class FormFieldsTests(AspireAppFixture fixture) : FillFormTestBase(fixtur
         using var response = await GetFormFieldsAsync(int.MaxValue);
 
         // Assert
-        await AssertRefusedAsync(response, 404);
+        await AssertRefusedAsync(response, 404, "File not found");
     }
 
     [Fact]
@@ -79,7 +77,7 @@ public class FormFieldsTests(AspireAppFixture fixture) : FillFormTestBase(fixtur
         using var response = await GetFormFieldsAsync(file.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "Only the fields of a PDF form can be listed (Parameter 'fileId')");
     }
 
     [Theory]
@@ -96,7 +94,7 @@ public class FormFieldsTests(AspireAppFixture fixture) : FillFormTestBase(fixtur
         using var response = await GetFormFieldsAsync(form.Id, mine);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -111,6 +109,6 @@ public class FormFieldsTests(AspireAppFixture fixture) : FillFormTestBase(fixtur
         using var response = await GetFormFieldsAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 }

@@ -162,6 +162,7 @@ global using FormFieldType = ASC.Files.Core.ApiModels.ResponseDto.FormFieldType;
 global using FormRole = ASC.Files.Core.Core.Entries.FormRole;
 global using FormRoleQueue = ASC.Files.Core.Core.Entries.FormRoleQueue;
 global using FormRoleTurn = ASC.Files.Core.Core.Entries.FormRoleTurn;
+global using FormSubmissionClaim = ASC.Files.Core.Core.Entries.FormSubmissionClaim;
 global using GoogleApiException = Google.GoogleApiException;
 global using GoogleRequestError = Google.Apis.Requests.RequestError;
 global using GoogleSingleError = Google.Apis.Requests.SingleError;

@@ -42,16 +42,32 @@ namespace ASC.Files.Tests.Tests._01_Files.FormFilling.FillForm;
 public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(fixture)
 {
     [Fact]
-    public async Task FillForm_OwnFormInMyDocuments_IsQueued()
+    [Trait("Category", "DocumentServer")]
+    public async Task FillForm_OwnFormInMyDocuments_SavesValueInNewVersion()
     {
         // Arrange
-        var form = await CreateFileInMy("Autotest FillForm My.pdf", Owner);
+        var token = TestContext.Current.CancellationToken;
+        await _filesClient.Authenticate(Owner);
+        await Fixture.WaitForDocumentServerAsync().WaitAsync(token);
+        using var pdf = typeof(FillFormSectionTests).Assembly.GetManifestResourceStream("ASC.Files.Tests.Data.resume.pdf")!;
+        var upload = new FileParameter("Autotest FillForm My.pdf", "application/pdf", pdf);
+        var form = (await _foldersApi.UploadFileToMyAsync(file: upload, cancellationToken: token)).Response.Single();
+        var firstName = Guid.NewGuid().ToString("N")[..12];
 
         // Act
-        using var response = await FillFormAsync(form.Id);
+        using var response = await FillFormAsync(form.Id, new() { ["FirstName"] = firstName });
 
         // Assert
-        await AssertQueuedAsync(response);
+        await AssertFillSucceededAsync(response);
+        var saved = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: token)).Response;
+        saved.Version.Should().Be(form.Version + 1);
+        using var fields = await GetFormFieldsAsync(form.Id);
+        var body = await fields.Content.ReadAsStringAsync(token);
+        ((int)fields.StatusCode).Should().Be(200, body);
+        using var json = JsonDocument.Parse(body);
+        var field = json.RootElement.GetProperty("response").GetProperty("fields").EnumerateArray()
+            .Should().ContainSingle(entry => entry.GetProperty("key").GetString() == "FirstName").Which;
+        field.GetProperty("value").GetString().Should().Be(firstName);
     }
 
     [Fact]
@@ -64,7 +80,7 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id, submit: true);
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "A form in \"My documents\" cannot be submitted: fill it without submitting (Parameter 'submit')");
     }
 
     [Fact]
@@ -79,7 +95,7 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -92,9 +108,10 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(file.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 400);
+        await AssertRefusedAsync(response, 400, "Only a PDF form can be filled (Parameter 'fileId')");
     }
 
+    // the trash grants no right but to read, delete and move, so the right to fill is refused before the trash is looked at
     [Fact]
     public async Task FillForm_FormInTheTrash_Returns403()
     {
@@ -107,7 +124,7 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     // no role of a custom room may fill forms, so the right is refused before the room type is looked at
@@ -123,7 +140,7 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -153,9 +170,10 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
+    // the owner of the room keeps the right to fill a form not started, so the refusal is the fill's own
     [Fact]
     public async Task FillForm_FormOfAFillingRoomNotStarted_Returns403()
     {
@@ -168,7 +186,7 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, "Filling of the form has not been started");
     }
 
     [Fact]

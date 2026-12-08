@@ -430,20 +430,17 @@ public class BaseTest(
     }
 
     /// <remarks>
-    /// An <b>empty</b> status list is a terminal state, not "not started yet": publishing an
-    /// operation writes it into the distributed cache before the triggering HTTP call returns
-    /// (<c>DistributedTaskQueue.PublishTask</c>), and reading the statuses prunes every finished
-    /// operation (<c>FileOperationsManagerHolder.GetOperationResults</c> dequeues it and leaves it
-    /// out of the same response). So once the caller's request has returned, "nothing listed" can
-    /// only mean "everything finished" — waiting further would just burn the whole deadline, which
-    /// is exactly what every fast operation used to do here for 30 seconds.
+    /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
+    /// removes finished operations. When the operation holds its result, that read also returns its
+    /// final status. The triggering HTTP response may already contain it. An empty list ends the
+    /// wait and gives the caller no information about whether the operation succeeded.
     /// </remarks>
-    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null)
+    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null, TimeSpan? timeout = null)
     {
         List<FileOperationDto>? statuses;
 
         var sw = Stopwatch.StartNew();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
 
         while (true)
         {

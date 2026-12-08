@@ -35,9 +35,7 @@ namespace ASC.Files.Tests.Tests._01_Files.FormFilling.FillForm;
 
 /// <summary>
 /// Shared setup for <c>POST /api/2.0/docs/fillForm</c> and <c>GET /api/2.0/docs/formFields/{fileId}</c>. Both endpoints
-/// are not in the SDK 4.1.0 yet, so they are called over raw HTTP. Only what is decided before the document builder runs
-/// is covered: this host's document server cannot download the portal's files, so a queued fill is waited out and not
-/// judged, and a listing that reaches the builder cannot succeed here.
+/// are called over raw HTTP because the SDK 4.1.0 does not expose them.
 /// </summary>
 public abstract class FillFormTestBase(AspireAppFixture fixture) : FormFillingTestBase(fixture)
 {
@@ -65,15 +63,55 @@ public abstract class FillFormTestBase(AspireAppFixture fixture) : FormFillingTe
         ((int)response.StatusCode).Should().Be(200, body);
 
         using var json = JsonDocument.Parse(body);
-        json.RootElement.GetProperty("response").GetProperty("id").GetString().Should().NotBeNullOrEmpty();
-
-        await WaitLongOperation();
+        var operation = json.RootElement.GetProperty("response");
+        var id = operation.GetProperty("id").GetString();
+        id.Should().NotBeNullOrEmpty();
+        if (!operation.GetProperty("finished").GetBoolean())
+        {
+            await WaitLongOperation(id);
+        }
     }
 
-    protected static async Task AssertRefusedAsync(HttpResponseMessage response, int status)
+    protected async Task AssertFillSucceededAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        ((int)response.StatusCode).Should().Be(200, body);
+        using var json = JsonDocument.Parse(body);
+        var operation = json.RootElement.GetProperty("response");
+        var id = operation.GetProperty("id").GetString();
+        id.Should().NotBeNullOrEmpty();
+        if (operation.GetProperty("finished").GetBoolean())
+        {
+            operation.GetProperty("error").GetString().Should().BeNullOrEmpty();
+            return;
+        }
+
+        var statuses = await WaitLongOperation(id, TimeSpan.FromMinutes(3));
+        var result = statuses.Should().ContainSingle(status => status.Id == id).Which;
+        result.Error.Should().BeNullOrEmpty();
+        result.Finished.Should().BeTrue();
+    }
+
+    /// <summary>The text of a refusal by the right: the API answers every SecurityException with it.</summary>
+    protected const string AccessDenied = "Access denied";
+
+    /// <summary>
+    /// The call was refused with the status and the message given: a status alone is reached on several paths.
+    /// </summary>
+    protected static async Task AssertRefusedAsync(HttpResponseMessage response, int status, string message)
     {
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         ((int)response.StatusCode).Should().Be(status, body);
+
+        using var json = JsonDocument.Parse(body);
+        json.RootElement.GetProperty("error").GetProperty("message").GetString().Should().Be(message);
+    }
+
+    // the sign-in check answers before the endpoint runs any check of its own, so the status is the whole answer
+    protected static async Task AssertUnauthorizedAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        ((int)response.StatusCode).Should().Be(401, body);
     }
 
     /// <summary>A form filling room with a started form and a member who may fill it.</summary>

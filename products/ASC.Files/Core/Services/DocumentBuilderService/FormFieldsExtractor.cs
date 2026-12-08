@@ -51,8 +51,11 @@ public class FormFieldsExtractor(
     // The builder is polled with no limit of its own, and a run kept alive by its heartbeat would wait forever.
     private static readonly TimeSpan _maxBuildTime = TimeSpan.FromMinutes(5);
 
-    // the field data of a form is far smaller; the limit only bounds what an answer of the service can make us read
-    private const int MaxResultLength = 16 * 1024 * 1024;
+    /// <summary>
+    /// The most bytes of a text result read: the field data of a form is far smaller, the limit only bounds what an
+    /// answer of the service can make us read.
+    /// </summary>
+    public const int MaxResultLength = 16 * 1024 * 1024;
 
     // The default encoder escapes "&", which the script engine does not decode in a string literal.
     private static readonly JsonSerializerOptions _scriptStringOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

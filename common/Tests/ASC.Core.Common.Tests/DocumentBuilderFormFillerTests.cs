@@ -386,10 +386,13 @@ public class DocumentBuilderFormFillerTests
         check.Should().Throw<ArgumentException>().Which.Message.Should().Contain("A value does not fit its field: \"approved\", \"start\"");
     }
 
+    private static readonly DateTime _savedOn = new(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
+    private static readonly FormFileStamp _stamp = new(3, _savedOn, 1000);
+
     [Fact]
     public void CheckUnchanged_SameVersionAndRole_IsAccepted()
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true, true, true);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp with { }, "Manager", "Manager", true, true, true, true);
 
         check.Should().NotThrow();
     }
@@ -399,9 +402,26 @@ public class DocumentBuilderFormFillerTests
     [InlineData(4)]
     public void CheckUnchanged_AnotherVersionSavedDuringTheBuild_IsRefused(int currentVersion)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, currentVersion, null, null, false, false, false, false);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp with { Version = currentVersion }, null, null, false, false, false, false);
 
-        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("changed while it was being filled");
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Be("The form was changed while it was being filled: fill it again");
+    }
+
+    // a save over a version saved by forcesave keeps its number (EntryManager.SaveEditingAsync, replaceVersion)
+    [Fact]
+    public void CheckUnchanged_SameVersionSavedAgainLaterDuringTheBuild_IsRefused()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp with { ModifiedOn = _savedOn.AddSeconds(1) }, null, null, false, false, false, false);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Be("The form was changed while it was being filled: fill it again");
+    }
+
+    [Fact]
+    public void CheckUnchanged_SameVersionSavedAgainInTheSameSecondWithAnotherSize_IsRefused()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp with { ContentLength = 1001 }, null, null, false, false, false, false);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Be("The form was changed while it was being filled: fill it again");
     }
 
     [Theory]
@@ -410,7 +430,7 @@ public class DocumentBuilderFormFillerTests
     [InlineData(null, "Manager")]
     public void CheckUnchanged_TurnOfTheRolesMoved_IsRefused(string? builtRole, string? currentRole)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, builtRole, currentRole, false, false, false, false);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp, builtRole, currentRole, false, false, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
     }
@@ -420,7 +440,7 @@ public class DocumentBuilderFormFillerTests
     [InlineData(false, true)]
     public void CheckUnchanged_SubmissionNoLongerCompletesOrNowCompletes_IsRefused(bool builtCompletes, bool currentCompletes)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", true, true, builtCompletes, currentCompletes);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp, "Manager", "Manager", true, true, builtCompletes, currentCompletes);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
     }
@@ -430,7 +450,7 @@ public class DocumentBuilderFormFillerTests
     [InlineData(false, true)]
     public void CheckUnchanged_SubmissionNoLongerFillsOrNowFillsItsRole_IsRefused(bool builtRoleFilled, bool currentRoleFilled)
     {
-        var check = () => DocumentBuilderFormFiller.CheckUnchanged(3, 3, "Manager", "Manager", builtRoleFilled, currentRoleFilled, false, false);
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp, "Manager", "Manager", builtRoleFilled, currentRoleFilled, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("turn of the roles changed");
     }
@@ -544,5 +564,135 @@ public class DocumentBuilderFormFillerTests
         DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 3, modified).Should().NotBe(key);
         DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 2, modified.AddTicks(1)).Should().NotBe(key);
         DocumentBuilderFormFiller.GetFieldsCacheKey(1, 10, 2, modified).Should().Be(key);
+    }
+
+    [Fact]
+    public void GetFieldsFileLockKey_TenantOrFileDiffer_KeysDifferAndNeverMatchAUserLock()
+    {
+        var key = DocumentBuilderFormFiller.GetFieldsFileLockKey(1, 10);
+
+        DocumentBuilderFormFiller.GetFieldsFileLockKey(2, 10).Should().NotBe(key);
+        DocumentBuilderFormFiller.GetFieldsFileLockKey(1, 11).Should().NotBe(key);
+        DocumentBuilderFormFiller.GetFieldsFileLockKey(1, 10).Should().Be(key);
+        DocumentBuilderFormFiller.GetFieldsLockKey(1, Guid.Empty).Should().NotBe(key);
+    }
+
+    // the remarks of GET docs/formFields and its 502 text state the time
+    [Fact]
+    public void ListFieldsTimeout_IsTwoMinutes()
+    {
+        DocumentBuilderFormFiller.ListFieldsTimeout.Should().Be(TimeSpan.FromMinutes(2));
+    }
+
+    // the commit e6cc9a6b84 and the PR state the limit
+    [Fact]
+    public void MaxResultLength_Is16Megabytes()
+    {
+        FormFieldsExtractor.MaxResultLength.Should().Be(16 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task TakeWarningTurnAsync_SecondFailureWithinTheInterval_IsNotLogged()
+    {
+        using var cache = new FusionCache(new FusionCacheOptions());
+
+        (await DocumentBuilderFormFiller.TakeWarningTurnAsync(cache, "1formfieldswarned", TimeSpan.FromMinutes(10))).Should().BeTrue();
+        (await DocumentBuilderFormFiller.TakeWarningTurnAsync(cache, "1formfieldswarned", TimeSpan.FromMinutes(10))).Should().BeFalse();
+        (await DocumentBuilderFormFiller.TakeWarningTurnAsync(cache, "2formfieldswarned", TimeSpan.FromMinutes(10))).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TakeWarningTurnAsync_IntervalOver_IsLoggedAgain()
+    {
+        using var cache = new FusionCache(new FusionCacheOptions());
+
+        (await DocumentBuilderFormFiller.TakeWarningTurnAsync(cache, "1formfieldswarned", TimeSpan.FromMilliseconds(50))).Should().BeTrue();
+        await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+
+        (await DocumentBuilderFormFiller.TakeWarningTurnAsync(cache, "1formfieldswarned", TimeSpan.FromMilliseconds(50))).Should().BeTrue();
+    }
+
+    // the holder of the file lock only reads the form, so a listing of the same form waits for its build and the copy
+    [Fact]
+    public void SameFileListingWait_IsTheBuildTimeAndAMinute()
+    {
+        DocumentBuilderFormFiller.SameFileListingWait.Should().Be(DocumentBuilderFormFiller.ListFieldsTimeout + TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public void GetFieldsWarningCacheKey_FailuresOfTheService_ShareOneMarkPerPortal()
+    {
+        var timeout = DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 10, new TimeoutException());
+
+        DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 11, new HttpRequestException()).Should().Be(timeout);
+        DocumentBuilderFormFiller.GetFieldsWarningCacheKey(2, 10, new TimeoutException()).Should().NotBe(timeout);
+    }
+
+    [Fact]
+    public void GetFieldsWarningCacheKey_AnswersThatDoNotRead_HaveAMarkPerFile()
+    {
+        var service = DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 10, new TimeoutException());
+        var answer = DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 10, new JsonException());
+
+        answer.Should().NotBe(service);
+        DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 11, new JsonException()).Should().NotBe(answer);
+        DocumentBuilderFormFiller.GetFieldsWarningCacheKey(1, 10, new InvalidOperationException()).Should().Be(answer);
+    }
+
+    [Fact]
+    public void FormSubmissionClaim_TurnAsBuilt_Matches()
+    {
+        var turn = FormRoleQueue.Decide([Role("A", 1, _me), Role("B", 2, _other)], _me, null);
+
+        new FormSubmissionClaim("A", true, false).Matches(turn).Should().BeTrue();
+    }
+
+    [Fact]
+    public void FormSubmissionClaim_TurnMovedMeanwhile_DoesNotMatch()
+    {
+        // built while another user of the role had not submitted; that user submitted from the editor meanwhile
+        var claim = new FormSubmissionClaim("A", false, false);
+        var nextAssignee = Guid.NewGuid();
+        var turn = FormRoleQueue.Decide([Role("A", 1, _me), Role("A", 1, _other, true), Role("B", 2, nextAssignee)], _me, null);
+
+        claim.Matches(turn).Should().BeFalse();
+    }
+
+    [Fact]
+    public void FormSubmissionClaim_CompletingTurnNoLongerCompletes_DoesNotMatch()
+    {
+        var claim = new FormSubmissionClaim("A", true, true);
+        var turn = FormRoleQueue.Decide([Role("A", 1, _me), Role("B", 2, _other)], _me, null);
+
+        claim.Matches(turn).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FormSubmissionClaim_BuiltWithoutRoles_OtherUsersTurnOrCompletedFormDoesNotMatch(bool submitted)
+    {
+        var claim = new FormSubmissionClaim(null, false, false);
+        var turn = FormRoleQueue.Decide([Role("A", 1, _other, submitted)], _me, null);
+
+        claim.Matches(turn).Should().BeFalse();
+    }
+
+    [Fact]
+    public void FormSubmissionClaim_RolesRemovedMeanwhile_OnlyARolelessClaimMatches()
+    {
+        var turn = FormRoleQueue.Decide([], _me, null);
+
+        new FormSubmissionClaim("A", true, true).Matches(turn).Should().BeFalse();
+        new FormSubmissionClaim(null, false, false).Matches(turn).Should().BeTrue();
+    }
+
+    [Fact]
+    public void FormSubmissionClaim_NoTurnOfTheCallerAnyMore_DoesNotMatch()
+    {
+        var claim = new FormSubmissionClaim("A", true, true);
+        var turn = FormRoleQueue.Decide([Role("A", 1, _me, true)], _me, null);
+
+        claim.Matches(turn).Should().BeFalse();
     }
 }

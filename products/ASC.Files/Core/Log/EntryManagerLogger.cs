@@ -46,6 +46,12 @@ internal static partial class EntryManagerLogger
     [LoggerMessage(LogLevel.Warning, "The letter about a submission of form {formId} was not sent")]
     public static partial void WarnFormSubmittedNotNotified(this ILogger<EntryManager> logger, Exception exception, string formId);
 
+    [LoggerMessage(LogLevel.Warning, "The submission lock for form {formId} was not released")]
+    public static partial void WarnSubmissionLockNotReleased(this ILogger<EntryManager> logger, Exception exception, string formId);
+
+    [LoggerMessage(LogLevel.Warning, "A step after the saved submission of form {formId} failed")]
+    public static partial void WarnAfterSubmissionFailed(this ILogger<EntryManager> logger, Exception exception, string formId);
+
     [LoggerMessage(LogLevel.Error, "Error on update {fileId} to version {version}")]
     public static partial void ErrorUpdateFile(this ILogger<EntryManager> logger, string fileId, int version, Exception exception);
 

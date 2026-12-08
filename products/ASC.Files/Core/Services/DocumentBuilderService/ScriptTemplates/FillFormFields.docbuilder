@@ -83,13 +83,30 @@ for (var i = 0; i < forms.length; i++) {
             form.SetDate(date);
         }
     } else if (type == "complexForm") {
-        var parts = value.split(".");
+        // one part per subfield, joined by dots: a part with a dot of its own, or a count that does not fit, would move
+        // or drop parts, so it is refused. An empty text clears every part
         var subForms = form.GetSubForms();
-        for (var j = 0; j < subForms.length; j++) {
-            subForms[j].SetText(j < parts.length ? parts[j] : "");
+        var parts = value.split(".");
+        if (value === "") {
+            parts = [];
+            for (var e = 0; e < subForms.length; e++) {
+                parts.push("");
+            }
+        }
+        if (parts.length != subForms.length) {
+            invalid.push(key);
+        } else {
+            for (var j = 0; j < subForms.length; j++) {
+                subForms[j].SetText(parts[j]);
+            }
         }
     } else if (type == "textForm") {
-        form.SetText(value);
+        var charLimit = typeof form.GetCharactersLimit == "function" ? form.GetCharactersLimit() : 0;
+        if (typeof charLimit == "number" && charLimit > 0 && value.length > charLimit) {
+            invalid.push(key);
+        } else {
+            form.SetText(value);
+        }
     } else if (unsupported.indexOf(key) < 0) {
         unsupported.push(key);
     }

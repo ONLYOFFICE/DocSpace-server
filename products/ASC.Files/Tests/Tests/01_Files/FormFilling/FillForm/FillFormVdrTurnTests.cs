@@ -35,7 +35,10 @@ namespace ASC.Files.Tests.Tests._01_Files.FormFilling.FillForm;
 
 /// <summary>
 /// <c>POST /api/2.0/docs/fillForm</c> on a form of a virtual data room with roles: only the role whose turn it is fills
-/// it, and not while its filling is stopped.
+/// it, and not while its filling is stopped. <c>FileSecurity</c> gives the right to fill such a form only to that role
+/// while the filling runs, so these refusals come from the right ("Access denied"); the fill's own check of the turn
+/// runs again before the save, for a turn that moved during the build, and is covered by the unit tests of
+/// <c>FormRoleQueue.Decide</c>.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "FillForm")]
@@ -68,7 +71,7 @@ public class FillFormVdrTurnTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -83,7 +86,7 @@ public class FillFormVdrTurnTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -100,7 +103,7 @@ public class FillFormVdrTurnTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 
     [Fact]
@@ -117,6 +120,6 @@ public class FillFormVdrTurnTests(AspireAppFixture fixture) : FillFormTestBase(f
         using var response = await FillFormAsync(form.Id);
 
         // Assert
-        await AssertRefusedAsync(response, 403);
+        await AssertRefusedAsync(response, 403, AccessDenied);
     }
 }

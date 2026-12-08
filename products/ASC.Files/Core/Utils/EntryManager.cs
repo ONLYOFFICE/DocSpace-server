@@ -1537,7 +1537,8 @@ public class EntryManager(IDaoFactory daoFactory,
     }
 
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
-        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null)
+        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
+        FormSubmissionClaim submissionClaim = null)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1736,7 +1737,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     case FolderType.FillingFormsRoom:
                         return await SubmitFillingRoomFormAsync(file, rootFolder, fillingSessionId, formsDataUrl, tmpStream, comment, fileDao, folderDao);
                     case FolderType.VirtualDataRoom:
-                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream);
+                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream, submissionClaim);
                 }
             }
 
@@ -2508,14 +2509,14 @@ public class EntryManager(IDaoFactory daoFactory,
                     }
                 }
             }
+            // the completed form is saved: a failed letter must not report the submission as failed
             try
             {
                 await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
             }
             catch (Exception e)
             {
-                // the completed form is saved: a failed letter must not report the submission as failed
-                logger.WarnFormSubmittedNotNotified(e, originalForm.Id.ToString());
+                logger.WarnFormSubmittedNotNotified(e, originalFormId.ToString());
             }
 
             if (fillingSessionId != null)
@@ -2670,75 +2671,134 @@ public class EntryManager(IDaoFactory daoFactory,
         return result;
     }
 
-    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream)
+    /// <summary>
+    /// Records the submission of the caller's role in a virtual data room form, and saves the content when it completes
+    /// the form. A <paramref name="claim"/> comes from a caller that holds the submission lock already and built the form
+    /// for that turn; a turn that differs from it refuses the submission.
+    /// </summary>
+    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream, FormSubmissionClaim claim)
     {
-        var allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
-        if (allRoles.Count == 0)
-        {
-            return form;
-        }
+        FormRoleTurn turn;
+        List<FormRole> allRoles;
 
-        var properties = await fileDao.GetProperties(form.Id);
-        var turn = FormRoleQueue.Decide(allRoles, securityContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
-        if (turn.Refusal == RoleTurnRefusal.Stopped)
+        // the turn is read and the role marked under one lock, so that two users of one role who submit at once, from
+        // the editor or through docs/fillForm, do not both leave the turn to the other
+        var submissionLock = claim == null ? await distributedLockProvider.TryAcquireFairLockAsync(FormRoleQueue.GetSubmissionLockKey(form.Id)) : null;
+        try
         {
-            throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
-        }
+            allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
+            var properties = allRoles.Count == 0 ? null : await fileDao.GetProperties(form.Id);
+            turn = FormRoleQueue.Decide(allRoles, securityContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
+            if (turn.Refusal == RoleTurnRefusal.Stopped)
+            {
+                throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
+            }
 
-        // a submission out of turn, or of a completed form, changes no role
-        if (turn.Role == null)
+            // the form was built for the turn of the claim. Under the locks the fill holds the turn does not move, so this is
+            // a guard against a writer of the roles that takes neither lock: content the fill saved before this call stays
+            if (claim != null && !claim.Matches(turn))
+            {
+                throw new InvalidOperationException("The turn of the roles changed while the form was being filled: fill it again");
+            }
+
+            // a submission out of turn, or of a completed form, changes no role
+            if (turn.Role == null)
+            {
+                return form;
+            }
+
+            // the content first, so that the submitted values are kept whatever stops the submission after it: the form
+            // is then completed with its last role left open, while a role marked over content that was never saved would
+            // leave every role submitted and the form not completed, which no later submission can complete
+            if (turn.Completes)
+            {
+                form.IsCompletedForm = true;
+                await SaveCompletedFormAsync(form, fileDao, stream);
+            }
+
+            turn.Role.Submitted = true;
+            turn.Role.SubmissionDate = DateTime.UtcNow;
+            await fileDao.ChangeUserFormRoleAsync(form.Id, turn.Role);
+        }
+        finally
         {
-            return form;
+            if (submissionLock != null)
+            {
+                try
+                {
+                    await submissionLock.DisposeAsync();
+                }
+                catch (Exception e)
+                {
+                    logger.WarnSubmissionLockNotReleased(e, form.Id.ToString());
+                }
+            }
         }
-
-        turn.Role.Submitted = true;
-        turn.Role.SubmissionDate = DateTime.UtcNow;
-        await fileDao.ChangeUserFormRoleAsync(form.Id, turn.Role);
 
         if (turn.NextSequence == FormRoleTurn.NoNext)
         {
             return form;
         }
 
-        var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
+        // the submission is saved: a failure of what follows must not report it as failed
         if (turn.Completes)
         {
-            form.IsCompletedForm = true;
-
-            if (stream.CanSeek)
-            {
-                form.ContentLength = stream.Length;
-                await fileDao.SaveFormFileAsync(form, stream, false);
-            }
-            else
-            {
-                var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-                try
-                {
-                    form.ContentLength = buffered.Length;
-                    await fileDao.SaveFormFileAsync(form, buffered, false);
-                }
-                finally
-                {
-                    if (isNew)
-                    {
-                        await buffered.DisposeAsync();
-                    }
-                }
-            }
-            await fileTracker.RemoveAsync(form.Id);
-            await socketManager.StopEditAsync(form.Id);
-            await webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form);
-            await filesMessageService.SendAsync(MessageAction.FormCompletelyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-            await notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction));
+            await RunAfterSubmissionAsync(form, () => fileTracker.RemoveAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => socketManager.StopEditAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form));
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormCompletelyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction)));
         }
         else if (turn.NextUserIds.Count != 0)
         {
-            await filesMessageService.SendAsync(MessageAction.FormPartiallyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-            await notifyClient.SendFormFillingEvent(room, form, turn.NextUserIds.ToList(), typeof(YourTurnFormFillingNotifyAction));
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormPartiallyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, turn.NextUserIds.ToList(), typeof(YourTurnFormFillingNotifyAction)));
         }
 
         return form;
+
+        async Task SendAuditAsync(MessageAction action)
+        {
+            var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
+            var userName = user?.DisplayUserName(false, displayUserSettingsHelper);
+            await filesMessageService.SendAsync(action, form, MessageInitiator.DocsService, userName, form.Title);
+        }
+    }
+
+    private async Task SaveCompletedFormAsync<T>(File<T> form, IFileDao<T> fileDao, Stream stream)
+    {
+        if (stream.CanSeek)
+        {
+            form.ContentLength = stream.Length;
+            await fileDao.SaveFormFileAsync(form, stream, false);
+            return;
+        }
+
+        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
+        try
+        {
+            form.ContentLength = buffered.Length;
+            await fileDao.SaveFormFileAsync(form, buffered, false);
+        }
+        finally
+        {
+            if (isNew)
+            {
+                await buffered.DisposeAsync();
+            }
+        }
+    }
+
+    private async Task RunAfterSubmissionAsync<T>(File<T> form, Func<Task> effect)
+    {
+        try
+        {
+            await effect();
+        }
+        catch (Exception e)
+        {
+            logger.WarnAfterSubmissionFailed(e, form.Id.ToString());
+        }
     }
 
     public async Task SetOriginsForRecentFileAsync<T>(File<T> file)
