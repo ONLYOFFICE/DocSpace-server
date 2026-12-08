@@ -48,6 +48,7 @@ public class BackgroundServiceFaultWatchTests
     private static IHost CreateHost(Action<IServiceCollection> configure)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(builder.Services);
         configure(builder.Services);
 
         return builder.Build();
@@ -57,6 +58,7 @@ public class BackgroundServiceFaultWatchTests
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions());
         builder.WebHost.UseUrls("http://127.0.0.1:0");
+        BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(builder.Services);
         configure(builder.Services);
 
         return builder.Build();
@@ -103,7 +105,7 @@ public class BackgroundServiceFaultWatchTests
     public async Task ServiceThrowsItsOwnCancellation_HostStopsAndTheServiceIsReported()
     {
         using var host = CreateHost(services => services.AddHostedService<SelfCancelingService>());
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
         await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
 
@@ -132,7 +134,7 @@ public class BackgroundServiceFaultWatchTests
             services.AddHostedService<RunningService>();
             services.AddHostedService<FailingService>();
         });
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
         await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
 
@@ -145,14 +147,60 @@ public class BackgroundServiceFaultWatchTests
     public async Task RequestedStop_ServiceFailsWhileStopping_IsNotReported()
     {
         using var host = CreateHost(services => services.AddHostedService<FailingOnStopService>());
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
         await host.StartAsync(TestContext.Current.CancellationToken);
         await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
 
-        host.Services.GetServices<IHostedService>().OfType<FailingOnStopService>().Single().ExecuteTask!.IsFaulted.Should().BeTrue();
+        // the service ends faulted, or canceled when the stop came before its ExecuteAsync began; the watch would count either
+        host.Services.GetServices<IHostedService>().OfType<FailingOnStopService>().Single().ExecuteTask!
+            .Should().Match<Task>(task => task.IsFaulted || task.IsCanceled);
         watch.StoppedByFault.Should().BeFalse();
         watch.FaultedServices.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RequestedStopWhileStarting_ServiceFailsOnTheStartLinkCancellation_IsNotReported()
+    {
+        using var host = CreateHost(services => services.AddHostedService<FailingOnStopService>());
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
+        var service = host.Services.GetServices<IHostedService>().OfType<FailingOnStopService>().Single();
+        var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+        // the started callbacks run inside the host's start, while its start token is still linked to ApplicationStopping
+        lifetime.ApplicationStarted.Register(() =>
+        {
+            service.Entered.Task.Wait(_hostTimeout, TestContext.Current.CancellationToken);
+            lifetime.StopApplication();
+        });
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        service.ExecuteTask!.IsFaulted.Should().BeTrue();
+        watch.StoppedByFault.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ConfigureDefault_RegistersTheWatchAsAHostedService()
+    {
+        using var host = new HostBuilder().ConfigureDefault().Build();
+
+        host.Services.GetServices<IHostedService>().Should().ContainSingle(service => service is BackgroundServiceFaultWatch)
+            .Which.Should().BeSameAs(host.Services.GetRequiredService<BackgroundServiceFaultWatch>());
+    }
+
+    // characterization: the watch registers its stopping callback after the host linked its start token to ApplicationStopping, and
+    // reads the services first only because a token runs its callbacks in the reverse order of registration
+    [Fact]
+    public void CancellationToken_Cancel_RunsTheCallbacksInTheReverseOrderOfRegistration()
+    {
+        using var source = new CancellationTokenSource();
+        var order = new List<string>();
+        source.Token.Register(() => order.Add("first registered"));
+        source.Token.Register(() => order.Add("second registered"));
+
+        source.Cancel();
+
+        order.Should().Equal("second registered", "first registered");
     }
 
     [Fact]
@@ -201,7 +249,7 @@ public class BackgroundServiceFaultWatchTests
             services.AddSingleton(meterProvider);
             services.AddHostedService<FailingService>();
         });
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
         host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
             isWindowsService: true, () => steps.Add($"logging after {processor.Flushes} trace and {exporter.Exports} metric flushes"), () => steps.Add("exit")));
 
@@ -224,7 +272,7 @@ public class BackgroundServiceFaultWatchTests
             services.AddSingleton(tracerProvider);
             services.AddHostedService<FailingService>();
         });
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
         host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
             isWindowsService: false, () => steps.Add("logging"), () => steps.Add("exit")));
 
@@ -241,7 +289,7 @@ public class BackgroundServiceFaultWatchTests
         var steps = new List<string>();
         var logger = new RecordingLogger();
         using var host = CreateHost(services => services.AddHostedService<RunningService>());
-        var watch = BackgroundServiceFaultWatch.Start(host.Services);
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
         var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStarted.Register(lifetime.StopApplication);
         lifetime.ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger, isWindowsService: true,
@@ -251,6 +299,50 @@ public class BackgroundServiceFaultWatchTests
 
         steps.Should().BeEmpty();
         logger.Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OnHostStopped_CriticalLogThrowsUnderWindowsService_StillFlushesShutsLoggingDownAndExits()
+    {
+        using var processor = new CountingProcessor();
+        using var tracerProvider = BuildTracerProvider(processor);
+        var steps = new List<string>();
+        Exception? thrown = null;
+        using var host = CreateHost(services =>
+        {
+            services.AddSingleton(tracerProvider);
+            services.AddHostedService<FailingService>();
+        });
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() =>
+        {
+            try
+            {
+                watch.OnHostStopped(host.Services, new ThrowingLogger(LogLevel.Critical), isWindowsService: true,
+                    () => steps.Add($"logging after {processor.Flushes} trace flushes"), () => steps.Add("exit"));
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+        });
+
+        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        steps.Should().Equal("logging after 1 trace flushes", "exit");
+        thrown.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("Critical log failed");
+    }
+
+    [Fact]
+    public void FlushAndExit_FlushErrorLogThrows_StillExits()
+    {
+        var exited = false;
+
+        var flushAndExit = () => BackgroundServiceFaultWatch.FlushAndExit(new ThrowingLogger(LogLevel.Error),
+            [() => throw new InvalidOperationException("tracer flush failed")], () => { }, () => exited = true);
+
+        flushAndExit.Should().Throw<InvalidOperationException>().WithMessage("Error log failed");
+        exited.Should().BeTrue();
     }
 
     [Fact]
@@ -301,6 +393,21 @@ public class BackgroundServiceFaultWatchTests
             lock (Entries)
             {
                 Entries.Add((logLevel, formatter(state, exception), exception));
+            }
+        }
+    }
+
+    private sealed class ThrowingLogger(LogLevel failingLevel) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == failingLevel)
+            {
+                throw new InvalidOperationException($"{logLevel} log failed");
             }
         }
     }
@@ -407,8 +514,12 @@ public class BackgroundServiceFaultWatchTests
 
     private sealed class FailingOnStopService : BackgroundService
     {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            Entered.TrySetResult();
+
             try
             {
                 await Task.Delay(Timeout.Infinite, stoppingToken);

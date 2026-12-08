@@ -48,7 +48,8 @@ public static class HostExtension
                 await t.ConfigureAwait(false);
             }
 
-            var faultWatch = BackgroundServiceFaultWatch.Start(webHost.Services);
+            // registered by ConfigureDefault, which every host that runs through here calls
+            var faultWatch = webHost.Services.GetRequiredService<BackgroundServiceFaultWatch>();
             var logger = webHost.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ASC.Api.Core.Extensions.HostExtension");
 
             // SCM runs the recovery actions only for a process that ends before it reports SERVICE_STOPPED, which the Windows service lifetime does after this callback

@@ -59,9 +59,20 @@ public class CacheNotifySubscribeRetryTests
         var subscribe = () => notify.SubscribeWithRetryAsync(_ => { }, CacheNotifyAction.Remove, NullLogger.Instance, TimeSpan.Zero,
             TestContext.Current.CancellationToken);
 
-        (await subscribe.Should().ThrowAsync<TimeoutException>()).WithMessage($"attempt {CacheNotifyExtensions.SubscribeAttempts}");
-        notify.Attempts.Should().Be(CacheNotifyExtensions.SubscribeAttempts);
+        (await subscribe.Should().ThrowAsync<TimeoutException>()).WithMessage("attempt 5");
+        notify.Attempts.Should().Be(5);
         notify.Subscribed.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(1, 5)]
+    [InlineData(2, 10)]
+    [InlineData(3, 15)]
+    [InlineData(4, 20)]
+    public void GetSubscribeRetryDelay_AfterEachFailedAttempt_WaitsFiveSecondsMoreThanBefore(int failedAttempt, int seconds)
+    {
+        CacheNotifyExtensions.GetSubscribeRetryDelay(CacheNotifyExtensions.SubscribeRetryDelay, failedAttempt)
+            .Should().Be(TimeSpan.FromSeconds(seconds));
     }
 
     [Fact]
@@ -130,7 +141,7 @@ public class CacheNotifySubscribeRetryTests
     }
 
     [Fact]
-    public async Task SubscribeWithRetryAsync_RedisAttemptFailed_DeliversEachMessageOnce()
+    public async Task SubscribeWithRetryAsync_RedisAttemptFailed_HandlerOfTheFailedAttemptDeliversNothing()
     {
         var database = DispatchProxy.Create<IRedisDatabase, FakeRedisDatabase>();
         var fake = (FakeRedisDatabase)database;
@@ -152,7 +163,7 @@ public class CacheNotifySubscribeRetryTests
     }
 
     [Fact]
-    public async Task Subscribe_TaskHandlerAfterAFailedCall_DeliversEachMessageOnce()
+    public async Task Subscribe_TaskHandlerAfterAFailedCall_HandlerOfTheFailedCallDeliversNothing()
     {
         var database = DispatchProxy.Create<IRedisDatabase, FakeRedisDatabase>();
         var fake = (FakeRedisDatabase)database;
@@ -182,7 +193,7 @@ public class CacheNotifySubscribeRetryTests
 
     public sealed class FlakyItem;
 
-    // keeps the handler of a failed subscribe, as StackExchange.Redis did on the VM: it subscribed it once Redis came up
+    // keeps the handler of a failed subscribe, as StackExchange.Redis does (RedisSubscribeAfterFailureTests)
     public class FakeRedisDatabase : DispatchProxy
     {
         public List<Delegate> Handlers { get; } = [];

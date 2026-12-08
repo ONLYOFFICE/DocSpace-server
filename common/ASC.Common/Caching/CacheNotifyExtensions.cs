@@ -41,14 +41,25 @@ public static class CacheNotifyExtensions
     public const int SubscribeAttempts = 5;
 
     /// <summary>
+    /// The <c>retryDelay</c> <c>DistributedTaskQueueService</c> passes to <see cref="SubscribeWithRetryAsync{T}"/>.
+    /// </summary>
+    public static readonly TimeSpan SubscribeRetryDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The wait of <see cref="SubscribeWithRetryAsync{T}"/> after its attempt <paramref name="failedAttempt"/> failed.
+    /// </summary>
+    public static TimeSpan GetSubscribeRetryDelay(TimeSpan retryDelay, int failedAttempt) => retryDelay * failedAttempt;
+
+    /// <summary>
     /// Subscribes through <see cref="ICacheNotify{T}.SubscribeAsync"/>, trying up to <see cref="SubscribeAttempts"/> times.
     /// </summary>
     /// <remarks>
     /// Only a <see cref="RedisException"/> or a <see cref="TimeoutException"/> (a <see cref="RedisTimeoutException"/> among them) is
     /// retried; any other exception reaches the caller at once, and so does the exception of the last attempt. The wait before
-    /// attempt N + 1 is N times <paramref name="retryDelay"/>, and a cancellation of <paramref name="cancellationToken"/> ends the
-    /// retries at once. A failed attempt of <see cref="RedisCacheNotify{T}"/> leaves its handler registered with Redis, but that
-    /// handler delivers nothing, so <paramref name="onChange"/> gets each message once.
+    /// attempt N + 1 is N times <paramref name="retryDelay"/>; a cancellation of <paramref name="cancellationToken"/> ends that wait,
+    /// while an attempt in progress runs until it ends. A failed attempt of <see cref="RedisCacheNotify{T}"/> leaves its handler
+    /// registered with Redis, but that handler delivers nothing, so <paramref name="onChange"/> gets a message published after the
+    /// successful attempt once.
     /// </remarks>
     public static async Task SubscribeWithRetryAsync<T>(this ICacheNotify<T> cacheNotify, Action<T> onChange, CacheNotifyAction action,
         ILogger logger, TimeSpan retryDelay, CancellationToken cancellationToken) where T : new()
@@ -66,7 +77,7 @@ public static class CacheNotifyExtensions
                 logger.WarningCacheNotifySubscribeRetry(typeof(T).Name, attempt, SubscribeAttempts, e);
             }
 
-            await Task.Delay(retryDelay * attempt, cancellationToken);
+            await Task.Delay(GetSubscribeRetryDelay(retryDelay, attempt), cancellationToken);
         }
     }
 }

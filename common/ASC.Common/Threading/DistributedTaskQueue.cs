@@ -193,7 +193,6 @@ public class DistributedTaskQueueService<T>(
 {
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _cancellations = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(10));
-    private static readonly TimeSpan _subscribeRetryDelay = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -204,7 +203,7 @@ public class DistributedTaskQueueService<T>(
             {
                 s.Cancel();
             }
-        }, CacheNotifyAction.Remove, logger, _subscribeRetryDelay, stoppingToken);
+        }, CacheNotifyAction.Remove, logger, CacheNotifyExtensions.SubscribeRetryDelay, stoppingToken);
 
         var scope = serviceProvider.CreateAsyncScope();
         var queueFactory = scope.ServiceProvider.GetRequiredService<IDistributedTaskQueueFactory>();

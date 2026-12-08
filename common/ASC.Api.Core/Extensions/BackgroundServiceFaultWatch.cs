@@ -37,13 +37,12 @@ namespace ASC.Api.Core.Extensions;
 /// Tells whether the host stopped because a background service failed: under the default
 /// <see cref="BackgroundServiceExceptionBehavior.StopHost"/> the host then stops as cleanly as on a requested stop.
 /// </summary>
-public sealed class BackgroundServiceFaultWatch
+/// <remarks>
+/// Registered by <see cref="HostBuilderExtension.ConfigureDefault"/> through <see cref="AddBackgroundServiceFaultWatch"/>.
+/// </remarks>
+public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHostApplicationLifetime applicationLifetime) : IHostedLifecycleService
 {
     private volatile IReadOnlyList<string> _faultedServices = [];
-
-    private BackgroundServiceFaultWatch()
-    {
-    }
 
     /// <summary>
     /// The background services that had already failed when the host began to stop; empty until then.
@@ -52,31 +51,49 @@ public sealed class BackgroundServiceFaultWatch
 
     public bool StoppedByFault => _faultedServices.Count > 0;
 
-    /// <summary>
-    /// Starts watching the host the <paramref name="services"/> belong to; call it before the host runs.
-    /// </summary>
-    public static BackgroundServiceFaultWatch Start(IServiceProvider services)
+    // The host links its start token to ApplicationStopping before it calls StartingAsync, and the background services' stopping tokens
+    // to that start token, so a stop requested while the host starts cancels them through that link. A token runs its callbacks in the
+    // reverse order of registration, so this callback, registered after the link, reads the services before the link cancels them.
+    public Task StartingAsync(CancellationToken cancellationToken)
     {
-        var watch = new BackgroundServiceFaultWatch();
-        var applicationLifetime = services.GetRequiredService<IHostApplicationLifetime>();
-
         // read when stopping begins, as a failure after a requested stop did not stop the host; a canceled task counts, as the host stops on an OperationCanceledException the service threw itself
         applicationLifetime.ApplicationStopping.Register(() =>
         {
-            watch._faultedServices = services.GetServices<IHostedService>()
+            _faultedServices = services.GetServices<IHostedService>()
                 .OfType<BackgroundService>()
                 .Where(service => service.ExecuteTask is { IsFaulted: true } or { IsCanceled: true })
                 .Select(service => service.GetType().ToString())
                 .ToList();
         });
 
-        return watch;
+        return Task.CompletedTask;
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Registers the watch as a singleton and as a hosted service of the host.
+    /// </summary>
+    public static IServiceCollection AddBackgroundServiceFaultWatch(IServiceCollection serviceCollection)
+    {
+        serviceCollection.TryAddSingleton<BackgroundServiceFaultWatch>();
+        serviceCollection.AddHostedService(provider => provider.GetRequiredService<BackgroundServiceFaultWatch>());
+
+        return serviceCollection;
     }
 
     /// <summary>
     /// Call from <see cref="IHostApplicationLifetime.ApplicationStopped"/>: if a background service failure stopped the host, logs the failed
     /// services as Critical and, under a Windows service, flushes the telemetry providers registered in <paramref name="services"/>, then
-    /// runs <paramref name="shutdownLogging"/> and <paramref name="exit"/> through <see cref="FlushAndExit"/>.
+    /// runs <paramref name="shutdownLogging"/> and <paramref name="exit"/> through <see cref="FlushAndExit"/>, also when the Critical log throws.
     /// </summary>
     public void OnHostStopped(IServiceProvider services, ILogger logger, bool isWindowsService, System.Action shutdownLogging, System.Action exit)
     {
@@ -85,14 +102,26 @@ public sealed class BackgroundServiceFaultWatch
             return;
         }
 
-        logger.CriticalBackgroundServiceStoppedHost(string.Join(", ", FaultedServices));
-
         if (!isWindowsService)
         {
+            logger.CriticalBackgroundServiceStoppedHost(string.Join(", ", FaultedServices));
+
             return;
         }
 
-        // the container is not disposed yet when the stopped callbacks run, so the exporters are flushed here, each for at most 5 s; the logging shutdown writes the Critical line above
+        try
+        {
+            logger.CriticalBackgroundServiceStoppedHost(string.Join(", ", FaultedServices));
+        }
+        finally
+        {
+            FlushTelemetryAndExit(services, logger, shutdownLogging, exit);
+        }
+    }
+
+    // the container is not disposed yet when the stopped callbacks run, so the exporters are flushed here, each with a 5000 ms timeout; the logging shutdown writes the Critical line
+    private static void FlushTelemetryAndExit(IServiceProvider services, ILogger logger, System.Action shutdownLogging, System.Action exit)
+    {
         FlushAndExit(logger,
         [
             () =>
@@ -115,25 +144,28 @@ public sealed class BackgroundServiceFaultWatch
     }
 
     /// <summary>
-    /// Runs every flush, then <paramref name="shutdownLogging"/>, then <paramref name="exit"/>; a step that throws skips none of the later ones.
+    /// Runs every flush, then <paramref name="shutdownLogging"/>, then <paramref name="exit"/>.
     /// </summary>
-    /// <remarks>A flush that throws is logged as an error; <paramref name="exit"/> runs even if <paramref name="shutdownLogging"/> throws.</remarks>
+    /// <remarks>
+    /// A flush that throws is logged as an error and the next step runs; <paramref name="exit"/> runs even if
+    /// <paramref name="shutdownLogging"/> or that error log throws.
+    /// </remarks>
     public static void FlushAndExit(ILogger logger, IEnumerable<System.Action> flushes, System.Action shutdownLogging, System.Action exit)
     {
-        foreach (var flush in flushes)
-        {
-            try
-            {
-                flush();
-            }
-            catch (Exception e)
-            {
-                logger.ErrorTelemetryFlushBeforeExitFailed(e);
-            }
-        }
-
         try
         {
+            foreach (var flush in flushes)
+            {
+                try
+                {
+                    flush();
+                }
+                catch (Exception e)
+                {
+                    logger.ErrorTelemetryFlushBeforeExitFailed(e);
+                }
+            }
+
             shutdownLogging();
         }
         finally
