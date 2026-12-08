@@ -30,6 +30,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { SKILLS_TYPE as ENGINE_SKILLS_TYPE } from "@onlyoffice/ai-chat/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fileDto, folderDto } from "../../__tests__/fixtures/filesApi.js";
@@ -43,6 +44,7 @@ import {
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
+import { MAX_DESCRIPTION_LENGTH } from "../generateSkill.js";
 import { MAX_INSTRUCTIONS_CHARS, skillTools } from "../skillTools.js";
 
 // The Files API is stubbed at the network: the round's folder and the upload of the skill.
@@ -116,22 +118,26 @@ describe("who is offered create_skill", () => {
   it("offers it in an Instructions room the caller may create files in", async () => {
     const groups = await offered();
 
-    expect(Object.keys(groups)).toEqual(["skills"]);
-    expect(groups["skills"]?.map((tool) => tool.name)).toEqual(["create_skill"]);
-    expect(groups["skills"]?.[0]).toMatchObject({
-      serverType: "skills",
+    expect(Object.keys(groups)).toEqual(["skill-create"]);
+    expect(groups["skill-create"]?.map((tool) => tool.name)).toEqual(["create_skill"]);
+    expect(groups["skill-create"]?.[0]).toMatchObject({
+      serverType: "skill-create",
       requireApproval: true,
       enabled: true,
       inputSchema: { required: ["title", "description", "instructions"] },
     });
   });
 
+  it("offers it under a group of its own, not the engine's group of read_skill", async () => {
+    expect(Object.keys(await offered())).not.toContain(ENGINE_SKILLS_TYPE);
+  });
+
   it("knows the room by either of its two types", async () => {
     upstream.use(http.get(FOLDER, () => HttpResponse.json(skillSet({ roomType: undefined }))));
-    expect(Object.keys(await offered())).toEqual(["skills"]);
+    expect(Object.keys(await offered())).toEqual(["skill-create"]);
 
     upstream.use(http.get(FOLDER, () => HttpResponse.json(skillSet({ type: undefined }))));
-    expect(Object.keys(await offered())).toEqual(["skills"]);
+    expect(Object.keys(await offered())).toEqual(["skill-create"]);
   });
 
   it.each([
@@ -143,10 +149,13 @@ describe("who is offered create_skill", () => {
       () => HttpResponse.json(skillSet({ security: { Read: true, Create: false } })),
     ],
     ["a folder that does not exist", () => docspaceError(404)],
-  ])("offers nothing in %s", async (_name, answer) => {
+    ["a folder the caller may not read", () => docspaceError(403)],
+  ])("offers nothing in %s, and logs no failure", async (_name, answer) => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
     upstream.use(http.get(FOLDER, answer));
 
     expect(await offered()).toEqual({});
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("offers nothing outside a folder, and asks the portal for nothing", async () => {
@@ -157,6 +166,7 @@ describe("who is offered create_skill", () => {
   it.each([
     ["a portal that answers 500", () => docspaceError(500)],
     ["a portal that does not answer", () => stalled()],
+    ["a portal whose answer cannot be read", () => HttpResponse.text("<html>")],
   ])("leaves the tool out of a round with %s, which goes on", async (_name, answer) => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => logger);
     upstream.use(http.get(FOLDER, answer));
@@ -175,6 +185,7 @@ describe("create_skill", () => {
       fileId: "101",
       title: "Sales report.md",
       name: "sales-report",
+      description: SKILL.description,
     });
     expect(inserts).toEqual([
       {
@@ -210,6 +221,11 @@ describe("create_skill", () => {
     ["a title without a letter or a digit", { ...SKILL, title: "!!! ---" }, "'title' must"],
     ["a description of tags only", { ...SKILL, description: "<b></b>" }, "'description' must"],
     [
+      "a description over the limit",
+      { ...SKILL, description: "a".repeat(MAX_DESCRIPTION_LENGTH + 1) },
+      `'description' is over ${MAX_DESCRIPTION_LENGTH} characters`,
+    ],
+    [
       "instructions over the limit",
       { ...SKILL, instructions: "a".repeat(MAX_INSTRUCTIONS_CHARS + 1) },
       `over ${MAX_INSTRUCTIONS_CHARS} characters`,
@@ -228,6 +244,94 @@ describe("create_skill", () => {
     expect(upstream.seen).toEqual([]);
   });
 
+  it("saves a description of the longest length whole, and answers with it", async () => {
+    const description = "a".repeat(MAX_DESCRIPTION_LENGTH);
+
+    const answer = JSON.parse((await call({ ...SKILL, description })) as string) as {
+      description: string;
+    };
+
+    expect(answer.description).toBe(description);
+    expect(inserts[0]?.text).toContain(`description: "${description}"`);
+  });
+
+  it.each([
+    ["open with a rule", "---\n# Sales report\nIntro.\n---\n1. Collect the numbers."],
+    ["are one fenced block of another language", "```text\nDear {name},\n```"],
+    ["start and end with a fenced block", "```md\nA\n```\n\nThen:\n\n```md\nB\n```"],
+    [
+      "are one block of another language that opens like a frontmatter",
+      "```yaml\n---\nname: example\n---\nkey: value\n```",
+    ],
+    [
+      "start and end with a fenced block, the first opening like a frontmatter",
+      "```md\n---\nname: a\n---\nX\n```\n\nThen:\n\n```md\nB\n```",
+    ],
+    [
+      "start and end with a block, the last without a language",
+      "```md\nA\n```\n\nThen:\n\n```\nB\n```",
+    ],
+    ["are wrapped in a fence left open inside", "```markdown\n# T\n\n```text\nDear\n```"],
+  ])("saves instructions that %s as they came", async (_name, instructions) => {
+    await call({ ...SKILL, instructions });
+
+    expect(inserts[0]?.text.endsWith(`---\n\n${instructions}\n`)).toBe(true);
+  });
+
+  it.each([
+    ["a markdown fence", "```markdown\n# Sales report\n\nRules.\n```"],
+    ["an md fence", "```md\n# Sales report\n\nRules.\n```"],
+    ["a fence without a language", "```\n# Sales report\n\nRules.\n```"],
+    [
+      "a markdown fence around a frontmatter",
+      "```markdown\n---\nname: other\ndescription: other\n---\n# Sales report\n\nRules.\n```",
+    ],
+    ["a fence that ends in spaces", "```Markdown \n# Sales report\n\nRules.\n``` "],
+    ["a markdown fence with CRLF line ends", "```markdown\r\n# Sales report\r\n\r\nRules.\r\n```"],
+  ])("saves instructions wrapped whole in %s without it", async (_name, instructions) => {
+    await call({ ...SKILL, instructions });
+
+    expect(inserts[0]?.text.endsWith("---\n\n# Sales report\n\nRules.\n")).toBe(true);
+  });
+
+  const TEMPLATE = "# T\n\nTemplate:\n\n```text\nDear {name}\n```\n\nEnd.";
+
+  it.each([
+    ["with a block of its own", `\`\`\`markdown\n${TEMPLATE}\n\`\`\``],
+    [
+      "with a frontmatter and a block of its own",
+      `\`\`\`markdown\n---\nname: o\ndescription: o\n---\n${TEMPLATE}\n\`\`\``,
+    ],
+  ])("unwraps a skill %s, keeping the block", async (_name, instructions) => {
+    await call({ ...SKILL, instructions });
+
+    expect(inserts[0]?.text.endsWith(`"\n---\n\n${TEMPLATE}\n`)).toBe(true);
+  });
+
+  it("unwraps a skill whose own block closes with a fence that ends in spaces", async () => {
+    const skill = "# T\n\n```text\nDear\n``` \n\nEnd.";
+
+    await call({ ...SKILL, instructions: `\`\`\`markdown\n${skill}\n\`\`\`` });
+
+    expect(inserts[0]?.text.endsWith(`"\n---\n\n${skill}\n`)).toBe(true);
+  });
+
+  it("refuses a fence with nothing in it", async () => {
+    const answer = await call({ ...SKILL, instructions: "```markdown\n```" });
+
+    expect(answer).toContain("'instructions' is empty");
+    expect(upstream.seen).toEqual([]);
+  });
+
+  it.each([
+    ["names the skill only", "---\nname: other\n---\n\n# Sales report\n\nRules."],
+    ["describes the skill only", "---\ndescription: other\n---\n\n# Sales report\n\nRules."],
+  ])("drops a leading block that %s", async (_name, instructions) => {
+    await call({ ...SKILL, instructions });
+
+    expect(inserts[0]?.text.endsWith('"\n---\n\n# Sales report\n\nRules.\n')).toBe(true);
+  });
+
   it.each([
     ["a room of another type", () => HttpResponse.json(folderDto())],
     ["a knowledge base", () => HttpResponse.json(folderDto({ type: 39, roomType: 11 }))],
@@ -237,6 +341,7 @@ describe("create_skill", () => {
       () => HttpResponse.json(skillSet({ security: { Read: true, Create: false } })),
     ],
     ["a folder that does not exist", () => docspaceError(404)],
+    ["a room the caller may no longer read", () => docspaceError(403)],
   ])("writes nothing into %s", async (_name, answer) => {
     upstream.use(http.get(FOLDER, answer));
 
@@ -258,16 +363,28 @@ describe("create_skill", () => {
     expect(upstream.seen).toEqual([]);
   });
 
-  it("reads the room again for the call, whatever a round offered", async () => {
+  it("checks the room in the request that runs the call, whatever another request offered", async () => {
     await offered();
     await call();
 
     expect(reads()).toBe(2);
+    expect(inserts).toHaveLength(1);
+  });
+
+  it("shares one read of the room between the offer and the call of one request", async () => {
+    await inRequestContext({ authorization: "Bearer user" }, async () => {
+      await skillTools.getTools("30");
+      await skillTools.callTool("create_skill", SKILL, "30");
+    });
+
+    expect(reads()).toBe(1);
+    expect(inserts).toHaveLength(1);
   });
 
   it.each([
-    ["500", () => docspaceError(500), "it answered 500"],
+    ["500", () => docspaceError(500), "the workspace answered 500"],
     ["no answer", () => stalled(), "an internal error"],
+    ["an answer that cannot be read", () => HttpResponse.text("<html>"), "could not be read"],
   ])("says that nothing was created when the room's read gets %s", async (_name, answer, said) => {
     vi.spyOn(logger, "warn").mockImplementation(() => logger);
     upstream.use(http.get(FOLDER, answer));
@@ -279,16 +396,23 @@ describe("create_skill", () => {
     expect(inserts).toEqual([]);
   });
 
+  // A room at its limit of skills: `FileDao.EnsureSkillsLimitAsync` throws an `ArgumentException`
+  // with `ErrorMessage_InstructionsRoomSkillsLimit`, which `UnhandledExceptionMiddleware` answers
+  // as a 400.
   it("names the status of a save the portal refused", async () => {
     vi.spyOn(logger, "warn").mockImplementation(() => logger);
-    upstream.use(http.post(INSERT, () => docspaceError(403, "The room holds 50 skills")));
+    upstream.use(
+      http.post(INSERT, () =>
+        docspaceError(400, "An instructions room can contain at most 100 skills"),
+      ),
+    );
 
     const answer = await call();
 
     expect(answer).toBe(
-      "The workspace refused to save the skill: it answered 403. Nothing was created.",
+      "The workspace refused to save the skill: it answered 400. Nothing was created.",
     );
-    expect(answer).not.toContain("50 skills");
+    expect(answer).not.toContain("100 skills");
   });
 
   it.each([

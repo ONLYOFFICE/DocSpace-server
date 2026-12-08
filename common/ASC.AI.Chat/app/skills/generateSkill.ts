@@ -57,7 +57,7 @@ import { clientFault } from "../httpErrors.js";
 /** `SkillFrontmatter.MaxNameLength`: the title is cut to it as well. */
 export const MAX_NAME_LENGTH = 64;
 /** `SkillFrontmatter.MaxDescriptionLength`. */
-const MAX_DESCRIPTION_LENGTH = 1_024;
+export const MAX_DESCRIPTION_LENGTH = 1_024;
 /** Length of the user's description of the skill. */
 export const MAX_REQUEST_CHARS = 2_000;
 
@@ -164,9 +164,14 @@ export function toSkillName(title: string): string {
   return name.replace(/-+$/, "");
 }
 
+/** A description on one line, without tags; its length is the one `SkillFrontmatter` counts. */
+export function flattenDescription(text: string): string {
+  return text.replace(XML_TAG, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
 /** A description `SkillFrontmatter` accepts: one line, no tags, within the limit. */
 export function cleanDescription(text: string): string {
-  const flat = text.replace(XML_TAG, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  const flat = flattenDescription(text);
   if (flat.length <= MAX_DESCRIPTION_LENGTH) {
     return flat;
   }

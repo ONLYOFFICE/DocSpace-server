@@ -232,8 +232,20 @@ describe("the engine the controller builds", () => {
       "plugin-agent",
       "plugin-install",
       "chat-sandbox",
-      "skills",
+      "skill-create",
     ]);
+  });
+
+  it("names none of its own groups as the engine names its group of read_skill", async () => {
+    const { deps, getServerTypes, inRequestContext } = await load();
+    const { SKILLS_TYPE } = await import("@onlyoffice/ai-chat/core");
+    getServerTypes.mockReturnValue([]);
+
+    const types = inRequestContext({}, () => deps.systemServerTypes());
+
+    expect(SKILLS_TYPE).toBe("skills");
+    expect(types).toContain("skill-create");
+    expect(types).not.toContain(SKILLS_TYPE);
   });
 
   it("resolves the compaction setting on every round", async () => {

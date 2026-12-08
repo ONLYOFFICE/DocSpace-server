@@ -36,24 +36,26 @@
 // or delegated - a skill is one Markdown file, and the model that talked the request through
 // writes it.
 //
-// Offered in a round whose folder is an Instructions room the caller may create files in, and
-// nowhere else: a skill lives in such a room only, and the tool takes no room of its own, so a
-// skill cannot land in a room the user is not looking at.
+// Offered in a round whose folder is an Instructions room the caller may create files in. The
+// tool takes no room among its arguments: the room is the folder of the request that runs the
+// call, checked under the caller's rights in that request.
 
 import type { TMCPItem, ToolCallOptions, ToolsAdapter } from "@onlyoffice/ai-chat/core";
 
-import { SKILLS_TYPE } from "../../config/index.js";
+import { SKILL_CREATE_TYPE } from "../../config/index.js";
 import logger from "../log.js";
 import { isObject } from "../narrow.js";
 import { DocspaceApiHttpError, getFolderInfoCached } from "../storage/docspaceFilesApi.js";
+import { UpstreamShapeError } from "../storage/upstreamShape.js";
 import type { DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
 import { uploadFile } from "../storage/docspaceFileTransfer.js";
 import { writeWasRefused } from "../storage/writeOutcome.js";
 import {
   buildSkillFile,
-  cleanDescription,
   cleanTitle,
+  flattenDescription,
   isInstructionsRoom,
+  MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   parseSkill,
   toSkillName,
@@ -93,7 +95,8 @@ const CREATE_SKILL_TOOL: TMCPItem = {
     "never referring to scripts, other files, folders or tools that are not part of a normal " +
     "conversation; a focused skill is usually 30 to 150 lines. Write the description and the " +
     "instructions in the language of the user's request unless the user asks for another one. " +
-    "Returns the id and the title of the file created. One call creates one skill: a call " +
+    "Returns the id and the title of the file created, and the skill's name and description " +
+    "as they were saved. One call creates one skill: a call " +
     "repeated with the same title creates a second file beside the first, so do not repeat a " +
     "call that succeeded. To change a skill that exists, tell the user to edit it in the room.",
   inputSchema: {
@@ -111,7 +114,7 @@ const CREATE_SKILL_TOOL: TMCPItem = {
         description:
           "What the skill does and when to use it - the tasks, the kinds of input and the " +
           "words in a request that should trigger it - in the third person, on one line, at " +
-          "most 1024 characters, with no angle brackets",
+          `most ${MAX_DESCRIPTION_LENGTH} characters, with no angle brackets`,
       },
       instructions: {
         type: "string",
@@ -122,7 +125,7 @@ const CREATE_SKILL_TOOL: TMCPItem = {
     },
     required: ["title", "description", "instructions"],
   },
-  serverType: SKILLS_TYPE,
+  serverType: SKILL_CREATE_TYPE,
   // Asks under the default permission mode too, as `install_plugin` does: the call puts a file
   // into a room that other people's chats read their skills from. The user may pre-approve it,
   // and the mode that runs every tool unasked runs it as well.
@@ -133,6 +136,59 @@ const CREATE_SKILL_TOOL: TMCPItem = {
 /** Whether skills can be created in the folder by the caller. */
 function takesSkills(info: DocspaceFolderInfo | undefined): boolean {
   return info !== undefined && isInstructionsRoom(info) && info.canCreate !== false;
+}
+
+const NOT_A_SET_OF_SKILLS =
+  "The room is not a set of skills the user can create files in. Nothing was created.";
+
+/**
+ * Whether the round's folder takes skills from the caller. A 403 is the portal's answer that the
+ * caller may not read the folder, so it is a "no" like a 404; any other failure is thrown.
+ */
+async function roomTakesSkills(roomId: string): Promise<boolean> {
+  try {
+    return takesSkills(await getFolderInfoCached(roomId));
+  } catch (err) {
+    if (err instanceof DocspaceApiHttpError && err.status === 403) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+const WRAPPER_OPENS = /^```(?:markdown|md)?[ \t]*$/i;
+const BLOCK_CLOSES = /^```[ \t]*$/;
+
+/**
+ * Instructions a model wrapped whole in a fence marked `markdown`, `md` or with no language,
+ * without that fence. The fence is a wrapper when each block between its two lines opens with
+ * a language and is closed. Anything else is returned trimmed: a block of another language, or
+ * text where a fence without a language follows the first line outside a block - the first line
+ * then opens a block of the text's own.
+ */
+function unwrapMarkdown(text: string): string {
+  const trimmed = text.trim();
+  const lines = trimmed.split(/\r?\n/);
+  const inner = lines.slice(1, -1);
+  if (
+    lines.length < 2 ||
+    !WRAPPER_OPENS.test(lines[0] ?? "") ||
+    !BLOCK_CLOSES.test(lines[lines.length - 1] ?? "")
+  ) {
+    return trimmed;
+  }
+  let inBlock = false;
+  for (const line of inner) {
+    if (BLOCK_CLOSES.test(line)) {
+      if (!inBlock) {
+        return trimmed;
+      }
+      inBlock = false;
+    } else if (line.startsWith("```") && !inBlock) {
+      inBlock = true;
+    }
+  }
+  return inBlock ? trimmed : inner.join("\n").trim();
 }
 
 async function createSkill(args: Record<string, unknown>, roomId: string): Promise<string> {
@@ -148,23 +204,33 @@ async function createSkill(args: Record<string, unknown>, roomId: string): Promi
   if (!title) {
     return "'title' must contain a letter or a digit. Nothing was created.";
   }
-  const description = cleanDescription(rawDescription);
+  const description = flattenDescription(rawDescription);
   if (!description) {
     return "'description' must say what the skill does and when to use it. Nothing was created.";
+  }
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    return `'description' is over ${MAX_DESCRIPTION_LENGTH} characters: shorten it. Nothing was created.`;
   }
   if (rawInstructions.length > MAX_INSTRUCTIONS_CHARS) {
     return `'instructions' is over ${MAX_INSTRUCTIONS_CHARS} characters: shorten the skill. Nothing was created.`;
   }
   // A model that wrote the whole file all the same: its frontmatter is dropped, as the file's
-  // own is written from the two fields the Files service validates.
-  const body = parseSkill(rawInstructions).body;
+  // own is written from the two fields the Files service validates. A leading block is a
+  // frontmatter when the text, once unwrapped, starts with it and it has a `name:` or a
+  // `description:` line. `parseSkill` is asked only then: it takes a fence of any language off.
+  const unwrapped = unwrapMarkdown(rawInstructions);
+  const parsed = unwrapped.startsWith("---") ? parseSkill(unwrapped) : undefined;
+  const body =
+    parsed === undefined || (parsed.name === undefined && parsed.description === undefined)
+      ? unwrapped
+      : parsed.body;
   if (!body) {
     return "'instructions' is empty. Nothing was created.";
   }
-  // Read again where the work starts: an offer made in one round does not vouch for the call of
-  // another, and the user may have lost the room since.
-  if (!takesSkills(await getFolderInfoCached(roomId))) {
-    return "The room is not a set of skills the user can create files in. Nothing was created.";
+  // The request that approves a paused call is not the one that offered the tool, and names
+  // its folder itself.
+  if (!(await roomTakesSkills(roomId))) {
+    return NOT_A_SET_OF_SKILLS;
   }
 
   const name = toSkillName(title);
@@ -172,7 +238,13 @@ async function createSkill(args: Record<string, unknown>, roomId: string): Promi
   try {
     const file = await uploadFile(roomId, `${title}.md`, bytes, "text/markdown");
     logger.info(`${CREATE_SKILL_TOOL_NAME}: "${name}" saved as file ${file.id} in ${roomId}`);
-    return JSON.stringify({ created: true, fileId: file.id, title: file.title, name });
+    return JSON.stringify({
+      created: true,
+      fileId: file.id,
+      title: file.title,
+      name,
+      description,
+    });
   } catch (err) {
     // The save answers for itself (ts-ai-failure-paths.md §6): only a refusal says that nothing
     // was made. For the log only: the message of an upstream error names the internal address.
@@ -195,15 +267,14 @@ export const skillTools: ToolsAdapter = {
     }
     let offered: boolean;
     try {
-      offered = takesSkills(await getFolderInfoCached(entityId));
+      offered = await roomTakesSkills(entityId);
     } catch (err) {
       // A folder that could not be read is unknown, not absent (ts-ai-failure-paths.md §1). The
-      // tool is left out of this round all the same: the round has to go on without it, and
-      // nothing is decided by the offer - the call reads the folder again.
+      // tool is left out of this round all the same: the round has to go on without it.
       logger.warn(`${CREATE_SKILL_TOOL_NAME}: the round's folder was not read: ${String(err)}`);
       offered = false;
     }
-    return offered ? { [SKILLS_TYPE]: [CREATE_SKILL_TOOL] } : {};
+    return offered ? { [SKILL_CREATE_TYPE]: [CREATE_SKILL_TOOL] } : {};
   },
 
   async callTool(
@@ -225,7 +296,10 @@ export const skillTools: ToolsAdapter = {
       // save answers for itself above, so what arrives here failed before anything was saved.
       logger.warn(`${CREATE_SKILL_TOOL_NAME} failed: ${String(err)}`);
       if (err instanceof DocspaceApiHttpError) {
-        return `The workspace could not be reached: it answered ${err.status}. Nothing was created.`;
+        return `The room could not be checked: the workspace answered ${err.status}. Nothing was created.`;
+      }
+      if (err instanceof UpstreamShapeError) {
+        return "The room could not be checked: the workspace's answer could not be read. Nothing was created.";
       }
       return "The call could not be completed due to an internal error. Nothing was created.";
     }

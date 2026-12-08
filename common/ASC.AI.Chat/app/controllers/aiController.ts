@@ -92,7 +92,7 @@ import {
   getPersistIntervalMs,
   PLUGIN_AGENT_TYPE,
   PLUGIN_INSTALL_TYPE,
-  SKILLS_TYPE,
+  SKILL_CREATE_TYPE,
 } from "../../config/index.js";
 import { pluginAgentTools } from "../pluginAgent/pluginAgentTools.js";
 import { sandboxTools } from "../sandbox/sandboxTools.js";
@@ -585,7 +585,7 @@ const engine = new AIEngine({
     PLUGIN_AGENT_TYPE,
     PLUGIN_INSTALL_TYPE,
     CHAT_SANDBOX_TYPE,
-    SKILLS_TYPE,
+    SKILL_CREATE_TYPE,
   ],
   // Fold a thread that nears its model's context window into a summary
   // message before the round. The summary is stored through the ordinary

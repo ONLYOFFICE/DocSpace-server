@@ -511,9 +511,10 @@ export function getPluginAgent(): PluginAgentConfig | undefined {
   };
 }
 
-// Group key of the chat's skill tool (`create_skill`). Listed in `systemServerTypes`; the tool
-// asks for approval of its own as well, so the default permission mode pauses a call too.
-export const SKILLS_TYPE = "skills";
+// Group key of the chat's skill tool (`create_skill`). Not `skills`: that is the engine's own
+// group (`SKILLS_TYPE` of `@onlyoffice/ai-chat/core`, the `read_skill` tool). Listed in
+// `systemServerTypes`; the tool asks for approval of its own as well.
+export const SKILL_CREATE_TYPE = "skill-create";
 
 // Group key of the chat's own sandbox tools. Listed in `systemServerTypes`: the "ask" permission
 // mode pauses a call, the default mode does not (the tools ask for no approval of their own).
