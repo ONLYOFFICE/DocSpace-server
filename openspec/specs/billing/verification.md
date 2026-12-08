@@ -61,7 +61,7 @@ deposit operations and the texts that the previous revision listed as stale.
 | Claim | Source | Status |
 |---|---|---|
 | **Tariff state of a portal** | | |
-| Four states; trial → `Trial`, due date = creation (or version change) + trial period, default 30 days, no grace | `Tariff:1192-1283` (`CalculateTariffAsync`: trial at 1225-1254, `DefaultTrialPeriod` 73, `GetPeriodAsync("TrialPeriod")` 1245) | CODE-ONLY |
+| Four states; trial → `Trial`, due date = creation (or version change) + trial period, default 30 days, no grace | `Tariff::CalculateTariffAsync, DefaultTrialPeriod, GetPeriodAsync` (the trial branch reads `GetPeriodAsync("TrialPeriod")`) | CODE-ONLY |
 | Past due date → `Delay`, `delayDueDate` = due + grace days; older than grace → `NotPaid`; lifetime stays `Paid`; `DateTime.MaxValue` due date never lapses | `Tariff:1256-1271`; `PaymentDelay` 97 ← `appsettings:19-20` (`"payment": {"delay": 10}`); `BT/Tariff/TariffStateTests.cs:44-71` (due date two days ago → `Delay` with `delayDueDate` still ahead, a year ago → `NotPaid`) | TEST-CONFIRMED [run: PASS] (`Delay`, `NotPaid`), CODE-ONLY (exact grace days, lifetime, `DateTime.MaxValue`) |
 | Free plan: state Paid, `id` ≥ 0, `quotas` non-empty for owner/admin | `Quota/PortalTariffTests.cs:41-62`; `Quota/PortalTariffPermissionsTests.cs:48-62` (state Paid for the other roles) | TEST-CONFIRMED [run: PASS] |
 | v3.1: refund scenario, yearly plan via sales only | release notes v3.1.0 lines 15, 48 | NOTES-ONLY (refund is also CODE-ONLY below) |
@@ -94,7 +94,7 @@ deposit operations and the texts that the previous revision listed as stale.
 | Room admin / User / Guest 403 (bugs 81512, 81516), anonymous 401 | `Tests/PaymentPricesTests.cs:59-97`; `Tests/PaymentCurrenciesTests.cs:61-99`; `TS/payments.permissions.spec.ts:1033-1082, 2132-2180` | TEST-CONFIRMED [run: PASS] |
 | **Prices are resolved per region and cached** | | |
 | Request-region currency, else default region, else stored price | `Quota:838-878` (`TenantQuotaMapper.Resolve`); `Unit/TenantQuotaPriceResolveTests.cs` (4 cases) | TEST-CONFIRMED [run: PASS] |
-| One request per product list, per-product cache key, 1 h Redis / 5 min memory, failed service leaves its products unpriced and uncached, unpriced product cached as empty | `Tariff:780-939`, 89-90; `Unit/TariffServiceProductPriceTests.cs` (`Wallet_AccountingFails_KeepsBillingPricesAndAsksForFailedServiceAgain`, `Plan_SomeProductsCached_AsksBillingOnlyForMissingOnes`, `Plan_BillingFails_KeepsCachedPricesAndDoesNotCacheFailedProducts`, `Wallet_ProductWithoutPrice_IsCachedAsEmpty`) | TEST-CONFIRMED [run: PASS] |
+| One request per product list, per-product cache key, 1 h Redis / 5 min memory, failed service leaves its products unpriced and uncached, unpriced product cached as empty | `Tariff::GetProductPriceInfoAsync, RequestProductPricesAsync, SetProductPriceCacheOptions, _productPriceCacheDuration, _productPriceMemoryCacheDuration`; `Unit/TariffServiceProductPriceTests.cs` (`Wallet_AccountingFails_KeepsBillingPricesAndAsksForFailedServiceAgain`, `Plan_SomeProductsCached_AsksBillingOnlyForMissingOnes`, `Plan_BillingFails_KeepsCachedPricesAndDoesNotCacheFailedProducts`, `Wallet_ProductWithoutPrice_IsCachedAsEmpty`) | TEST-CONFIRMED [run: PASS] |
 | Quota list built once on concurrent misses (30 s lock timeout) | `common/ASC.Core.Common/Caching/CachedQuotaService.cs:44, 66-86` | CODE-ONLY |
 | Accounting catalogue per service cached 1 h | `Accounting` (`_servicePricesCacheDuration`, `GetProductPriceInfoAsync` over `GetServicePages`) | CODE-ONLY |
 | **Purchasable quotas and wallet services** | | |
@@ -323,9 +323,10 @@ deposit operations and the texts that the previous revision listed as stale.
   (`common/ASC.Core.Common/Billing/IBillingApi.cs`, `IAccountingApi.cs`, `BillingClient.cs`): external systems; the
   spec states only what the portal API answers.
 - **Session-based charging** (`OpenCustomerSessionAsync` / `CloseCustomerSessionAsync` / `CompleteCustomerSessionAsync`,
-  `Tariff:2038-2064`): the mechanism behind the AI and storage movements; the spec names only the movements.
-- **The exact cache keys and durations** of tariff, customer, balance, prices and service limits (`Tariff:69-90,
-  594-614, 2043-2056`): implementation; the spec says "minutes" / "an hour".
+  `Tariff::OpenCustomerSessionAsync, CloseCustomerSessionAsync, CompleteCustomerSessionAsync`): the mechanism behind the AI and storage movements; the spec names only the movements.
+- **The exact cache keys and durations** of tariff, customer, balance, prices and service limits (`Tariff::GetTariffCacheKey,
+  GetBillingPaymentCacheKey, GetBillingCustomerCacheKey, GetAccountingBalanceCacheKey, GetProductPriceCacheKey,
+  SetProductPriceCacheOptions, _serviceLimitsFailSafeMaxDuration`): implementation; the spec says "minutes" / "an hour".
 - **Price retrieval internals** (billing products are numeric ids, accounting services are names; `Tariff:856-899`).
 - **The wallet dashboard, banners, dialogs and letters' wording** (release notes v3.2, v3.7, v4.0): client and
   `notifications`.
