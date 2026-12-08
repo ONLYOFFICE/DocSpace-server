@@ -137,7 +137,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Plugin theme of an account** | | |
 | Stored, returned by `getPortalTheme` and `getSelfProfile`; a plugin the portal does not have is accepted | `H/PluginThemeTests.cs::ChangePortalTheme_WithPluginTheme_StoresItForThemeAndSelf` | TEST-CONFIRMED |
 | Cleared by a missing, empty or blank `pluginTheme`, 255 spaces included | `H/PluginThemeTests.cs::ChangePortalTheme_WithoutPluginTheme_ClearsTheStoredOne` | TEST-CONFIRMED |
-| 255 characters with no colon stored as given; 256 letters or 256 spaces 400 naming `PluginTheme` | `H/PluginThemeTests.cs::ChangePortalTheme_PluginTheme255Characters_IsStored, ChangePortalTheme_PluginThemeOver255Characters_Returns400` | TEST-CONFIRMED |
+| 255 characters with no colon stored as given; 256 letters or 256 spaces 400, its message naming the field | `H/PluginThemeTests.cs::ChangePortalTheme_PluginTheme255Characters_IsStored, ChangePortalTheme_PluginThemeOver255Characters_Returns400` | TEST-CONFIRMED |
 | `pluginTheme` of a profile filled by `getSelfProfile` only | `UserController.cs::GetSelfProfile`; `common/ASC.Api.Core/Model/EmployeeFullDto.cs::PluginTheme` | CODE-ONLY |
 | **Whether a reassignment is necessary** | | |
 | Owner, admin true; non-admin 403. The tests send no `userId`, so they prove only "true when rooms exist", not "this user's rooms" | `D/NecessaryReassignTests.cs:43-78` | TEST-CONFIRMED [run: PASS] |

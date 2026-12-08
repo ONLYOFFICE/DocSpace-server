@@ -558,7 +558,7 @@ The accounts-and-groups searches SHALL return an empty list with a zero total wh
 #### Scenario: Plugin theme too long
 
 - **WHEN** a member sends a `pluginTheme` of 256 characters, letters or spaces
-- **THEN** the answer is 400 and names `PluginTheme`
+- **THEN** the answer is 400 and its message names the field
 
 ### Requirement: Whether a reassignment is necessary
 
