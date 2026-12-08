@@ -34,6 +34,7 @@
 global using System.Text;
 
 global using ASC.Core.Billing;
+global using ASC.Core.Tenants;
 global using ASC.Data.Backup.Contracts;
 global using ASC.Data.Backup.Core.IntegrationEvents.Events;
 global using ASC.Data.Backup.Tasks;

@@ -57,20 +57,57 @@ public class BackupSchedulerRetryTests
     }
 
     [Fact]
-    public async Task AnotherFailure_IsTriedFourTimes()
+    public async Task RefusedRequest_IsTriedOnce()
     {
         var calls = 0;
 
         ValueTask<Session> Reserve(CancellationToken _)
         {
             calls++;
-            throw new AccountingException("The accounting service did not answer");
+            throw new AccountingException("Accounting request failed with status code BadRequest");
+        }
+
+        var act = async () => await CreatePipeline().ExecuteAsync(Reserve, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowExactlyAsync<AccountingException>();
+        calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FailedService_IsTriedFourTimes()
+    {
+        var calls = 0;
+
+        ValueTask<Session> Reserve(CancellationToken _)
+        {
+            calls++;
+            throw new AccountingException("The accounting service did not answer") { ServiceFailed = true };
         }
 
         var act = async () => await CreatePipeline().ExecuteAsync(Reserve, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowExactlyAsync<AccountingException>();
         calls.Should().Be(4);
+    }
+
+    public static TheoryData<Exception, ScheduledBackupFailure> Failures => new()
+    {
+        { new TenantQuotaException("The free backups of the month are used up"), ScheduledBackupFailure.Remove },
+        { new BillingException("The option is not allowed"), ScheduledBackupFailure.Remove },
+        { new AccountingPaymentRequiredException(), ScheduledBackupFailure.Remove },
+        { new AccountingCustomerNotFoundException(), ScheduledBackupFailure.Remove },
+        { new AccountingServiceNotFoundException(), ScheduledBackupFailure.Skip },
+        // A 400 "not found" without the code of a missing customer or of a service that is not sold.
+        { new AccountingException("Accounting request failed with status code BadRequest"), ScheduledBackupFailure.Skip },
+        { new AccountingException("The accounting service did not answer") { ServiceFailed = true }, ScheduledBackupFailure.TryNextPass },
+        { new InvalidOperationException("The lock could not be taken"), ScheduledBackupFailure.TryNextPass }
+    };
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void Failure_DecidesWhatHappensToTheSchedule(Exception failure, ScheduledBackupFailure expected)
+    {
+        BackupSchedulerRetry.OutcomeOf(failure).Should().Be(expected);
     }
 
     private static ResiliencePipeline<Session> CreatePipeline()

@@ -159,7 +159,7 @@ public sealed class BackupSchedulerService(
                     logger.DebugNotPaid(schedule.TenantId);
                 }
             }
-            catch (Exception ex) when (ex is TenantQuotaException or AccountingPaymentRequiredException or AccountingCustomerNotFoundException or BillingException)
+            catch (Exception ex) when (BackupSchedulerRetry.OutcomeOf(ex) == ScheduledBackupFailure.Remove)
             {
                 logger.DebugHaveNotAccess(schedule.TenantId, ex.Message);
 
@@ -167,11 +167,12 @@ public sealed class BackupSchedulerService(
 
                 await notifyHelper.SendAboutScheduledBackupFailedAsync(schedule.TenantId, ex.Message);
             }
-            catch (AccountingServiceNotFoundException ex)
+            catch (Exception ex) when (BackupSchedulerRetry.OutcomeOf(ex) == ScheduledBackupFailure.Skip)
             {
-                // The paid backup service is switched off in the accounting service, which the portal cannot change.
-                // The schedule is kept and this run is skipped: the next one is tried at its own time.
-                logger.WarningBackupServiceNotAvailable(schedule.TenantId, ex);
+                // The accounting service refused the paid session for a reason other than the payment: the backup
+                // service is not sold, or the request itself is refused. The schedule is kept and this run is
+                // skipped: the next one is tried at its own time.
+                logger.WarningBackupRunSkipped(schedule.TenantId, ex);
 
                 try
                 {

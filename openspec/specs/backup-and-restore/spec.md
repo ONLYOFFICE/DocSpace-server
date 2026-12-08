@@ -628,6 +628,16 @@ the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed 
 - **WHEN** the scheduler needs a paid session and the billing service answers that the backup service is not available (`service_not_found`)
 - **THEN** the run is skipped, the schedule is kept with `lastBackupTime` updated, and no letter is sent
 
+#### Scenario: Paid session refused for another reason of the request
+
+- **WHEN** the scheduler needs a paid session and the billing service refuses the request with an answer that is neither a missing payment, a missing customer nor a server error
+- **THEN** the run is skipped as for a service that is not sold, so the schedule is not tried again on every pass
+
+#### Scenario: Billing service does not answer
+
+- **WHEN** the scheduler needs a paid session and the billing service does not answer or answers with a server error
+- **THEN** `lastBackupTime` is not updated and the schedule is tried again on the next pass
+
 #### Scenario: Grace period of a delayed payment method
 
 - **WHEN** the tariff of a hosted portal is in the grace period, its billing customer has a delayed payment method, and the hour of its schedule passes

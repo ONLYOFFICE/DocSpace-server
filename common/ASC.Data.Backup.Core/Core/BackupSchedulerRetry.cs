@@ -34,11 +34,39 @@
 namespace ASC.Data.Backup;
 
 /// <summary>
+/// What the scheduler does with a schedule whose run could not be reserved.
+/// </summary>
+public enum ScheduledBackupFailure
+{
+    /// <summary>The portal may not make the backup: the schedule is deleted and its admins get the failure letter.</summary>
+    Remove,
+
+    /// <summary>The accounting service refused the request itself: this run is skipped, the schedule is kept.</summary>
+    Skip,
+
+    /// <summary>Anything else, a service that did not answer among it: the schedule stays due for the next pass.</summary>
+    TryNextPass
+}
+
+/// <summary>
 /// The retries of the step that reserves a scheduled backup: the free allowance check and, beyond the allowance,
-/// the paid session.
+/// the paid session; and what a failure of that step means for the schedule.
 /// </summary>
 public static class BackupSchedulerRetry
 {
+    public static ScheduledBackupFailure OutcomeOf(Exception exception)
+    {
+        return exception switch
+        {
+            TenantQuotaException or BillingException or AccountingPaymentRequiredException or AccountingCustomerNotFoundException
+                => ScheduledBackupFailure.Remove,
+            // An answer to the request, not a failure of the service: the service is not sold, or the request is
+            // refused for a reason the next minutes do not change. Left due, the schedule would be tried on every pass.
+            AccountingException { ServiceFailed: false } => ScheduledBackupFailure.Skip,
+            _ => ScheduledBackupFailure.TryNextPass
+        };
+    }
+
     public static RetryStrategyOptions<Session> CreateOptions()
     {
         return new RetryStrategyOptions<Session>
@@ -46,9 +74,9 @@ public static class BackupSchedulerRetry
             MaxRetryAttempts = 3,
             Delay = TimeSpan.FromSeconds(1),
             BackoffType = DelayBackoffType.Exponential,
-            // A service the accounting service does not sell now stays so for the next seconds too.
+            // A request the accounting service refused stays refused for the next seconds too.
             ShouldHandle = new PredicateBuilder<Session>()
-                .Handle<Exception>(exception => exception is not AccountingServiceNotFoundException)
+                .Handle<Exception>(exception => OutcomeOf(exception) != ScheduledBackupFailure.Skip)
                 .HandleResult(result => result == null)
         };
     }
