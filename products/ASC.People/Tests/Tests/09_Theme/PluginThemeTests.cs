@@ -43,7 +43,7 @@ public class PluginThemeTests(AspireAppFixture fixture) : BaseTest(fixture)
     private const string ThemePath = "api/2.0/people/theme";
     private const string Sepia = "sepia-theme:sepia";
 
-    public static readonly TheoryData<string?> BlankPluginThemes = new() { null, "", "   ", new string(' ', 255) };
+    public static readonly TheoryData<string?> BlankPluginThemes = new() { (string?)null, "", "   ", new string(' ', 255) };
 
     [Fact]
     public async Task ChangePortalTheme_WithPluginTheme_StoresItForThemeAndSelf()
