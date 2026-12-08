@@ -49,6 +49,7 @@ import { DocspaceApiHttpError, getFolderInfoCached } from "../storage/docspaceFi
 import { UpstreamShapeError } from "../storage/upstreamShape.js";
 import type { DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
 import { uploadFile } from "../storage/docspaceFileTransfer.js";
+import { getRoomSkills } from "../storage/roomSkills.js";
 import { writeWasRefused } from "../storage/writeOutcome.js";
 import {
   buildSkillFile,
@@ -96,9 +97,9 @@ const CREATE_SKILL_TOOL: TMCPItem = {
     "conversation; a focused skill is usually 30 to 150 lines. Write the description and the " +
     "instructions in the language of the user's request unless the user asks for another one. " +
     "Returns the id and the title of the file created, and the skill's name and description " +
-    "as they were saved. One call creates one skill: a call " +
-    "repeated with the same title creates a second file beside the first, so do not repeat a " +
-    "call that succeeded. To change a skill that exists, tell the user to edit it in the room.",
+    "as they were saved. One call creates one skill, and a set of skills holds one skill " +
+    "of a name: a call whose title gives the name of a skill that exists there is refused, so " +
+    "do not repeat a call that succeeded. To change a skill that exists, tell the user to edit it in the room.",
   inputSchema: {
     type: "object",
     properties: {
@@ -234,6 +235,14 @@ async function createSkill(args: Record<string, unknown>, roomId: string): Promi
   }
 
   const name = toSkillName(title);
+  // The upload numbers the title of a same-named file, but the name in the frontmatter stays: a
+  // repeated call would leave two skills answering one command. The catalog is what the chat
+  // reads the room's skills from; a catalog that cannot be read is unknown, not empty, and the
+  // failure is answered by `callTool` before anything is saved.
+  const taken = (await getRoomSkills(roomId)).some((skill) => skill.name.toLowerCase() === name);
+  if (taken) {
+    return `A skill named "${name}" already exists in this set of skills. Nothing was created. Give the new skill another title, or tell the user to edit the existing one in the room.`;
+  }
   const bytes = new TextEncoder().encode(buildSkillFile(name, description, body));
   try {
     const file = await uploadFile(roomId, `${title}.md`, bytes, "text/markdown");

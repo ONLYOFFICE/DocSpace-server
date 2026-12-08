@@ -55,6 +55,12 @@ const upstream = useUpstream();
 const FOLDER = "*/api/2.0/files/folder/30";
 // POST api/2.0/files/{folderId}/insert (UploadController.InsertFile).
 const INSERT = "*/api/2.0/files/:folderId/insert";
+// GET api/2.0/files/rooms/skills (AiHubController.GetRoomsSkills): the skills the room holds.
+const CATALOG = "*/api/2.0/files/rooms/skills";
+
+/** The catalog's answer for the round's room with the given skills. */
+const catalogOf = (skills: unknown[] = []) =>
+  HttpResponse.json({ response: { rooms: [{ id: 30, title: "Set", skills }] } });
 
 /** An Instructions room: `FolderType.InstructionsRoom` and `RoomType.InstructionsRoom`. */
 const skillSet = (overrides: Record<string, unknown> = {}) =>
@@ -95,6 +101,7 @@ beforeEach(() => {
   vi.spyOn(logger, "info").mockImplementation(() => logger);
   upstream.use(
     http.get(FOLDER, () => HttpResponse.json(skillSet())),
+    http.get(CATALOG, () => catalogOf()),
     http.post(INSERT, async ({ request, params }) => {
       const form = await request.formData();
       const file = form.get("file") as File;
@@ -348,6 +355,43 @@ describe("create_skill", () => {
     expect(await call()).toBe(
       "The room is not a set of skills the user can create files in. Nothing was created.",
     );
+    expect(inserts).toEqual([]);
+  });
+
+  it("refuses a skill whose name the set of skills already holds", async () => {
+    upstream.use(
+      http.get(CATALOG, () =>
+        catalogOf([{ id: 7, name: "sales-report", description: "The first one." }]),
+      ),
+    );
+
+    expect(await call()).toBe(
+      'A skill named "sales-report" already exists in this set of skills. Nothing was created. Give the new skill another title, or tell the user to edit the existing one in the room.',
+    );
+    expect(inserts).toEqual([]);
+  });
+
+  it("saves a skill beside skills of other names", async () => {
+    upstream.use(
+      http.get(CATALOG, () => catalogOf([{ id: 7, name: "sales-plan", description: "Another." }])),
+    );
+
+    expect(JSON.parse(String(await call()))).toMatchObject({ created: true, name: "sales-report" });
+    expect(inserts).toHaveLength(1);
+  });
+
+  it.each([
+    ["answers 500", () => docspaceError(500), "the workspace answered 500"],
+    ["names no rooms", () => HttpResponse.json({ response: {} }), "could not be read"],
+    ["leaves the room out", () => HttpResponse.json({ response: { rooms: [] } }), "answered 404"],
+  ])("writes nothing while the catalog of skills %s", async (_name, answer, said) => {
+    vi.spyOn(logger, "warn").mockImplementation(() => logger);
+    upstream.use(http.get(CATALOG, answer));
+
+    const value = String(await call());
+
+    expect(value).toContain(said);
+    expect(value).toContain("Nothing was created.");
     expect(inserts).toEqual([]);
   });
 
