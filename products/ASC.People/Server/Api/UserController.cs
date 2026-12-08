@@ -1819,11 +1819,10 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The `pluginTheme` field has
-    /// the plugin theme drawn over it. The theme belongs to the account, not to the portal. Any signed-in user can
-    /// call it, including a guest. The call is read-only. If the caller has never chosen a theme, the call returns
-    /// `System` with no `pluginTheme`. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the
-    /// same values.
+    /// Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the
+    /// account, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the
+    /// caller has never chosen a theme, the call returns `System` with no `pluginTheme`. The `theme` and `pluginTheme`
+    /// fields of `GET api/2.0/people/@self` have the same values.
     /// </remarks>
     /// <summary>
     /// Get the portal theme
@@ -1844,9 +1843,8 @@ public class UserController(
     /// plugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.
     /// The portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to
     /// the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
-    /// the same body. It returns the saved theme. If the body has no `theme`, or `pluginTheme`, blank or not, is longer
-    /// than 255 characters, the call returns 400. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self`
-    /// have the same values.
+    /// the same body. It returns the saved theme. If `theme` is missing or `pluginTheme` is too long, even a blank one,
+    /// the call returns 400. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.
     /// </remarks>
     /// <summary>
     /// Change the portal theme
@@ -1854,7 +1852,7 @@ public class UserController(
     /// <path>api/2.0/people/theme</path>
     [Tags("People / Theme")]
     [SwaggerResponse(200, "The interface theme that was stored", typeof(DarkThemeSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, has no `theme`, or has a `pluginTheme` longer than 255 characters")]
+    [SwaggerResponse(400, "The request body cannot be read, has no `theme`, or has a `pluginTheme` that is too long")]
     [HttpPut("theme")]
     public async Task<DarkThemeSettingsDto> ChangePortalTheme(DarkThemeSettingsRequestDto inDto)
     {
