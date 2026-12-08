@@ -636,7 +636,7 @@ the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed 
 #### Scenario: Paid session refused by a spending limit
 
 - **WHEN** the scheduler needs a paid session and a spending limit of the portal refuses the charge
-- **THEN** the schedule is deleted and the DocSpace admins get the "scheduled backup failed" letter with the reason, as when the wallet cannot pay
+- **THEN** the schedule is deleted and the DocSpace admins get the "scheduled backup failed" letter, as when the wallet cannot pay; the letter carries the reason the billing service gives, in its wording, or "Service limit exceeded" when it gives none
 
 #### Scenario: Billing service does not answer
 

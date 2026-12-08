@@ -2017,7 +2017,7 @@ public static class AccountingHttpClientExtension
                         if (response.StatusCode == HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
-                            return !IsCustomerNotFound(response.StatusCode, content);
+                            return !IsCustomerNotFound(response.StatusCode, ReadProblem(content));
                         }
 
                         return true;
@@ -2073,24 +2073,25 @@ public static class AccountingHttpClientExtension
         }
 
         var content = await response.Content.ReadAsStringAsync();
-        var detail = GetProblemDetail(content);
+        var problem = ReadProblem(content);
+        var detail = problem.Reason;
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
         // A missing customer only: a "not found" of something else - a service that is not approved, a service group, a
         // limit - is reported with its own reason.
-        if (IsCustomerNotFound(response.StatusCode, content))
+        if (IsCustomerNotFound(response.StatusCode, problem))
         {
             return new AccountingCustomerNotFoundException();
         }
 
         // A service the accounting service does not sell now: it is a draft, rejected, or not there at all. The portal
         // can neither open a session for it nor buy it, whatever its balance is.
-        if (response.StatusCode == HttpStatusCode.BadRequest && GetProblemCode(content) == ServiceNotFoundCode)
+        if (response.StatusCode == HttpStatusCode.BadRequest && problem.Code == ServiceNotFoundCode)
         {
             // Without a reason in the answer, the body itself is not shown to the caller.
-            return detail == content
+            return problem.Detail == null
                 ? new AccountingServiceNotFoundException()
-                : new AccountingServiceNotFoundException($"The service is not available: {detail}");
+                : new AccountingServiceNotFoundException($"The service is not available: {problem.Detail}");
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
@@ -2117,7 +2118,9 @@ public static class AccountingHttpClientExtension
         // the access level, which stays a plain failure.
         if (response.StatusCode == HttpStatusCode.Forbidden && content.Contains(ServiceLimitExceededTitle, StringComparison.OrdinalIgnoreCase))
         {
-            return new AccountingServiceLimitExceededException(detail);
+            // The reason reaches the portal's admins (the 402 of a paid operation, the letter about a deleted backup
+            // schedule), so a body without one is not passed on in its place.
+            return new AccountingServiceLimitExceededException(problem.Detail ?? ServiceLimitExceededTitle);
         }
 
         // A second limit of the same scope or for the same user; elsewhere a 409 stays a plain failure, as before.
@@ -2144,34 +2147,64 @@ public static class AccountingHttpClientExtension
 
     private const string ServiceLimitExceededTitle = "Service limit exceeded";
 
-    // The accounting service answers errors as ProblemDetails, the reason in "detail"; validation errors come in the
-    // ASP.NET format with an "errors" object instead.
-    private static string GetProblemDetail(string content)
+    private static readonly JsonSerializerOptions _problemJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // The error body of the accounting service, read once. Detail is the reason the body gives, null when it gives
+    // none; Reason falls back to the text of the body.
+    private sealed record AccountingProblem(string Code, string Detail, string Content)
+    {
+        public string Reason => Detail ?? Content;
+    }
+
+    // The fields are taken as they come, so a value of an unexpected kind is skipped and the others are still read.
+    private sealed class AccountingProblemBody
+    {
+        public JsonElement Code { get; set; }
+        public JsonElement Detail { get; set; }
+        public JsonElement Errors { get; set; }
+    }
+
+    // The accounting service answers errors as ProblemDetails, the reason in "detail" and, on some routes, a "code";
+    // validation errors come in the ASP.NET format with an "errors" object instead.
+    private static AccountingProblem ReadProblem(string content)
     {
         try
         {
-            using var document = JsonDocument.Parse(content);
-            var root = document.RootElement;
+            var body = JsonSerializer.Deserialize<AccountingProblemBody>(content, _problemJsonOptions);
 
-            if (root.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
+            if (body != null)
             {
-                return detail.GetString();
-            }
+                var code = body.Code.ValueKind == JsonValueKind.String ? body.Code.GetString() : null;
 
-            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
-            {
-                return string.Join(" ", errors.EnumerateObject()
-                    .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
-                    .Where(message => message.ValueKind == JsonValueKind.String)
-                    .Select(message => message.GetString()));
+                return new AccountingProblem(code, ReadDetail(body), content);
             }
         }
         catch (JsonException)
         {
-            // Not a JSON body: the text itself is the reason.
+            // Not a JSON object (a plain text, a proxy's page, an array): the body carries no code and no reason.
         }
 
-        return content;
+        return new AccountingProblem(null, null, content);
+    }
+
+    private static string ReadDetail(AccountingProblemBody body)
+    {
+        if (body.Detail.ValueKind == JsonValueKind.String)
+        {
+            return body.Detail.GetString();
+        }
+
+        if (body.Errors.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var messages = string.Join(" ", body.Errors.EnumerateObject()
+            .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
+            .Where(message => message.ValueKind == JsonValueKind.String)
+            .Select(message => message.GetString()));
+
+        return messages.Length > 0 ? messages : null;
     }
 
     // Both /serviceLimit itself (create) and every path below it.
@@ -2202,32 +2235,14 @@ public static class AccountingHttpClientExtension
     // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
     // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
     // A 400 "Service account '...' not found" (a service that is not approved) is not a missing customer.
-    private static bool IsCustomerNotFound(HttpStatusCode status, string content)
+    private static bool IsCustomerNotFound(HttpStatusCode status, AccountingProblem problem)
     {
         if (status is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound))
         {
             return false;
         }
 
-        return GetProblemCode(content) == CustomerNotFoundCode || IsCustomerNotFoundDetail(GetProblemDetail(content));
-    }
-
-    private static string GetProblemCode(string content)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(content);
-
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("code", out var code) &&
-                   code.ValueKind == JsonValueKind.String
-                ? code.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return problem.Code == CustomerNotFoundCode || IsCustomerNotFoundDetail(problem.Reason);
     }
 
     private static bool IsCustomerNotFoundDetail(string detail)
