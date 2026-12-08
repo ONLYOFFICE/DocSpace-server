@@ -220,6 +220,11 @@ tariff SHALL have no limit.
 - **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
 - **THEN** the system answers 402 with the reason of the billing service and nothing is queued
 
+#### Scenario: Allowance used up and the backup service is not sold
+
+- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
+
 #### Scenario: Allowance used up and the wallet covers it
 
 - **WHEN** the allowance is used up and a billing session opens
@@ -600,8 +605,8 @@ the archives, audit the deletion and answer true even when there was none.
 The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
 run time (period and hour in the portal time zone, counted from the last run) has passed, unless
 the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
-a paid session is opened only when the backup service is on. When the backup is not allowed, the
-schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
+a paid session is opened only when the backup service is on. When the quota or the payment refuses
+the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
 #### Scenario: Scheduled run on a Business portal
 
@@ -617,6 +622,26 @@ schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled ba
 
 - **WHEN** the tariff of the portal is not paid, or in the grace period without a delayed payment method
 - **THEN** the scheduled backup is skipped and the schedule is kept
+
+#### Scenario: Paid service not sold by the billing service
+
+- **WHEN** the scheduler needs a paid session and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the run is skipped, the schedule is kept with `lastBackupTime` updated, and no letter is sent
+
+#### Scenario: Paid session refused for another reason of the request
+
+- **WHEN** the scheduler needs a paid session and the billing service answers 400 without naming a missing customer or a service that is not sold
+- **THEN** the run is skipped as for a service that is not sold, so the schedule is not tried again on every pass
+
+#### Scenario: Paid session refused by a spending limit
+
+- **WHEN** the scheduler needs a paid session and a spending limit of the portal refuses the charge
+- **THEN** the schedule is deleted and the DocSpace admins get the "scheduled backup failed" letter with the reason, as when the wallet cannot pay
+
+#### Scenario: Billing service does not answer
+
+- **WHEN** the scheduler needs a paid session and the billing service does not answer, or answers with a server error, a 408, a 429 or another status no scenario above names
+- **THEN** `lastBackupTime` is not updated and the schedule is tried again on the next pass
 
 #### Scenario: Grace period of a delayed payment method
 

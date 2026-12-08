@@ -42,7 +42,6 @@ using ASC.Web.Core.PublicResources;
 
 using Polly;
 using Polly.Registry;
-using Polly.Retry;
 
 namespace ASC.Data.Backup.Services;
 
@@ -93,6 +92,14 @@ public sealed class BackupSchedulerService(
                 return;
             }
 
+            // Records the run of the schedule, started or skipped: its next run is counted from this moment.
+            async Task StampRunAsync()
+            {
+                schedule.LastBackupTime = DateTime.UtcNow;
+
+                await backupRepository.SaveBackupScheduleAsync(schedule);
+            }
+
             try
             {
                 tenantManager.SetCurrentTenant(new Tenant(schedule.TenantId, string.Empty));
@@ -130,9 +137,7 @@ public sealed class BackupSchedulerService(
                         }
                     }, stoppingToken);
 
-                    schedule.LastBackupTime = DateTime.UtcNow;
-
-                    await backupRepository.SaveBackupScheduleAsync(schedule);
+                    await StampRunAsync();
 
                     logger.DebugStartScheduledBackup(schedule.TenantId, schedule.StorageType, schedule.StorageBasePath);
                     var param = JsonSerializer.Deserialize<Dictionary<string, string>>(schedule.StorageParams);
@@ -154,13 +159,29 @@ public sealed class BackupSchedulerService(
                     logger.DebugNotPaid(schedule.TenantId);
                 }
             }
-            catch (Exception ex) when (ex is TenantQuotaException or AccountingPaymentRequiredException or AccountingCustomerNotFoundException or BillingException)
+            catch (Exception ex) when (BackupSchedulerRetry.OutcomeOf(ex) == ScheduledBackupFailure.Remove)
             {
                 logger.DebugHaveNotAccess(schedule.TenantId, ex.Message);
 
                 await backupRepository.DeleteBackupScheduleAsync(schedule.TenantId);
 
                 await notifyHelper.SendAboutScheduledBackupFailedAsync(schedule.TenantId, ex.Message);
+            }
+            catch (Exception ex) when (BackupSchedulerRetry.OutcomeOf(ex) == ScheduledBackupFailure.Skip)
+            {
+                // The accounting service does not sell the backup service, or answered 400 to the request of a paid
+                // session. The schedule is kept and this run is skipped: the next one is tried at its own time.
+                logger.WarningBackupRunSkipped(schedule.TenantId, ex);
+
+                try
+                {
+                    await StampRunAsync();
+                }
+                catch (Exception error)
+                {
+                    // A schedule that cannot be saved does not end the pass for the portals after it.
+                    logger.ErrorBackups(error);
+                }
             }
             catch (Exception error)
             {
@@ -184,15 +205,7 @@ public static class BackupSchedulerServiceExtension
     {
         services.AddResiliencePipeline<string, Session>(BackupSchedulerService.ResiliencePipelineName, pipelineBuilder =>
         {
-            pipelineBuilder.AddRetry(new RetryStrategyOptions<Session>
-            {
-                MaxRetryAttempts = 3,
-                Delay = TimeSpan.FromSeconds(1),
-                BackoffType = DelayBackoffType.Exponential,
-                ShouldHandle = new PredicateBuilder<Session>()
-                    .Handle<Exception>()
-                    .HandleResult(result => result == null)
-            });
+            pipelineBuilder.AddRetry(BackupSchedulerRetry.CreateOptions());
         });
     }
 }

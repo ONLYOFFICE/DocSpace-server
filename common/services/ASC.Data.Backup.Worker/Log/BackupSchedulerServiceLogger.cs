@@ -50,6 +50,9 @@ internal static partial class BackupSchedulerServiceLogger
     [LoggerMessage(LogLevel.Debug, "Skip portal {tenantId} haven't access cause {reason}")]
     public static partial void DebugHaveNotAccess(this ILogger<BackupSchedulerService> logger, int tenantId, string reason);
 
+    [LoggerMessage(LogLevel.Warning, "Skip the scheduled backup of portal {tenantId}, its schedule is kept")]
+    public static partial void WarningBackupRunSkipped(this ILogger<BackupSchedulerService> logger, int tenantId, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "error while scheduling backups")]
     public static partial void ErrorBackups(this ILogger<BackupSchedulerService> logger, Exception exception);
 }
