@@ -31,15 +31,15 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Core.Common.Tests;
+namespace ASC.Core.Common.Tests.ThirdParty;
 
-/// <summary>Not run in parallel: xUnit runs it after the parallel collections, so no other thread uses the selector regexes then.</summary>
+/// <summary>A collection that does not run in parallel with other tests.</summary>
 [CollectionDefinition(nameof(SelectorsAllocationCollection), DisableParallelization = true)]
 public class SelectorsAllocationCollection;
 
 /// <summary>
-/// A generated regex keeps one cached runner; a call made while another thread holds it builds a new runner and allocates.
-/// So the test runs with no other test in parallel, and what it pins is a warmed-up call with no concurrent caller.
+/// Pins that a warmed-up call allocates nothing when no other test calls the selector regexes at the same time;
+/// it runs in a non-parallel collection so that other selector tests do not share the regex with it.
 /// </summary>
 [Collection(nameof(SelectorsAllocationCollection))]
 public class SelectorsAllocationTests

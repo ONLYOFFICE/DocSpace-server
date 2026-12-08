@@ -31,46 +31,42 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Core.Common.Tests;
+namespace ASC.Core.Common.Tests.ThirdParty;
 
-public class SelectorsPatternTests
+/// <summary>
+/// The wiring of RegexDaoSelectorBase: its id checks use the selector id of the provider it serves, not its name.
+/// The provider infos are created without their constructors: only their Selector, a constant, is read.
+/// </summary>
+public class SelectorsDaoSelectorTests
 {
     [Fact]
-    public void Pattern_IsOneInstanceForEveryRead()
+    public void SharePointSelector_ReadsSharePointIds()
     {
-        var first = Selectors.Pattern;
-        var second = Selectors.Pattern;
+        var selector = new SharePointDaoSelector(new ProviderInfoServiceProvider(typeof(SharePointProviderInfo)), null);
 
-        second.Should().BeSameAs(first, "SelectorFactory reads the pattern for every entry id it routes, and building a regex per read is the cost this guards against");
+        selector.IsMatch("spoint-12-a|b").Should().BeTrue();
+        selector.IsMatch("sharepoint-12-a|b").Should().BeFalse();
+        selector.IsMatch(null).Should().BeFalse();
+        selector.GetIdCode("spoint-12-a|b").Should().Be("12");
+        selector.ConvertId("spoint-12-a|b").Should().Be("a/b");
     }
 
-    public static TheoryData<string, string, string, string> ThirdPartyIds => new()
+    [Fact]
+    public void BaseSelector_ReadsWebDavIds()
     {
-        { "sbox-12", "sbox", "12", "" },
-        { "drive-5-folder/file.docx", "drive", "5", "folder/file.docx" },
-        { "dropbox-7-a-b", "dropbox", "7", "a-b" },
-        { "spoint-3-line\nbreak", "spoint", "3", "line\nbreak" }
-    };
+        var selector = new RegexDaoSelectorBase<WebDavEntry, WebDavEntry, WebDavEntry>(new ProviderInfoServiceProvider(typeof(WebDavProviderInfo)), null);
 
-    [Theory]
-    [MemberData(nameof(ThirdPartyIds))]
-    public void Pattern_SplitsAThirdPartyId(string id, string selector, string providerId, string path)
-    {
-        var match = Selectors.Pattern.Match(id);
-
-        match.Success.Should().BeTrue();
-        match.Groups["selector"].Value.Should().Be(selector);
-        match.Groups["id"].Value.Should().Be(providerId);
-        match.Groups["path"].Value.Should().Be(path);
+        selector.IsMatch("sbox-12-a|b").Should().BeTrue();
+        selector.IsMatch("WebDav-12-a|b").Should().BeFalse();
+        selector.GetIdCode("sbox-12-a|b").Should().Be("12");
+        selector.ConvertId("sbox-12-a%7Cb").Should().Be("a/b");
     }
 
-    [Theory]
-    [InlineData("123")]
-    [InlineData("sbox")]
-    [InlineData("sbox-")]
-    [InlineData("sbox-abc")]
-    public void Pattern_DoesNotMatchAnIdWithoutAProvider(string id)
+    private sealed class ProviderInfoServiceProvider(Type providerInfoType) : IServiceProvider
     {
-        Selectors.Pattern.IsMatch(id).Should().BeFalse();
+        public object? GetService(Type serviceType)
+        {
+            return serviceType.IsAssignableFrom(providerInfoType) ? RuntimeHelpers.GetUninitializedObject(providerInfoType) : null;
+        }
     }
 }

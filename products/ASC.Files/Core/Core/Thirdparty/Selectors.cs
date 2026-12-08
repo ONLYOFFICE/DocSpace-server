@@ -46,8 +46,8 @@ public static partial class Selectors
     /// <summary>
     /// Splits an id of the provider whose selector id is <paramref name="selectorId"/>, "{selectorId}-{providerId}[-{path}]",
     /// into the groups "id" and "path". Only Success and these two groups are meaningful: on success, Value and Groups[0]
-    /// are the matched part after "{selectorId}-" (a final newline excluded), not the whole id, and Index is
-    /// selectorId.Length + 1.
+    /// are the matched part after "{selectorId}-", not the whole id, and Index is selectorId.Length + 1. A final newline
+    /// is left out of Value when the id has no path and kept in the path when it has one.
     /// </summary>
     public static Match MatchProviderId(string selectorId, string id)
     {

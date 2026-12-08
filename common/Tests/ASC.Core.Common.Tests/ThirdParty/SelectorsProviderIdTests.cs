@@ -31,7 +31,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Core.Common.Tests;
+namespace ASC.Core.Common.Tests.ThirdParty;
 
 public class SelectorsProviderIdTests
 {
@@ -94,6 +94,11 @@ public class SelectorsProviderIdTests
 
         withNewline.Success.Should().BeTrue();
         withNewline.Value.Should().Be("12");
+
+        var pathWithNewline = Selectors.MatchProviderId(Selectors.Box.Id, "box-12-a\n");
+
+        pathWithNewline.Value.Should().Be("12-a\n");
+        pathWithNewline.Groups["path"].Value.Should().Be("a\n");
 
         Selectors.MatchProviderId(Selectors.Box.Id, "box-x").Index.Should().Be(0);
     }
