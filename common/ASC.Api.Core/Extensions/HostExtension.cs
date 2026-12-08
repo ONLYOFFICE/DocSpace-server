@@ -41,6 +41,9 @@ public static class HostExtension
         {
             CustomSynchronizationContext.CreateContext();
 
+            // before the startup tasks, so that a host built without ConfigureDefault fails before it does any work
+            var faultWatch = BackgroundServiceFaultWatch.GetRegistered(webHost.Services);
+
             var t = RunTasksAsync(webHost, cancellationToken);
 
             if (awaitTasks)
@@ -48,8 +51,19 @@ public static class HostExtension
                 await t.ConfigureAwait(false);
             }
 
+            var logger = webHost.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ASC.Api.Core.Extensions.HostExtension");
+
+            // SCM runs the recovery actions only for a process that ends before it reports SERVICE_STOPPED, which the Windows service lifetime does after this callback
+            webHost.Lifetime.ApplicationStopped.Register(() => faultWatch.OnHostStopped(webHost.Services, logger, WindowsServiceHelpers.IsWindowsService(),
+                NLog.LogManager.Shutdown, () => Environment.Exit(1)));
+
             // Start the tasks as normal
             await webHost.RunAsync(cancellationToken);
+
+            if (faultWatch.StoppedByFault)
+            {
+                Environment.ExitCode = 1;
+            }
         }
 
         private async Task RunTasksAsync(CancellationToken cancellationToken = default)

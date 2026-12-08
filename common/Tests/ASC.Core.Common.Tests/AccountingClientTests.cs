@@ -354,6 +354,35 @@ public class AccountingClientTests
     }
 
     [Theory]
+    [InlineData("[1]")]
+    [InlineData("\"text\"")]
+    [InlineData("null")]
+    [InlineData("<html>Bad gateway</html>")]
+    public async Task BadRequestWithABodyThatIsNotAnObject_IsAPlainFailureWithTheBody(string body)
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest, body));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        var failure = (await act.Should().ThrowExactlyAsync<AccountingException>()).Which;
+
+        failure.Message.Should().EndWith(body);
+        failure.RequestRefused.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CodeOfAnotherKind_LeavesTheDetailReadable()
+    {
+        // A field of an unexpected kind is skipped; the reason next to it still decides.
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"status":400,"code":5,"detail":"Customer 'portal-1' not found"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "backup", "ref", 1, 10);
+
+        await act.Should().ThrowExactlyAsync<AccountingCustomerNotFoundException>();
+    }
+
+    [Theory]
     [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found"}""")]
     [InlineData("""{"title":"Bad request","status":400,"detail":"Service account 'backup' not found","code":"bad_request"}""")]
     public async Task BadRequestOfAServiceWithoutTheServiceCode_IsAPlainFailure(string body)
