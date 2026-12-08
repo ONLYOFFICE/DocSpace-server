@@ -358,6 +358,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Refund.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_refund {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_refund", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Web search.
         /// </summary>
         public static string AccountingCustomerOperationServiceDesc_search {

@@ -103,6 +103,13 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 message = e.Message;
                 withStackTrace = false;
                 break;
+            // A paid service the accounting service does not sell now (a draft or a rejected one) cannot be charged
+            // either. No payment of the caller changes that, so the reason is passed on, without a stack trace.
+            case AccountingServiceNotFoundException e:
+                status = HttpStatusCode.PaymentRequired;
+                message = e.Message;
+                withStackTrace = false;
+                break;
             // Asking for the configuration, quota or usage of a DocsCloud tenant the portal never activated is a
             // client error, not a server fault: the caller is told what is missing, without a stack trace.
             // The other DocsCloud failures (service not configured, authorization rejected) are ours to fix,
