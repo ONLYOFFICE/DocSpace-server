@@ -91,6 +91,19 @@ public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHost
     }
 
     /// <summary>
+    /// The watch <see cref="AddBackgroundServiceFaultWatch"/> registered in <paramref name="services"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The watch is not registered.</exception>
+    public static BackgroundServiceFaultWatch GetRegistered(IServiceProvider services)
+    {
+        // no fallback to a watch created here: its stopping callback would be registered before the host starts and run after the host
+        // cancelled the services, so a stop requested while the host starts would be reported as a fault
+        return services.GetService<BackgroundServiceFaultWatch>() ?? throw new InvalidOperationException(
+            $"{nameof(BackgroundServiceFaultWatch)} is not registered: call ConfigureDefault on the host builder, or " +
+            $"{nameof(AddBackgroundServiceFaultWatch)} on its services, before the host is built.");
+    }
+
+    /// <summary>
     /// Call from <see cref="IHostApplicationLifetime.ApplicationStopped"/>: if a background service failure stopped the host, logs the failed
     /// services as Critical and, under a Windows service, flushes the telemetry providers registered in <paramref name="services"/>, then
     /// runs <paramref name="shutdownLogging"/> and <paramref name="exit"/> through <see cref="FlushAndExit"/>, also when the Critical log throws.
@@ -147,8 +160,8 @@ public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHost
     /// Runs every flush, then <paramref name="shutdownLogging"/>, then <paramref name="exit"/>.
     /// </summary>
     /// <remarks>
-    /// A flush that throws is logged as an error and the next step runs; <paramref name="exit"/> runs even if
-    /// <paramref name="shutdownLogging"/> or that error log throws.
+    /// A flush that throws is logged as an error, and the next flush runs even if that error log throws too;
+    /// <paramref name="exit"/> runs even if <paramref name="shutdownLogging"/> throws.
     /// </remarks>
     public static void FlushAndExit(ILogger logger, IEnumerable<System.Action> flushes, System.Action shutdownLogging, System.Action exit)
     {
@@ -162,7 +175,14 @@ public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHost
                 }
                 catch (Exception e)
                 {
-                    logger.ErrorTelemetryFlushBeforeExitFailed(e);
+                    try
+                    {
+                        logger.ErrorTelemetryFlushBeforeExitFailed(e);
+                    }
+                    catch
+                    {
+                        // the logging itself is failing, so the flush failure cannot be reported; the remaining flushes and the exit still run
+                    }
                 }
             }
 

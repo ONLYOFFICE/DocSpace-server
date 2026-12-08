@@ -54,11 +54,15 @@ public class BackgroundServiceFaultWatchTests
         return builder.Build();
     }
 
-    private static WebApplication CreateWebApplication(Action<IServiceCollection> configure)
+    private static WebApplication CreateWebApplication(Action<IServiceCollection> configure, bool registerWatch = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions());
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(builder.Services);
+        if (registerWatch)
+        {
+            BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(builder.Services);
+        }
+
         configure(builder.Services);
 
         return builder.Build();
@@ -99,6 +103,18 @@ public class BackgroundServiceFaultWatchTests
         {
             Environment.ExitCode = exitCodeBefore;
         }
+    }
+
+    [Fact]
+    public async Task RunWithTasksAsync_WatchNotRegistered_ThrowsBeforeTheHostStarts()
+    {
+        var app = CreateWebApplication(_ => { }, registerWatch: false);
+
+        var run = () => app.RunWithTasksAsync(cancellationToken: TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        (await run.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Be(
+            "BackgroundServiceFaultWatch is not registered: call ConfigureDefault on the host builder, or AddBackgroundServiceFaultWatch on its services, before the host is built.");
+        app.Lifetime.ApplicationStarted.IsCancellationRequested.Should().BeFalse();
     }
 
     [Fact]
@@ -334,15 +350,15 @@ public class BackgroundServiceFaultWatchTests
     }
 
     [Fact]
-    public void FlushAndExit_FlushErrorLogThrows_StillExits()
+    public void FlushAndExit_FlushErrorLogThrows_RunsTheNextFlushShutsLoggingDownAndExits()
     {
-        var exited = false;
+        var steps = new List<string>();
 
         var flushAndExit = () => BackgroundServiceFaultWatch.FlushAndExit(new ThrowingLogger(LogLevel.Error),
-            [() => throw new InvalidOperationException("tracer flush failed")], () => { }, () => exited = true);
+            [() => throw new InvalidOperationException("tracer flush failed"), () => steps.Add("meter")], () => steps.Add("logging"), () => steps.Add("exit"));
 
-        flushAndExit.Should().Throw<InvalidOperationException>().WithMessage("Error log failed");
-        exited.Should().BeTrue();
+        flushAndExit.Should().NotThrow();
+        steps.Should().Equal("meter", "logging", "exit");
     }
 
     [Fact]
