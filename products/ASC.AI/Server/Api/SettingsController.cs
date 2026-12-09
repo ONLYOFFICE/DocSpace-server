@@ -159,4 +159,19 @@ public class SettingsController(AiSettingsService aiSettingsService) : Controlle
         var mode = await aiSettingsService.SetToolPermissionModeAsync(inDto.Body.Mode);
         return new ToolPermissionModeDto { Mode = mode };
     }
+
+    /// <remarks>
+    /// The chat service calls this route before it sends a request to a model or search provider with a key the
+    /// portal keeps. For the route map of scopes the call is a write, so an OAuth token or an API key that holds
+    /// neither `ai:write` nor `*:write` is refused here with 403, as it is on a chat route that stores a message.
+    /// The action checks nothing itself and changes nothing: it carries no AI feature check, and who may use the AI
+    /// is decided by the calls made after it.
+    /// </remarks>
+    /// <summary>Check the scope of a model or search provider call</summary>
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [HttpPost("modelCalls")]
+    public IActionResult AuthorizeModelCall()
+    {
+        return NoContent();
+    }
 }

@@ -172,7 +172,7 @@ export function aiGate(status = 200): ReturnType<typeof http.get> {
 }
 
 /**
- * `POST internal/ai/modelCalls` (ModelCallController), the write `assertModelCallAccess`
+ * `POST internal/ai/modelCalls` (SettingsController), the write `assertModelCallAccess`
  * makes before a model provider is called: 204 lets the route go on, 403 is a token or an API
  * key without the write scope.
  *

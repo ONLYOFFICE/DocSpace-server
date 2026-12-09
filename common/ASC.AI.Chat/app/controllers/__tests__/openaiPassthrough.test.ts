@@ -1016,7 +1016,7 @@ describe("images/generations", () => {
   });
 });
 
-// `POST internal/ai/modelCalls` (ModelCallController): the write the route makes first, so that
+// `POST internal/ai/modelCalls` (SettingsController): the write the route makes first, so that
 // the AI service checks the caller's scope for it. A profile of a third-party provider is
 // otherwise only read there, and the provider is called with the key the portal keeps.
 describe("the scope check of a model call", () => {

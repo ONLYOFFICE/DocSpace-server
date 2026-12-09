@@ -244,7 +244,7 @@ describe("generateSkill", () => {
   });
 });
 
-// `POST internal/ai/modelCalls` (ModelCallController), asked by storage/modelCallAccess.ts before
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
 // the provider is called: the AI service refuses it to a token or an API key without the write
 // scope, which these calls would otherwise never be asked for.
 describe("generateSkill and the scope check of a model call", () => {

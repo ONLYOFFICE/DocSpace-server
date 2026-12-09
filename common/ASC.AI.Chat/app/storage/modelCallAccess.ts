@@ -40,7 +40,7 @@ import { aiService } from "./httpClient.js";
  * only reads there before it calls the provider itself (a profile of a
  * third-party provider, a search configuration) would never be asked for the
  * write scope a chat message needs. The throwaway
- * `POST internal/ai/modelCalls` (ModelCallController) is a write for the AI
+ * `POST internal/ai/modelCalls` (SettingsController) is a write for the AI
  * service's route map, so its 403 for a caller without that scope propagates
  * as an `AiServiceHttpError`; the action itself checks and changes nothing,
  * and a session passes it as any other call.

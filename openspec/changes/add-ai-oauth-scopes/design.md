@@ -78,9 +78,12 @@ Existing behaviour the design relies on:
    The scope is checked only by the AI service, on the calls made to it, and the chat service may not check
    credentials itself (`ts-ai-style.md`, Security); whether an operation ends in a provider call is known to the
    chat service alone, so the storage calls of an operation cannot decide it. The chat service therefore makes a
-   call of its own before a provider is called, `POST internal/ai/modelCalls` (`ModelCallController`): the action
-   checks and changes nothing, the route map reads it as a write. It carries no `[AiFeature]` and no check of the
-   user's type (pinned for a Guest's session), so who may use the AI is still decided by the calls made after it.
+   call of its own before a provider is called, `POST internal/ai/modelCalls` (`SettingsController.AuthorizeModelCall`):
+   the action checks and changes nothing, the route map reads it as a write. It carries no `[AiFeature]` and no
+   check of the user's type (pinned for a Guest's session), so who may use the AI is still decided by the calls
+   made after it. The action sits in `SettingsController`, which has no `[AiFeature]` on the class; the other
+   internal controllers of the AI service, `AgentsMigrationController` aside, have it there, and the action would
+   carry it with them. Its own `IgnoreApi` keeps it out of the published documents.
    - Where: next to every `markForwardHeadersToProvider()`, the line that precedes a provider call. A guard test
      (`modelCallAccess.guard.test.ts`) fails for a file that marks without asking; its exceptions are the editor
      tools (both routes read the tool catalogue with a POST first), the tools that run inside a chat round, and
