@@ -644,7 +644,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "Stable machine-readable code. One of a canonical set — `\"auth\"`, `\"model_not_found\"`, `\"rate_limit\"`, `\"timeout\"`, `\"network\"`, `\"bad_request\"`, `\"server\"`, `\"not_found\"`, `\"insufficient_funds\"`, `\"aborted\"`, `\"unknown\"` — or a provider-specific string when the SDK supplies one verbatim.",
+          "description": "Stable machine-readable code. One of a canonical set — `\"auth\"`, `\"model_not_found\"`, `\"rate_limit\"`, `\"timeout\"`, `\"network\"`, `\"bad_request\"`, `\"context_length_exceeded\"`, `\"server\"`, `\"not_found\"`, `\"insufficient_funds\"`, `\"aborted\"`, `\"unknown\"` — or a provider-specific string when the SDK supplies one verbatim.",
           "examples": [
             "rate_limit"
           ]
@@ -765,6 +765,10 @@
           "examples": [
             "22222222-2222-2222-2222-222222222222"
           ]
+        },
+        "clientMessageId": {
+          "type": "string",
+          "description": "Client `id` of a queued message (see `QueuedMessages`) that was stored: the consumer takes it out of its queue and shows it in the thread. Absent for the round's own `userMessage`."
         },
         "idx": {
           "type": "number",
@@ -1239,7 +1243,7 @@
           "type": "string"
         }
       ],
-      "description": "Provider type identifier. Accepts all 17 built-in types with autocomplete, plus any custom `string` for dynamically registered providers."
+      "description": "Provider type identifier. Accepts all 18 built-in types with autocomplete, plus any custom `string` for dynamically registered providers."
     },
     "AiBuiltinProviderType": {
       "type": "string",
@@ -1259,6 +1263,7 @@
         "zhipu",
         "stabilityai",
         "gpt4all",
+        "perplexity",
         "onlyoffice",
         "external"
       ],
