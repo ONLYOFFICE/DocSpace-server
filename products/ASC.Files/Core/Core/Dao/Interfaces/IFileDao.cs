@@ -402,13 +402,11 @@ public interface IFileDao<T>
     /// <param name="userId"></param>
     /// <returns></returns>
     IAsyncEnumerable<FormRole> GetUserFormRolesInRoom(T roomId, Guid userId);
-    /// <summary>
-    /// Updates user role
-    /// </summary>
-    /// <param name="formId"></param>
-    /// <param name="formRole"></param>
-    /// <returns></returns>
-    Task<FormRole> ChangeUserFormRoleAsync(T formId, FormRole formRole);
+    /// <summary>Records the first opening of this role by its user.</summary>
+    Task MarkFormRoleOpenedAsync(T formId, FormRole role);
+
+    /// <summary>Records the submission of this role by its user.</summary>
+    Task SubmitFormRoleAsync(T formId, FormRole role);
 
     /// <summary>
     /// Deletes roles for form

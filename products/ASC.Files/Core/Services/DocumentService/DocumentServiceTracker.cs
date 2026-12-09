@@ -168,7 +168,7 @@ public class DocumentServiceTrackerHelper(
     FileTrackerHelper fileTracker,
     IHttpClientFactory clientFactory,
     IHttpContextAccessor httpContextAccessor,
-    WebhookManager webhookManager)
+    SavedFileAnnouncer savedFileAnnouncer)
 {
     public string GetCallbackUrl<T>(T fileId, int? tenantId = null)
     {
@@ -234,19 +234,13 @@ public class DocumentServiceTrackerHelper(
                     await socketManager.StopEditAsync(fileId);
                 }
                 var fileDao = daoFactory.GetFileDao<T>();
-                var folderDao = daoFactory.GetFolderDao<T>();
                 var properties = await fileDao.GetProperties(fileId);
                 if (properties?.FormFilling != null)
                 {
                     var fileForDeletion = await documentServiceHelper.CheckNeedDeletion(fileDao, fileId, properties.FormFilling);
                     if (fileForDeletion != null)
                     {
-                        await fileTracker.RemoveAsync(fileForDeletion.Id);
-                        await socketManager.StopEditAsync(fileForDeletion.Id);
-                        await fileDao.SaveProperties(fileForDeletion.Id, null);
-                        await socketManager.DeleteFileAsync(fileForDeletion);
-                        await folderDao.ChangeTreeFolderSizeAsync(fileForDeletion.ParentId, -1 * fileForDeletion.ContentLength);
-                        await fileDao.DeleteFileAsync(fileForDeletion.Id, ASC.Core.Configuration.Constants.CoreSystem.ID);
+                        await entryManager.DeleteFillFormDraftAsync(fileForDeletion);
                     }
                     else if (fileData.Status == TrackerStatus.MustSave)
                     {
@@ -564,29 +558,9 @@ public class DocumentServiceTrackerHelper(
         }
 
         var isUserSubmit = forceSave && fileData.ForceSaveType == TrackerData.ForceSaveInitiator.UserSubmit;
-        var isFormSubmit = false;
-        if (isUserSubmit)
-        {
-            var fileProperties = await fileDao.GetProperties(fileId);
-            isFormSubmit = fileProperties?.FormFilling is { } ff
-                && !Equals(ff.OriginalFormId, default(T));
-        }
+        var isFormSubmit = isUserSubmit && await savedFileAnnouncer.IsFormSubmitAsync(fileId);
 
-        if (!isUserSubmit || isFormSubmit)
-        {
-            await filesMessageService.SendAsync(
-                isFormSubmit ? MessageAction.FormSubmit : MessageAction.UserFileUpdated,
-                file,
-                MessageInitiator.DocsService,
-                userName,
-                file.Title
-            );
-        }
-
-        await webhookManager.PublishAsync(
-            isUserSubmit ? WebhookTrigger.FormSubmit : WebhookTrigger.FileUpdated,
-            file
-        );
+        await savedFileAnnouncer.AnnounceAsync(file, isUserSubmit, isFormSubmit, userName);
 
         if (!forceSave)
         {
