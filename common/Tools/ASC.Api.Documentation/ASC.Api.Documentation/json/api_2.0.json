@@ -36314,46 +36314,6 @@
         },
         "description": "The successful API response containing the DepositReportDto object."
       },
-      "DiscountCategoryDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "examples": [
-              12345
-            ],
-            "type": "integer",
-            "description": "The discount category unique identifier.",
-            "format": "int32"
-          },
-          "valueDiscount": {
-            "examples": [
-              10.5
-            ],
-            "type": "number",
-            "description": "The discount value.",
-            "format": "double"
-          },
-          "description": {
-            "examples": [
-              "Annual subscription discount"
-            ],
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "The discount category description."
-          },
-          "created": {
-            "examples": [
-              "2024-01-15T10:30:00Z"
-            ],
-            "type": "string",
-            "description": "The date and time when the discount category was created.",
-            "format": "date-time"
-          }
-        },
-        "description": "Represents a discount category applied to the price."
-      },
       "DistributedTaskStatus": {
         "oneOf": [
           {
@@ -46276,21 +46236,6 @@
             "type": "string",
             "description": "The date and time when the price was created.",
             "format": "date-time"
-          },
-          "discountCategoryId": {
-            "examples": [
-              12345
-            ],
-            "type": [
-              "null",
-              "integer"
-            ],
-            "description": "The discount category ID.",
-            "format": "int32"
-          },
-          "discountCategory": {
-            "description": "The discount category.",
-            "$ref": "#/components/schemas/DiscountCategoryDto"
           }
         },
         "description": "Represents a price of the service."
