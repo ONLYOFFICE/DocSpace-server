@@ -33,9 +33,47 @@
 
 namespace ASC.Files.Core.Core.Thirdparty;
 
-public static class Selectors
+public static partial class Selectors
 {
-    public static Regex Pattern => new(@"^(?'selector'.*)-(?'id'\d+)(-(?'path'.*)){0,1}$", RegexOptions.Singleline | RegexOptions.Compiled);
+    public static Regex Pattern => PatternRegex();
+
+    [GeneratedRegex(@"^(?'selector'.*)-(?'id'\d+)(-(?'path'.*)){0,1}$", RegexOptions.Singleline)]
+    private static partial Regex PatternRegex();
+
+    [GeneratedRegex(@"^(?'id'\d+)(-(?'path'.*)){0,1}$", RegexOptions.Singleline)]
+    private static partial Regex IdAndPathRegex();
+
+    /// <summary>
+    /// Splits an id of the provider whose selector id is <paramref name="selectorId"/>, "{selectorId}-{providerId}[-{path}]",
+    /// into the groups "id" and "path". Only Success and these two groups are meaningful: on success, Value and Groups[0]
+    /// are the matched part after "{selectorId}-", not the whole id, and Index is selectorId.Length + 1. A final newline
+    /// is left out of Value when the id has no path and kept in the path when it has one.
+    /// </summary>
+    public static Match MatchProviderId(string selectorId, string id)
+    {
+        if (!HasProviderPrefix(selectorId, id))
+        {
+            return Match.Empty;
+        }
+
+        var start = selectorId.Length + 1;
+
+        return IdAndPathRegex().Match(id, start, id.Length - start);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="id"/> is an id of the provider whose selector id is <paramref name="selectorId"/>;
+    /// the same answer as the Success of <see cref="MatchProviderId"/>, without building a Match.
+    /// </summary>
+    public static bool IsProviderId(string selectorId, string id)
+    {
+        return HasProviderPrefix(selectorId, id) && IdAndPathRegex().IsMatch(id.AsSpan(selectorId.Length + 1));
+    }
+
+    private static bool HasProviderPrefix(string selectorId, string id)
+    {
+        return id is not null && id.Length > selectorId.Length && id[selectorId.Length] == '-' && id.StartsWith(selectorId, StringComparison.Ordinal);
+    }
 
     public static readonly Selector WebDav = new() { Name = "WebDav", Id = "sbox" };
     public static readonly Selector SharePoint = new() { Name = "sharepoint", Id = "spoint" };

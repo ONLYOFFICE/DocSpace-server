@@ -261,6 +261,16 @@ public class FolderDto<T> : FileEntryDto<T>
     public int? LinkedProjectsCount { get; set; }
 
     /// <summary>
+    /// How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when
+    /// the indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise
+    /// `Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`
+    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge
+    /// room that holds no file queued for indexing, for every other room type and for a folder that is not a room.
+    /// </summary>
+    /// <example>2</example>
+    public VectorizationStatus? VectorizationStatus { get; set; }
+
+    /// <summary>
     /// The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project
     /// only: null for every other room type and for a folder that is not a room.
     /// </summary>
@@ -309,7 +319,8 @@ public class FolderDtoHelper(
         string order = null,
         IFolder contextFolder = null,
         IReadOnlyDictionary<int, int> linkedProjectsCounts = null,
-        IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null)
+        IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null,
+        IReadOnlyDictionary<int, VectorizationStatus> vectorizationStatuses = null)
     {
         var result = await GetFolderWrapperAsync(folder);
         result.ParentId = folder.ParentId;
@@ -333,6 +344,12 @@ public class FolderDtoHelper(
             {
                 linkedProjectsCounts ??= await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync([internalRoom]);
                 result.LinkedProjectsCount = linkedProjectsCounts.GetValueOrDefault(internalRoom.Id);
+            }
+
+            if (folder is Folder<int> knowledgeRoom && AiHubRoomsInfoProvider.CarriesVectorizationStatus(knowledgeRoom))
+            {
+                vectorizationStatuses ??= await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeRoom]);
+                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeRoom.Id, out var status) ? status : null;
             }
 
             if (folder is Folder<int> { FolderType: FolderType.AiProjectRoom } project)

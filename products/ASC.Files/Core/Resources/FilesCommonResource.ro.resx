@@ -614,7 +614,7 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
     <value>Instrucțiunea unui agent IA nu poate depăși {0} caractere</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Această acțiune este disponibilă doar într-o cameră privată</value>
+    <value>Această acțiune este disponibilă doar într-o sală criptată</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Ieșiri chat</value>
@@ -656,6 +656,6 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
     <value>Serverul de documente conectat la acest portal nu poate funcționa cu fișiere criptate</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>O cameră privată nu poate fi creată pe un spațiu de stocare terț</value>
+    <value>O sală criptată nu poate fi creată pe un spațiu de stocare terț</value>
   </data>
 </root>

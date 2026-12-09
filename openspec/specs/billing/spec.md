@@ -918,6 +918,11 @@ reach the accounting service.
 - **WHEN** the accounting service lists the expired rest of a bonus and a charge paid partly from the bonus, both with negative parts
 - **THEN** the expiration is `GoodwillExpiration` described "Bonus expiration" with one bonus part, and the charge has a bonus and a wallet part, all of them zero or more
 
+#### Scenario: Refund of wallet money
+
+- **WHEN** the accounting service lists a `Refund` movement, which has no service
+- **THEN** the movement is described "Refund" with `quantity` 0
+
 #### Scenario: Usage total with a split
 
 - **WHEN** a usage total comes with its parts per sub-account

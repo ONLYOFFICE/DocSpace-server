@@ -232,6 +232,23 @@ a leading dot. `csp:default:maxSize` is read the same way, once, `0` included. P
 the installation while the storage configuration has no module for them, so they cannot reach a storage that
 fails every call. `getPortalSettings` fills `plugins` from these settings through a mapper.
 
+### A failed upload
+
+`AddWebPluginAsync` answers by the step that failed; the controller's last steps run after it returns.
+
+| Step | It throws | The process stops after it | Another upload of the same name meanwhile |
+|---|---|---|---|
+| Read of the installed plugins, before the archive is opened | its own status, not wrapped; nothing changed | nothing changed | personal: 409 from the member's lock; portal: no lock |
+| Archive: open, size and ratio checks, extract to a temporary folder, the name and limit checks | 400 with a refusal's reason, otherwise 400 "Wrong plugin archive. …"; the storage unchanged | a temporary folder is left | as above |
+| Store: the old folder deleted, the new files copied | 500; the storage holds the old, the new, a partial or no plugin | the same, and the cached list keeps the old manifest for up to 1 h | portal: the two copies can mix their files |
+| Cache reset, the script and style addresses read | 500; the new files stored, the state as before | the cached list may keep the old manifest for up to 1 h | as above |
+| State saved: enabled, the settings kept | 500; the new files stored, the earlier state kept, none for a new plugin | as above | as above |
+| Controller: audit, then the Content Security Policy | a policy over its header limit answers 403 with the plugin installed and on (P2) | no audit record, the policy without the plugin's domains | as above |
+
+A failed re-upload of an enabled plugin leaves its old state serving the new or partial files, with no audit
+record, no policy change and no socket event. Repeating the upload repairs that, so the 500 says the call can be
+repeated.
+
 ## Risks / Trade-offs
 
 - [The `pluginName` of a personal plugin can collide with a portal plugin added later] → the personal copy is

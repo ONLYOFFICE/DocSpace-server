@@ -484,13 +484,40 @@ it SHALL answer 403. Invited to the project, the admin SHALL see it as any membe
 
 #### Scenario: DocSpace admin lists the AI rooms section
 
-- **WHEN** the owner creates a project and an Instructions room, and a DocSpace admin who is not a member of the project lists the AI rooms section
-- **THEN** the Instructions room is listed to the admin and the project is not, while the owner's listing holds both
+- **WHEN** the owner creates a project and an Instructions room, and a DocSpace admin who is a member of neither lists the AI rooms section
+- **THEN** neither is listed to the admin, while the owner's listing holds both
 
 #### Scenario: DocSpace admin invited to the project
 
 - **WHEN** the owner invites a DocSpace admin to a project as Content creator and the admin lists the AI rooms section and reads the project
 - **THEN** the project is listed and the read answers 200
+
+### Requirement: A DocSpace admin outside a Knowledge or an Instructions room
+
+A DocSpace admin, the portal owner included, SHALL have no access by role to a Knowledge or an Instructions room
+they neither created nor hold a share in: the AI rooms section SHALL NOT list it to them and the calls on it SHALL
+answer 403. Invited, the admin SHALL see it as any member; a member of a project that links it SHALL read it
+through the project, unlisted. A Room admin's rooms SHALL pass to the reassign target when their type becomes User.
+
+#### Scenario: DocSpace admin outside the room
+
+- **WHEN** a DocSpace admin who holds no share in an Instructions room of the owner calls `getRoomInfo`, `getFolderByFolderId` of the room, `getFileInfo` of a file in it, `pinRoom` and `addRoomTags` for it
+- **THEN** each call answers 403
+
+#### Scenario: DocSpace admin invited to the room
+
+- **WHEN** the owner invites a DocSpace admin to an Instructions room as Viewer and the admin lists the AI rooms section and reads the room
+- **THEN** the room is listed and the read answers 200
+
+#### Scenario: DocSpace admin in a project that links the room
+
+- **WHEN** the owner links an Instructions room to a project, invites a DocSpace admin to the project as Content creator, and the admin reads the room and lists the AI rooms section
+- **THEN** the read answers 200, and the section lists the project and not the room
+
+#### Scenario: Room admin demoted to User
+
+- **WHEN** the owner changes the type of a Room admin who created an Instructions room to User, with the owner as the reassign target
+- **THEN** the owner becomes the owner of the room and the former owner stays in it as Content creator
 
 ### Requirement: Users only in an AI project
 
@@ -516,6 +543,11 @@ the profile is gone (the portal's Chat binding then answers); `setProjectModel` 
 project (403) and a `profileId` naming a catalogue profile that can chat (missing, unknown or image-only
 400, the project keeping its model), replace the previous choice, be audited and pushed to clients. An
 Instructions room or an unknown id answers 404 on either route.
+
+#### Scenario: Same model again
+
+- **WHEN** the owner of the project sets the profile the project already runs on
+- **THEN** the system answers 200, and nothing is audited, pushed to clients or raised as `agent.updated`
 
 #### Scenario: Image profile refused
 
@@ -2349,9 +2381,9 @@ by `UsedSpace` SHALL order projects by title.
 - **WHEN** a member uploads a file into a project, and another member and the project's owner each call `getRoomInfo`
 - **THEN** `usedSpace` is positive for the owner and null for the member
 
-#### Scenario: Used space in a room webhook
+#### Scenario: Used space in an agent webhook
 
-- **WHEN** the owner and a Content creator of a project each subscribe to `room.updated`, and the owner renames the project
+- **WHEN** the owner and a Content creator of a project each subscribe to every event, which includes `agent.updated`, and the owner renames the project
 - **THEN** the owner's payload carries `usedSpace` and the Content creator's does not
 
 #### Scenario: Sorting by used space
@@ -2811,6 +2843,40 @@ title, then id. A room of another type SHALL NOT carry the field.
 - **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
 - **THEN** a project with a model of its own carries its `profileId` with a null `name`
 
+### Requirement: The section is not narrowed by a linked room
+
+`getRoomsFolder` SHALL NOT take a field that narrows the AI rooms section to the projects linked to an Instructions
+or a Knowledge room: `skillSets` and `knowledgeBases` of `aiSummary` are answered for a listed project and select
+nothing. The projects one room is linked to SHALL be read with `getRoomProjects`.
+
+#### Scenario: Projects linked to different rooms
+
+- **WHEN** the owner links an Instructions room to one of two projects and lists the section with `getRoomsFolder`, `searchArea=AiHub` and a filter by the project type
+- **THEN** both projects are listed, and only `getRoomProjects` of the Instructions room answers the linked one alone
+
+### Requirement: Indexing state of a Knowledge room
+
+A Knowledge room SHALL carry `vectorizationStatus` in `getRoomsFolder` and `getRoomInfo`, taken over its files:
+`Failed` when the indexing of one failed, otherwise `InProgress` while one is indexed, otherwise `Completed`; null
+when no file is queued for indexing. A file taken out of the index SHALL NOT count. Another room type SHALL NOT
+carry the field. `update-folder` SHALL be sent for the room when `aiVectorizationStartTask` queues its files and
+when the indexing of one of them ends.
+
+#### Scenario: One file failed
+
+- **WHEN** a Knowledge room holds a file indexed, one being indexed and one whose indexing failed
+- **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`
+
+#### Scenario: Room without a queued file
+
+- **WHEN** no file of a Knowledge room is queued for indexing
+- **THEN** the room carries no `vectorizationStatus`
+
+#### Scenario: Indexing of an uploaded file ends
+
+- **WHEN** the owner watches the AI rooms section and uploads a file into a Knowledge room
+- **THEN** the owner receives `update-folder` for the room once the file's indexing ends
+
 ### Requirement: Listing the projects that use a room
 
 `getRoomProjects` SHALL answer one page of the AI projects a Knowledge or an Instructions room is linked to, each
@@ -2888,7 +2954,8 @@ an unknown one, an AI project, a room of another type. `count` SHALL be 1 to 100
 
 `getRoomProjects` SHALL list a project only to a caller who may read it: the creator of the project, or a
 member who holds a role of their own in it, a DocSpace admin included. A project the caller may not read SHALL be left out
-of the page and of the total, while `linkedProjectsCount` of the room still counts it.
+of the page and of the total, while `linkedProjectsCount` of the room still counts it. A caller who may not read the
+room, a DocSpace admin included, SHALL be refused the call (403).
 
 #### Scenario: Member of one of two projects
 
@@ -2905,9 +2972,14 @@ of the page and of the total, while `linkedProjectsCount` of the room still coun
 - **WHEN** a User who is a Content creator of one of the two projects that link an Instructions room, and holds no role in the room, calls `getRoomProjects` for the room
 - **THEN** the system answers 200 and the page holds that project only
 
-#### Scenario: DocSpace admin outside the projects
+#### Scenario: DocSpace admin outside the room and the projects
 
-- **WHEN** a DocSpace admin who is a member of neither of the two projects that link a room calls `getRoomProjects` for the room
+- **WHEN** a DocSpace admin who holds no share in an Instructions room of the owner and is a member of neither of the two projects that link it calls `getRoomProjects` for the room
+- **THEN** the system answers 403
+
+#### Scenario: DocSpace admin who reads the room outside the projects
+
+- **WHEN** a DocSpace admin who is a Viewer of an Instructions room linked to two projects, and a member of neither, calls `getRoomProjects` for the room
 - **THEN** the page is empty and the total is 0
 
 #### Scenario: Creator of a project
@@ -2924,12 +2996,12 @@ SHALL send no such event for a room.
 
 #### Scenario: Room linked
 
-- **WHEN** a Room admin who owns a project links a Knowledge room while the owner of the portal listens to the AI rooms section
+- **WHEN** a Room admin who owns a project links a Knowledge room the owner of the portal created while the owner listens to the AI rooms section
 - **THEN** the owner's client receives the updated-folder event for the room
 
 #### Scenario: Room unlinked
 
-- **WHEN** a Room admin who owns a project unlinks a linked Instructions room while the owner of the portal listens to the AI rooms section
+- **WHEN** a Room admin who owns a project unlinks a linked Instructions room the owner of the portal created while the owner listens to the AI rooms section
 - **THEN** the owner's client receives the updated-folder event for the room
 
 #### Scenario: Project deleted
@@ -2941,6 +3013,11 @@ SHALL send no such event for a room.
 
 - **WHEN** a Room admin who owns a project links a room the project already links, after a first link whose event the owner's client received
 - **THEN** the owner's client receives no second updated-folder event for the room
+
+#### Scenario: DocSpace admin outside the room
+
+- **WHEN** the owner links an Instructions room of their own to a project while a DocSpace admin who holds no share in the room listens to the AI rooms section
+- **THEN** the owner's client receives the updated-folder event for the room and the admin's client does not
 
 ### Requirement: Conversion of an AI agent into an AI project
 

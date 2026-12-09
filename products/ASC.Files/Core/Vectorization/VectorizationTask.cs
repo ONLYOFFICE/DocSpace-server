@@ -68,6 +68,7 @@ public class VectorizationTask : DistributedTaskProgress
 
         SocketManager socketManager = null;
         IFileDao<int> fileDao = null;
+        IFolderDao<int> folderDao = null;
         IHeartBeat heartBeat = null;
         VectorStoreCollection<Chunk> collection = null;
 
@@ -97,7 +98,7 @@ public class VectorizationTask : DistributedTaskProgress
             socketManager = scope.ServiceProvider.GetRequiredService<SocketManager>();
             var daoFactory = scope.ServiceProvider.GetRequiredService<IDaoFactory>();
             fileDao = daoFactory.GetFileDao<int>();
-            var folderDao = daoFactory.GetFolderDao<int>();
+            folderDao = daoFactory.GetFolderDao<int>();
 
             if (await DeleteVectorsIfCanceledAsync())
             {
@@ -202,6 +203,8 @@ public class VectorizationTask : DistributedTaskProgress
             {
                 logger.ErrorWithException(e);
             }
+
+            await UpdateRoomAsync(agent);
         }
         catch (HeartBeatExistsException)
         {
@@ -238,6 +241,22 @@ public class VectorizationTask : DistributedTaskProgress
             {
                 logger.ErrorWithException(exception);
             }
+
+            if (fileDao != null && folderDao != null)
+            {
+                try
+                {
+                    file ??= await fileDao.GetFileAsync(_fileId);
+                    if (file != null)
+                    {
+                        await UpdateRoomAsync(await folderDao.GetFolderAsync(file.ParentId));
+                    }
+                }
+                catch (Exception exception)
+                {
+                    logger.WarningVectorizationRoomUpdateNotSent(file?.ParentId ?? 0, exception);
+                }
+            }
         }
         finally
         {
@@ -264,6 +283,23 @@ public class VectorizationTask : DistributedTaskProgress
         }
 
         return;
+
+        async Task UpdateRoomAsync(Folder<int> room)
+        {
+            if (room == null || !AiHubRoomsInfoProvider.CarriesVectorizationStatus(room))
+            {
+                return;
+            }
+
+            try
+            {
+                await socketManager.UpdateFolderAsync(room);
+            }
+            catch (Exception e)
+            {
+                logger.WarningVectorizationRoomUpdateNotSent(room.Id, e);
+            }
+        }
 
         async Task<bool> DeleteVectorsIfCanceledAsync()
         {

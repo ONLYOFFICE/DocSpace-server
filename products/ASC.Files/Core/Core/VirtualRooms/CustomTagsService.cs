@@ -134,7 +134,7 @@ public class CustomTagsService(
 
         var isDocSpaceAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(authContext.CurrentAccount.ID);
 
-        if (folder.RootFolderType == FolderType.Archive || (!isDocSpaceAdmin && !await fileSecurity.CanEditRoomAsync(folder)))
+        if (folder.RootFolderType == FolderType.Archive || ((!isDocSpaceAdmin || folder.FolderType.IsAiHubRoom()) && !await fileSecurity.CanEditRoomAsync(folder)))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_EditRoom);
         }
@@ -180,7 +180,7 @@ public class CustomTagsService(
 
         var isDocSpaceAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(authContext.CurrentAccount.ID);
 
-        if (folder.RootFolderType == FolderType.Archive || (!isDocSpaceAdmin && !await fileSecurity.CanEditRoomAsync(folder)))
+        if (folder.RootFolderType == FolderType.Archive || ((!isDocSpaceAdmin || folder.FolderType.IsAiHubRoom()) && !await fileSecurity.CanEditRoomAsync(folder)))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_EditRoom);
         }

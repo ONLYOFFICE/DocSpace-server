@@ -172,7 +172,7 @@ fails the rules SHALL be refused with 400.
 #### Scenario: Target that does not answer
 
 - **WHEN** the URL does not answer the HEAD request at all (connection failure, timeout, invalid certificate under `ssl`)
-- **THEN** the call answers 500
+- **THEN** the call answers 400 "Webhook URL is not available."
 
 #### Scenario: Target that redirects is refused
 
@@ -195,17 +195,17 @@ events that type may receive.
 #### Scenario: Catalogue is complete and ordered
 
 - **WHEN** any authenticated member requests the catalogue
-- **THEN** the call answers 200 with a non-empty list whose first entry has a name — `*`, user, group, file, folder, room, form and agent events in this order with these bit values: `*` 0, `user.created` 1, `user.invited` 2, `user.updated` 4, `user.deleted` 8, `group.created` 16, `group.updated` 32, `group.deleted` 64
+- **THEN** the call answers 200 with a non-empty list whose first entry has a name — `*`, user, group, file, folder, room, form, agent, skill set and knowledge base events in this order with these bit values: `*` 0, `user.created` 1, `user.invited` 2, `user.updated` 4, `user.deleted` 8, `group.created` 16, `group.updated` 32, `group.deleted` 64
 - **AND** `file.created` 128, `file.uploaded` 256, `file.updated` 512, `file.trashed` 1024, `file.deleted` 2048, `file.restored` 4096, `file.copied` 8192, `file.moved` 16384, `file.downloaded` 2^34 (listed after `file.moved`)
 - **AND** `folder.created` 32768, `folder.updated` 65536, `folder.trashed` 131072, `folder.deleted` 262144, `folder.restored` 524288, `folder.copied` 1048576, `folder.moved` 2097152, `folder.downloaded` 2^35 (listed after `folder.moved`)
 - **AND** `room.created` 4194304, `room.updated` 8388608, `room.archived` 16777216, `room.deleted` 33554432, `room.restored` 67108864, `room.copied` 134217728, `form.submit` 268435456, `form.filled.out` 536870912, `form.stopped` 1073741824
-- **AND** `agent.created` 2^31, `agent.updated` 2^32, `agent.deleted` 2^33
+- **AND** `agent.created` 2^31, `agent.updated` 2^32, `agent.deleted` 2^33, `skillSet.created` 2^36, `skillSet.updated` 2^37, `skillSet.deleted` 2^38, `skillSet.copied` 2^42 (listed after `skillSet.deleted`), `knowledgeBase.created` 2^39, `knowledgeBase.updated` 2^40, `knowledgeBase.deleted` 2^41, `knowledgeBase.copied` 2^43 (listed after `knowledgeBase.deleted`)
 
 #### Scenario: Availability per user type
 
 - **WHEN** the catalogue is read by a DocSpace admin (the DocSpace Owner counts as one), a Room admin and a User
 - **THEN** every event is `available` to the DocSpace admin and the Room admin
-- **AND** for the User every event is available except `user.created`, `user.invited`, `group.created`, `group.updated`, `group.deleted`, `room.created`, `room.copied` and `agent.created`; the catalogue reports `user.created` as not available to a User
+- **AND** for the User every event is available except `user.created`, `user.invited`, `group.created`, `group.updated`, `group.deleted`, `room.created`, `room.copied`, `agent.created`, `skillSet.created`, `skillSet.copied`, `knowledgeBase.created` and `knowledgeBase.copied`; the catalogue reports `user.created` as not available to a User
 
 #### Scenario: User subscribes to an admin-only event
 
@@ -354,14 +354,16 @@ about their own actions.
 - **WHEN** a product action is performed
 - **THEN** `user.created` is produced by adding a member through the people API or signing up through a third-party account; `user.invited` by sending an invitation by e-mail, for every address not yet registered; `user.updated` by profile, status, type, culture, photo and activation changes and by closing one's own profile; `user.deleted` by deleting a member or by a reassignment that deletes the source profile; `group.created` and `group.deleted` once per group; `group.updated` only when the name, the manager or the members actually change — a call that repeats the current values publishes nothing
 - **AND** `file.*` and `folder.*` by create, upload, edit, lock, rename, reorder, owner change, trash, delete, restore, copy and move of files and folders; `file.downloaded` and `folder.downloaded` by a bulk download, once per listed entry; `folder.restored` and `file.restored` by a move out of the trash
-- **AND** `room.created` by creating a room that is not an AI agent, from a template or by an import; `room.updated` by every room update, owner change, quota change, cover and logo change; `room.archived`, `room.deleted` and `room.restored` by room management; `room.copied` by copying or duplicating a room; `agent.created`, `agent.updated` and `agent.deleted` instead of the room events when the room is an AI agent
+- **AND** `room.created` by creating a room that is not a room of AI Chat, from a template or by an import; `room.updated` by every room update, owner change, quota change, cover and logo change; `room.archived`, `room.deleted` and `room.restored` by room management; `room.copied` by copying or duplicating a room
+- **AND** instead of `room.created`, `room.updated` and `room.deleted`, an AI agent and an AI project raise `agent.created`, `agent.updated` and `agent.deleted`, an Instructions room `skillSet.created`, `skillSet.updated` and `skillSet.deleted`, a Knowledge room `knowledgeBase.created`, `knowledgeBase.updated` and `knowledgeBase.deleted`; a copy or a duplicate of an Instructions room raises `skillSet.copied`, of a Knowledge room `knowledgeBase.copied`, not `room.copied` (an AI agent and an AI project cannot be copied or duplicated); archiving and unarchiving an AI agent raise `room.archived` and `room.restored` (no room of the AI hub section, an Instructions room, a Knowledge room or an AI project, is ever archived)
+- **AND** linking or unlinking the sources of an AI project (`linkProjectSources`, `unlinkProjectSources`) raises `agent.updated` for the project only when a room is linked or unlinked, and choosing its model (`setProjectModel`) only when the model changes; the linked rooms raise no event of their own
 - **AND** `form.submit`, `form.filled.out` and `form.stopped` as specified in `form-filling-workflow` ("Webhook events of the workflow"); the published contract lists, for every event, the exact REST operations that raise it and under which condition
 
 #### Scenario: Conditions of the file, room and account events
 
 - **WHEN** `moveBatchItems` merges a listed folder into a folder of the same name, `copyBatchItems` copies folders, `deleteFileVersions` gets an empty `versions`, `createRoomTemplate`, `createRoomFromTemplate` or `updateRoomsQuota` runs, or `updateMember` is called
 - **THEN** the merged folder raises `folder.copied` instead of `folder.moved` and its subfolders and files `folder.moved` and `file.moved`; the contents of a copied folder raise `folder.copied` and `file.copied` only when the copy stays within one storage; the empty `versions` deletes the file and raises `file.deleted`
-- **AND** a new template raises `room.created` (then `room.updated` with `quota`), a template or room built from an AI agent `agent.created` (and `agent.updated` with `quota`) instead; `updateRoomsQuota` raises `room.updated` for every listed room even when its quota stays the same
+- **AND** a new template raises `room.created` (then `room.updated` with `quota`), a template or room built from an AI agent `agent.created` (and `agent.updated` with `quota`) instead; `updateRoomsQuota` raises for every listed room even when its quota stays the same `room.updated`, for an AI agent `agent.updated`, a skill set `skillSet.updated`, a knowledge base `knowledgeBase.updated`, and `folder.updated` for a listed folder
 - **AND** `updateMember` raises `user.updated` on every call for the caller's own account, and for another account only when `disable` is sent or `isUser` changes the type; an import raises no event for the users, groups and files it brings in
 
 #### Scenario: Deletion payload describes the entity as it was
@@ -392,7 +394,7 @@ about their own actions.
 ### Requirement: Payload of an event
 
 Every delivery SHALL carry, in `payload`, the schema of the event's family as the published contract defines
-it: a user, a group, a file, a folder, a room (also for `agent.*` events) or a submitted form. The payload
+it: a user, a group, a file, a folder, a room (also for `agent.*`, `skillSet.*`, `knowledgeBase.*`) or a submitted form. The payload
 SHALL be built once per event and cut for each subscription creator by the rules the REST API applies to a
 reader of the same entity, SHALL carry no reader-dependent state, absolute links and avatars, enums as
 numbers and timestamps in UTC whole seconds.

@@ -620,7 +620,7 @@
     <value>Úložisko nemožno odpojiť, kým ho miestnosť používa. Namiesto toho miestnosť odstráňte</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Táto akcia je dostupná iba v súkromnej miestnosti</value>
+    <value>Táto akcia je dostupná iba v šifrovanej miestnosti</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Hľadať v metadátach súboru</value>
@@ -656,6 +656,6 @@
     <value>Server dokumentov pripojený k tomuto portálu nemôže pracovať so šifrovanými súbormi</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Súkromnú miestnosť nie je možné vytvoriť v úložisku tretej strany</value>
+    <value>Šifrovanú miestnosť nie je možné vytvoriť v úložisku tretej strany</value>
   </data>
 </root>

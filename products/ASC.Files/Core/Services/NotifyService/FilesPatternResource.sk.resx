@@ -316,6 +316,6 @@ $Message</value>
     <value>Súkromný priečinok</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Súkromná miestnosť</value>
+    <value>Šifrovaná miestnosť</value>
   </data>
 </root>

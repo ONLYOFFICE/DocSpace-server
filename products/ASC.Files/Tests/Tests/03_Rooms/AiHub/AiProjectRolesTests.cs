@@ -129,31 +129,6 @@ public class AiProjectRolesTests(AspireAppFixture fixture) : AiHubTestBase(fixtu
         shares.Should().ContainSingle(s => s.SharedToUser.Id == roomAdmin.Id).Which.Access.Should().Be(FileShare.ContentCreator);
     }
 
-    private async Task<TaskProgressResponseDto> DemoteToUserAsync(Guid userId)
-    {
-        await _peopleClient.Authenticate(Owner);
-        var config = new Configuration { BasePath = _peopleClient.BaseAddress!.ToString().TrimEnd('/') };
-        var userTypeApi = new UserTypeApi(_peopleClient, config);
-
-        await userTypeApi.StartUserTypeUpdateAsync(
-            new StartUpdateUserTypeDto(EmployeeType.User, userId, Owner.Id),
-            TestContext.Current.CancellationToken);
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-
-        while (true)
-        {
-            var progress = (await userTypeApi.GetUserTypeUpdateProgressAsync(userId, TestContext.Current.CancellationToken)).Response;
-
-            if (progress.IsCompleted || DateTime.UtcNow >= deadline)
-            {
-                return progress;
-            }
-
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
-    }
-
     private async Task<List<FileShareDto>> GetUserSharesAsync(int projectId)
     {
         await _filesClient.Authenticate(Owner);

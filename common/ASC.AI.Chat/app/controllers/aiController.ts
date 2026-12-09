@@ -93,9 +93,11 @@ import {
   getPersistIntervalMs,
   PLUGIN_AGENT_TYPE,
   PLUGIN_INSTALL_TYPE,
+  SKILL_CREATE_TYPE,
 } from "../../config/index.js";
 import { pluginAgentTools } from "../pluginAgent/pluginAgentTools.js";
 import { sandboxTools } from "../sandbox/sandboxTools.js";
+import { skillTools } from "../skills/skillTools.js";
 import { primeSourceMeta } from "../storage/docspaceFilesApi.js";
 
 // Client-side code passes `actionArgs.signal: AbortSignal` so it can
@@ -560,12 +562,17 @@ const engine = new AIEngine({
     toolsAdapter,
     formAnalysisSubAgent,
     documentAgentTools,
-    // `plugin_agent` and `install_plugin`, for the owner and the DocSpace admins of a portal
-    // whose installation names a sandbox. Both groups are approval-required.
+    // `plugin_agent` and `install_plugin`, where the installation names a sandbox and switches
+    // plugins and their upload on, for the owner and the DocSpace admins of a portal, and for its
+    // other members but Guests where they may install personal plugins (`pluginInstallScope`).
+    // Both groups are approval-required.
     pluginAgentTools,
     // The caller's sandbox as tools of the chat's own model, on an installation that names
     // one (`ai.sandbox`).
     sandboxTools,
+    // `create_skill`, in a round whose folder is an Instructions room the caller may create
+    // files in.
+    skillTools,
   ),
   // Approval-required server types: the MCP servers (host-configured and
   // custom — the latter resolved per request, see primeCustomServers) plus
@@ -579,6 +586,7 @@ const engine = new AIEngine({
     PLUGIN_AGENT_TYPE,
     PLUGIN_INSTALL_TYPE,
     CHAT_SANDBOX_TYPE,
+    SKILL_CREATE_TYPE,
   ],
   // Fold a thread that nears its model's context window into a summary
   // message before the round. The summary is stored through the ordinary

@@ -30,7 +30,7 @@ follow `references/tools-setup.md` through its step 4, report what it printed, a
 install them in the middle of a pass — a new tool changes the judge between step 3 and step 7.
 
 Run a pass every time the OpenAPI documents are updated. This skill is the only check of the form of
-a description: no build, CI job or Spectral rule runs it, and the build analyzer (API002–API006) only
+a description: no build, CI job or Spectral rule runs it, and the build analyzer (API002–API007) only
 checks that the texts exist. A description written by hand outside the campaign reaches the queue
 from the regenerated document and is closed in that pass.
 
@@ -323,8 +323,12 @@ is nothing to check.
 ## 5. Check the code still compiles
 
 ```bash
-dotnet build <the project of that controller>.csproj
+dotnet build <the project of that controller>.csproj --no-dependencies --no-incremental
 ```
+
+`--no-incremental` matters: the base libraries produce reference assemblies, and a doc comment of a
+DTO in a `*.Core` project does not change them, so an incremental build of the controller project
+compiles nothing and prints no warning. Build the `*.Core` project you edited first.
 
 XML documentation is compiled: an unclosed tag, a `<param>` naming an argument that is not there, or
 a stray `<` in prose all produce warnings, and some of them cost the operation its text without

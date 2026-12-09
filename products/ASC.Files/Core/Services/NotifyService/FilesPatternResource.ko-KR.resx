@@ -316,6 +316,6 @@ $Message</value>
     <value>비공개 폴더</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>비공개 룸</value>
+    <value>암호화된 방</value>
   </data>
 </root>

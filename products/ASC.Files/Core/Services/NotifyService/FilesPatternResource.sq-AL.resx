@@ -316,6 +316,6 @@ $__AuthorName fshi agjentin AI: $RoomTitle</value>
     <value>Dosje private</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Dhomë private</value>
+    <value>Dhomë e enkriptuar</value>
   </data>
 </root>

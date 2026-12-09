@@ -614,7 +614,7 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
     <value>Hướng dẫn của tác nhân AI không được dài hơn {0} ký tự</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Hành động này chỉ khả dụng trong phòng riêng tư</value>
+    <value>Hành động này chỉ khả dụng trong phòng mã hóa</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Đầu ra của cuộc trò chuyện</value>
@@ -656,6 +656,6 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
     <value>Máy chủ tài liệu được kết nối với cổng thông tin này không thể làm việc với các tệp được mã hóa</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Không thể tạo phòng riêng tư trên dịch vụ lưu trữ của bên thứ ba</value>
+    <value>Không thể tạo phòng mã hóa trên dịch vụ lưu trữ của bên thứ ba</value>
   </data>
 </root>

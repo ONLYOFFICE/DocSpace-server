@@ -78,6 +78,44 @@ public class AccountingClientServiceLimitErrorTests
     }
 
     [Fact]
+    public async Task UpdateServiceLimit_ValidationErrorsOfOtherKinds_AreSkipped()
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest,
+            """{"status":400,"detail":7,"errors":{"A":["first",5,{"x":1}],"B":"not a list","C":["second"]}}"""));
+
+        var act = async () => await client.UpdateServiceLimitAsync(42, -1m, null, null);
+
+        (await act.Should().ThrowExactlyAsync<AccountingBadRequestException>())
+            .Which.Message.Should().Be("first second");
+    }
+
+    [Theory]
+    [InlineData("""{"title":"Bad request","status":400}""")]
+    [InlineData("""{"title":"Bad request","status":400,"errors":{"A":[5]}}""")]
+    public async Task UpdateServiceLimit_BadRequestWithoutAReason_ThrowsBadRequestWithTheBody(string body)
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.BadRequest, body));
+
+        var act = async () => await client.UpdateServiceLimitAsync(42, -1m, null, null);
+
+        (await act.Should().ThrowExactlyAsync<AccountingBadRequestException>())
+            .Which.Message.Should().Be(body);
+    }
+
+    [Fact]
+    public async Task Charge_ServiceLimitExceededWithoutAReason_DoesNotShowTheBody()
+    {
+        // The message reaches the portal's admins, so a body without a reason is not passed on in its place.
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.Forbidden,
+            """{"title":"Service limit exceeded","status":403,"instance":"/customer/portal-1/session"}"""));
+
+        var act = async () => await client.OpenCustomerSessionAsync("portal-1", "ai-tools", "ref", 1, 10);
+
+        (await act.Should().ThrowExactlyAsync<AccountingServiceLimitExceededException>())
+            .Which.Message.Should().Be("Service limit exceeded");
+    }
+
+    [Fact]
     public async Task Charge_ServiceLimitExceeded_ThrowsServiceLimitExceededWithTheReason()
     {
         // A limit refuses a charge with 403 and this title; the wallet may still have the money.

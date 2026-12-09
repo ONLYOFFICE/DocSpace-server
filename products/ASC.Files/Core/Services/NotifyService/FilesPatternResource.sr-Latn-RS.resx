@@ -316,6 +316,6 @@ $__AuthorName je obrisao AI agenta: $RoomTitle</value>
     <value>Privatni folder</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privatna soba</value>
+    <value>Šifrovana soba</value>
   </data>
 </root>

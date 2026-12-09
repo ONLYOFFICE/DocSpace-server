@@ -2017,8 +2017,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; yeni bir belge yükledi: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; konumunda: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; yeni bir bilgi tabanı oluşturdu: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; bilgi tabanını yeniden adlandırdı: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; belge sürümüne yeni bir yorum ekledi: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; konumunda: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; yeni bir beceri seti oluşturdu: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; beceri setini yeniden adlandırdı: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>${LetterLogoText} hesabınıza şüpheli giriş</value>
@@ -2056,6 +2068,6 @@ $TrulyYours</value>
     <value>Eylem gerekli: ${LetterLogoText} Wallet'ınız için otomatik yükleme kullanılamıyor</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Özel oda</value>
+    <value>Şifreli oda</value>
   </data>
 </root>

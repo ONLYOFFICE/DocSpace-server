@@ -106,15 +106,16 @@ public class CustomerOperationsReportRequestDto
     public string ParticipantName { get; set; }
 
     /// <summary>
-    /// Whether movements that add money to the wallet - top-ups, refunds and corrections in the portal's favour -
-    /// are kept. Both directions are reported when neither this nor `debit` is given.
+    /// Whether movements that add money to the wallet - top-ups, bonus credits and corrections in the portal's
+    /// favour - are kept. Both directions are reported when neither this nor `debit` is given.
     /// </summary>
     /// <example>true</example>
     public bool? Credit { get; set; }
 
     /// <summary>
-    /// Whether movements that take money out of the wallet - the charges of the wallet services - are kept. Both
-    /// directions are reported when neither this nor `credit` is given.
+    /// Whether movements that take money out of the wallet - the charges of the wallet services, expired bonuses and
+    /// refunds of wallet money to the customer - are kept. Both directions are reported when neither this nor
+    /// `credit` is given.
     /// </summary>
     /// <example>false</example>
     public bool? Debit { get; set; }
@@ -146,7 +147,7 @@ public class CustomerOperationsReportRequestDto
     /// service does by default, so leaving this out sorts the same way as asking for descending explicitly.
     /// </summary>
     /// <example>Descending</example>
-    public OperationOrderType? OrderType  { get; init; }
+    public OperationOrderType? OrderType { get; init; }
 }
 
 /// <summary>

@@ -40,7 +40,8 @@ public class VectorizationTaskPublisher(
     IEventBus eventBus,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
-    SocketManager socketManager)
+    SocketManager socketManager,
+    ILogger<VectorizationTaskPublisher> logger)
 {
     public async Task PublishAsync(HashSet<int> filesIds)
     {
@@ -90,6 +91,37 @@ public class VectorizationTaskPublisher(
             });
 
             await socketManager.UpdateFileAsync(file);
+        }
+
+        if (toPublish.Count == 0)
+        {
+            return;
+        }
+
+        List<Folder<int>> rooms;
+        try
+        {
+            rooms = await daoFactory.GetFolderDao<int>()
+                .GetFoldersAsync(toPublish.Select(f => f.ParentId).Distinct(), checkShare: false)
+                .Where(AiHubRoomsInfoProvider.CarriesVectorizationStatus)
+                .ToListAsync();
+        }
+        catch (Exception e)
+        {
+            logger.WarningVectorizationRoomUpdateNotSent(toPublish[0].ParentId, e);
+            return;
+        }
+
+        foreach (var room in rooms)
+        {
+            try
+            {
+                await socketManager.UpdateFolderAsync(room);
+            }
+            catch (Exception e)
+            {
+                logger.WarningVectorizationRoomUpdateNotSent(room.Id, e);
+            }
         }
     }
 }

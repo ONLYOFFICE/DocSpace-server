@@ -532,6 +532,8 @@ public class ProjectConfigurator(
                 // it). Four of them at once queue every other lookup behind them, including `localhost` for each
                 // call to the AI service and the router, and undici gives up after 10 s: random 500s in the run.
                 resourceBuilder.WithEnvironment("UV_THREADPOOL_SIZE", "64");
+                resourceBuilder.WithEnvironment("AI__PLUGIN_AGENT__SANDBOX_URL", "http://plugin-sandbox.invalid");
+                resourceBuilder.WithEnvironment("AI__PLUGIN_AGENT__SANDBOX_TOKEN", "integration-test");
             }
 
             resourceBuilder.WithEnvironment("openTelemetry:enable", "true");

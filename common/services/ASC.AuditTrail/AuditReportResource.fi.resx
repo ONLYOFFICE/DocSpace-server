@@ -154,7 +154,7 @@
     <value>Agentti nimetty uudelleen: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agentit</value>
+    <value>AI-Chat</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Tekoälytarjoaja luotu: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Kansiot [{0}]. Merkitty luetuksi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on luotu</value>
+    <value>Salausavain {0} on luotu</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on poistettu</value>
+    <value>Salausavain {0} on poistettu</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Yksityisen huoneen salausavain {0} on päivitetty</value>
+    <value>Salausavain {0} on päivitetty</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Epäilyttävä kirjautuminen havaittu: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Sovellus otettu pois käytöstä: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Huoneet linkitetty tekoälyprojektiin {0}: [{1}]</value>
+    <value>Taitokokoelmat ja tietämyskannat linkitetty AI-agenttiin {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Huoneiden linkitys tekoälyprojektiin {0} poistettu: [{1}]</value>
+    <value>Taitokokoelmien ja tietämyskantojen linkitys AI-agenttiin {0} poistettu: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Tekoälyprojektin {0} AI-malli vaihdettu: {1}</value>
+    <value>AI-agentin {0} AI-malli vaihdettu: {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Tietämyskanta kopioitu: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Tietämyskanta luotu</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Tietämyskanta poistettu</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Tietämyskanta nimetty uudelleen: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Taitokokoelma kopioitu: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Taitokokoelma luotu</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Taitokokoelma poistettu</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Taitokokoelma nimetty uudelleen: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-toimitusta yritettiin uudelleen: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Tiedostoavaimet myönnetty kohteelle {0} käyttäjille: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Yksityinen huone</value>
+    <value>Salattu huone</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Huoneen {0} tiedostoavaimet poistettu käyttäjiltä: {1}</value>

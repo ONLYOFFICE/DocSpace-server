@@ -384,7 +384,8 @@ export function getDocumentAgent(): DocumentAgentConfig | undefined {
 }
 
 // Group keys of the plugin agent's two tools. `plugin_agent` starts a task that may run for many
-// minutes; `install_plugin` puts code into every user's browser. Both are listed in
+// minutes; `install_plugin` puts code into every user's browser, or into the browser of the
+// member who installs it for themselves. Both are listed in
 // `systemServerTypes`, and the second has a key of its own so that nothing granted to the first
 // answers for it.
 export const PLUGIN_AGENT_TYPE = "plugin-agent";
@@ -509,6 +510,11 @@ export function getPluginAgent(): PluginAgentConfig | undefined {
       ) * MIB,
   };
 }
+
+// Group key of the chat's skill tool (`create_skill`). Not `skills`: that is the engine's own
+// group (`SKILLS_TYPE` of `@onlyoffice/ai-chat/core`, the `read_skill` tool). Listed in
+// `systemServerTypes`; the tool asks for approval of its own as well.
+export const SKILL_CREATE_TYPE = "skill-create";
 
 // Group key of the chat's own sandbox tools. Listed in `systemServerTypes`: the "ask" permission
 // mode pauses a call, the default mode does not (the tools ask for no approval of their own).

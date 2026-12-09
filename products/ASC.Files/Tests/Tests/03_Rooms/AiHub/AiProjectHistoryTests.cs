@@ -87,6 +87,7 @@ public class AiProjectHistoryTests(AspireAppFixture fixture) : AiHubTestBase(fix
         var projectId = await CreateProjectAsync();
         var roomId = await CreateInstructionsRoomAsync();
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await ShareRoomAsync(roomId, admin.Id, FileShare.Read);
 
         await _filesClient.Authenticate(admin);
 

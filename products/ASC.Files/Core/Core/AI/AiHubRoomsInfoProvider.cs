@@ -61,6 +61,44 @@ public class AiHubRoomsInfoProvider(
         return folder is { FolderType: FolderType.KnowledgeRoom or FolderType.InstructionsRoom, RootFolderType: FolderType.AiHub };
     }
 
+    public async Task<Dictionary<int, VectorizationStatus>> GetVectorizationStatusesAsync(IEnumerable<FileEntry> entries)
+    {
+        var roomIds = entries.OfType<Folder<int>>().Where(CarriesVectorizationStatus).Select(f => f.Id).ToHashSet();
+        if (roomIds.Count == 0)
+        {
+            return [];
+        }
+
+        return AggregateVectorizationStatuses(await aiProjectRoomDao.GetVectorizationStatusesAsync(tenantManager.GetCurrentTenantId(), roomIds));
+    }
+
+    public static bool CarriesVectorizationStatus(Folder<int> folder)
+    {
+        return folder is { FolderType: FolderType.KnowledgeRoom, RootFolderType: FolderType.AiHub };
+    }
+
+    public static Dictionary<int, VectorizationStatus> AggregateVectorizationStatuses(IEnumerable<AiRoomVectorizationStatus> statuses)
+    {
+        var result = new Dictionary<int, VectorizationStatus>();
+
+        foreach (var s in statuses)
+        {
+            if (!result.TryGetValue(s.RoomId, out var current) || Weight(s.Status) > Weight(current))
+            {
+                result[s.RoomId] = s.Status;
+            }
+        }
+
+        return result;
+
+        static int Weight(VectorizationStatus status) => status switch
+        {
+            VectorizationStatus.Failed => 2,
+            VectorizationStatus.InProgress => 1,
+            _ => 0
+        };
+    }
+
     public async Task<Dictionary<int, AiSummaryDto>> GetSummariesAsync(IEnumerable<FileEntry> entries)
     {
         var projectIds = entries
