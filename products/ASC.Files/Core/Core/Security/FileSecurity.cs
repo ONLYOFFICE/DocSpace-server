@@ -1146,6 +1146,34 @@ public class FileSecurity(
         }
     }
 
+    /// <summary>
+    /// For each file, whether the current user may both copy and download it: the two rights a copy of a file out of
+    /// its folder needs. One pass over the list, as <see cref="FilterDownloadAsync{T}"/> makes for one right.
+    /// </summary>
+    public async IAsyncEnumerable<(File<T> File, bool Allowed)> CanCopyAndDownloadAsync<T>(IAsyncEnumerable<File<T>> files)
+    {
+        var userId = authContext.CurrentAccount.ID;
+        var isOutsider = await userManager.IsOutsiderAsync(userId);
+        var userType = await userManager.GetUserTypeAsync(userId);
+        var isGuest = userType is EmployeeType.Guest;
+        var isAuthenticated = authContext.IsAuthenticated;
+        var isDocSpaceAdmin = userType is EmployeeType.DocSpaceAdmin;
+        var isUser = userType is EmployeeType.User;
+        var cachedFileDao = daoFactory.GetCacheFileDao<T>();
+
+        await foreach (var file in files)
+        {
+            var parentFolders = await GetFileParentFolders(file.ParentId);
+            var shares = new EntryShares<T>(shares: null);
+
+            var allowed = !isOutsider
+                          && await FilterEntryAsync(file, FilesSecurityActions.Copy, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao)
+                          && await FilterEntryAsync(file, FilesSecurityActions.Download, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
+
+            yield return (file, allowed);
+        }
+    }
+
     public static FileShare GetHighFreeRole(FolderType folderType)
     {
         return folderType switch

@@ -5,8 +5,8 @@ regenerated (group 6).
 
 ## 1. Shared eligibility
 
-- [ ] 1.1 Add the check "may this file be copied into a Knowledge room by this caller", returning the reason when not (no access, format, size), built from the checks `CopyPermissionsCheck` applies for a Knowledge target; verify with unit tests for each reason and their order
-- [ ] 1.2 Add the check "is this room a source" (type, section, own storage, not private) and the `protected` flag (watermark, download restriction, Virtual Data Room); verify with unit tests per room type and setting
+- [x] 1.1 Add the check "may this file be copied into a Knowledge room by this caller", returning the reason when not (no access, format, size), built from the checks `CopyPermissionsCheck` applies for a Knowledge target; verify with unit tests for each reason and their order
+- [x] 1.2 Add the check "is this room a source" (type, section, own storage, not private) and the `protected` flag (watermark, download restriction, Virtual Data Room); verify with unit tests per room type and setting
 
 ## 2. The right
 
