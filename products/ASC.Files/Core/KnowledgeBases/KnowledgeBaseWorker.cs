@@ -51,12 +51,20 @@ public class KnowledgeBaseWorker(
     /// </summary>
     public static readonly TimeSpan AcceptWindow = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// How long an accepted job may publish nothing and still hold the account. A job publishes its record after
+    /// each file, and the worker that runs it can stop without a last publish, so a record silent for longer is
+    /// taken as left behind: the next start replaces it and cancels its job if that one still runs.
+    /// </summary>
+    public static readonly TimeSpan SilenceWindow = TimeSpan.FromMinutes(10);
+
     private readonly DistributedTaskQueue<CreateKnowledgeBaseOperation> _queue = queueFactory.CreateQueue<CreateKnowledgeBaseOperation>();
 
     /// <summary>
-    /// Whether the record is of a job that is queued or running. A finished job is not, and neither is a record no
-    /// worker accepted within <see cref="AcceptWindow"/>: the next start replaces it, and <see cref="EnqueueAsync"/>
-    /// drops the event of a replaced record.
+    /// Whether the record is of a job that is queued or running. A finished job is not; neither is a record no
+    /// worker accepted within <see cref="AcceptWindow"/>, nor one of an accepted job that published nothing for
+    /// <see cref="SilenceWindow"/>. The next start replaces such a record: <see cref="EnqueueAsync"/> drops the
+    /// event of a replaced record, and a job starts only while its record is there.
     /// </summary>
     public static bool IsInProgress(bool isCompleted, DistributedTaskStatus status, DateTime lastModifiedOn, DateTime utcNow)
     {
@@ -65,7 +73,12 @@ public class KnowledgeBaseWorker(
             return false;
         }
 
-        return status != DistributedTaskStatus.Created || utcNow - lastModifiedOn <= AcceptWindow;
+        return status switch
+        {
+            DistributedTaskStatus.Created => utcNow - lastModifiedOn <= AcceptWindow,
+            DistributedTaskStatus.Running => utcNow - lastModifiedOn <= SilenceWindow,
+            _ => false
+        };
     }
 
     /// <summary>
@@ -138,12 +151,26 @@ public class KnowledgeBaseWorker(
         }
     }
 
+    /// <summary>Whether the queue still holds the record of this job.</summary>
+    public async Task<bool> HasRecordAsync(string taskId)
+    {
+        return await _queue.PeekTask(taskId) != null;
+    }
+
     /// <summary>
     /// The job started by <paramref name="userId"/>, running or finished. Scoped to the caller: a job of another
-    /// account of the portal is none of their business.
+    /// account of the portal is none of their business. A replaced job that was cancelled writes its last state back,
+    /// so the account can have two records for a while: the one in progress is the account's job, otherwise the one
+    /// published last.
     /// </summary>
     public async Task<CreateKnowledgeBaseOperation> GetStatusAsync(int tenantId, Guid userId)
     {
-        return (await _queue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId && t.UserId == userId);
+        var now = DateTime.UtcNow;
+
+        return (await _queue.GetAllTasks())
+            .Where(t => t.TenantId == tenantId && t.UserId == userId)
+            .OrderByDescending(t => IsInProgress(t.IsCompleted, t.Status, t.LastModifiedOn, now))
+            .ThenByDescending(t => t.LastModifiedOn)
+            .FirstOrDefault();
     }
 }

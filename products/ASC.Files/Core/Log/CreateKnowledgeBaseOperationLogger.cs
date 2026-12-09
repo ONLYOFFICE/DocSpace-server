@@ -65,6 +65,18 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the copy {fileId} in the Knowledge room {roomId} of a failed job was not deleted, the room is kept")]
     public static partial void ErrorRollbackKnowledgeBaseCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId, int roomId);
 
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the job {taskId} for the room {sourceRoomId} has no record any more and does not start")]
+    public static partial void WarningJobWithoutRecord(this ILogger<CreateKnowledgeBaseOperation> logger, string taskId, int sourceRoomId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy of the file {fileId} failed after its file {copyId} was saved in the Knowledge room {roomId}; the file is counted as a copy")]
+    public static partial void WarningCopySavedByFailedCopy(this ILogger<CreateKnowledgeBaseOperation> logger, int fileId, int copyId, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} could not be read after the copy of the file {fileId} failed")]
+    public static partial void WarningCanNotReadRoomAfterFailedCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId, int roomId);
+
+    [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the files of the Knowledge room {roomId} of a failed job could not be listed, the room is kept")]
+    public static partial void ErrorRollbackKnowledgeBaseContent(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
+
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job was deleted, but an announcement of it failed")]
     public static partial void WarningCanNotAnnounceRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 

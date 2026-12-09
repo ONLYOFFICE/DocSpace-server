@@ -35,7 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Which record of a "Knowledge room from a room" job holds the account: a job that is queued or running does, a
-/// finished one does not, and neither does a record that no worker accepted within the accept window.
+/// finished one does not, and neither does a record that no worker accepted within the accept window or one of an
+/// accepted job that was silent for the silence window. And which file of the room a failed copy left there.
 /// </summary>
 public class KnowledgeBaseWorkerTests
 {
@@ -53,9 +54,22 @@ public class KnowledgeBaseWorkerTests
     }
 
     [Fact]
-    public void IsInProgress_RecordAWorkerAccepted_IsHoweverOldItsLastPublishIs()
+    public void IsInProgress_RecordAWorkerAccepted_IsUntilItIsSilentForTheSilenceWindow()
     {
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, _now.AddHours(-1), _now).Should().BeTrue();
+        var published = _now - KnowledgeBaseWorker.SilenceWindow;
+
+        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, _now, _now).Should().BeTrue();
+        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, published, _now).Should().BeTrue("a record silent for exactly the window still holds the account");
+        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, published.AddTicks(-1), _now).Should().BeFalse("a worker that stopped leaves such a record, and it must not hold the account");
+    }
+
+    [Theory]
+    [InlineData(DistributedTaskStatus.Completed)]
+    [InlineData(DistributedTaskStatus.Canceled)]
+    [InlineData(DistributedTaskStatus.Failted)]
+    public void IsInProgress_EndedJobWhoseRecordIsNotMarkedCompleted_IsNot(DistributedTaskStatus status)
+    {
+        KnowledgeBaseWorker.IsInProgress(false, status, _now, _now).Should().BeFalse();
     }
 
     [Fact]
@@ -69,8 +83,17 @@ public class KnowledgeBaseWorkerTests
     }
 
     [Fact]
-    public void AcceptWindow_IsShorterThanTheTimeTheQueueKeepsARecord()
+    public void Windows_AreShorterThanTheTimeTheQueueKeepsARecord()
     {
-        KnowledgeBaseWorker.AcceptWindow.TotalSeconds.Should().BeLessThan(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
+        KnowledgeBaseWorker.AcceptWindow.Should().BeLessThan(KnowledgeBaseWorker.SilenceWindow);
+        KnowledgeBaseWorker.SilenceWindow.TotalSeconds.Should().BeLessThan(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
+    }
+
+    [Fact]
+    public void NotRecorded_FileSavedByAFailedCopy_IsTheOneTheJobDidNotRecord()
+    {
+        CreateKnowledgeBaseOperation.NotRecorded([10, 11, 12], [10, 11]).Should().Equal(12);
+        CreateKnowledgeBaseOperation.NotRecorded([10, 11], [10, 11]).Should().BeEmpty("a copy that failed before its file was saved leaves nothing");
+        CreateKnowledgeBaseOperation.NotRecorded([], []).Should().BeEmpty();
     }
 }

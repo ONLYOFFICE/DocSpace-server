@@ -102,7 +102,11 @@ answers that.
 - [The record of a job is dropped by the queue when it is not published for a while] → this queue keeps a record for
   an hour after its last publish (`CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds`), not the default
   minute: a job publishes nothing while it waits for the one reader of the queue and while it reads the source room,
-  and the status is read from the record after the job ends. A job that waits longer than that loses its record.
+  and the status is read from the record after the job ends. A job that waits longer than that loses its record and
+  does not start: a job starts only while the queue holds its record.
+- [A worker that stops in the middle of a job leaves a record that says "running"] → a record of an accepted job
+  that was not published for `KnowledgeBaseWorker.SilenceWindow` no longer holds the account: the next start replaces
+  it, which also cancels its job if that one still runs. A job publishes its record after each file.
 - [The job is the second writer of the `aiagent` count besides `createRoom`] → it creates the room through
   `CreateRoomAsync`, under the same lock.
 
@@ -117,13 +121,13 @@ acknowledged when the worker accepts the job.
 |---|---|---|
 | The API publishes the record | the start answers an error, nothing is on record | as the next row |
 | The API publishes the event | the record is removed and the start answers the error, so a retry starts a job | the record is not accepted; after `KnowledgeBaseWorker.AcceptWindow` it no longer holds the account |
-| The worker accepts the job | the record stays not accepted, as above | the record says "running" until the queue drops it |
+| The worker accepts the job | the record stays not accepted, as above | the record says "running" until the queue drops it; after `KnowledgeBaseWorker.SilenceWindow` without a publish it no longer holds the account |
 | The job reads the source room | the job ends with an `error`; no room was made | as above |
 | The job creates the room | no room: the job ends with an `error`. Room saved but an announcement of it failed: the job goes on | the room stays, empty; the record says "running" until the queue drops it |
-| The job copies a file | the file is skipped and counted | the room stays with the files copied so far; the record as above |
+| The job copies a file | nothing saved: the file is skipped and counted. File saved, a later step of the copy failed: the job finds the file in the room and counts it as a copy; if the room cannot be read then, the file is counted as skipped and stays in the room | the room stays with the files copied so far; the record as above |
 | The job announces a copy | logged; the other announcements of the copy are still made | as above |
 | The job publishes its progress | logged; the job goes on | as above |
-| The job takes its work back | a copy that is not deleted keeps the room; a room that is not deleted stays; `roomId` keeps naming it next to the `error` | the room stays; the record as above |
+| The job takes its work back | it deletes the files the room holds, not only the copies it recorded; a room whose files cannot be listed, a file that is not deleted and a room that is not deleted keep the room, and `roomId` keeps naming it next to the `error` | the room stays; the record as above |
 
 A room left by a stopped worker is not found again by anything: the caller sees it in the AI section and deletes it.
 

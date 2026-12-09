@@ -117,6 +117,18 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         var copiedIds = new List<int>();
         Folder<int> room = null;
 
+        if (!await scope.ServiceProvider.GetService<KnowledgeBaseWorker>().HasRecordAsync(Id))
+        {
+            // the record was replaced by a later start or dropped by the queue while the job waited: the caller no
+            // longer waits for this job. The queue publishes the record of every job that ends, so this one is
+            // given to no account
+            logger.WarningJobWithoutRecord(Id, SourceRoomId);
+            UserId = Guid.Empty;
+            IsCompleted = true;
+
+            return;
+        }
+
         try
         {
             Percentage = 0;
@@ -162,6 +174,11 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                 CancellationToken.ThrowIfCancellationRequested();
 
                 var copy = await CopyAsync(fileDao, file, room, logger);
+
+                // a copy can fail after its file is saved (an event of the new file is not published): that file is
+                // in the room, so it is a copy, not a skipped file
+                copy ??= await FindSavedCopyAsync(fileDao, room, copiedIds, file.Id, logger);
+
                 if (copy == null)
                 {
                     SkippedCount++;
@@ -200,6 +217,41 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         {
             IsCompleted = true;
             await PublishProgressAsync(logger);
+        }
+    }
+
+    /// <summary>
+    /// The ids of the files in the room that the job has not recorded as its copies. The job is the only writer of
+    /// its room, so such a file was saved by a copy that failed afterwards.
+    /// </summary>
+    public static List<int> NotRecorded(IEnumerable<int> roomFileIds, IReadOnlyCollection<int> copiedIds)
+    {
+        return roomFileIds.Except(copiedIds).ToList();
+    }
+
+    /// <summary>
+    /// The file a failed copy left in the room, or null when it left none or the room cannot be read: the rollback
+    /// reads the room again, so a file missed here is still taken back with the room.
+    /// </summary>
+    private static async Task<File<int>> FindSavedCopyAsync(IFileDao<int> fileDao, Folder<int> room, List<int> copiedIds, int sourceFileId, ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        try
+        {
+            var saved = NotRecorded(await fileDao.GetFilesAsync(room.Id).ToListAsync(), copiedIds);
+            if (saved.Count == 0)
+            {
+                return null;
+            }
+
+            logger.WarningCopySavedByFailedCopy(sourceFileId, saved[^1], room.Id);
+
+            return await fileDao.GetFileAsync(saved[^1]);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotReadRoomAfterFailedCopy(ex, sourceFileId, room.Id);
+
+            return null;
         }
     }
 
@@ -306,9 +358,9 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     }
 
     /// <summary>
-    /// Takes back what the job made and says whether the room is gone. The copies go first, so that their storage
-    /// and quota are released; while one of them could not be deleted the room is kept, since it still holds that
-    /// file. The deleted room is announced as a deleted room is, each announcement on its own. A failure here is
+    /// Takes back what the job made and says whether the room is gone. The files of the room go first, so that their
+    /// storage and quota are released; while one of them could not be deleted, or the room could not be read, the room
+    /// is kept, since it still holds a file. The deleted room is announced as a deleted room is, each announcement on its own. A failure here is
     /// logged: the error of the job is the one the caller reads.
     /// </summary>
     private static async Task<bool> RollbackAsync(
@@ -322,8 +374,23 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         var fileDao = daoFactory.GetFileDao<int>();
         var folderDao = daoFactory.GetFolderDao<int>();
         var copiesDeleted = true;
+        List<int> toDelete;
 
-        foreach (var fileId in copiedIds)
+        try
+        {
+            // what is in the room, not only what the job recorded: a copy that failed after its file was saved is
+            // in no list of the job
+            toDelete = copiedIds.Union(await fileDao.GetFilesAsync(room.Id).ToListAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            // the room may hold files the job does not know of, so it is kept
+            logger.ErrorRollbackKnowledgeBaseContent(ex, room.Id);
+
+            return false;
+        }
+
+        foreach (var fileId in toDelete)
         {
             try
             {
