@@ -34,10 +34,9 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 
 /// <summary>
-/// What a member outside an AI room gets: a DocSpace admin who neither created a project nor is its member does not
-/// see it in the AI rooms section and is refused the project, its model, its sources and its skills, while the
-/// Instructions rooms of the section stay listed to them; a member who cannot read an Instructions room is refused
-/// its skills folder. The Instructions rooms are listed in the Rooms listing on request (<c>withAiFolder</c>).
+/// What a member outside an AI room gets: a DocSpace admin who neither created a project or an Instructions room nor
+/// is its member does not see it in the AI rooms section and is refused the project, its model, its sources and its
+/// skills; a member who cannot read an Instructions room is refused its skills folder. The Instructions rooms are listed in the Rooms listing on request (<c>withAiFolder</c>).
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "AiHub")]
@@ -73,7 +72,7 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
     }
 
     [Fact]
-    public async Task GetAiHubFolders_DocSpaceAdminOutsideTheProject_ListsTheInstructionsRoomOnly()
+    public async Task GetAiHubFolders_DocSpaceAdminOutsideTheProjectAndTheRoom_ListsNeither()
     {
         // Arrange
         var instructionsId = await CreateInstructionsRoomAsync();
@@ -87,7 +86,7 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
 
         // Assert
         ownerListing.Should().Contain([instructionsId, projectId]);
-        adminListing.Should().Contain(instructionsId).And.NotContain(projectId);
+        adminListing.Should().NotContain(instructionsId).And.NotContain(projectId);
     }
 
     [Fact]

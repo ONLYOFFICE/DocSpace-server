@@ -133,11 +133,18 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | **A DocSpace admin outside an AI project** | | |
 | DocSpace admin outside the project is refused the project, its model, sources and skills (scenario) | `Hub/AiRoomOutsiderAccessTests.cs::ProjectReads_DocSpaceAdminOutsideTheProject_Return403` | TEST-CONFIRMED (not run yet) |
 | DocSpace admin takes a Room admin's project (scenario) | `T/AgentsTests/AgentOwnerChangeTests.cs::ChangeOwner_DocSpaceAdminOutsideARoomAdminsProject_Returns403AndTheOwnerStays` | TEST-CONFIRMED (not run yet) |
-| DocSpace admin lists the AI rooms section (scenario) | `Hub/AiRoomOutsiderAccessTests.cs::GetAiHubFolders_DocSpaceAdminOutsideTheProject_ListsTheInstructionsRoomOnly` | TEST-CONFIRMED (not run yet) |
+| DocSpace admin lists the AI rooms section (scenario) | `Hub/AiRoomOutsiderAccessTests.cs::GetAiHubFolders_DocSpaceAdminOutsideTheProjectAndTheRoom_ListsNeither` | TEST-CONFIRMED (not run yet) |
 | DocSpace admin invited to the project (scenario) | `Hub/AiRoomOutsiderAccessTests.cs::GetAiHubFolders_DocSpaceAdminInvitedToTheProject_ListsAndReadsIt` | TEST-CONFIRMED (not run yet) |
 | `pinRoom` refused: the pin of the root folders scenario | `Hub/AiHubRootProjectsTests.cs::GetRootFolders_DocSpaceAdminNeverInvited_ProjectsAreNotListedAndCannotBePinned` | TEST-CONFIRMED (not run yet) |
 | The projects of a Room admin whose type a DocSpace admin outside them changes still pass to the new owner | `Hub/AiProjectRolesTests.cs::DemoteRoomAdminToUser_OwnProject_PassesToReassignTargetAndFormerOwnerStaysMember`; `FileStorageService.ChangeRoomsOwnerAsync` | TEST-CONFIRMED (not run yet) |
 | Socket events of a project reach no DocSpace admin outside it | `SocketManager.WhoCanRead` | CODE-ONLY |
+| **A DocSpace admin outside a Knowledge or an Instructions room** | | |
+| DocSpace admin outside the room (scenario) | `Hub/AiHubRoomAdminAccessTests.cs::RoomCalls_DocSpaceAdminOutsideTheRoom_Return403` | TEST-CONFIRMED (not run yet) |
+| DocSpace admin invited to the room (scenario) | `Hub/AiHubRoomAdminAccessTests.cs::GetAiHubFolders_DocSpaceAdminInvitedToTheRoom_ListsAndReadsIt` | TEST-CONFIRMED (not run yet) |
+| DocSpace admin in a project that links the room (scenario) | `Hub/AiHubRoomAdminAccessTests.cs::GetRoomInfo_DocSpaceAdminInAProjectThatLinksTheRoom_ReadsItWithoutListingIt` | TEST-CONFIRMED (not run yet) |
+| Room admin demoted to User (scenario) | `Hub/AiHubRoomAdminAccessTests.cs::DemoteRoomAdminToUser_OwnInstructionsRoom_PassesToReassignTargetAndFormerOwnerStaysContentCreator`; `FileStorageService.ChangeRoomsOwnerAsync` | TEST-CONFIRMED (not run yet) |
+| The same for a Knowledge room, which the test environment cannot create without vectorization | `FileSecurity.FilterEntryAsync` (`IsAiHubRoom`), `FileSecurity.GetAllVirtualRoomsAsync` | CODE-ONLY |
+| A share held through a group counts as the admin's own | `FileSecurity.GetVirtualRoomsAsync` (the caller's ordered subjects), `FileSecurity.GetAllVirtualRoomsAsync` | CODE-ONLY |
 | **Users only in an AI project** | | |
 | Guest not in a project (scenario); no invitation link | `Hub/AiProjectGuestInviteTests.cs:45,61`; `Hub/AiProjectInvitationLinkTests.cs:47` | TEST-CONFIRMED [run: PASS] |
 | Group invited to a project (scenario) | `Hub/AiProjectRolesTests.cs:65` | TEST-CONFIRMED [run: PASS] |
@@ -206,13 +213,15 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Member of one of two projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_ViewerOfTheRoomAndMemberOfOneProject_ListsThatProjectOnly` | TEST-CONFIRMED (not run yet) |
 | Reader of the room outside the projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_ViewerOfTheRoomOutsideTheProjects_EmptyPageAndTotal0` | TEST-CONFIRMED (not run yet) |
 | Member who reads the room through a project (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_ProjectMemberWithNoRoleInTheRoom_Returns200WithOwnProjectOnly` | TEST-CONFIRMED (not run yet) |
-| DocSpace admin outside the projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_DocSpaceAdminOutsideTheProjects_EmptyPageAndTotal0` | TEST-CONFIRMED (not run yet) |
+| DocSpace admin outside the room and the projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_DocSpaceAdminOutsideTheRoomAndTheProjects_Returns403` | TEST-CONFIRMED (not run yet) |
+| DocSpace admin who reads the room outside the projects (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_DocSpaceAdminReaderOfTheRoomOutsideTheProjects_EmptyPageAndTotal0` | TEST-CONFIRMED (not run yet) |
 | Creator of a project (scenario) | `Hub/AiRoomProjectsVisibilityTests.cs::GetRoomProjects_RoomAdminWhoCreatedTheProject_ListsItAndNotTheProjectOfAnother` | TEST-CONFIRMED (not run yet) |
 | **Clients are told when the number of projects of a room changes** | | |
-| Room linked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:46` | TEST-CONFIRMED [run: PASS] |
-| Room unlinked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:62` | TEST-CONFIRMED [run: PASS] |
-| Project deleted (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:81` | TEST-CONFIRMED [run: PASS] |
-| Nothing linked anew (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs:100` | TEST-CONFIRMED [run: PASS] |
+| Room linked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs::LinkSources_ByARoomAdminOwningTheProject_ReachesTheOwnerWatchingTheSection` | TEST-CONFIRMED [run: PASS] |
+| Room unlinked (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs::UnlinkSources_ByARoomAdminOwningTheProject_ReachesTheOwnerWatchingTheSection` | TEST-CONFIRMED [run: PASS] |
+| Project deleted (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs::DeleteProject_WithTwoRooms_ReachesTheOwnerForEachRoom` | TEST-CONFIRMED [run: PASS] |
+| Nothing linked anew (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs::LinkSources_RoomAlreadyLinked_SendsNoSecondEvent` | TEST-CONFIRMED [run: PASS] |
+| DocSpace admin outside the room (scenario) | `products/ASC.Files/Tests/Tests/05_Features/Socket/SocketAiRoomLinkEventsTests.cs::LinkSources_DocSpaceAdminOutsideTheRoom_ReceivesNoEvent` | TEST-CONFIRMED (not run yet) |
 | **Skills of an Instructions room** | | |
 | Front matter rules, upload, chunked, new version (scenario "Invalid name") | `Instr/SkillUploadTests.cs:41-221` | TEST-CONFIRMED [run: PASS] |
 | Copy and move refused; no folder | `Instr/SkillMoveCopyTests.cs:58,90,107`; `Instr/InstructionsRoomFolderTests.cs:41,56,75,91` | TEST-CONFIRMED [run: PASS] |
