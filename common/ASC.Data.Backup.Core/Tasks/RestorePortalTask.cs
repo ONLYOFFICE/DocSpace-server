@@ -501,14 +501,27 @@ public class RestorePortalTask(DbFactory dbFactory,
         }
     }
 
+    internal static bool IsSkippedStorageModule(string module, IReadOnlySet<string> configuredModules)
+    {
+        return string.Equals(module, "personalwebplugins", StringComparison.OrdinalIgnoreCase) && !configuredModules.Contains(module);
+    }
+
     private async Task DoRestoreStorage(IDataReadOperator dataReader)
     {
         options.DebugBeginRestoreStorage();
 
         var fileGroups = GetFilesToProcess(dataReader).GroupBy(file => file.Module).ToList();
+        var configuredModules = (StorageFactoryConfig.GetStorage("current")?.Module ?? []).Select(module => module.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groupsProcessed = 0;
         foreach (var group in fileGroups)
         {
+            if (IsSkippedStorageModule(group.Key, configuredModules))
+            {
+                options.WarningStorageModuleNotConfigured(group.Key);
+                await SetCurrentStepProgress((int)(++groupsProcessed * 100 / (double)fileGroups.Count));
+                continue;
+            }
+
             foreach (var file in group)
             {
                 var storage = await StorageFactory.GetStorageAsync(Dump ? file.Tenant : _columnMapper.GetTenantMapping(), group.Key);

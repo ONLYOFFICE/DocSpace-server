@@ -35,10 +35,10 @@ namespace ASC.Core.Billing;
 
 public interface ITariffService
 {
-    Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(string partnerId, bool wallet, List<string> productIds);
+    Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet, List<string> productIds);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);
     Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false);
-    Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string partnerId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false);
+    Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false);
     Task<bool> UpdateNextQuantityAsync(int tenant, Tariff tariffInfo, int quotaId, int? nextQuantity, int? nextQuota = null);
     Task DeleteDefaultBillingInfoAsync();
     Task SetTariffAsync(int tenantId, Tariff tariff, List<TenantQuota> quotas = null);
@@ -53,7 +53,7 @@ public interface ITariffService
     /// Redeems a promo code for the portal and forgets a remembered failure to read the balance, so the next read asks
     /// the accounting service. Failures
     /// are not caught: a code the billing service refuses comes back as a <see cref="BillingPromoCodeException"/>.
-    /// <paramref name="initiator"/> is the e-mail of the user who redeems the code.
+    /// <paramref name="initiator"/> is the id of the user who redeems the code.
     /// </summary>
     Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator);
     Task<bool> SwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
@@ -90,10 +90,10 @@ public interface ITariffService
     /// counts the bonus, see <see cref="EnsureWalletBalanceAsync"/>.
     /// </summary>
     Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
-    Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration);
-    Task<bool> CloseCustomerSessionAsync(int tenantId, int sessionId);
-    Task<Session> ExtendCustomerSessionAsync(int tenantId, int sessionId, int duration);
-    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, int sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
+    Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration, string customerParticipantName);
+    Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId);
+    Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration);
+    Task<bool> CompleteCustomerSessionAsync(int tenantId, string serviceName, long sessionId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
 
     Task<Report> GetCustomerOperationsAsync(int tenantId, OperationFilter filter);
     Task<List<CustomerMonthlyUsage>> GetCustomerMonthlyUsageAsync(int tenantId, MonthlyUsageFilter filter);
@@ -119,4 +119,5 @@ public interface ITariffService
     Task<ServiceLimit> DeleteServiceLimitAsync(int tenantId, string groupName, int id);
 
     Task<bool> IsFreeTariffAsync(Tariff tariff);
+    Task<List<Quota>> GetCurrentPaymentQuotasAsync(int tenantId);
 }

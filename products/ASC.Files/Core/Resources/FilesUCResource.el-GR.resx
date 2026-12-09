@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>Φόρμες</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Ιδιωτικά</value>
+  </data>
 </root>

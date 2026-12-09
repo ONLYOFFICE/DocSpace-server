@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Վեկտորացում</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Գումարի վերադարձ</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Մնացորդի լիցքավորում</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Գործադիր հաճախորդի ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Բջջային հավելվածի հաճախորդի ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Մուտք գործեք ձեր աշխատանքային տարածք՝ օգտագործելով Apple ID հաշիվ</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Միացրեք այս հավելվածը՝ ձեր Dropbox հաշիվը Փաստաթղթերի մոդուլին միացնելու համար: Դուք կկարողանաք կառավարել, խմբագրել և համօգտագործել ֆայլերը Dropbox-ից {LogoText} օգտվողների հետ: {0}Մուտք գործեք ձեր հաշիվ Dropbox Developers կայքում և ստեղծեք նոր հավելված {LogoText}-ի ինտեգրման համար: Տեղադրեք ստորև ստացված տվյալները.</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Հավելվածի բանալի</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox Բան</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Հավելվածի գաղտնիք</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Սխալ պլագինների արխիվ</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains արժեքը պարունակում է անվավեր հասցե կամ չափազանց երկար է</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Պլագինն արդեն գոյություն ունի</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Համակարգի պլագինների փոփոխություններն արգելված են</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Նույն անունով կամ pluginName-ով պլագին արդեն տեղադրված է ամբողջ պորտալի համար</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Պլագինների թիվը գերազանցում է սահմանը</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>ԱԲ գործակալների թիվը չպետք է գերազանցի {0}-ը</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>ԱԲ գործակալների, գիտելիքների բազաների և հմտությունների հավաքածուների ընդհանուր թիվը չպետք է գերազանցի {0}-ը</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>ԱԲ որոնում</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Բիզնես</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Բիզնես</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">
     <value>Օգտվողներ</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook-ի թիրախը գոյություն ունեցող օգտատեր կամ խումբ չէ</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

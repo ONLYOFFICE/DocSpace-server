@@ -79,7 +79,9 @@ public class DocsController(
     [HttpPost("converter")]
     public async Task<FileDto<int>> ConvertFile(ConvertFileRequestDto inDto)
     {
-        var file = await fileStorageService.GetFileAsync(inDto.FileId, -1);
+        // GetFileAsync returns null for a form a form filler may not see yet (filling not started); passed on, it was a
+        // NullReferenceException (500). Not found, as GET file/{fileId} answers the same null.
+        var file = (await fileStorageService.GetFileAsync(inDto.FileId, -1)).NotFoundIfNull("File not found");
 
         var folderId = inDto.FolderId ?? await globalFolderHelper.FolderMyAsync;
         if (folderId == 0)
@@ -109,9 +111,12 @@ public class DocsController(
     /// the run, poll `GET api/2.0/files/fileops` with the returned `id` until `finished` is true. Then `files` lists the
     /// saved files, including those saved before a failure. A replaced file appears with its new version. On a failure,
     /// `error` gives the reason. The portal stops a build after 10 minutes and reports it as failed. The portal saves
-    /// files missing from `outputs` in `folderId` or the folder of the opened file. To only change the format of a file,
-    /// use `POST api/2.0/docs/converter`. The call returns 400 if the script has more than 20 OpenFile or SaveFile
-    /// calls. It also returns 400 for an `outputs` key that the script never saves. It also returns 400 if an `outputs`
+    /// files missing from `outputs` in `folderId` or the folder of the opened file. A script can call SaveFile in a loop
+    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a name of its own, or only
+    /// one file keeps it. A loop cannot create or close a document. So create one before the loop and clear it with
+    /// `Api.GetDocument().RemoveAllElements()`. A run that saves more than 20 files fails and stores none. To only change
+    /// the format of a file, use `POST api/2.0/docs/converter`. The call returns 400 if the script has more than 20
+    /// OpenFile or SaveFile calls. It also returns 400 for an `outputs` key that the script never saves. It also returns 400 if an `outputs`
     /// entry has both `fileId` and `folderId`, or neither. A replaced file keeps its title, so an entry with `fileId`
     /// and `title` returns 400. It also returns 400 if the saved name has another extension than the file at `fileId`. A
     /// malformed script or argument also returns 400, and so does a saved file with nowhere to go. The call returns 404

@@ -49,6 +49,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<AiProjectLinkedRoom> AiProjectsLinkedRoomsAsync(int tenantId, IEnumerable<int> projectIds, int roomsFolderId)
+    {
+        return AiProjectRoomQueries.AiProjectsLinkedRoomsAsync(this, tenantId, projectIds, roomsFolderId);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbFolder> AiProjectLinkableRoomsAsync(int tenantId, int roomsFolderId, IEnumerable<int> roomIds)
     {
         return AiProjectRoomQueries.AiProjectLinkableRoomsAsync(this, tenantId, roomsFolderId, roomIds);
@@ -61,15 +67,21 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFolderQuery> AiRoomProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin, int offset, int count)
+    public IAsyncEnumerable<AiRoomVectorizationStatus> AiRoomsVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
     {
-        return AiProjectRoomQueries.AiRoomProjectsAsync(this, tenantId, roomId, roomsFolderId, userId, isAdmin, offset, count);
+        return AiProjectRoomQueries.AiRoomsVectorizationStatusesAsync(this, tenantId, roomIds);
     }
 
     [PreCompileQuery]
-    public Task<int> AiRoomProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin)
+    public IAsyncEnumerable<DbFolderQuery> AiRoomProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)
     {
-        return AiProjectRoomQueries.AiRoomProjectsTotalAsync(this, tenantId, roomId, roomsFolderId, userId, isAdmin);
+        return AiProjectRoomQueries.AiRoomProjectsAsync(this, tenantId, roomId, roomsFolderId, userId, offset, count);
+    }
+
+    [PreCompileQuery]
+    public Task<int> AiRoomProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId)
+    {
+        return AiProjectRoomQueries.AiRoomProjectsTotalAsync(this, tenantId, roomId, roomsFolderId, userId);
     }
 
     [PreCompileQuery]
@@ -97,8 +109,37 @@ public class AiRoomProjectsCount
     public int Count { get; init; }
 }
 
+public class AiRoomVectorizationStatus
+{
+    public int RoomId { get; init; }
+    public VectorizationStatus Status { get; init; }
+}
+
+public class AiProjectLinkedRoom
+{
+    public int ProjectId { get; init; }
+    public int RoomId { get; init; }
+    public string Title { get; init; }
+    public FolderType FolderType { get; init; }
+}
+
 static file class AiProjectRoomQueries
 {
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, IAsyncEnumerable<AiProjectLinkedRoom>> AiProjectsLinkedRoomsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> projectIds, int roomsFolderId) =>
+                ctx.AiProjectRooms
+                    .Where(r => r.TenantId == tenantId && projectIds.Contains(r.ProjectId))
+                    .Join(ctx.Folders, r => new { r.TenantId, Id = r.RoomId }, f => new { f.TenantId, f.Id }, (r, f) => new { r.ProjectId, Folder = f })
+                    .Where(x => x.Folder.ParentId == roomsFolderId && (x.Folder.FolderType == FolderType.InstructionsRoom || x.Folder.FolderType == FolderType.KnowledgeRoom))
+                    .Select(x => new AiProjectLinkedRoom
+                    {
+                        ProjectId = x.ProjectId,
+                        RoomId = x.Folder.Id,
+                        Title = x.Folder.Title,
+                        FolderType = x.Folder.FolderType
+                    }));
+
     public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiProjectRoomIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int projectId) =>
@@ -129,9 +170,22 @@ static file class AiProjectRoomQueries
                     .GroupBy(r => r.RoomId)
                     .Select(g => new AiRoomProjectsCount { RoomId = g.Key, Count = g.Count() }));
 
-    public static readonly Func<FilesDbContext, int, int, int, Guid, bool, int, int, IAsyncEnumerable<DbFolderQuery>> AiRoomProjectsAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<AiRoomVectorizationStatus>> AiRoomsVectorizationStatusesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin, int offset, int count) =>
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                ctx.Files
+                    .Where(f => f.TenantId == tenantId && f.CurrentVersion && roomIds.Contains(f.ParentId))
+                    .Join(ctx.FileVectorization,
+                        f => new { f.TenantId, FileId = f.Id },
+                        v => new { v.TenantId, v.FileId },
+                        (f, v) => new { f.ParentId, v.Status, v.DeletedOn })
+                    .Where(x => x.DeletedOn == null)
+                    .GroupBy(x => new { x.ParentId, x.Status })
+                    .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.ParentId, Status = g.Key.Status }));
+
+    public static readonly Func<FilesDbContext, int, int, int, Guid, int, int, IAsyncEnumerable<DbFolderQuery>> AiRoomProjectsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count) =>
                 ctx.AiProjectRooms
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
                     .Join(ctx.Folders, r => new { r.TenantId, Id = r.ProjectId }, f => new { f.TenantId, f.Id }, (_, f) => f)
@@ -145,7 +199,7 @@ static file class AiProjectRoomQueries
                         rs => new { rs.TenantId, rs.RoomId },
                         (x, settings) => new { x.Folder, x.Root, settings })
                     .SelectMany(x => x.settings.DefaultIfEmpty(), (x, rs) => new { x.Folder, x.Root, Settings = rs })
-                    .Where(x => isAdmin || x.Folder.CreateBy == userId || ctx.Security.Any(s =>
+                    .Where(x => x.Folder.CreateBy == userId || ctx.Security.Any(s =>
                         s.TenantId == x.Folder.TenantId &&
                         s.InternalEntryId == x.Folder.Id &&
                         s.EntryType == FileEntryType.Folder &&
@@ -162,14 +216,14 @@ static file class AiProjectRoomQueries
                         Settings = x.Settings
                     }));
 
-    public static readonly Func<FilesDbContext, int, int, int, Guid, bool, Task<int>> AiRoomProjectsTotalAsync =
+    public static readonly Func<FilesDbContext, int, int, int, Guid, Task<int>> AiRoomProjectsTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin) =>
+            (FilesDbContext ctx, int tenantId, int roomId, int roomsFolderId, Guid userId) =>
                 ctx.AiProjectRooms
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
                     .Join(ctx.Folders, r => new { r.TenantId, Id = r.ProjectId }, f => new { f.TenantId, f.Id }, (_, f) => f)
                     .Where(f => f.FolderType == FolderType.AiProjectRoom && f.ParentId == roomsFolderId)
-                    .Count(f => isAdmin || f.CreateBy == userId || ctx.Security.Any(s =>
+                    .Count(f => f.CreateBy == userId || ctx.Security.Any(s =>
                         s.TenantId == f.TenantId &&
                         s.InternalEntryId == f.Id &&
                         s.EntryType == FileEntryType.Folder &&

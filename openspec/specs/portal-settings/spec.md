@@ -269,7 +269,8 @@ nothing. A resulting `header` larger than the installation allows SHALL answer 4
 
 `getCspSettings` SHALL answer 200 with `domains` and a non-empty `header` to every caller, an anonymous one
 included, and SHALL answer 304 with an empty body when the settings did not change since `If-Modified-Since`.
-A portal with no stored domains SHALL answer an empty `domains`.
+A portal with no stored domains SHALL answer an empty `domains`. The `frame-src` of the `header` SHALL allow
+`blob:`, whatever the installation configures, so the editor can save a download in Firefox.
 
 #### Scenario: Every role reads what was configured
 
@@ -280,6 +281,11 @@ A portal with no stored domains SHALL answer an empty `domains`.
 
 - **WHEN** the owner configured a domain and a caller without a session reads the policy
 - **THEN** the system answers 200 with that domain and a non-empty `header`
+
+#### Scenario: Frames from blob: URLs
+
+- **WHEN** the owner reads the policy
+- **THEN** the `frame-src` of the `header` lists `blob:`
 
 ### Requirement: Reading the session lifetime
 

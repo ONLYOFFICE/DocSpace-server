@@ -34,12 +34,12 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Rooms to unlink from the AI project.
+/// Rooms to unlink from the AI agent.
 /// </summary>
 public class UnlinkAiProjectSourcesRequest
 {
     /// <summary>
-    /// IDs of the rooms to unlink. IDs that are not linked to the project are ignored.
+    /// IDs of the rooms to unlink. IDs that are not linked to the agent are ignored.
     /// </summary>
     /// <example>[17001, 17020]</example>
     [MinLength(1)]
@@ -48,12 +48,12 @@ public class UnlinkAiProjectSourcesRequest
 }
 
 /// <summary>
-/// Request to unlink rooms from an AI project.
+/// Request to unlink rooms from an AI agent.
 /// </summary>
 public class UnlinkAiProjectSourcesRequestDto
 {
     /// <summary>
-    /// ID of the project.
+    /// ID of the agent.
     /// </summary>
     /// <example>1</example>
     [FromRoute(Name = "id")]

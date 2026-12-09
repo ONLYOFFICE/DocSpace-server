@@ -312,4 +312,10 @@ $__AuthorName изтри AI агента: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} известие. AI агентът е изтрит</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Частна папка</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Криптирана стая</value>
+  </data>
 </root>

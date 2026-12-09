@@ -82,6 +82,34 @@ public static class SubscriptionRules
     }
 
     /// <summary>
+    /// Trims and lowercases an address, and refuses one that the <c>email</c> column cannot hold: longer than
+    /// <see cref="DbTemplateUnsubscribe.EmailMaxLength"/>, with a character outside the Basic Multilingual Plane
+    /// (the Workspace tables are <c>utf8mb3_general_ci</c> by their DDL) or a control character, or not an address at all.
+    /// </summary>
+    /// <returns>The address, or <see langword="null"/> when it is refused.</returns>
+    public static string NormalizeEmail(string email)
+    {
+        email = email?.Trim().ToLowerInvariant();
+
+        if (email is not { Length: <= DbTemplateUnsubscribe.EmailMaxLength }
+            || email.Any(c => char.IsSurrogate(c) || char.IsControl(c)))
+        {
+            return null;
+        }
+
+        return email.TestEmailRegex() ? email : null;
+    }
+
+    /// <summary>
+    /// Whether a list named by a request is one of <see cref="SubscribeType"/>: <see cref="SubscribeTypeRequestConverter"/>
+    /// reads a number that names no list as well, so <c>99</c> arrives as a value of the enum.
+    /// </summary>
+    public static bool IsKnownType(SubscribeType? type)
+    {
+        return type is { } value && Enum.IsDefined(value);
+    }
+
+    /// <summary>
     /// Fits a first name into <c>template_subscribe.firstname</c>: <see langword="null"/> becomes empty, a character
     /// outside the Basic Multilingual Plane becomes <c>?</c> (the table is <c>utf8mb3_general_ci</c> by the Workspace
     /// DDL, which cannot store it, and a strict-mode server would refuse the insert), and the result is cut to

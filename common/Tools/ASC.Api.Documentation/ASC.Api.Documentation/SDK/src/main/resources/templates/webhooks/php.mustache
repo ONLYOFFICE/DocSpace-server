@@ -1,0 +1,43 @@
+{{! A receiver of the page's trigger on the router of the PHP webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one; under PHP-FPM a store in memory lasts one request, hence the comment on a database. }}
+{{! The frame is the one of the REST PHP tab: a script with the Composer autoloader and one use per class, }}
+{{! sorted. The script is the HTTP handler, so it reads the body and the two headers itself and answers with }}
+{{! the status, as the docblock of WebhookRouter does. The handler logs with error_log, not echo: under a web }}
+{{! server echo writes the response body, and without output buffering (PHP's default when no php.ini sets }}
+{{! it) the headers go with it, after which http_response_code can no longer set the status. The getters are }}
+{{! nullable by their docblocks; the field is read without ?->, as the Python tab reads it without a check }}
+{{! for None. }}
+{{! field FileDelivery: $delivery->getPayload()->getTitle() }}
+{{! field FolderDelivery: $delivery->getPayload()->getTitle() }}
+{{! field RoomDelivery: $delivery->getPayload()->getTitle() }}
+{{! field UserDelivery: $delivery->getPayload()->getEmail() }}
+{{! field GroupDelivery: $delivery->getPayload()->getName() }}
+{{! field FormSubmitDelivery: $delivery->getPayload()->getSubmittedForm()->getTitle() }}
+```php
+<?php
+
+require_once __DIR__ . '/vendor/autoload.php';
+
+use OnlyOffice\DocSpace\Webhooks\Sdk\InMemoryWebhookEventStore;
+use OnlyOffice\DocSpace\Webhooks\Sdk\Model\{{delivery}};
+use OnlyOffice\DocSpace\Webhooks\Sdk\WebhookRouter;
+
+// DocSpace retries a delivery with the same event.id; under PHP-FPM every
+// request starts afresh, so keep these ids in a database (WebhookEventStore)
+$router = new WebhookRouter('YOUR_WEBHOOK_SECRET', new InMemoryWebhookEventStore());
+
+$router->on('{{trigger}}', static function ({{delivery}} $delivery): void {
+    error_log('{{trigger}}: ' . {{field}});
+});
+
+// The raw body and the x-docspace-signature-256
+// and x-docspace-event-id headers of the request
+$result = $router->handle(
+    file_get_contents('php://input'),
+    $_SERVER['HTTP_X_DOCSPACE_SIGNATURE_256'] ?? null,
+    $_SERVER['HTTP_X_DOCSPACE_EVENT_ID'] ?? null
+);
+http_response_code($result->statusCode);
+```

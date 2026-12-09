@@ -43,7 +43,6 @@ public class AiHubService(
     AiProjectThreadsService projectThreadsService,
     ProfileReader profileReader,
     FileSecurity fileSecurity,
-    FileSecurityCommon fileSecurityCommon,
     AuthContext authContext,
     TenantManager tenantManager,
     GlobalFolderHelper globalFolderHelper,
@@ -52,6 +51,7 @@ public class AiHubService(
     IDistributedLockProvider distributedLockProvider,
     FilesMessageService filesMessageService,
     SocketManager socketManager,
+    WebhookManager webhookManager,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -134,15 +134,14 @@ public class AiHubService(
 
         var roomsFolderId = await globalFolderHelper.GetFolderAiHubAsync();
         var userId = authContext.CurrentAccount.ID;
-        var isAdmin = await fileSecurityCommon.IsDocSpaceAdministratorAsync(userId);
 
-        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId, isAdmin);
+        var total = await aiProjectRoomDao.GetProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId);
         if (startIndex >= total)
         {
             return ([], total);
         }
 
-        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, isAdmin, startIndex, count);
+        var projects = await aiProjectRoomDao.GetProjectsAsync(tenantId, roomId, roomsFolderId, userId, startIndex, count);
 
         return (projects, total);
     }
@@ -157,17 +156,13 @@ public class AiHubService(
         ThrowIfNotLinkable([.. roomIds.Where(id => !linkable.ContainsKey(id))]);
 
         var rooms = await daoFactory.GetFolderDao<int>().GetFoldersAsync(linkable.Keys).ToListAsync();
-        var editableIds = new HashSet<int>();
 
-        foreach (var room in rooms)
-        {
-            if (await fileSecurity.CanEditRoomAsync(room))
-            {
-                editableIds.Add(room.Id);
-            }
-        }
+        var readableIds = await fileSecurity.FilterReadAsync(rooms.ToAsyncEnumerable())
+            .Where(r => r.ShareRecord is not { SubjectType: SubjectType.AiProject })
+            .Select(r => r.Id)
+            .ToHashSetAsync();
 
-        ThrowIfNotLinkable([.. roomIds.Where(id => !editableIds.Contains(id))]);
+        ThrowIfNotLinkable([.. roomIds.Where(id => !readableIds.Contains(id))]);
 
         List<Folder<int>> added;
 
@@ -194,6 +189,8 @@ public class AiHubService(
         await filesMessageService.SendAsync(MessageAction.RoomsLinkedToAiProject, project, project.Title, string.Join(", ", added.Select(r => r.Title)));
 
         await socketManager.UpdateFolderAsync(project);
+
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
         await NotifyRoomsUpdatedAsync(added);
     }
@@ -226,6 +223,8 @@ public class AiHubService(
 
         await socketManager.UpdateFolderAsync(project);
 
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
+
         await NotifyRoomsUpdatedAsync(rooms);
     }
 
@@ -255,11 +254,18 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(profileId));
         }
 
+        if (await assignmentsStorage.ReadByTypeAsync(tenantId, ActionType.Chat, projectId) == profile.Id)
+        {
+            return profile;
+        }
+
         await assignmentsStorage.UpsertManyAsync(tenantId, new Dictionary<ActionType, Guid> { [ActionType.Chat] = profile.Id }, projectId);
 
         await filesMessageService.SendAsync(MessageAction.AiProjectProfileAssigned, project, project.Title, profile.Name);
 
         await socketManager.UpdateFolderAsync(project);
+
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
         return profile;
     }

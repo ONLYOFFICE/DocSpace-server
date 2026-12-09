@@ -65,13 +65,15 @@ public class SecurityController(
         AuditActionMapper auditActionMapper,
         CoreBaseSettings coreBaseSettings,
         CspSettingsHelper cspSettingsHelper,
+        WebPluginManager webPluginManager,
         ApiDateTimeHelper apiDateTimeHelper,
         IdentityClient identityClient,
         SecurityContext securityContext,
         CommonLinkUtility commonLinkUtility,
         IEventBus eventBus,
         DocumentBuilderTaskManager<AuditReportTask, int, AuditReportTaskData> documentBuilderTaskManager,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        ILogger<SecurityController> logger)
     : ControllerBase
 {
     /// <remarks>
@@ -637,13 +639,14 @@ public class SecurityController(
 
     /// <remarks>
     /// Replaces the list of external domains that the Content Security Policy of the portal trusts. It returns the
-    /// stored list and the policy header that browsers now get. Send the complete list in `domains`. An empty or
-    /// omitted list restores the built-in policy of the portal. Every domain becomes an allowed source for scripts,
-    /// styles, images, fonts, frames, media, and connections. Requires the EditPortalSettings permission, which the
-    /// portal owner and DocSpace admins have. Other callers get 403. The call changes data for the whole portal, and
-    /// you can repeat it with the same body. The call returns 400 for an unreadable body, an invalid address, or an
-    /// entry with non-ASCII characters. It then saves nothing. It also returns 403 if the built header is larger than
-    /// the installation allows, 15 KB by default. To read the current policy, use `GET api/2.0/security/csp`.
+    /// stored list and the policy header of the portal. It also returns the value for the page of a private item's
+    /// link. Send the complete list in `domains`. An empty or omitted list restores the built-in policy of the portal.
+    /// Every domain becomes an allowed source for scripts, styles, images, fonts, frames, media, and connections.
+    /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get
+    /// 403. The call changes data for the whole portal, and you can repeat it with the same body. The call returns 400
+    /// for an unreadable body, an invalid address, or an entry with non-ASCII characters. It then saves nothing. It
+    /// also returns 403 if the built header is larger than the installation allows, 15 KB by default. To read the
+    /// current policy, use `GET api/2.0/security/csp`.
     /// </remarks>
     /// <summary>
     /// Configure CSP settings
@@ -665,19 +668,14 @@ public class SecurityController(
         {
             foreach (var domain in request.Domains)
             {
-                var uriString = domain.Replace($"{Uri.SchemeDelimiter}*.", Uri.SchemeDelimiter);
-
-                if (uriString.StartsWith("*."))
+                // A null entry reached domain.Replace, and its NullReferenceException was a 500. It is the caller's input,
+                // refused with 400 like an entry that is not an address.
+                if (domain is null)
                 {
-                    uriString = uriString.Replace("*.", "");
+                    throw new ArgumentException("An entry of domains is null", nameof(request.Domains));
                 }
 
-                if (!uriString.Contains(Uri.SchemeDelimiter))
-                {
-                    uriString = string.Concat(Uri.UriSchemeHttp, Uri.SchemeDelimiter, uriString);
-                }
-
-                if (!Uri.TryCreate(uriString, UriKind.Absolute, out _) || Encoding.UTF8.GetByteCount(domain) != domain.Length)
+                if (!CspSettings.IsValidDomain(domain))
                 {
                     throw new ArgumentException(domain, nameof(request.Domains));
                 }
@@ -686,15 +684,29 @@ public class SecurityController(
 
         var header = await cspSettingsHelper.SaveAsync(request.Domains);
 
-        return new CspDto { Domains = request.Domains, Header = header };
+        return new CspDto
+        {
+            Domains = request.Domains,
+            Header = header,
+            PrivateLinkHeader = await cspSettingsHelper.CreateHeaderAsync(request.Domains, privateLink: true)
+        };
     }
 
     /// <remarks>
     /// Returns the Content Security Policy of the portal, with the allowed external domains and the full header
-    /// value. Anyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged
-    /// policy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly as
-    /// you got it. If the policy has not changed since then, the call returns 304 with an empty body. To change the
-    /// allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings permission.
+    /// value. It also returns `privateLinkHeader`. That narrower value is for the page of a private item's link.
+    /// Anyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged
+    /// policy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly
+    /// as you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the
+    /// `asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.
+    /// A personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would
+    /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
+    /// 304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over
+    /// the size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call
+    /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to
+    /// `POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.
+    /// To change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings
+    /// permission.
     /// </remarks>
     /// <summary>
     /// Get CSP settings
@@ -702,8 +714,9 @@ public class SecurityController(
     /// <path>api/2.0/security/csp</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Security / CSP")]
-    [SwaggerResponse(200, "The allowed domains and the full policy header the portal serves", typeof(CspDto))]
+    [SwaggerResponse(200, "The allowed domains of the portal and the full policy header: the portal's, or for a signed-in member with the `asc_personal_csp` cookie, the member's own", typeof(CspDto))]
     [SwaggerResponse(304, "The CSP settings have not changed since the `Last-Modified` value sent back in `If-Modified-Since`; the body is empty")]
+    [SwaggerResponse(403, "The portal's own policy header is over the size limit when the call caches it again")]
     [AllowAnonymous]
     [EnableCors(PolicyName = CorsPoliciesEnums.AllowAllCorsPolicyName)]
     [HttpGet("csp")]
@@ -711,9 +724,44 @@ public class SecurityController(
     {
         //await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
 
-        var settings = await cspSettingsHelper.LoadAsync(HttpContext.GetIfModifiedSince());
+        List<string> personalCspDomains = [];
 
-        if (HttpContext.TryGetFromCache(settings.LastModified))
+        string sessionKey = null;
+
+        if (securityContext.IsAuthenticated && Request.Cookies.ContainsKey(WebPluginManager.PersonalCspCookieName))
+        {
+            try
+            {
+                sessionKey = await cspSettingsHelper.GetSessionKeyAsync();
+            }
+            catch (Exception e)
+            {
+                if (await cspSettingsHelper.TakeLogTurnAsync("session-csp-key-not-read"))
+                {
+                    logger.WarningSessionCspKeyNotRead(e);
+                }
+            }
+
+            try
+            {
+                personalCspDomains = await webPluginManager.GetPersonalCspDomainsAsync(tenantManager.GetCurrentTenantId());
+            }
+            catch (Exception e)
+            {
+                sessionKey = null;
+
+                if (await cspSettingsHelper.TakeLogTurnAsync("personal-csp-domains-not-read"))
+                {
+                    logger.WarningPersonalCspDomainsNotRead(e);
+                }
+            }
+        }
+
+        var settings = personalCspDomains.Count == 0
+            ? await cspSettingsHelper.LoadAsync(HttpContext.GetIfModifiedSince())
+            : await cspSettingsHelper.LoadAsync();
+
+        if (personalCspDomains.Count == 0 && HttpContext.TryGetFromCache(settings.LastModified))
         {
             return null;
         }
@@ -723,10 +771,32 @@ public class SecurityController(
             await cspSettingsHelper.SaveAsync(settings.Domains, false);
         }
 
+        var personalHeader = personalCspDomains.Count == 0
+            ? null
+            : await cspSettingsHelper.CreatePersonalHeaderAsync(settings.Domains, personalCspDomains);
+
+        var header = personalHeader ?? await cspSettingsHelper.CreateHeaderAsync(settings.Domains);
+
+        if (sessionKey != null && personalCspDomains.Count != 0)
+        {
+            try
+            {
+                await cspSettingsHelper.SaveSessionHeaderAsync(sessionKey, header);
+            }
+            catch (Exception e)
+            {
+                if (await cspSettingsHelper.TakeLogTurnAsync("session-csp-not-saved"))
+                {
+                    logger.WarningSessionCspNotSaved(e);
+                }
+            }
+        }
+
         return new CspDto
         {
             Domains = settings.Domains ?? [],
-            Header = await cspSettingsHelper.CreateHeaderAsync(settings.Domains)
+            Header = header,
+            PrivateLinkHeader = await cspSettingsHelper.CreateHeaderAsync(settings.Domains, privateLink: true)
         };
     }
 

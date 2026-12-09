@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизація</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Повернення коштів</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Поповнення балансу</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Ідентифікатор клієнта застосунку</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Ідентифікатор клієнта мобільного застосунку (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Увійдіть до свого робочого простору за допомогою облікового запису Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Увімкніть цей застосунок, щоб під’єднати обліковий запис Dropbox до модуля «Документи». Ви зможете керувати файлами з Dropbox, редагувати їх і ділитися ними з користувачами {LogoText}. {0}Увійдіть до свого облікового запису на вебсайті Dropbox Developers і створіть новий застосунок для інтеграції {LogoText}. Вставте отримані дані нижче:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>Ідентифікатор DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ключ застосунку</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Ключ DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Секрет застосунку</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Неправильний архів плагінів</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Значення cspDomains містить недійсну адресу або задовге</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плагін вже існує</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Зміни системних плагінів заборонені</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плагін з таким самим іменем або pluginName вже встановлено для всього порталу</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Кількість плагінів перевищує обмеження</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Кількість агентів AІ не повинна перевищувати {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Загальна кількість агентів AІ, баз знань і наборів навичок не повинна перевищувати {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI-пошук</value>
   </data>
@@ -1350,6 +1365,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-search" xml:space="preserve">
     <value>AI-пошук</value>
   </data>
@@ -1397,9 +1415,6 @@
   </data>
   <data name="ConsumersNextcloudDescription" xml:space="preserve">
     <value>Увійдіть до свого робочого простору за допомогою облікового запису Nextcloud</value>
-  </data>
-  <data name="AccountingCustomerOperationAgent" xml:space="preserve">
-    <value>Агент</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_chat" xml:space="preserve">
     <value>Чат</value>
@@ -1583,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Цільовий об'єкт вебхука не є наявним користувачем або групою</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

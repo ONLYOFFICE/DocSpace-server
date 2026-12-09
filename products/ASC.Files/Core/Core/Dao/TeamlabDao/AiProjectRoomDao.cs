@@ -50,6 +50,13 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.AiProjectLinkedRoomsAsync(tenantId, projectId, roomsFolderId).ToDictionaryAsync(f => f.Id, f => f.FolderType);
     }
 
+    public async Task<List<AiProjectLinkedRoom>> GetLinkedRoomsAsync(int tenantId, IEnumerable<int> projectIds, int roomsFolderId)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AiProjectsLinkedRoomsAsync(tenantId, projectIds, roomsFolderId).ToListAsync();
+    }
+
     public async Task<Dictionary<int, FolderType>> GetLinkableRoomsAsync(int tenantId, int roomsFolderId, IEnumerable<int> roomIds)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
@@ -64,20 +71,27 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.AiRoomProjectsCountsAsync(tenantId, roomIds).ToDictionaryAsync(r => r.RoomId, r => r.Count);
     }
 
-    public async Task<List<Folder<int>>> GetProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin, int offset, int count)
+    public async Task<List<AiRoomVectorizationStatus>> GetVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.AiRoomProjectsAsync(tenantId, roomId, roomsFolderId, userId, isAdmin, offset, count)
+        return await filesDbContext.AiRoomsVectorizationStatusesAsync(tenantId, roomIds).ToListAsync();
+    }
+
+    public async Task<List<Folder<int>>> GetProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.AiRoomProjectsAsync(tenantId, roomId, roomsFolderId, userId, offset, count)
             .Select(folderMapper.MapDbFolderQueryToDbFolderInternal)
             .ToListAsync();
     }
 
-    public async Task<int> GetProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, bool isAdmin)
+    public async Task<int> GetProjectsTotalAsync(int tenantId, int roomId, int roomsFolderId, Guid userId)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.AiRoomProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId, isAdmin);
+        return await filesDbContext.AiRoomProjectsTotalAsync(tenantId, roomId, roomsFolderId, userId);
     }
 
     public async Task AddRoomsAsync(int tenantId, int projectId, IEnumerable<int> roomIds)

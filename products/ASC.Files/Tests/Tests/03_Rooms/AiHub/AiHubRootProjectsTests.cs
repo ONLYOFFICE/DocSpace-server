@@ -249,22 +249,24 @@ public class AiHubRootProjectsTests(AspireAppFixture fixture) : AiHubTestBase(fi
     }
 
     [Fact]
-    public async Task GetRootFolders_DocSpaceAdminNeverInvited_ProjectsAreNotListedEvenPinned()
+    public async Task GetRootFolders_DocSpaceAdminNeverInvited_ProjectsAreNotListedAndCannotBePinned()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
         var project = await CreateProjectAsync();
         var unpinnedProject = await CreateProjectAsync();
+        AiHubIdsOf(await GetAiHubFoldersAsync()).Should().Contain([project, unpinnedProject], "the owner's listing of the section shows both projects");
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
-
         await _filesClient.Authenticate(admin);
-        await PinRoomAsync(project);
-        AiHubIdsOf(await GetAiHubFoldersAsync()).Should().Contain([project, unpinnedProject], "the listing of the section shows every project to the admin");
 
         // Act
+        var pin = await Assert.ThrowsAsync<ApiException>(async () => await PinRoomAsync(project));
+        var listing = AiHubIdsOf(await GetAiHubFoldersAsync());
         var section = await GetRootAiHubSectionAsync();
 
         // Assert
+        pin.ErrorCode.Should().Be(403, pin.ErrorContent!.ToString());
+        listing.Should().NotContain([project, unpinnedProject]);
         IdsOf(section).Should().BeEmpty();
         section.Total.Should().Be(0);
     }

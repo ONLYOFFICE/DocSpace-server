@@ -84,6 +84,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected DocSpace.API.SDK.Api.AI.EditorToolsApi _aiEditorTools = null!;
     protected DocSpace.API.SDK.Api.AI.VectorizationApi _aiVectorization = null!;
     protected DocSpace.API.SDK.Api.AI.WebSearchApi _aiWebSearch = null!;
+    protected DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi _aiOpenAiPassthrough = null!;
 
     /// <summary>The stub model provider every profile of the run points at.</summary>
     protected StubModelProvider ModelProvider => fixture.ModelProvider;
@@ -139,6 +140,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _aiEditorTools = _clients.AiEditorToolsApi;
         _aiVectorization = _clients.AiVectorizationApi;
         _aiWebSearch = _clients.AiWebSearchApi;
+        _aiOpenAiPassthrough = _clients.AiOpenAiPassthroughApi;
 
         await _aiClient.Authenticate(Owner);
         await _aiChatClient.Authenticate(Owner);
@@ -245,6 +247,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
+    protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 
     /// <summary>
     /// The profile input a public create takes: an OpenAI-compatible provider on the stub, which the chat service

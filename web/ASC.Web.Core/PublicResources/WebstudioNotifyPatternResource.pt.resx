@@ -2022,8 +2022,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; carregou um novo documento: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; em: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; criou uma nova base de conhecimento: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; renomeou a base de conhecimento: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; adicionou um novo comentário à versão do documento: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; em: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; criou um novo conjunto de competências: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; renomeou o conjunto de competências: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Início de sessão suspeito na sua conta ${LetterLogoText}</value>
@@ -2059,5 +2071,8 @@ $TrulyYours</value>
   </data>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Ação necessária: O carregamento automático não está disponível para a sua ${LetterLogoText} Wallet</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sala encriptada</value>
   </data>
 </root>

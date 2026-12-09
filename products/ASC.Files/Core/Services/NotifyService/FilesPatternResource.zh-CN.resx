@@ -311,4 +311,10 @@ $__AuthorName 删除了 AI 代理：$RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} 通知。AI 代理已删除</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>私密文件夹</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>加密房间</value>
+  </data>
 </root>

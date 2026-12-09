@@ -312,4 +312,10 @@ $__AuthorName је обрисао ВИ агента: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} обавештење. ВИ агент обрисан</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Приватни фолдер</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Шифрована соба</value>
+  </data>
 </root>

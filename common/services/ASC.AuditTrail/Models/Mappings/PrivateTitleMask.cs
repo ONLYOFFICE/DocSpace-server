@@ -55,7 +55,27 @@ public static class PrivateTitleMask
         nameof(EventDescription<int>.FromParentTitle)
     ];
 
-    public static IList<string> Apply(IList<string> description, string neutralTitle)
+    // The parts of a description that hold user ids, user names, emails or group names, by the action of the event: the
+    // writers of the action put them at these places. A title of three or more characters would be cut out of them where
+    // it is a piece of one, so they are left whole; every other part still loses the titles. An action goes in only when
+    // its writers never leave a part before the title null: a null part is not stored, and the title would move into its
+    // place.
+    private static ReadOnlySpan<int> UserParts(int action)
+    {
+        return (MessageAction)action switch
+        {
+            MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomUpdateAccessForUser
+                or MessageAction.UserFileUpdated => [0],
+            MessageAction.RoomInviteResend => [0, 1],
+            MessageAction.RoomGroupAdded or MessageAction.RoomUpdateAccessForGroup => [0, 2],
+            MessageAction.RoomGroupRemove => [0, 1],
+            MessageAction.RoomChangeOwner => [0, 1, 2, 3],
+            MessageAction.FileKeysSet or MessageAction.RoomFileKeysRevoked => [1],
+            _ => []
+        };
+    }
+
+    public static IList<string> Apply(IList<string> description, string neutralTitle, int action)
     {
         var raw = description?.LastOrDefault();
 
@@ -91,11 +111,17 @@ public static class PrivateTitleMask
             }
         }
 
-        var result = description.Take(description.Count - 1)
-            .Select(part => part == null || pattern == null
+        var userParts = UserParts(action);
+        var result = new List<string>(description.Count);
+
+        for (var i = 0; i < description.Count - 1; i++)
+        {
+            var part = description[i];
+
+            result.Add(part == null || pattern == null || userParts.Contains(i)
                 ? part
-                : Regex.Replace(part, pattern, _ => neutralTitle, RegexOptions.None, _matchTimeout))
-            .ToList();
+                : Regex.Replace(part, pattern, _ => neutralTitle, RegexOptions.None, _matchTimeout));
+        }
 
         result.Add(info.ToJsonString());
 

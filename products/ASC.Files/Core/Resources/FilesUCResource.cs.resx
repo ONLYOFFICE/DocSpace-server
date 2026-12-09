@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>Formuláře</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Soukromé</value>
+  </data>
 </root>

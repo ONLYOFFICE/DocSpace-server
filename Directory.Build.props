@@ -1,6 +1,14 @@
 <Project>
   <PropertyGroup Condition="'$(SolutionName)' == 'ASC.Api.Documentation' OR '$(SolutionFileName)' == 'ASC.Api.Documentation.sln' OR '$(SolutionFileName)' == 'ASC.Api.Documentation.slnx' OR '$(GenerateApiDocs)' == 'true'">
     <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <!--
+      No reference assemblies while the OpenAPI documents are written. GenerateOpenApiDocuments runs only
+      when the service's own DLL changes (Inputs="$(TargetPath)" in the targets of
+      Microsoft.Extensions.ApiDescription.Server 11.0.0). With reference assemblies, an edit in a
+      library that leaves its public surface alone (a doc comment of a DTO in ASC.Files.Core, the body of a
+      Swagger filter in ASC.Api.Core) does not recompile the service, and the document is not written.
+    -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
   </PropertyGroup>
   <!--
     Static web assets are off for every project. No project here has a wwwroot folder, Razor views or components,

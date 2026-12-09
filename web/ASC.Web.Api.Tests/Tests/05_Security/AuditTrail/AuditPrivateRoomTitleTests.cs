@@ -35,7 +35,10 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.AuditTrail;
 
 /// <summary>
 /// The audit trail is read by administrators who may not be in a private room: it keeps the record of what happened
-/// there and names the room neutrally. Its members still read the real titles in the history of the room.
+/// there and names the room neutrally. Its members still read the real titles in the history of the room. Bug 85753:
+/// the neutral name was "Private room" after the room type had been renamed "Encrypted room"; it is now "Encrypted room".
+/// Bug 85837: a title of three or more characters was cut out of a member's name that held it; the parts of an event
+/// that hold user names are now left out of the mask.
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]
@@ -43,7 +46,7 @@ public class AuditPrivateRoomTitleTests(
     AspireAppFixture fixture)
     : AuditTrailTestBase(fixture)
 {
-    private const string NeutralTitle = "Private room";
+    private const string NeutralTitle = "Encrypted room";
 
     protected override bool NeedsLazyResources => true;
 
@@ -82,6 +85,7 @@ public class AuditPrivateRoomTitleTests(
     }
 
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task RoomCreated_KeepsTheRecordAndNamesTheRoomNeutrally()
     {
         var (creator, roomId, title) = await CreatePrivateRoomAsync();
@@ -92,7 +96,7 @@ public class AuditPrivateRoomTitleTests(
         var created = events.Find(e => Concerns(e, roomId));
         created.Should().NotBeNull("the record stays, only the title is hidden");
         created!.UserId.Should().Be(creator.Id);
-        created.Context.Should().Contain(NeutralTitle);
+        created.Context.Should().Be($"Rooms: {NeutralTitle}");
         ShouldNotName(events, title);
     }
 
@@ -164,6 +168,50 @@ public class AuditPrivateRoomTitleTests(
     }
 
     [Fact]
+    [Trait("Bug", "85837")]
+    public async Task MemberInvited_ShortTitleInsideTheName_KeepsTheName()
+    {
+        // The title is three letters from the middle of the member's first name, glued to letters on both sides.
+        const string firstName = "Marjorie";
+        const string title = "rjo";
+        var creator = await InviteContact(EmployeeType.RoomAdmin);
+        var member = await InviteContact(EmployeeType.User);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        // Only the user can change their own name: the same call made by the owner leaves it as it is.
+        await _peopleClient.Authenticate(member);
+        await _profilesApi.UpdateMemberAsync(member.Id.ToString(), new UpdateMemberRequestDto { FirstName = firstName }, cancellationToken);
+
+        await _filesClient.Authenticate(member);
+        await _privacyRoomApi.SetKeysAsync(
+            new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"),
+            cancellationToken);
+
+        await _filesClient.Authenticate(creator);
+        await _privacyRoomApi.SetKeysAsync(
+            new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"),
+            cancellationToken);
+        var roomId = (await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto(title: title, roomType: RoomType.CustomRoom, @private: true),
+            cancellationToken)).Response.Id;
+
+        await _roomsApi.SetRoomSecurityAsync(
+            roomId,
+            new RoomInvitationRequest(invitations: [new RoomInvitation(member.Id, DocSpace.API.SDK.Model.FileShare.Read)], notify: false),
+            cancellationToken);
+
+        await _webApiClient.Authenticate(Owner);
+        var events = await PollAuditEventsByFilterAsync(all => all.Exists(IsMemberAdded));
+
+        var added = events.Find(IsMemberAdded);
+        added.Should().NotBeNull("the invitation is on record");
+        added!.Action.Should().Contain(firstName, "the name of the member stays whole although the title is a part of it");
+
+        bool IsMemberAdded(AuditEventDto e) => Concerns(e, roomId) && e.Action?.StartsWith("Added user") == true;
+    }
+
+    [Fact]
+    [Trait("Bug", "85753")]
     public async Task RoomQuotaChanged_HidesTheRoomInTheList()
     {
         var (_, roomId, title) = await CreatePrivateRoomAsync();

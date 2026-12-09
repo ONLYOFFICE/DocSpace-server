@@ -37,6 +37,7 @@ import type {
   SourceMeta,
 } from "./storage/docspaceFilesApi.js";
 import type { ChatContextSnapshot } from "./storage/chatContextSnapshot.js";
+import type { PluginInstallScope } from "./storage/docspacePeopleApi.js";
 
 export type ForwardedHeaders = Record<string, string>;
 
@@ -68,9 +69,14 @@ export interface RequestContext {
   // DTO cannot change within one request, so the second reader joins the
   // first fetch (see `getFolderInfoOnce`).
   folderInfoCache?: Map<string, Promise<DocspaceFolderInfo | undefined>>;
-  // Whether the caller administers the portal, once a read of this request has said so (see
-  // `pluginAgentTools`). Unset until a read succeeds: a failed read is never remembered.
-  portalAdmin?: boolean;
+  // Whom the caller may install a plugin for, as the last read of this request found it, or
+  // "unknown" when that read failed (see `pluginAgentTools`): the tools are offered by it for the
+  // rest of the request, and a call of one reads it anew.
+  pluginScope?: PluginInstallScope | "unknown";
+  // The round is bound to an AI project (`applyAiProjectChatContext`). Its folder
+  // (`contextEntityId`) is then a context folder picked in the project or My documents, not a
+  // place the user has open, so a tool that works "where the user is" stays out of the round.
+  aiProjectRound?: boolean;
   // In-flight `GET /files/file/{id}` reads, keyed by file id — the file-side
   // twin of `folderInfoCache` (see `getFileInfoOnce`). Kept apart because
   // files and folders have independent id spaces.

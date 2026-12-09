@@ -189,4 +189,7 @@
   <data name="ModelDisabled" xml:space="preserve">
     <value>تم تعطيل النموذج بواسطة إعدادات مزودك.</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>النموذج المحدد غير متاح مع هذا المزوّد. اختر نموذجًا آخر أو مزوّدًا آخر</value>
+  </data>
 </root>

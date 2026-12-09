@@ -312,4 +312,10 @@ $Message</value>
   <data name="subject_YourTurnFormFilling" xml:space="preserve">
     <value>${LetterLogoText} 알림.</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>비공개 폴더</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>암호화된 방</value>
+  </data>
 </root>

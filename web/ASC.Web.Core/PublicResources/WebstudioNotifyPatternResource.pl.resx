@@ -118,16 +118,16 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="ActionAgentCreated" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; utworzył nowego asystenta: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; utworzył nowego agenta AI: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentRemoved" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; usunął asystenta: &lt;b&gt;{1}&lt;/b&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; usunął agenta AI: &lt;b&gt;{1}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentRenamed" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; zmienił nazwę asystenta: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; zmienił nazwę agenta AI: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="ActionAgentUpdateAccessForUser" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; otrzymał w asystencie następującą rolę: &lt;b&gt;{1}&lt;/b&gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; otrzymał w agencie AI następującą rolę: &lt;b&gt;{1}&lt;/b&gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
   </data>
   <data name="ActionFileCreated" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; utworzył(a) nowy dokument: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; w pokoju: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
@@ -157,7 +157,7 @@
     <value>&lt;b&gt;{0}&lt;/b&gt; uzyskał(a) rolę &lt;b&gt;{1}&lt;/b&gt; w pokoju: &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt;</value>
   </data>
   <data name="ActionUserAddedToAgent" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; został dodany do asystenta: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; został dodany do agenta AI: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
   </data>
   <data name="ActionUserAddedToRoom" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; został(a) dodany(na) do pokoju: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt;</value>
@@ -166,7 +166,7 @@
     <value>Nowy użytkownik został dodany: &lt;b&gt;{0} ({1})&lt;/b&gt; - &lt;b&gt;{2}&lt;/b&gt;</value>
   </data>
   <data name="ActionUserRemovedFromAgent" xml:space="preserve">
-    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; został usunięty z asystenta: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; został usunięty z agenta AI: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
   </data>
   <data name="ActionUserRemovedFromRoom" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; został(a) usunięta z pokoju: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
@@ -256,7 +256,7 @@
     <value>Kliknij tutaj, aby dołączyć do portalu</value>
   </data>
   <data name="ButtonJoinAgent" xml:space="preserve">
-    <value>Dołącz do asystenta</value>
+    <value>Dołącz do agenta AI</value>
   </data>
   <data name="ButtonJoinRoom" xml:space="preserve">
     <value>Dołącz do pokoju</value>
@@ -1240,7 +1240,7 @@ $activity
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; font-weight: 700; line-height: 19px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 24px; text-align: center;"&gt;Twój obecny plan cenowy to STARTUP. Jest całkowicie darmowy i obejmuje:&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Work Sans', Helvetica, Arial, Tahoma; Margin: 0; padding-left: 40px; padding-right: 40px; padding-top: 0px; padding-bottom: 44px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #ffffff; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; max-width: 600px; padding: 0; vertical-align: top; width: 100%;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" colspan="2" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 520px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Dokumenty, Pliki, Pokoje, Formularze, Asystenci AI&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;3 administratorów&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Do 12 pokoi&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Nieograniczona liczba użytkowników i gości&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;2 GB miejsca na dysku&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Work Sans', Helvetica, Arial, Tahoma; Margin: 0; padding-left: 40px; padding-right: 40px; padding-top: 0px; padding-bottom: 44px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #ffffff; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; max-width: 600px; padding: 0; vertical-align: top; width: 100%;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" colspan="2" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 520px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Dokumenty, Pliki, Pokoje, Formularze, Agenci AI&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;3 administratorów&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 16px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Do 12 pokoi&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-right: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;Nieograniczona liczba użytkowników i gości&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; Margin: 0; padding-bottom: 0px; padding-left: 12px;"&gt;&lt;table cellspacing="0" cellpadding="0" style="background-color: #f5f5f5; border-radius: 2px; border: 0 none; border-collapse: collapse; border-spacing: 0; empty-cells: show; height: 0px; Margin: 0 auto; width: 248px; padding: 0; vertical-align: top;"&gt;&lt;tbody&gt;&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 13px; font-weight: 600; line-height: 17px; Margin: 0; padding: 12px 8px; text-align: center;"&gt;2 GB miejsca na dysku&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; font-weight: 700; line-height: 19px; Margin: 0; padding: 0px 40px 24px; vertical-align: top; text-align: center;"&gt;Ciesz się nowym sposobem współpracy nad dokumentami!&lt;/td&gt;&lt;/tr&gt;
 
@@ -1264,7 +1264,7 @@ $TrulyYours</value>
 $TrulyYours</value>
   </data>
   <data name="pattern_saas_admin_ai_agents_v1" xml:space="preserve">
-    <value>&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.33em; letter-spacing: -0.02em; Margin: 0; padding: 32px 40px 32px; text-align: center;"&gt;Pracuj szybciej w ${LetterLogoText} z &lt;span style="color: #FF6F3D; white-space: nowrap;"&gt;Asystentami AI&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+    <value>&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.33em; letter-spacing: -0.02em; Margin: 0; padding: 32px 40px 32px; text-align: center;"&gt;Pracuj szybciej w ${LetterLogoText} z &lt;span style="color: #FF6F3D; white-space: nowrap;"&gt;Agentami AI&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 8px; text-align: center;"&gt;Witaj, $UserName!&lt;/td&gt;&lt;/tr&gt;
 
@@ -1276,7 +1276,7 @@ $TrulyYours</value>
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Naprawdę rozumie twoje pliki&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Sztuczna inteligencja ${LetterLogoText} nie czyta twoich dokumentów jak zwykłego tekstu. Rozumie ich strukturę, kontekst i to, jak wszystko się ze sobą łączy. Dlatego gdy o coś zapytasz, otrzymasz odpowiedzi, które naprawdę mają sens.&lt;br /&gt;&lt;br /&gt;Co więcej, otrzymujesz klikalne odniesienia do dokładnego miejsca w pliku. Zapytaj o coś i przejdź prosto do właściwego akapitu, tabeli lub komórki.&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Rutynę zostaw Asystentom AI&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Pomyśl o Asystentach AI jak o pomocnikach, którzy automatycznie wykonują za ciebie wieloetapowe zadania. Potrafią:&lt;br /&gt;&lt;br /&gt;• Przeprowadzić cały obieg dokumentu od początku do końca&lt;br /&gt;• Działać we wszystkich twoich aplikacjach ${LetterLogoText} i poza nimi&lt;br /&gt;• Łączyć się z twoimi ulubionymi narzędziami zewnętrznymi&lt;br /&gt;• Pobierać aktualne informacje dzięki wyszukiwaniu w internecie&lt;br /&gt;• Sięgać po wewnętrzną wiedzę twojego zespołu&lt;br /&gt;&lt;br /&gt;Ty skupiasz się na ważnych decyzjach, a resztą zajmują się asystenci.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Rutynę zostaw Agentom AI&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Pomyśl o Agentach AI jak o pomocnikach, którzy automatycznie wykonują za ciebie wieloetapowe zadania. Potrafią:&lt;br /&gt;&lt;br /&gt;• Przeprowadzić cały obieg dokumentu od początku do końca&lt;br /&gt;• Działać we wszystkich twoich aplikacjach ${LetterLogoText} i poza nimi&lt;br /&gt;• Łączyć się z twoimi ulubionymi narzędziami zewnętrznymi&lt;br /&gt;• Pobierać aktualne informacje dzięki wyszukiwaniu w internecie&lt;br /&gt;• Sięgać po wewnętrzną wiedzę twojego zespołu&lt;br /&gt;&lt;br /&gt;Ty skupiasz się na ważnych decyzjach, a resztą zajmują się agenci.&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;Razem z zespołem jest lepiej&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Praca zawsze idzie lepiej, gdy nie robisz jej sam. Zaproś współpracowników, ustaw uprawnienia dostępu w kilka kliknięć i udostępniaj pliki, pomysły oraz zadania w jednym miejscu. Współpraca pozostaje prosta i bezpieczna.&lt;/td&gt;&lt;/tr&gt;
 
@@ -1329,7 +1329,7 @@ $TrulyYours</value>
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;3. ${LetterLogoText} Formularze — zbieraj dane i wyciągaj z nich wnioski&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Twórz inteligentne formularze, zbieraj odpowiedzi i zamieniaj je w czytelne wnioski:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Automatycznie generowane formularze&lt;/b&gt; i gotowe szablony na szybki start.&lt;br /&gt;• &lt;b&gt;Zbieranie danych&lt;/b&gt; za pomocą łatwych do udostępnienia formularzy.&lt;br /&gt;• &lt;b&gt;Analiza danych i wnioski&lt;/b&gt; które pomogą ci zrozumieć każdą odpowiedź.&lt;/td&gt;&lt;/tr&gt;
 
-&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;4. ${LetterLogoText} Asystenci AI — twój pomocny asystent&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Pozwól sztucznej inteligencji zająć się rutyną, abyś mógł skupić się na tym, co najważniejsze:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Pisanie i generowanie treści z AI:&lt;/b&gt; redaguj i dopracowuj tekst w kilka sekund.&lt;br /&gt;• &lt;b&gt;Streszczanie:&lt;/b&gt; błyskawicznie wyciągaj najważniejsze punkty z długich dokumentów.&lt;br /&gt;• &lt;b&gt;Inteligentne wyszukiwanie treści:&lt;/b&gt; znajdź dokładnie to, czego szukasz.&lt;br /&gt;• &lt;b&gt;Współpraca zespołowa wspierana przez AI:&lt;/b&gt; pracujcie mądrzej, razem.&lt;br /&gt;• &lt;b&gt;Integracja z serwerem MCP:&lt;/b&gt; połącz się ze swoimi ulubionymi narzędziami.&lt;/td&gt;&lt;/tr&gt;
+&lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: left;"&gt;&lt;b style="font-size: 16px; line-height: 22px;"&gt;4. ${LetterLogoText} Agenci AI — twój pomocny asystent&lt;/b&gt;&lt;br /&gt;&lt;br /&gt;Pozwól sztucznej inteligencji zająć się rutyną, abyś mógł skupić się na tym, co najważniejsze:&lt;br /&gt;&lt;br /&gt;• &lt;b&gt;Pisanie i generowanie treści z AI:&lt;/b&gt; redaguj i dopracowuj tekst w kilka sekund.&lt;br /&gt;• &lt;b&gt;Streszczanie:&lt;/b&gt; błyskawicznie wyciągaj najważniejsze punkty z długich dokumentów.&lt;br /&gt;• &lt;b&gt;Inteligentne wyszukiwanie treści:&lt;/b&gt; znajdź dokładnie to, czego szukasz.&lt;br /&gt;• &lt;b&gt;Współpraca zespołowa wspierana przez AI:&lt;/b&gt; pracujcie mądrzej, razem.&lt;br /&gt;• &lt;b&gt;Integracja z serwerem MCP:&lt;/b&gt; połącz się ze swoimi ulubionymi narzędziami.&lt;/td&gt;&lt;/tr&gt;
 
 &lt;tr border="0" cellspacing="0" cellpadding="0"&gt;&lt;td class="fol" style="font-family: 'Open Sans', Helvetica, Arial, Tahoma, sans-serif; font-size: 14px; line-height: 21px; Margin: 0; padding-left: 40px; padding-right: 40px; padding-bottom: 32px; text-align: center;"&gt;Gotowy na odkrywanie? Otwórz swoje konto ${LetterLogoText} i wypróbuj każdą aplikację. Wystarczy kilka kliknięć, aby zobaczyć, o ile łatwiejsza może być twoja praca.&lt;/td&gt;&lt;/tr&gt;
 
@@ -1378,7 +1378,7 @@ $TrulyYours</value>
   <data name="pattern_saas_agent_invite" xml:space="preserve">
     <value>Witaj!
 
-Zaproszono Cię do dołączenia do asystenta pod adresem "${__VirtualRootPath}":"${__VirtualRootPath}". Zaakceptuj zaproszenie, klikając ten link:
+Zaproszono Cię do dołączenia do agenta AI pod adresem "${__VirtualRootPath}":"${__VirtualRootPath}". Zaakceptuj zaproszenie, klikając ten link:
 
 $OrangeButton
 
@@ -1389,7 +1389,7 @@ $TrulyYours</value>
   <data name="pattern_saas_agent_invite_existing_user" xml:space="preserve">
     <value>Witaj!
 
-Użytkownik $__AuthorName zaprosił Cię do asystenta "$Message":"$InviteLink" w "${__VirtualRootPath}":"${__VirtualRootPath}".
+Użytkownik $__AuthorName zaprosił Cię do agenta AI "$Message":"$InviteLink" w "${__VirtualRootPath}":"${__VirtualRootPath}".
 
 $OrangeButton
 
@@ -1854,7 +1854,7 @@ $TrulyYours</value>
     <value>Zyskaj więcej z ${LetterLogoText} dzięki przydatnym dodatkom</value>
   </data>
   <data name="subject_saas_admin_ai_agents_v1" xml:space="preserve">
-    <value>Pracuj szybciej w ${LetterLogoText} z Asystentami AI</value>
+    <value>Pracuj szybciej w ${LetterLogoText} z Agentami AI</value>
   </data>
   <data name="subject_saas_admin_configure_v1" xml:space="preserve">
     <value>Skonfiguruj swoje konto ${LetterLogoText}</value>
@@ -1875,7 +1875,7 @@ $TrulyYours</value>
     <value>Dołącz do ${LetterLogoText}</value>
   </data>
   <data name="subject_saas_agent_invite_existing_user" xml:space="preserve">
-    <value>Zaproszono Cię do asystenta ${LetterLogoText}</value>
+    <value>Zaproszono Cię do agenta AI ${LetterLogoText}</value>
   </data>
   <data name="subject_saas_docspace_invite" xml:space="preserve">
     <value>Dołącz do ${LetterLogoText}</value>
@@ -2022,8 +2022,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; przesłał(a) nowy dokument: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; w: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; utworzył nową bazę wiedzy: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; zmienił nazwę bazy wiedzy: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; dodał(a) nowy komentarz do wersji dokumentu: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; w: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; utworzył nowy zestaw umiejętności: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>Użytkownik &lt;b&gt;{0}&lt;/b&gt; zmienił nazwę zestawu umiejętności: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Podejrzane logowanie na konto ${LetterLogoText}</value>
@@ -2059,5 +2071,8 @@ $TrulyYours</value>
   </data>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Wymagane działanie: Automatyczne doładowanie nie jest dostępne dla Twojego ${LetterLogoText} Wallet</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Zaszyfrowany pokój</value>
   </data>
 </root>

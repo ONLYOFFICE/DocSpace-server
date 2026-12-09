@@ -216,7 +216,7 @@ public static class FileOperationsManager
             switch (item.ValueKind)
             {
                 case JsonValueKind.Number:
-                    resultInt.Add(item.GetInt32());
+                    resultInt.Add(ReadInt32Id(item));
                     break;
                 case JsonValueKind.String:
                     {
@@ -251,7 +251,7 @@ public static class FileOperationsManager
         {
             if (item.Id.ValueKind == JsonValueKind.Number)
             {
-                resultInt.Add(new FilesDownloadOperationItem<int>(item.Id.GetInt32(), item.Ext, item.Password));
+                resultInt.Add(new FilesDownloadOperationItem<int>(ReadInt32Id(item.Id), item.Ext, item.Password));
             }
             else if (item.Id.ValueKind == JsonValueKind.String)
             {
@@ -267,8 +267,13 @@ public static class FileOperationsManager
             }
             else if (item.Id.ValueKind == JsonValueKind.Object)
             {
-                var key = item.Id.GetProperty("key");
-                var val = item.Id.GetProperty("value").GetString();
+                // GetProperty threw a KeyNotFoundException - a 500 - for an object without "key" or "value".
+                if (!item.Id.TryGetProperty("key", out var key) || !item.Id.TryGetProperty("value", out var value))
+                {
+                    throw new ArgumentException($"An ID object must have \"key\" and \"value\": {item.Id.GetRawText()}");
+                }
+
+                var val = value.GetString();
                 var password = "";
                 if (item.Id.TryGetProperty("password", out var p))
                 {
@@ -277,7 +282,7 @@ public static class FileOperationsManager
 
                 if (key.ValueKind == JsonValueKind.Number)
                 {
-                    resultInt.Add(new FilesDownloadOperationItem<int>(key.GetInt32(), val, password));
+                    resultInt.Add(new FilesDownloadOperationItem<int>(ReadInt32Id(key), val, password));
                 }
                 else
                 {
@@ -287,6 +292,22 @@ public static class FileOperationsManager
         }
 
         return (resultInt, resultString);
+    }
+
+    /// <summary>
+    /// Reads an ID sent as a JSON number. GetInt32 threw a FormatException - a 500 - for a number that is not a
+    /// 32-bit integer (a fraction, an exponent, a value out of range), which can name no file, folder or room.
+    /// Used by the batch operations, copyas and file templates. Other readers of an ID as a JsonElement (the text to
+    /// .docx conversion, the AI tools, the product entry point) still call GetInt32.
+    /// </summary>
+    public static int ReadInt32Id(JsonElement id)
+    {
+        if (!id.TryGetInt32(out var value))
+        {
+            throw new ArgumentException($"Invalid ID: {id.GetRawText()}");
+        }
+
+        return value;
     }
 }
 
@@ -460,6 +481,15 @@ public class FileDownloadOperationsManager(
             throw new AuthenticationException();
         }
 
+        // the target format becomes part of the file name, and for a single file the name becomes the storage path
+        // of the result (bug 85075): only a bare extension is accepted, never a path. The check reads the items as
+        // GetIds returns them, because an id sent as an object carries its own `value` there
+        var (fileIntIds, fileStringIds) = FileOperationsManager.GetIds(files);
+        if (fileIntIds.Any(f => !FileUtility.IsAllowedTargetFormat(f.Ext)) || fileStringIds.Any(f => !FileUtility.IsAllowedTargetFormat(f.Ext)))
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_NotSupportedFormat, "fileConvertIds");
+        }
+
         await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(await GetUserIdAsync(), FileOperationType.Download, FilesCommonResource.ErrorMessage_ManyDownloads);
         if ((folders == null || folders.Count == 0) && (files == null || files.Count == 0))
         {
@@ -471,7 +501,6 @@ public class FileDownloadOperationsManager(
         var sessionSnapshot = await _externalShare.TakeSessionSnapshotAsync();
 
         var (folderIntIds, folderStringIds) = FileOperationsManager.GetIds(folders);
-        var (fileIntIds, fileStringIds) = FileOperationsManager.GetIds(files);
         if (folderIntIds.Count == 0 && folderStringIds.Count == 0 && fileIntIds.Count == 0 && fileStringIds.Count == 0)
         {
             return null;

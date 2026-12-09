@@ -49,7 +49,11 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
     protected readonly IServiceProvider _serviceProvider = serviceProvider;
     protected internal string Name => _serviceProvider.GetService<IProviderInfo<TFile, TFolder, TItem>>().Selector.Name;
     protected internal string Id => _serviceProvider.GetService<IProviderInfo<TFile, TFolder, TItem>>().Selector.Id;
-    public Regex Selector => field ??= new Regex(@"^" + Id + @"-(?'id'\d+)(-(?'path'.*)){0,1}$", RegexOptions.Singleline | RegexOptions.Compiled);
+    private string SelectorId => field ??= Id;
+
+    protected Match MatchId(string id) => Selectors.MatchProviderId(SelectorId, id);
+
+    private const string ProviderNotFoundMessage = "Provider id not found or you have no access";
 
     private ConcurrentDictionary<string, BaseProviderInfo<TFile, TFolder, TItem>> Providers { get; } = new();
 
@@ -64,7 +68,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
 
             id = HttpUtility.UrlDecode(id);
 
-            var match = Selector.Match(id);
+            var match = MatchId(id);
             if (match.Success)
             {
                 return match.Groups["path"].Value.Replace('|', '/');
@@ -82,7 +86,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
     {
         if (id != null)
         {
-            var match = Selector.Match(id);
+            var match = MatchId(id);
             if (match.Success)
             {
                 return match.Groups["id"].Value;
@@ -94,7 +98,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
 
     public virtual bool IsMatch(string id)
     {
-        return id != null && Selector.IsMatch(id);
+        return Selectors.IsProviderId(SelectorId, id);
     }
 
     public virtual IFileDao<string> GetFileDao(string id)
@@ -133,13 +137,21 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
             return info;
         }
 
-        var match = Selector.Match(objectId);
+        var match = MatchId(objectId);
         if (!match.Success)
         {
             throw new ArgumentException($"Id is not {Name} id");
         }
 
-        var providerInfo = GetProviderInfo(Convert.ToInt32(match.Groups["id"].Value));
+        // The account number is the id of a provider row, an int. The selector's \d+ also matches a
+        // number beyond the int range, which Convert.ToInt32 answered with an OverflowException - a 500.
+        // No provider can carry such an id, so it is answered like any other id that names no provider.
+        if (!int.TryParse(match.Groups["id"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var linkId))
+        {
+            throw new ProviderInfoArgumentException(ProviderNotFoundMessage);
+        }
+
+        var providerInfo = GetProviderInfo(linkId);
 
         info = new BaseProviderInfo<TFile, TFolder, TItem>
         {
@@ -184,7 +196,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
             // and so does not match the older clause. Callers depend on this translation - the backup
             // cleaner treats ProviderInfoArgumentException as "provider is gone" and drops records
             // older than six months on the strength of it, and would otherwise keep them forever.
-            throw new ProviderInfoArgumentException("Provider id not found or you have no access");
+            throw new ProviderInfoArgumentException(ProviderNotFoundMessage);
         }
     }
 

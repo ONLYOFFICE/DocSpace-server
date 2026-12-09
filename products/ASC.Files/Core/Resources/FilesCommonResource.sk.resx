@@ -414,6 +414,9 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Chyba pri spustení editácie súboru</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Galéria šablón je dočasne nedostupná. Skúste to znova neskôr.</value>
+  </data>
   <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
     <value>V pripojenom úložisku tretej strany nie je dostatok voľného miesta. Uvoľnite v ňom miesto a skúste to znova.</value>
   </data>
@@ -617,7 +620,7 @@
     <value>Úložisko nemožno odpojiť, kým ho miestnosť používa. Namiesto toho miestnosť odstráňte</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Táto akcia je dostupná iba v súkromnej miestnosti</value>
+    <value>Táto akcia je dostupná iba v šifrovanej miestnosti</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Hľadať v metadátach súboru</value>
@@ -648,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Názov zručnosti musí mať 1 až 64 znakov, môže obsahovať iba malé písmená, číslice a jednotlivé pomlčky a nesmie začínať ani končiť pomlčkou</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Server dokumentov pripojený k tomuto portálu nemôže pracovať so šifrovanými súbormi</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Šifrovanú miestnosť nie je možné vytvoriť v úložisku tretej strany</value>
   </data>
 </root>

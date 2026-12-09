@@ -63,7 +63,12 @@ public class BackupService(
     private const string BackupFileName = "backup";
     private const int BackupCustomerSessionDuration = 86400; // 60 * 60 * 24;
 
-    public async Task<string> StartBackupAsync(BackupStorageType storageType, Dictionary<string, string> storageParams, string serverBaseUri, bool dump, bool enqueueTask = true, string taskId = null, int billingSessionId = 0, DateTime billingSessionExpire = default, IDictionary<string, string> headers = null)
+    /// <summary>
+    /// The refusal of a backup to the server's local disk on a portal that is not a standalone installation.
+    /// </summary>
+    public const string LocalStorageStandaloneOnly = "backup can not use local storage on a portal that is not a standalone installation";
+
+    public async Task<string> StartBackupAsync(BackupStorageType storageType, Dictionary<string, string> storageParams, string serverBaseUri, bool dump, bool enqueueTask = true, string taskId = null, long billingSessionId = 0, DateTime billingSessionExpire = default, IDictionary<string, string> headers = null)
     {
         await DemandPermissionsBackupAsync();
 
@@ -85,17 +90,19 @@ public class BackupService(
 
         switch (storageType)
         {
+            // A missing key was a KeyNotFoundException and local storage on a portal a plain exception, each a 500. Both
+            // are the caller's request: 400, as for a dump on a portal and for the same keys of a schedule below.
             case BackupStorageType.ThridpartyDocuments:
             case BackupStorageType.Documents:
-                backupRequest.StorageBasePath = storageParams["folderId"];
+                backupRequest.StorageBasePath = storageParams.GetValueOrDefault("folderId") ?? throw new ArgumentException("storageParams must contain folderId");
                 break;
             case BackupStorageType.Local:
                 if (!coreBaseSettings.Standalone)
                 {
-                    throw new Exception("Access denied");
+                    throw new ArgumentException(LocalStorageStandaloneOnly);
                 }
 
-                backupRequest.StorageBasePath = storageParams["filePath"];
+                backupRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException("storageParams must contain filePath");
                 break;
         }
 
@@ -408,9 +415,10 @@ public class BackupService(
                 scheduleRequest.StorageBasePath = storageParams.GetValueOrDefault("folderId") ?? throw new ArgumentException("storageParams must contain folderId");
                 break;
             case BackupStorageType.Local:
+                // A plain exception, a 500, before; refused as the caller's request (400), as a dump on a portal is.
                 if (!coreBaseSettings.Standalone)
                 {
-                    throw new Exception("Access denied");
+                    throw new ArgumentException(LocalStorageStandaloneOnly);
                 }
 
                 scheduleRequest.StorageBasePath = storageParams.GetValueOrDefault("filePath") ?? throw new ArgumentException("storageParams must contain filePath");
@@ -462,7 +470,12 @@ public class BackupService(
             : await InnerGetScheduleAsync(tenantManager.GetCurrentTenantId(), dump);
     }
 
-    public async Task<Session> OpenCustomerSessionForBackupAsync(int tenantId)
+    /// <summary>
+    /// Opens the paid session of one backup. <paramref name="customerParticipantName"/> is the user the backup is
+    /// charged to when the session completes, null for a scheduled backup. It is sent with the opening request, so
+    /// that the accounting service can refuse the session by that user's spending limits.
+    /// </summary>
+    public async Task<Session> OpenCustomerSessionForBackupAsync(int tenantId, string customerParticipantName)
     {
         if (!tariffService.IsConfigured())
         {
@@ -478,12 +491,12 @@ public class BackupService(
         var serviceName = await GetBackupServiceName();
         var externalRef = Guid.NewGuid().ToString();
 
-        var result = await tariffService.OpenCustomerSessionAsync(tenantId, serviceName, externalRef, 1, BackupCustomerSessionDuration);
+        var result = await tariffService.OpenCustomerSessionAsync(tenantId, serviceName, externalRef, 1, BackupCustomerSessionDuration, customerParticipantName);
 
         return result;
     }
 
-    public async Task<bool> CloseCustomerSessionForBackupAsync(int tenantId, int sessionId)
+    public async Task<bool> CloseCustomerSessionForBackupAsync(int tenantId, long sessionId)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {
@@ -501,7 +514,7 @@ public class BackupService(
         return result;
     }
 
-    public async Task<Session> ExtendCustomerSessionForBackupAsync(int tenantId, int sessionId)
+    public async Task<Session> ExtendCustomerSessionForBackupAsync(int tenantId, long sessionId)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {
@@ -519,7 +532,7 @@ public class BackupService(
         return result;
     }
 
-    public async Task<bool> CompleteCustomerSessionForBackupAsync(int tenantId, int sessionId, string customerParticipantName, Dictionary<string, string> metadata = null)
+    public async Task<bool> CompleteCustomerSessionForBackupAsync(int tenantId, long sessionId, string customerParticipantName, Dictionary<string, string> metadata = null)
     {
         if (sessionId <= 0 || !tariffService.IsConfigured())
         {

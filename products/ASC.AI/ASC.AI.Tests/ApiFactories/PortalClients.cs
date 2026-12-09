@@ -66,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.AI.EditorToolsApi AiEditorToolsApi { get; }
     public DocSpace.API.SDK.Api.AI.VectorizationApi AiVectorizationApi { get; }
     public DocSpace.API.SDK.Api.AI.WebSearchApi AiWebSearchApi { get; }
+    public DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi AiOpenAiPassthroughApi { get; }
 
     // Files service
     public FilesApi FilesApi { get; }
@@ -95,6 +96,9 @@ public sealed class PortalClients : PortalClientsBase
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
 
+    // Web.Api: whether the developer tools are limited to admins
+    public DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi { get; }
+
     public PortalClients(PortalContext context) : base(context)
     {
         AiHttpClient = CreateClient(ResourceNames.Ai);
@@ -120,6 +124,7 @@ public sealed class PortalClients : PortalClientsBase
         AiEditorToolsApi = new DocSpace.API.SDK.Api.AI.EditorToolsApi(AiChatHttpClient, aiChatConfig);
         AiVectorizationApi = new DocSpace.API.SDK.Api.AI.VectorizationApi(AiChatHttpClient, aiChatConfig);
         AiWebSearchApi = new DocSpace.API.SDK.Api.AI.WebSearchApi(AiChatHttpClient, aiChatConfig);
+        AiOpenAiPassthroughApi = new DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi(AiChatHttpClient, aiChatConfig);
 
         var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
@@ -144,5 +149,6 @@ public sealed class PortalClients : PortalClientsBase
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
+        AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }
 }

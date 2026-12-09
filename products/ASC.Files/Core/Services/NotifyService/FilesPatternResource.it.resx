@@ -312,4 +312,10 @@ $__AuthorName ha eliminato l'agente IA: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>Notifica di ${LetterLogoText}. Agente IA eliminato</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Cartella privata</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Stanza crittografata</value>
+  </data>
 </root>

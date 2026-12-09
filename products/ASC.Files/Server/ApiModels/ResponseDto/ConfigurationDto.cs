@@ -604,7 +604,8 @@ public class ConfigurationConverter<T>(
 
         if (source.EditorType == EditorType.Embedded)
         {
-            var shareParam = file.ShareRecord != null
+            // only a link is passed on as a share key: a member's or a group's record is not a link to hand out
+            var shareParam = file.ShareRecord is { IsShareKeyLink: true }
                 ? $"&{FilesLinkUtility.ShareKey}={await externalShare.CreateShareKeyAsync(file.ShareRecord.Subject)}"
                 : "";
 
@@ -708,7 +709,7 @@ public class CustomizationConfigConverter<T>(
             Review = source.GetReview(configuration.EditorConfig.ModeWrite),
             SubmitForm = await source.GetSubmitForm(file),
             Anonymous = anonymousConfigConverter.Convert(configuration),
-            Ai = await source.GetAIConfigAsync()
+            Ai = await source.GetAIConfigAsync(file)
         };
 
         return result;

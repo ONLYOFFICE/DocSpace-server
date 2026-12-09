@@ -21,7 +21,8 @@ the differences and the suspected defects are in `verification.md` next to this 
 `displayRecent`, `displayFileExtension`, `storeOriginal`, `changeDeleteConfirm`, `hideConfirmCancelOperation`,
 `hideConfirmRoomLifetime`, `keepNewFileName` and `setOpenEditorInSameTab` SHALL store the request's `set` for the
 calling account alone and answer with the resulting boolean. Every role down to a guest MAY change its own value;
-an anonymous or terminated caller gets 401.
+an anonymous or terminated caller gets 401. A change of `keepNewFileName` or `displayFileExtension` SHALL be
+listed in the audit trail.
 
 #### Scenario: Value set and read back
 
@@ -47,12 +48,57 @@ an anonymous or terminated caller gets 401.
 
 `showQuickActions` and `setOrganizeRoomsGrouping` (`PUT files/showquickactions`, `PUT files/settings/organizegrouping`)
 SHALL store `set` for the calling account and answer with a boolean, for every authenticated role. The portal only
-records the preference: `getRoomsFolder` returns the same rooms whichever way the grouping is set.
+records the preference: `getRoomsFolder` returns the same rooms whichever way the grouping is set. A change of
+`showQuickActions` SHALL be listed in the audit trail.
 
 #### Scenario: Grouping off
 
 - **WHEN** an account calls `setOrganizeRoomsGrouping` with `set` false
 - **THEN** the answer is false and the room groups and their rooms are unchanged
+
+### Requirement: Deep link handling mode of the account
+
+`setDeepLinkHandlingMode` (`PUT files/deepLinkHandlingMode`) SHALL store `handlingMode` for the calling account, any
+authenticated role, and answer it. `getFilesSettings` SHALL report it as `deepLinkHandlingMode`, `ProvideChoice` if never
+chosen. A missing or undefined `handlingMode` SHALL get 400; a save the store refuses, 500 with no audit record or
+event, the old mode still read and a repeat trying again. The value is not combined with the portal mode of
+`getDeepLinkSettings`.
+
+#### Scenario: Back to asking each time
+
+- **WHEN** an account that stored `App` calls the operation with `ProvideChoice`
+- **THEN** the answer is `ProvideChoice` and `getFilesSettings` reports `ProvideChoice`
+
+#### Scenario: Without the mode
+
+- **WHEN** an account that stored `App` calls the operation with the JSON body `{}`
+- **THEN** the answer is 400 and `getFilesSettings` still reports `App`
+
+#### Scenario: An undefined mode
+
+- **WHEN** an account that stored `Web` calls the operation with `handlingMode` 3 or -1
+- **THEN** the answer is 400 and `getFilesSettings` still reports `Web`
+
+#### Scenario: The store refuses the save
+
+- **WHEN** an account that stored `Web` calls the operation with `App` and the settings store refuses the save
+- **THEN** the answer is 500, `getFilesSettings` still reports `Web`, and the same call repeated tries the save again
+
+### Requirement: Deep link handling mode change is announced to the account
+
+A changed deep link handling mode SHALL be announced with `s:change-deep-link-handling-mode`, which carries no mode,
+to the account's own connections only. A call that changes nothing SHALL announce nothing. The announcement SHALL be best-effort: when it
+cannot be sent, the mode stays stored and audited and the call still answers it.
+
+#### Scenario: Another device of the same account
+
+- **WHEN** an account changes the mode while another of its connections is open
+- **THEN** that connection gets `s:change-deep-link-handling-mode` without a payload, and no other account gets it
+
+#### Scenario: The announcement cannot be sent
+
+- **WHEN** an account changes the mode and the announcement fails (the socket queue or the tariff read behind it)
+- **THEN** the call answers the new mode, `getFilesSettings` reports it, and the failure is logged as a warning
 
 ### Requirement: Conversion prompt can only be hidden
 
@@ -176,7 +222,7 @@ permission.
 #### Scenario: Verification fails
 
 - **WHEN** the Document Server fails the verification
-- **THEN** the previous settings are restored and the answer is 500
+- **THEN** the previous settings are restored and the answer is 502
 
 ### Requirement: Default templates are read with the settings permission
 
@@ -476,12 +522,19 @@ clear this state.
 ### Requirement: Setting an external link of a file
 
 `setFileExternalLink` SHALL create the link when `linkId` is unused or empty, including with exactly the given id,
-rewrite it when `linkId` exists, and revoke it when `access` is None. It requires the right to share the file.
+rewrite it when `linkId` exists, and revoke it when `access` is None. It requires the right to share the file. An
+`expirationDate` in the past SHALL leave the stored date of the link unchanged: a new link gets none, and an expired link
+stays expired.
 
 #### Scenario: Created
 
 - **WHEN** a file's owner of any non-guest role sends `access` Read with `title`, `denyDownload`, `internal`, a future `expirationDate` or a `password`
 - **THEN** the answer reflects those values
+
+#### Scenario: Expired link sent back with its date
+
+- **WHEN** the owner sends an expired link back with the past `expirationDate` it reads
+- **THEN** the answer is 200, and the link keeps that date and stays expired
 
 #### Scenario: Access not available for links
 
@@ -496,7 +549,8 @@ rewrite it when `linkId` exists, and revoke it when `access` is None. It require
 ### Requirement: Setting an external link of a folder or room
 
 `setFolderPrimaryExternalLink` SHALL create, rewrite or revoke a link as `linkId` and `access` say, keeping the id when
-it rewrites. An `expirationDate` in the past SHALL be ignored. Revoking SHALL answer 200 with no `response`.
+it rewrites. An `expirationDate` in the past SHALL leave the stored date of the link unchanged: a link without a date
+keeps none, and an expired link stays expired. Revoking SHALL answer 200 with no `response`.
 
 #### Scenario: Fields updated
 
@@ -505,8 +559,13 @@ it rewrites. An `expirationDate` in the past SHALL be ignored. Revoking SHALL an
 
 #### Scenario: Past expiration
 
-- **WHEN** `expirationDate` lies in the past
+- **WHEN** `expirationDate` lies in the past for a link without an expiration date
 - **THEN** the link has no expiration date and `isExpired` is false
+
+#### Scenario: Expired link sent back with its date
+
+- **WHEN** a room manager sends an expired link back with the past `expirationDate` it reads
+- **THEN** the link keeps that date and stays expired
 
 #### Scenario: Refused requests
 
@@ -696,3 +755,20 @@ data and a `status`. A wrong password SHALL be reported in `status`, not as an H
 
 - **WHEN** the attempt limit for the link and calling address is reached
 - **THEN** the answer is 403 until the block expires
+
+### Requirement: Links of an item of a private room
+
+On an item of a private room, `setFileExternalLink`, `setFolderPrimaryExternalLink`, `createFilePrimaryExternalLink` and
+`createFolderPrimaryExternalLink` SHALL follow the `private-rooms` requirements of its links instead of the requirements
+on setting and reading external links above. The room owner and room managers set and revoke them.
+
+#### Scenario: Primary link of a file of a private room
+
+- **WHEN** the room owner calls `createFilePrimaryExternalLink` on an encrypted file of a private room with the key
+  material of the link
+- **THEN** the answer is 200 with a primary link of Read access, and the file has that one link
+
+#### Scenario: Revocation by a content creator
+
+- **WHEN** a content creator of a private room revokes a link of a file there with `setFileExternalLink`
+- **THEN** the answer is 403 and the link stays, while the room owner's revocation of the same link removes it

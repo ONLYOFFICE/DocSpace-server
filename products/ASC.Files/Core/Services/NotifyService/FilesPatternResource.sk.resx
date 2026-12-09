@@ -312,4 +312,10 @@ $Message</value>
   <data name="subject_YourTurnFormFilling" xml:space="preserve">
     <value>Oznámenie ${LetterLogoText}.</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Súkromný priečinok</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Šifrovaná miestnosť</value>
+  </data>
 </root>

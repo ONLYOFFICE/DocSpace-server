@@ -41,6 +41,7 @@ public static class HostBuilderExtension
         hostBuilder.UseWindowsService();
         hostBuilder.UseServiceProviderFactory(new AutofacServiceProviderFactory());
         hostBuilder.UseNLog(new NLogAspNetCoreOptions { ReplaceLoggerFactory = true });
+        hostBuilder.ConfigureServices(services => BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(services));
 
         return hostBuilder;
     }

@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -111,7 +111,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     }
 
     public async Task<string> GetPaymentUrlAsync(string portalId, IEnumerable<string> products,
-        string affiliateId = null, string partnerId = null, string campaign = null, string currency = null,
+        string affiliateId = null, string campaign = null, string currency = null,
         string language = null, string customerEmail = null, string quantity = null, string backUrl = null,
         string successUrl = null)
     {
@@ -123,7 +123,6 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             ProductId = Multi(products?.Distinct()),
             PaymentSystemId = [StripePaymentSystemId.ToString()],
             AffiliateId = Optional(affiliateId),
-            PartnerId = Optional(partnerId),
             Campaign = Optional(campaign),
             Currency = Optional(currency),
             Language = Optional(language),
@@ -237,8 +236,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         return await billingApi.CalculateSubscriptionAsync(requestDto);
     }
 
-    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(string partnerId,
-        bool wallet, List<string> productIds)
+    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet,
+        List<string> productIds)
     {
         ArgumentNullException.ThrowIfNull(productIds);
 
@@ -249,8 +248,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         var requestDto = new GetProductsPricesRequestDto
         {
             ProductId = Multi(productIds),
-            PaymentSystemId = [paymentSystemId.ToString()],
-            PartnerId = Optional(partnerId)
+            PaymentSystemId = [paymentSystemId.ToString()]
         };
 
         var prices = await billingApi.GetProductsPricesAsync(requestDto);
@@ -294,7 +292,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     /// </summary>
     /// <param name="portalId">The portal the code is redeemed for.</param>
     /// <param name="promoCode">The promo code as the user entered it.</param>
-    /// <param name="initiator">The e-mail of the user who redeems the code, kept in the billing audit.</param>
+    /// <param name="initiator">The id of the user who redeems the code.</param>
     public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator)
     {
         EnsureConfigured();
@@ -458,7 +456,6 @@ public class GetPaymentUrlRequestDto : BillingPortalRequestDto
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
     public List<string> AffiliateId { get; set; }
-    public List<string> PartnerId { get; set; }
 
     /// <summary>The marketing campaign identifier. The billing service expects the lowercase <c>campaign</c> key.</summary>
     [JsonPropertyName("campaign")]
@@ -494,7 +491,7 @@ public class PromoCodeRequestDto : BillingPortalRequestDto
     /// <summary>The promo code as the user entered it, without surrounding spaces.</summary>
     public List<string> Code { get; set; }
 
-    /// <summary>The e-mail of the user who redeems the code, kept in the billing audit.</summary>
+    /// <summary>The id of the user who redeems the code.</summary>
     public List<string> Initiator { get; set; }
 }
 
@@ -548,7 +545,6 @@ public class GetProductsPricesRequestDto
 {
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
-    public List<string> PartnerId { get; set; }
 }
 
 public static class BillingHttpClientExtension
@@ -674,9 +670,12 @@ public static class BillingHttpClientExtension
             return new BillingPromoCodeException(reason);
         }
 
+        // Callers take "cannot find" as an answer (no customer, no payments, no invoice). Billing gives it with 200 OK;
+        // a 4xx is still billing's answer about the request, but under a 5xx, a timeout (408) or a rate limit (429) the
+        // outcome is unknown, so the same body is an ordinary billing failure there.
         if (content.StartsWith(ErrorMarker, StringComparison.OrdinalIgnoreCase))
         {
-            return content.Contains(NotFoundMarker)
+            return IsAnswerStatus(response.StatusCode) && content.Contains(NotFoundMarker)
                 ? new BillingNotFoundException(content)
                 : new BillingException(content);
         }
@@ -687,6 +686,12 @@ public static class BillingHttpClientExtension
         }
 
         return null;
+    }
+
+    // Whether a status carries billing's answer about the request rather than an unknown outcome.
+    internal static bool IsAnswerStatus(HttpStatusCode status)
+    {
+        return (int)status < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
     }
 
     // A refused promo code is answered as {"Message":"error: promo_not_found"}, possibly with the reason in "Code" as well.

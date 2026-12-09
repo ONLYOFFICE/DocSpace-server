@@ -208,15 +208,15 @@ public class PortalController(
     }
 
     /// <remarks>
-    /// Creates the invitation link of the portal for one role and returns it with the URL to share. If inviting
-    /// members is turned off in `GET api/2.0/settings/invitationsettings`, the call returns 403. The portal owner can
-    /// create a link for any role. A DocSpace admin can create the `RoomAdmin` and `User` links, and a room admin
-    /// only the `User` link. Other callers get 403. The call changes data. A role has at most one link, so a repeated
-    /// call returns 400. To change an existing link, use `PUT api/2.0/portal/users/invitationlink`. Without
-    /// `expiration`, the link never expires. Without `maxUseCount`, it has no use limit. The answer has the `id` that
-    /// the update and delete calls need. The call returns 400 for another role, an `expiration` in the past, or a
-    /// `maxUseCount` out of range. For a `RoomAdmin` or `DocSpaceAdmin` link, it returns 402 if the payment is
-    /// overdue or no paid seat is free.
+    /// Creates the invitation link of the portal for one role and returns it with the URL to share. If inviting members
+    /// is turned off in `GET api/2.0/settings/invitationsettings`, the call returns 403. The portal owner can create a
+    /// link for any role. A DocSpace admin can create the `RoomAdmin` and `User` links, and a room admin only the
+    /// `User` link. Other callers get 403. The call changes data. A role has at most one link, so a repeated call
+    /// returns 400. To change an existing link, use `PUT api/2.0/portal/users/invitationlink`. Without `expiration`,
+    /// the link never expires. Without `maxUseCount`, it has no use limit. The answer has the `id` that the update and
+    /// delete calls need. The call returns 400 for another role, an `expiration` in the past, or a `maxUseCount` out of
+    /// range. For a `RoomAdmin` or `DocSpaceAdmin` link, it returns 402 if no paid seat is free. It also returns 402
+    /// for such a link if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows.
     /// </remarks>
     /// <summary>
     /// Create an invitation link
@@ -225,7 +225,7 @@ public class PortalController(
     [Tags("Portal / Users")]
     [SwaggerResponse(200, "The invitation link as it was created, with the `id` to address it later and the `url` to share", typeof(InvitationLinkDto))]
     [SwaggerResponse(400, "The request body cannot be read, the role is not `DocSpaceAdmin`, `RoomAdmin` or `User`, the use limit is outside 1-1000, the deadline is in the past, or the role already has a link")]
-    [SwaggerResponse(402, "The link is for a paying role, and the portal payment is overdue or the portal quota has no free paid seat left")]
+    [SwaggerResponse(402, "The link is for a paying role, and the portal quota has no free paid seat left or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "Inviting members is disabled for the portal, the caller has no right to add users of that role, or a non-owner asks for the DocSpace administrator link")]
     [HttpPost("users/invitationlink")]
     public async Task<InvitationLinkDto> CreateInvitationLink(InvitationLinkCreateRequestDto inDto)
@@ -286,9 +286,10 @@ public class PortalController(
     /// members is turned off in `GET api/2.0/settings/invitationsettings`, the call returns 403. The portal owner can
     /// read every link. A DocSpace admin can read the `RoomAdmin` and `User` links, and a room admin only the `User`
     /// link. Other callers get 403. The call is read-only. If the role has no link yet, the call returns 200 with no
-    /// link. To create one, use `POST api/2.0/portal/users/invitationlink`. The call returns 400 for a role other
-    /// than `DocSpaceAdmin`, `RoomAdmin`, or `User`. For a `RoomAdmin` or `DocSpaceAdmin` link, it returns 402 if the
-    /// payment is overdue or no paid seat is free. It returns 402 even when the role has no link.
+    /// link. To create one, use `POST api/2.0/portal/users/invitationlink`. The call returns 400 for a role other than
+    /// `DocSpaceAdmin`, `RoomAdmin`, or `User`. For a `RoomAdmin` or `DocSpaceAdmin` link, it returns 402 if no paid
+    /// seat is free. It also returns 402 for such a link if the tariff is restricted, as `restricted` of
+    /// `GET api/2.0/portal/tariff` shows. It returns 402 even when the role has no link.
     /// </remarks>
     /// <summary>
     /// Get an invitation link by role
@@ -297,7 +298,7 @@ public class PortalController(
     [Tags("Portal / Users")]
     [SwaggerResponse(200, "The invitation link of that role, or an empty body when the portal has no link for it", typeof(InvitationLinkDto))]
     [SwaggerResponse(400, "The role is not `DocSpaceAdmin`, `RoomAdmin` or `User`")]
-    [SwaggerResponse(402, "The role is a paying one, and the portal payment is overdue or the portal quota has no free paid seat left, whether or not the role has a link")]
+    [SwaggerResponse(402, "The role is a paying one, and the portal quota has no free paid seat left or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, whether or not the role has a link")]
     [SwaggerResponse(403, "Inviting members is disabled for the portal, the caller has no right to add users of that role, or a non-owner asks for the DocSpace administrator link")]
     [HttpGet("users/invitationlink/{employeeType}")]
     public async Task<InvitationLinkDto> GetInvitationLinkByEmployeeType(InvitationLinkRequestDto inDto)
@@ -544,11 +545,14 @@ public class PortalController(
 
     /// <remarks>
     /// Returns the tariff of the portal, with its state, the end of the current period, and its quotas. Any signed-in
-    /// user can call it, including a guest. Every caller gets `state`. A room admin or a DocSpace admin also gets
-    /// `dueDate` and `delayDueDate`. Only a caller with the EditPortalSettings permission gets the other fields. The
-    /// portal owner and DocSpace admins have this permission. The call is read-only and also works while the portal
-    /// is unpaid. With `refresh` set to `true`, the call reads the tariff from the billing system instead of the
-    /// cache. To see what the next period costs, use `GET api/2.0/portal/tariff/upcoming`.
+    /// user can call it, including a guest. Every caller gets `state` and `restricted`. A room admin or a DocSpace
+    /// admin also gets `dueDate` and `delayDueDate`. Only a caller with the EditPortalSettings permission gets the
+    /// other fields. The portal owner and DocSpace admins have this permission. The call is read-only and also works
+    /// while the portal is unpaid. With `refresh` set to `true`, the call reads the tariff from billing, not from the
+    /// cache. If the tariff is in the grace period, the call also reads the billing customer again. Without
+    /// `refresh`, `restricted` follows the billing customer as the portal last read it. The portal reads the customer
+    /// again after its 10-minute cache, when a call needs it. Until then, a change of the payment method does not
+    /// show. To see what the next period costs, use `GET api/2.0/portal/tariff/upcoming`.
     /// </remarks>
     /// <summary>
     /// Get the portal tariff
@@ -565,7 +569,8 @@ public class PortalController(
 
         var result = new TariffDto
         {
-            State = source.State
+            State = source.State,
+            Restricted = source.IsRestricted
         };
 
         var currentUserType = await userManager.GetUserTypeAsync(securityContext.CurrentAccount.ID);
@@ -957,7 +962,7 @@ public class PortalController(
     /// working. The first link signs `PUT api/2.0/portal/suspend`, and the second signs `PUT api/2.0/portal/continue`.
     /// By default, the first link works for 7 days, and the second never expires. To delete the portal instead, use
     /// `POST api/2.0/portal/delete`. On a server installation, you cannot deactivate the last space. Spaces with
-    /// limited access do not count.
+    /// limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Send suspension instructions
@@ -965,6 +970,7 @@ public class PortalController(
     /// <path>api/2.0/portal/suspend</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The request is accepted: the deactivation letter is queued and the request recorded in the audit trail, unless the same letter already went out within the repeat period; the portal itself is still active and the response carries no content")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The caller is not the portal owner or has no portal-settings right")]
     [AllowNotPayment]
     [HttpPost("suspend")]
@@ -1000,7 +1006,7 @@ public class PortalController(
     /// portal has payments and is not on trial, the email also warns that the subscription stops renewing. The link
     /// signs `DELETE api/2.0/portal/delete`, which deletes the portal and cannot be undone. To deactivate the portal
     /// instead, use `POST api/2.0/portal/suspend`. On a server installation, you cannot delete the last space. Spaces
-    /// with limited access do not count.
+    /// with limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Send removal instructions
@@ -1008,6 +1014,7 @@ public class PortalController(
     /// <path>api/2.0/portal/delete</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The request is accepted, and the removal letter is queued unless one already went out within the repeat period; nothing about the portal has changed yet and the response carries no content")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The caller is not the portal owner or has no portal-settings right")]
     [AllowNotPayment]
     [HttpPost("delete")]
@@ -1118,7 +1125,7 @@ public class PortalController(
     /// sign-in token. The call changes data. After it, the portal returns 404 for most calls, and a repeated call also
     /// returns 404. To make the portal active again, use `PUT api/2.0/portal/continue` with the second link of the
     /// email. To delete the portal for good, use `DELETE api/2.0/portal/delete`. On a server installation, you cannot
-    /// deactivate the last space. Spaces with limited access do not count.
+    /// deactivate the last space. Spaces with limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Deactivate a portal
@@ -1126,6 +1133,7 @@ public class PortalController(
     /// <path>api/2.0/portal/suspend</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The portal is now suspended, its users can no longer work in it and its content is kept; the response carries no content")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner")]
     [HttpPut("suspend")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "PortalSuspend")]
@@ -1150,7 +1158,9 @@ public class PortalController(
     /// first start a backup with `POST api/2.0/backup/startbackup`. The call also works while the portal is unpaid.
     /// Do not repeat it. The portal emails the owner a confirmation. The call returns the absolute URL of a feedback
     /// form to send the owner to. To deactivate the portal instead, use `POST api/2.0/portal/suspend`. On a server
-    /// installation, you cannot delete the last space. Spaces with limited access do not count.
+    /// installation, you cannot delete the last space. Spaces with limited access do not count. For the last space,
+    /// the call returns 400. If the OAuth service refuses to delete the OAuth apps of the portal, the call returns 403.
+    /// If it fails, the call returns 502. In both cases the call keeps the portal.
     /// </remarks>
     /// <summary>
     /// Delete a portal
@@ -1158,7 +1168,9 @@ public class PortalController(
     /// <path>api/2.0/portal/delete</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The absolute URL of the feedback form to send the owner of the removed portal to", typeof(string))]
-    [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
+    [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner, or the OAuth service refused to delete the OAuth apps of the portal")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of the portal were deleted; the portal is not deleted")]
     [AllowNotPayment]
     [HttpDelete("delete")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "PortalRemove")]
@@ -1197,14 +1209,14 @@ public class PortalController(
     }
 
     /// <remarks>
-    /// Sends the welcome email of a newly registered portal to the account in `userid`. Anyone can call it without
-    /// signing in. Instead of a token, `key` must be the confirmation key of the sign-in link for that account. The
-    /// key works for one hour. The call returns 403 for a wrong, foreign, or expired key, and then sends nothing. The
-    /// call changes data. Call it once, right after registration. Each repeated call with a valid key sends the emails
-    /// again. On a hosted portal, the password link of the earlier email then stops working. If the installation
-    /// requires SMS or an authenticator app after registration, the call turns that method on for the portal. It skips
-    /// this step for an internal test address. On a hosted portal in custom mode, the call also sends the registration
-    /// data to the sales address. The call returns no data.
+    /// Sends the welcome email of a newly registered portal to its owner, named in `userid`. Anyone can call it
+    /// without signing in. Instead of a token, `key` must be the confirmation key of the sign-in link for that account.
+    /// The key works for one hour. The call returns 403 for another account, or a wrong, foreign, or expired key, and
+    /// then sends nothing. The call changes data. Call it once, right after registration. Each repeated call with a
+    /// valid key sends the emails again. On a hosted portal, the password link of the earlier email then stops
+    /// working. If the installation requires SMS or an authenticator app after registration, the call turns that
+    /// method on for the portal. It skips this step for an internal test address. On a hosted portal in custom mode,
+    /// the call also sends the registration data to the sales address. The call returns no data.
     /// </remarks>
     /// <summary>
     /// Send congratulations
@@ -1213,11 +1225,16 @@ public class PortalController(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Portal / Users")]
     [SwaggerResponse(200, "The welcome letters were sent and the configured second factor was switched on for the portal")]
-    [SwaggerResponse(403, "The confirmation key does not match the user or is older than one hour")]
+    [SwaggerResponse(403, "`userid` is not the portal owner, or the confirmation key does not match the user or is older than one hour")]
     [AllowAnonymous]
     [HttpPost("sendcongratulations")]
     public async Task SendCongratulations([FromQuery] SendCongratulationsDto inDto)
     {
+        if (!PortalWelcomeAccess.IsPortalOwner(inDto.Userid, tenantManager.GetCurrentTenant().OwnerId))
+        {
+            throw new SecurityException("Access Denied.");
+        }
+
         var authInterval = TimeSpan.FromHours(1);
         var checkKeyResult = emailValidationKeyProvider.ValidateEmailKey(inDto.Userid.ToString() + ConfirmType.Auth, inDto.Key, authInterval);
 
@@ -1312,6 +1329,8 @@ public class PortalController(
             }
         }
 
-        throw new Exception(Resource.ErrorCannotDeleteLastSpace);
+        // A plain exception, a 500, before. The same refusal of the portal registration service, when the last full
+        // access space is to be deleted there, answers 400, so this one does too.
+        throw new ArgumentException(Resource.ErrorCannotDeleteLastSpace);
     }
 }

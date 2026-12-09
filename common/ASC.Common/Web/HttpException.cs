@@ -68,4 +68,24 @@ public class HttpException : Exception
     }
 }
 
-public class CustomHttpException(HttpStatusCode httpStatusCode, string message) : HttpException(httpStatusCode, message);
+public class CustomHttpException : HttpException
+{
+    public CustomHttpException(HttpStatusCode httpStatusCode, string message) : base(httpStatusCode, message)
+    {
+    }
+
+    // Keeps the cause for the code that inspects it after the status is chosen: background callers of a document service
+    // conversion read the error code of the DocumentServiceException inside.
+    public CustomHttpException(HttpStatusCode httpStatusCode, string message, Exception inner) : base(httpStatusCode, message, inner)
+    {
+    }
+}
+
+/// <summary>
+/// A 502 for an address that a user of the portal chose: a photo URL, a storage account connected to the portal, a
+/// Document Server address an admin is setting. It is a failure of that address, not of a service behind the portal,
+/// so the handler does not log it as critical: any caller can repeat such a request while the address does not answer.
+/// The message is the text the caller gets, so it never carries the message of the cause.
+/// </summary>
+public class UserAddressFailedException(string message, Exception inner = null)
+    : CustomHttpException(HttpStatusCode.BadGateway, message, inner);

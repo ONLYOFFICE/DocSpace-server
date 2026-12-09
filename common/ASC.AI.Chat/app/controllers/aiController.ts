@@ -73,7 +73,8 @@ import type { StreamDialect } from "../telemetry/chatStream.js";
 import { assertThreadCreatable } from "./threadsController.js";
 import { readStoredProfile } from "./storedProfile.js";
 import { assertAiAccess } from "./aiAccess.js";
-import { asActionType, isObject, parseInteger } from "../narrow.js";
+import { asActionType, isObject } from "../narrow.js";
+import { KNOWLEDGE_ROOMS_LIMIT, parseKnowledgeRoomIds } from "../tools/knowledgeRooms.js";
 import {
   HttpToolsAdapter,
   safeGetToolsPrompt,
@@ -91,9 +92,11 @@ import {
   getPersistIntervalMs,
   PLUGIN_AGENT_TYPE,
   PLUGIN_INSTALL_TYPE,
+  SKILL_CREATE_TYPE,
 } from "../../config/index.js";
 import { pluginAgentTools } from "../pluginAgent/pluginAgentTools.js";
 import { sandboxTools } from "../sandbox/sandboxTools.js";
+import { skillTools } from "../skills/skillTools.js";
 import { primeSourceMeta } from "../storage/docspaceFilesApi.js";
 
 // Client-side code passes `actionArgs.signal: AbortSignal` so it can
@@ -140,9 +143,7 @@ function withRequestSignal<T>(res: Response, body: T): T {
   };
 }
 
-// The most knowledge bases one round takes, as many as it takes context folders
-// (`CONTEXT_FOLDERS_LIMIT`): every id goes to the AI service with each tool list of the round.
-export const KNOWLEDGE_ROOMS_LIMIT = 20;
+export { KNOWLEDGE_ROOMS_LIMIT };
 
 // `actionArgs.knowledgeRooms[].id` as the room ids the .NET side expects —
 // each a DocSpace room id, once, in the order sent, cut at
@@ -151,29 +152,17 @@ export const KNOWLEDGE_ROOMS_LIMIT = 20;
 function knowledgeRoomIdsOf(actionArgs: Record<string, unknown>): number[] {
   const rooms = actionArgs["knowledgeRooms"];
   const list: unknown[] = Array.isArray(rooms) ? rooms : [actionArgs["knowledgeRoom"]];
-  const ids = new Set<number>();
-  for (const [index, room] of list.entries()) {
-    if (!isObject(room)) {
-      continue;
-    }
-    // The whole value has to be an integer: "9abc" names no room, it is not room 9.
-    const parsed = parseInteger(room["id"]);
-    if (parsed !== undefined && parsed > 0) {
-      ids.add(parsed);
-    }
-    if (ids.size === KNOWLEDGE_ROOMS_LIMIT) {
-      // The knowledge search of the round leaves the rest out; the log is the one place
-      // that says so (the limit is published on `actionArgs.knowledgeRooms`).
-      const unread = list.length - index - 1;
-      if (unread > 0) {
-        logger.warn(
-          `knowledgeRoomIdsOf: ${unread} entries of actionArgs.knowledgeRooms after the first ${KNOWLEDGE_ROOMS_LIMIT} room ids are ignored`,
-        );
-      }
-      break;
-    }
+  const { ids, dropped } = parseKnowledgeRoomIds(
+    list.map((room) => (isObject(room) ? room["id"] : undefined)),
+  );
+  // The knowledge search of the round leaves the rest out; the log is the one place
+  // that says so (the limit is published on `actionArgs.knowledgeRooms`).
+  if (dropped > 0) {
+    logger.warn(
+      `knowledgeRoomIdsOf: ${dropped} entries of actionArgs.knowledgeRooms after the first ${KNOWLEDGE_ROOMS_LIMIT} room ids are ignored`,
+    );
   }
-  return [...ids];
+  return ids;
 }
 
 // Fold the DocSpace tools system-prompt fragment into the action's prompt
@@ -572,12 +561,17 @@ const engine = new AIEngine({
     toolsAdapter,
     formAnalysisSubAgent,
     documentAgentTools,
-    // `plugin_agent` and `install_plugin`, for the owner and the DocSpace admins of a portal
-    // whose installation names a sandbox. Both groups are approval-required.
+    // `plugin_agent` and `install_plugin`, where the installation names a sandbox and switches
+    // plugins and their upload on, for the owner and the DocSpace admins of a portal, and for its
+    // other members but Guests where they may install personal plugins (`pluginInstallScope`).
+    // Both groups are approval-required.
     pluginAgentTools,
     // The caller's sandbox as tools of the chat's own model, on an installation that names
     // one (`ai.sandbox`).
     sandboxTools,
+    // `create_skill`, in a round whose folder is an Instructions room the caller may create
+    // files in.
+    skillTools,
   ),
   // Approval-required server types: the MCP servers (host-configured and
   // custom — the latter resolved per request, see primeCustomServers) plus
@@ -591,6 +585,7 @@ const engine = new AIEngine({
     PLUGIN_AGENT_TYPE,
     PLUGIN_INSTALL_TYPE,
     CHAT_SANDBOX_TYPE,
+    SKILL_CREATE_TYPE,
   ],
   // Fold a thread that nears its model's context window into a summary
   // message before the round. The summary is stored through the ordinary
@@ -598,6 +593,14 @@ const engine = new AIEngine({
   // so the C# side needs nothing new. On unless `ai.compaction.enabled`
   // / `AI__COMPACTION__ENABLED` is false; resolved per round.
   compaction: () => getCompaction(),
+  // The model may write a program that calls the round's tools; the provider
+  // runs it in its own sandbox and only the output reaches the context.
+  // Always on: the library applies it only on a profile whose provider runs
+  // programs (Anthropic, OpenAI over the Responses API) and only to the tools
+  // that run without an approval dialog under the user's permission mode, so
+  // under "ask" no program is offered. The program and the calls it made are
+  // kept on the tool-call parts' `artifact`, which `contents` stores whole.
+  programmaticToolCalling: true,
 });
 
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {

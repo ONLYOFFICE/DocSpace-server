@@ -177,6 +177,24 @@ public class SettingsController(
     }
 
     /// <remarks>
+    /// Turns external links of items in private rooms on or off for the whole portal. It returns the value that is now
+    /// stored. Requires a DocSpace admin. Other callers get 403. The call changes data, and you can repeat it with the
+    /// same body. This setting turns off only these links. While it is off, setting such a link returns 403 and a
+    /// stored one opens as an invalid link. The call deletes no link, so turning it on again serves the stored links as
+    /// before. To read the value, use the `privateRoomLinks` field of `GET api/2.0/files/settings`.
+    /// </remarks>
+    /// <summary>Change the private room links setting</summary>
+    /// <path>api/2.0/files/settings/external/private</path>
+    [Tags("Files / Settings")]
+    [SwaggerResponse(200, "true if external links of items in private rooms may be created and opened in this portal", typeof(bool))]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin")]
+    [HttpPut("settings/external/private")]
+    public async Task<bool> PrivateRoomLinks(DisplayRequestDto inDto)
+    {
+        return await filesSettingsHelper.ChangePrivateRoomLinksSettingsAsync(inDto.Set);
+    }
+
+    /// <remarks>
     /// Changes the whole external sharing policy of the portal. It returns the policy that is now in force. Requires
     /// a DocSpace admin. Other callers get 403. The call changes data, and you can repeat it with the same body. The
     /// call writes every field, so an omitted field becomes false. Send the whole policy, not only the changed field.
@@ -410,6 +428,32 @@ public class SettingsController(
     }
 
     /// <remarks>
+    /// Changes how the calling account opens documents in a mobile browser. Any signed-in user can call it. The call
+    /// changes data, and you can repeat it with the same body. An account that never set the value is asked each
+    /// time. The portal stores the value as sent and does not compare it with the portal mode. The app applies it only
+    /// while the portal mode of `GET api/2.0/settings/deeplink` is `ProvideChoice`. The call returns the stored mode.
+    /// To read it later, use the `deepLinkHandlingMode` field of `GET api/2.0/files/settings`. If `handlingMode` is
+    /// missing or not a defined value, the call returns 400 and saves nothing. If the settings store refuses the save,
+    /// the call returns 500. The settings then still report the old mode. A repeated call tries the save again.
+    /// </remarks>
+    /// <summary>Set the deep link handling mode</summary>
+    /// <path>api/2.0/files/deepLinkHandlingMode</path>
+    [Tags("Files / Settings")]
+    [SwaggerResponse(200, "The mode stored for the caller after the call", typeof(DeepLinkHandlingMode))]
+    [SwaggerResponse(400, "The handling mode is missing or is not one of the supported deep link handling values")]
+    [SwaggerResponse(500, "The settings store refused the save; the mode stored before stays, and a repeated call tries the save again")]
+    [HttpPut("deepLinkHandlingMode")]
+    public async Task<DeepLinkHandlingMode> SetDeepLinkHandlingMode(SetDeepLinkHandlingModeRequestDto inDto)
+    {
+        if (inDto.HandlingMode is not { } handlingMode || !Enum.IsDefined(handlingMode))
+        {
+            throw new ArgumentException(nameof(inDto.HandlingMode));
+        }
+
+        return await filesSettingsHelper.SetDeepLinkHandlingMode(handlingMode);
+    }
+
+    /// <remarks>
     /// Changes nothing and always returns `false`. The call is kept for compatibility and ignores the body. Any
     /// signed-in user can call it. You can repeat it. The call does not make an upload update a file with the same
     /// name. The parameters of the upload call decide what happens on a name clash. To add a version to a file, use
@@ -527,14 +571,14 @@ public class SettingsController(
     /// deletes the previous custom blank of that extension. So a repeated call makes a new copy and deletes the
     /// previous one. If the extension is not in the built-in template set, the call changes nothing. If the caller
     /// cannot copy the file, the call returns 403. The call returns 400 if `selectedFile` is neither a number nor a
-    /// string. It also returns 400 if the file extension is not exactly `fileExtension`, including case. If the file
-    /// does not exist, the call returns 404.
+    /// string. It also returns 400 for a number that is not a 32-bit integer. It also returns 400 if the file
+    /// extension is not exactly `fileExtension`, including case. If the file does not exist, the call returns 404.
     /// </remarks>
     /// <summary>Change the default template setting</summary>
     /// <path>api/2.0/files/settings/defaulttemplate</path>
     [Tags("Files / Settings")]
     [SwaggerResponse(200, "The blank document configured for each supported extension after the change", typeof(DefaultTemplateSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `selectedFile` or `fileExtension`, the file identifier is of an unsupported kind, or its extension is not the one requested")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `selectedFile` or `fileExtension`, the file identifier is of an unsupported kind or a number that is not a 32-bit integer, or its extension is not the one requested")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or may not copy the selected file")]
     [SwaggerResponse(404, "The selected file does not exist")]
     [HttpPut("settings/defaulttemplate")]

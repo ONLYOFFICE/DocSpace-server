@@ -312,4 +312,10 @@ $__AuthorName je obrisao AI agenta: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} obaveštenje. AI agent obrisan</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Privatni folder</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Šifrovana soba</value>
+  </data>
 </root>
