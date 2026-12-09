@@ -99,7 +99,7 @@ code or the yaml, no test). No row is cited by test name alone. Exception mappin
 | Name folding and 64 characters | `Unit/skills/__tests__/generateSkill.test.ts:66-76` | TEST-CONFIRMED [run: NO-LINK] |
 | Fallback description | `Unit/skills/__tests__/generateSkill.test.ts:204-208` | TEST-CONFIRMED [run: NO-LINK] |
 | **Failures of generating a skill** | | |
-| No profile: error type asserted; the 503 comes from that type | `Unit/skills/__tests__/generateSkill.test.ts:236-239`; `Skills:88-89` | TEST-CONFIRMED [run: NO-LINK] |
+| No profile: error type asserted; the 503 comes from that type | `Unit/skills/__tests__/generateSkill.test.ts` "answers 503 without a profile"; `Skills::NoSkillProfileError` | TEST-CONFIRMED [run: NO-LINK] |
 | `empty_answer` 502; `providerMessage` filter | `AiSkills/SkillGenerateRulesTests.cs:169,186,205` (a blank answer; a 401 whose text is not relayed; a 429 whose text is) | TEST-CONFIRMED [run: PASS] — the lack-of-credit and spending-limit branches of the filter stay CODE-ONLY |
 
 ## Covered by other specifications

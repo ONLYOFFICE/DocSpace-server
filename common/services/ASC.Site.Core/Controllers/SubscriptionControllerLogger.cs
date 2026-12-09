@@ -50,4 +50,10 @@ internal static partial class SubscriptionControllerLogger
 
     [LoggerMessage(LogLevel.Information, "Subscription confirmed: {result}, list {type}")]
     public static partial void InformationSubscribeDone(this ILogger<SubscriptionController> logger, SubscribeResult result, SubscribeType type);
+
+    [LoggerMessage(LogLevel.Warning, "Subscription status refused: the address is valid {emailValid}, the list is known {typeKnown}")]
+    public static partial void WarningSubscriptionStatusRefused(this ILogger<SubscriptionController> logger, bool emailValid, bool typeKnown);
+
+    [LoggerMessage(LogLevel.Information, "Subscription status: list {type}, subscribed {subscribed}, unsubscribed {unsubscribed}")]
+    public static partial void InformationSubscriptionStatus(this ILogger<SubscriptionController> logger, SubscribeType type, bool subscribed, bool unsubscribed);
 }

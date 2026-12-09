@@ -153,15 +153,15 @@ public class OperationDto
     /// <example>USD</example>
     public string Currency { get; set; }
     /// <summary>
-    /// The whole amount that came in - a top-up, a refund or a bonus credit. It is `0` on a movement that only took
+    /// The whole amount that came in - a top-up or a bonus credit. It is `0` on a movement that only took
     /// money out, so the pair of `credit` and `debit` is what shows which way the money went; the `credit` and `debit`
     /// filters of the operation select the two directions by exactly this. `sources` gives the part on the bonus.
     /// </summary>
     /// <example>99.99</example>
     public decimal Credit { get; set; }
     /// <summary>
-    /// The whole amount that went out - from the wallet money and the bonus together, or an expired bonus - and `0` on
-    /// a movement that put money in. `sources` gives the part on the bonus.
+    /// The whole amount that went out - from the wallet money and the bonus together, an expired bonus, or wallet
+    /// money refunded to the customer - and `0` on a movement that put money in. `sources` gives the part on the bonus.
     /// </summary>
     /// <example>99.99</example>
     public decimal Debit { get; set; }

@@ -121,6 +121,10 @@ public class WalletServiceDescriptionManager
                     serviceName = "bonus-expiration";
                     quantity = 0;
                     break;
+                case OperationType.Refund:
+                    serviceName = "refund";
+                    quantity = 0;
+                    break;
                 case OperationType.AiCredit:
                     serviceName = "ai-tools";
                     quantity = (int)operation.Debit; // truncate

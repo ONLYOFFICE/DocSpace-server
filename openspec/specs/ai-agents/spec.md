@@ -2816,6 +2816,17 @@ title, then id. A room of another type SHALL NOT carry the field.
 - **WHEN** the portal's models come from the AI gateway and their list cannot be read: an error or no answer within the wait
 - **THEN** a project with a model of its own carries its `profileId` with a null `name`
 
+### Requirement: The section is not narrowed by a linked room
+
+`getRoomsFolder` SHALL NOT take a field that narrows the AI rooms section to the projects linked to an Instructions
+or a Knowledge room: `skillSets` and `knowledgeBases` of `aiSummary` are answered for a listed project and select
+nothing. The projects one room is linked to SHALL be read with `getRoomProjects`.
+
+#### Scenario: Projects linked to different rooms
+
+- **WHEN** the owner links an Instructions room to one of two projects and lists the section with `getRoomsFolder`, `searchArea=AiHub` and a filter by the project type
+- **THEN** both projects are listed, and only `getRoomProjects` of the Instructions room answers the linked one alone
+
 ### Requirement: Indexing state of a Knowledge room
 
 A Knowledge room SHALL carry `vectorizationStatus` in `getRoomsFolder` and `getRoomInfo`, taken over its files:

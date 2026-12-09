@@ -150,7 +150,6 @@ public class PaymentController(
         return await tariffService.GetShoppingUriAsync(
             tenant.Id,
             tenant.AffiliateId,
-            tenant.PartnerId,
             currency,
             CultureInfo.CurrentCulture.TwoLetterISOLanguageName,
             (await userManager.GetUsersAsync(securityContext.CurrentAccount.ID)).Email,
@@ -901,7 +900,6 @@ public class PaymentController(
         return await tariffService.GetShoppingUriAsync(
             tenant.Id,
             tenant.AffiliateId,
-            tenant.PartnerId,
             currency,
             CultureInfo.CurrentCulture.TwoLetterISOLanguageName,
             user.Email,
