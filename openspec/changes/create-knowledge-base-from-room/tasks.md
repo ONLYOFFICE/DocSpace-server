@@ -10,7 +10,7 @@ regenerated (group 6).
 
 ## 2. The right
 
-- [ ] 2.1 Add `CreateKnowledgeBase` to the room security actions and compute it per "Right to make a knowledge base from a room"; verify with an integration test covering its four scenarios (room admin true; user and guest false; private, third-party, archived, template and AI rooms false; vectorization not set up false)
+- [x] 2.1 Add `CreateKnowledgeBase` to the room security actions and compute it per "Right to make a knowledge base from a room"; verify with an integration test covering its four scenarios (room admin true; user and guest false; private, third-party, archived, template and AI rooms false; vectorization not set up false)
 - [ ] 2.2 Document the new field in the OpenAPI model docs per `.claude/rules/openapi-dto-docs.md`; verify by building the API document and reading the field in it
 
 ## 3. Summary

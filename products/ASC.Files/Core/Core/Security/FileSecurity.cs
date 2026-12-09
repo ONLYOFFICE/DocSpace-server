@@ -351,7 +351,8 @@ public class FileSecurity(
                     FilesSecurityActions.IndexExport,
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
-                    FilesSecurityActions.CanUseAi
+                    FilesSecurityActions.CanUseAi,
+                    FilesSecurityActions.CreateKnowledgeBase
                 }
             }
     }.ToFrozenDictionary();
@@ -419,6 +420,11 @@ public class FileSecurity(
     public async Task<bool> CanExportHistoryAsync<T>(FileEntry<T> entry, Guid userId)
     {
         return await CanAsync(entry, userId, FilesSecurityActions.HistoryExport);
+    }
+
+    public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
@@ -1297,6 +1303,21 @@ public class FileSecurity(
         if (action == FilesSecurityActions.HistoryExport)
         {
             if (isGuest)
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateKnowledgeBase)
+        {
+            // The account types that may create a room under the AI rooms root, then the read right on the source.
+            if (folder is not { IsRoom: true } ||
+                !KnowledgeBaseSource.IsSourceRoom(folder.FolderType, folder.RootFolderType, folder.ProviderEntry, folder.SettingsPrivate) ||
+                !isAuthenticated || isOutsider || isGuest || isUser ||
+                !await aiAccessibility.IsAccessEnabledAsync() ||
+                !await aiAccessibility.IsVectorizationEnabledAsync())
             {
                 return false;
             }
@@ -4385,6 +4406,9 @@ public class FileSecurity(
         CanUseAi,
 
         [Description("History export")]
-        HistoryExport
+        HistoryExport,
+
+        [Description("Create knowledge base")]
+        CreateKnowledgeBase
     }
 }

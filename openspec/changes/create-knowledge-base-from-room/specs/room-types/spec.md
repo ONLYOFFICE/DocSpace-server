@@ -16,7 +16,7 @@ up on the portal. In every other case it SHALL be false.
 
 #### Scenario: A user or a guest
 
-- **WHEN** a User invited to that room as Room manager, or a Guest, reads the room
+- **WHEN** a User invited to that room as Content creator, the highest role a User may hold, or a Guest, reads the room
 - **THEN** its `security.CreateKnowledgeBase` is false
 
 #### Scenario: Rooms that are never a source
