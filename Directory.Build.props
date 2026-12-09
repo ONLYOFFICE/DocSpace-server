@@ -31,6 +31,88 @@
       <_HotReloadBrowserToolsEnabled>false</_HotReloadBrowserToolsEnabled>
     </PropertyGroup>
   </Target>
+  <!--
+    Install the git hooks of lefthook.yml (the OpenSpec pre-push check) on a developer machine, so
+    nobody has to run `npx -y lefthook@2.3.2 install` by hand. Only the build of ASC.Common does it,
+    which every service depends on. It runs `lefthook install` when the pre-push hook git uses is
+    missing, or is a lefthook hook older than lefthook.yml. A pre-push hook that is not lefthook's is
+    left alone (lefthook would rename it to pre-push.old, and git no longer runs it). Skipped on CI
+    (CI set to anything but false, TF_BUILD, GITHUB_ACTIONS, ContinuousIntegrationBuild), in
+    design-time builds, without a .git and with -p:DocSpaceSkipGitHooks=true; without git it does
+    nothing. A failed install (no Node.js, core.hooksPath set) or a foreign hook prints one message
+    and is not tried again until lefthook.yml changes or the project is cleaned (the stamp in
+    IntermediateOutputPath); a failed install does not fail the build.
+    Pinned by .claude/scripts/test-git-hook-install.sh.
+  -->
+  <PropertyGroup>
+    <_DocSpaceGitHooksEnabled Condition="'$(MSBuildProjectName)' == 'ASC.Common'
+        AND '$(DocSpaceSkipGitHooks)' != 'true'
+        AND '$(DesignTimeBuild)' != 'true'
+        AND ('$(CI)' == '' OR '$(CI)' == 'false') AND '$(TF_BUILD)' == '' AND '$(GITHUB_ACTIONS)' == ''
+        AND '$(ContinuousIntegrationBuild)' != 'true'
+        AND Exists('$(MSBuildThisFileDirectory).git')
+        AND Exists('$(MSBuildThisFileDirectory)lefthook.yml')">true</_DocSpaceGitHooksEnabled>
+  </PropertyGroup>
+  <Target Name="_DocSpaceGitHookState" Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <PropertyGroup>
+      <_DocSpaceNull Condition="$([MSBuild]::IsOSPlatform('Windows'))">nul</_DocSpaceNull>
+      <_DocSpaceNull Condition="'$(_DocSpaceNull)' == ''">/dev/null</_DocSpaceNull>
+    </PropertyGroup>
+    <!-- stderr is discarded: ConsoleOutput would otherwise carry a git warning into the path. -->
+    <Exec Command="git rev-parse --path-format=absolute --git-path hooks/pre-push 2&gt;$(_DocSpaceNull)"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_DocSpaceGitHookOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_DocSpaceGitExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_DocSpaceGitHookPath Condition="'$(_DocSpaceGitExitCode)' == '0' AND '$(_DocSpaceGitHookOutput.Trim())' != ''">$([System.IO.Path]::GetFullPath('$(_DocSpaceGitHookOutput.Trim())'))</_DocSpaceGitHookPath>
+      <_DocSpaceLefthookYml>$(MSBuildThisFileDirectory)lefthook.yml</_DocSpaceLefthookYml>
+      <_DocSpaceGitHooksStamp>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'docspace-git-hooks.stamp'))</_DocSpaceGitHooksStamp>
+      <_DocSpaceYmlTicks>$([System.IO.File]::GetLastWriteTimeUtc('$(_DocSpaceLefthookYml)').Ticks)</_DocSpaceYmlTicks>
+      <_DocSpaceStampTicks>$([System.IO.File]::GetLastWriteTimeUtc('$(_DocSpaceGitHooksStamp)').Ticks)</_DocSpaceStampTicks>
+      <_DocSpaceAttempted Condition="$(_DocSpaceStampTicks) &gt;= $(_DocSpaceYmlTicks)">true</_DocSpaceAttempted>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_DocSpaceGitHookPath)" Condition="'$(_DocSpaceGitHookPath)' != '' AND Exists('$(_DocSpaceGitHookPath)')"
+                       ContinueOnError="true">
+      <Output TaskParameter="Lines" ItemName="_DocSpaceGitHookLines" />
+    </ReadLinesFromFile>
+    <PropertyGroup Condition="'$(_DocSpaceGitHookPath)' != '' AND Exists('$(_DocSpaceGitHookPath)')">
+      <_DocSpaceGitHookText>@(_DocSpaceGitHookLines)</_DocSpaceGitHookText>
+      <_DocSpaceHookIsLefthook Condition="$(_DocSpaceGitHookText.Contains('LEFTHOOK'))">true</_DocSpaceHookIsLefthook>
+      <_DocSpaceHookTicks>$([System.IO.File]::GetLastWriteTimeUtc('$(_DocSpaceGitHookPath)').Ticks)</_DocSpaceHookTicks>
+      <_DocSpaceForeignHook Condition="'$(_DocSpaceHookIsLefthook)' != 'true'">true</_DocSpaceForeignHook>
+      <_DocSpaceHookCurrent Condition="'$(_DocSpaceHookIsLefthook)' == 'true' AND $(_DocSpaceHookTicks) &gt;= $(_DocSpaceYmlTicks)">true</_DocSpaceHookCurrent>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_DocSpaceGitHookPath)' != '' AND '$(_DocSpaceHookCurrent)' != 'true' AND '$(_DocSpaceAttempted)' != 'true'">
+      <_DocSpaceSkipForeign Condition="'$(_DocSpaceForeignHook)' == 'true'">true</_DocSpaceSkipForeign>
+      <_DocSpaceRunInstall Condition="'$(_DocSpaceForeignHook)' != 'true'">true</_DocSpaceRunInstall>
+    </PropertyGroup>
+  </Target>
+  <Target Name="DocSpaceInstallGitHooks" AfterTargets="Build" DependsOnTargets="_DocSpaceGitHookState"
+          Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <Exec Command="npx -y lefthook@2.3.2 install" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          Condition="'$(_DocSpaceRunInstall)' == 'true'"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ExitCode" PropertyName="_DocSpaceInstallExitCode" />
+    </Exec>
+    <Message Importance="high" Condition="'$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' == '0'"
+             Text="Git hooks installed from lefthook.yml into $(_DocSpaceGitHookPath)" />
+    <Message Importance="high" Condition="'$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' != '0'"
+             Text="Git hooks not installed: `npx -y lefthook@2.3.2 install` exited with $(_DocSpaceInstallExitCode); run it to see why. The build tries again after lefthook.yml changes or a clean." />
+    <Message Importance="high" Condition="'$(_DocSpaceSkipForeign)' == 'true'"
+             Text="Git hooks not installed: $(_DocSpaceGitHookPath) is not a lefthook hook and is kept. Remove it and build again, or run `npx -y lefthook@2.3.2 install` (it renames yours to pre-push.old, which git does not run)." />
+    <WriteLinesToFile File="$(_DocSpaceGitHooksStamp)" Lines="$(_DocSpaceInstallExitCode)" Overwrite="true"
+                      Condition="'$(_DocSpaceRunInstall)' == 'true' OR '$(_DocSpaceSkipForeign)' == 'true'" ContinueOnError="true" />
+  </Target>
+  <!-- Registered early, before IncrementalClean records the build's files, so `dotnet clean` deletes the stamp. -->
+  <Target Name="_DocSpaceGitHooksStampFileWrites" AfterTargets="PrepareForBuild" Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)docspace-git-hooks.stamp" />
+    </ItemGroup>
+  </Target>
   <Target Name="RemoveNativePackagePdbs" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
       <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
