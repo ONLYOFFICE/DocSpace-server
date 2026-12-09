@@ -41,7 +41,12 @@ public record KnowledgeBaseSourceFile(File<int> File, KnowledgeBaseSkipReason Re
 /// <summary>
 /// What a Knowledge room made from a room would take and leave out.
 /// </summary>
-public record KnowledgeBaseSourceSummary(int EligibleCount, long EligibleSize, int UnsupportedFormat, int TooLarge, int NoAccess);
+public record KnowledgeBaseSourceSummary(int EligibleCount, long EligibleSize, KnowledgeBaseSkippedFiles Skipped, bool Protected);
+
+/// <summary>
+/// The files a Knowledge room made from a room would leave out, counted by the reason, one reason per file.
+/// </summary>
+public record KnowledgeBaseSkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
 
 /// <summary>
 /// Reads the files of a source room for the current user: every file at any depth, the system folders of a Form
@@ -56,6 +61,28 @@ public class KnowledgeBaseSourceReader(
     Global global,
     VectorizationGlobalSettings vectorizationSettings)
 {
+    /// <summary>
+    /// The room with this id, when the current user may make a Knowledge room from it.
+    /// </summary>
+    /// <exception cref="ItemNotFoundException">No room has this id.</exception>
+    /// <exception cref="SecurityException">The room is not a source for the current user.</exception>
+    public async Task<Folder<int>> GetSourceRoomAsync(int roomId)
+    {
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+
+        if (room is not { IsRoom: true })
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        if (!await fileSecurity.CanCreateKnowledgeBaseAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        return room;
+    }
+
     public async IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(int roomId)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
@@ -83,7 +110,7 @@ public class KnowledgeBaseSourceReader(
         }
     }
 
-    public async Task<KnowledgeBaseSourceSummary> GetSummaryAsync(int roomId)
+    public async Task<KnowledgeBaseSourceSummary> GetSummaryAsync(Folder<int> room)
     {
         var eligibleCount = 0;
         var eligibleSize = 0L;
@@ -91,7 +118,7 @@ public class KnowledgeBaseSourceReader(
         var tooLarge = 0;
         var noAccess = 0;
 
-        await foreach (var (file, reason) in ReadAsync(roomId))
+        await foreach (var (file, reason) in ReadAsync(room.Id))
         {
             switch (reason)
             {
@@ -111,7 +138,11 @@ public class KnowledgeBaseSourceReader(
             }
         }
 
-        return new KnowledgeBaseSourceSummary(eligibleCount, eligibleSize, unsupportedFormat, tooLarge, noAccess);
+        return new KnowledgeBaseSourceSummary(
+            eligibleCount,
+            eligibleSize,
+            new KnowledgeBaseSkippedFiles(unsupportedFormat, tooLarge, noAccess),
+            KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null));
     }
 
     /// <summary>

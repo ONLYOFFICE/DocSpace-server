@@ -1,0 +1,243 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
+
+/// <summary>
+/// <c>GET /files/rooms/{id}/knowledgebase/summary</c>: what a Knowledge room made from a room would take and leave
+/// out.
+/// </summary>
+[Trait("Category", "Rooms")]
+[Trait("Feature", "KnowledgeBaseFromRoom")]
+public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : KnowledgeBaseFromRoomTestBase(fixture)
+{
+    private const int ReadyFormFolderType = 25;
+
+    [Fact]
+    public async Task Summary_MixedRoom_CountsEligibleAndSkippedAtEveryDepth()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary mixed");
+        var folder = await CreateFolder("level 1", room.Id);
+        var nested = await CreateFolder("level 2", folder.Id);
+        var eligible = new[]
+        {
+            await CreateFile("root.docx", room.Id),
+            await CreateFile("first.docx", folder.Id),
+            await CreateFile("second.docx", nested.Id)
+        };
+        await UploadAsync(room.Id, "picture.png");
+        await UploadAsync(nested.Id, "nested picture.png");
+        await SetContentLengthAsync(await UploadAsync(folder.Id, "large.pdf"), MaxContentLength + 1);
+
+        var summary = await GetSummaryAsync(room.Id);
+
+        summary.Should().Be(new SourceSummary(3, eligible.Sum(f => f.PureContentLength!.Value), new SkippedFiles(2, 1, 0), false));
+    }
+
+    [Fact]
+    public async Task Summary_FileOfExactlyTheSizeLimit_IsEligible()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary limit");
+        await SetContentLengthAsync(await UploadAsync(room.Id, "limit.pdf"), MaxContentLength);
+
+        var summary = await GetSummaryAsync(room.Id);
+
+        summary.Should().Be(new SourceSummary(1, MaxContentLength, new SkippedFiles(0, 0, 0), false));
+    }
+
+    [Fact]
+    public async Task Summary_UnsupportedAndTooLarge_IsCountedOnceAsUnsupportedFormat()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary one reason");
+        await SetContentLengthAsync(await UploadAsync(room.Id, "large.png"), MaxContentLength + 1);
+
+        var summary = await GetSummaryAsync(room.Id);
+
+        summary.Should().Be(new SourceSummary(0, 0, new SkippedFiles(1, 0, 0), false));
+    }
+
+    [Fact]
+    public async Task Summary_FilesTheCallerMayNotCopy_AreNoAccessWhateverTheirFormatAndSize()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateRoom(new CreateRoomRequestDto("Autotest KB summary no access", roomType: RoomType.CustomRoom, denyDownload: true));
+        var document = await CreateFile("document.docx", room.Id);
+        await UploadAsync(room.Id, "picture.png");
+        await SetContentLengthAsync(await UploadAsync(room.Id, "large.pdf"), MaxContentLength + 1);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        var asOwner = await GetSummaryAsync(room.Id);
+        asOwner.Should().Be(new SourceSummary(1, document.PureContentLength!.Value, new SkippedFiles(1, 1, 0), true), "the owner may copy the files");
+
+        await _filesClient.Authenticate(admin);
+
+        (await GetSummaryAsync(room.Id)).Should().Be(new SourceSummary(0, 0, new SkippedFiles(0, 0, 3), true));
+    }
+
+    [Fact]
+    public async Task Summary_EmptyRoom_IsAllZero()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary empty");
+
+        (await GetSummaryAsync(room.Id)).Should().Be(new SourceSummary(0, 0, new SkippedFiles(0, 0, 0), false));
+    }
+
+    [Fact]
+    public async Task Summary_FormFillingRoom_LeavesItsSystemFoldersOut()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateFillingFormsRoom("Autotest KB summary forms");
+        var form = await CreateFile("form.pdf", room.Id);
+        var systemFolderId = await SystemFolderIdAsync(room.Id);
+        await MoveInDatabaseAsync((await CreateFile("filled.pdf", room.Id)).Id, systemFolderId);
+
+        var summary = await GetSummaryAsync(room.Id);
+
+        summary.Should().Be(new SourceSummary(1, form.PureContentLength!.Value, new SkippedFiles(0, 0, 0), false));
+    }
+
+    [Theory]
+    [InlineData(RoomType.VirtualDataRoom, false, true)]
+    [InlineData(RoomType.CustomRoom, true, true)]
+    [InlineData(RoomType.CustomRoom, false, false)]
+    public async Task Summary_Protected_IsTrueForAVirtualDataRoomAndADownloadRestriction(RoomType roomType, bool denyDownload, bool expected)
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateRoom(new CreateRoomRequestDto($"Autotest KB summary protected {roomType}", roomType: roomType, denyDownload: denyDownload));
+
+        (await GetSummaryAsync(room.Id)).Protected.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Summary_RoomWithAWatermark_IsProtected()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateRoom(new CreateRoomRequestDto(
+            "Autotest KB summary watermark",
+            roomType: RoomType.CustomRoom,
+            watermark: new WatermarkRequestDto { Enabled = true, Text = "Confidential", Rotate = 0 }));
+
+        (await GetSummaryAsync(room.Id)).Protected.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Summary_CallerWithoutTheRight_Returns403()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary user");
+        var user = await InviteContact(EmployeeType.User);
+        await InviteToRoom(room.Id, user, FileShare.ContentCreator);
+        var knowledgeRoomId = (await CreateHubRoomAsync(KnowledgeRoomType, "Autotest KB summary knowledge")).GetProperty("id").GetInt32();
+
+        using var knowledgeRoom = await GetSummaryResponseAsync(knowledgeRoomId);
+        await _filesClient.Authenticate(user);
+        using var asUser = await GetSummaryResponseAsync(room.Id);
+
+        knowledgeRoom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        asUser.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Summary_VectorizationNotSetUp_Returns403()
+    {
+        var room = await CreateCustomRoom("Autotest KB summary no vectorization");
+
+        using var response = await GetSummaryResponseAsync(room.Id);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Summary_NoSuchRoomOrAFolder_Returns404()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary folder");
+        var folder = await CreateFolder("folder", room.Id);
+
+        using var missing = await GetSummaryResponseAsync(int.MaxValue);
+        using var notARoom = await GetSummaryResponseAsync(folder.Id);
+
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        notARoom.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Summary_Anonymous_Returns401()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary anonymous");
+
+        await _filesClient.Authenticate(null);
+        using var response = await GetSummaryResponseAsync(room.Id);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>
+    /// A folder of the room turned into the "Complete" system folder in the database: the stand has no document
+    /// server to fill a form in, which is what creates the system folders.
+    /// </summary>
+    private async Task<int> SystemFolderIdAsync(int roomId)
+    {
+        var folder = await CreateFolder("Complete", roomId);
+
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_folder SET folder_type = @type WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@type", ReadyFormFolderType);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", folder.Id);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+
+        return folder.Id;
+    }
+
+    private async Task MoveInDatabaseAsync(int fileId, int folderId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_file SET folder_id = @folderId WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@folderId", folderId);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", fileId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+}

@@ -56,4 +56,52 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
 
         return room.GetProperty("security").GetProperty("CreateKnowledgeBase").GetBoolean();
     }
+
+    /// <summary>
+    /// The size limit of a file in a Knowledge room: <c>ai:vectorization:maxContentLengthBytes</c> of the services'
+    /// <c>appsettings.json</c>, which the AppHost configuration does not carry.
+    /// </summary>
+    protected const long MaxContentLength = 31457280;
+
+    /// <summary>Uploads a small file with this name into the folder and returns its id.</summary>
+    protected async Task<int> UploadAsync(int folderId, string fileName)
+    {
+        var file = new FileParameter(fileName, "application/octet-stream", new MemoryStream(Encoding.UTF8.GetBytes($"content of {fileName}")));
+        var uploaded = await _foldersApi.UploadFileAsync(folderId, file: file, cancellationToken: TestContext.Current.CancellationToken);
+
+        return uploaded.Response.Single().Id;
+    }
+
+    /// <summary>
+    /// Writes the size of a file into the database: a file over the limit of a Knowledge room is tens of megabytes,
+    /// and the summary and the job read the size from the file's record.
+    /// </summary>
+    protected async Task SetContentLengthAsync(int fileId, long contentLength)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_file SET content_length = @length WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@length", contentLength);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", fileId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    protected Task<HttpResponseMessage> GetSummaryResponseAsync(int roomId)
+    {
+        return Files.GetAsync($"api/2.0/files/rooms/{roomId}/knowledgebase/summary", TestContext.Current.CancellationToken);
+    }
+
+    protected async Task<SourceSummary> GetSummaryAsync(int roomId)
+    {
+        using var response = await GetSummaryResponseAsync(roomId);
+
+        return await Files.ReadAsync<SourceSummary>(response, TestContext.Current.CancellationToken);
+    }
+
+    protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected);
+
+    protected record SkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
 }
