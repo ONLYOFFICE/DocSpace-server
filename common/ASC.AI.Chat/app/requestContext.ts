@@ -279,6 +279,19 @@ export function getPluginScope(): PluginInstallScope | "unknown" | undefined {
   return als.getStore()?.pluginScope;
 }
 
+// The round is bound to an AI project (see RequestContext.aiProjectRound). Set by
+// `applyAiProjectChatContext`, which every route that runs a round or resumes one calls first.
+export function markAiProjectRound(): void {
+  const store = als.getStore();
+  if (store) {
+    store.aiProjectRound = true;
+  }
+}
+
+export function isAiProjectRound(): boolean {
+  return als.getStore()?.aiProjectRound === true;
+}
+
 // The entry the current round is attributed to (see RequestContext.sourceMeta).
 // Set by `primeSourceMeta` before the engine runs; read back by the engines'
 // `resolveSource` dep, which the library carries into every request of the
