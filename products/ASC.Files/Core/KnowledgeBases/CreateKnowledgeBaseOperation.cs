@@ -126,6 +126,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
             room = await fileStorageService.CreateRoomAsync(_title, RoomType.KnowledgeRoom, false, null, null, null, null, null, null, null, null, null);
             RoomId = room.Id;
+            await RecordRoomCreatedAsync(scope.ServiceProvider, room, headers, logger);
             Percentage = CopyStart;
             await PublishChanges();
 
@@ -183,6 +184,27 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         {
             IsCompleted = true;
             await PublishChanges();
+        }
+    }
+
+    /// <summary>
+    /// The audit record of the created room. <c>FileStorageService.CreateRoomAsync</c> takes the headers of the
+    /// current request for it, and a job has no request, so the record is written here with the headers of the
+    /// request that started the job. The room is already made, so a failure is logged and the job goes on.
+    /// </summary>
+    private static async Task RecordRoomCreatedAsync(
+        IServiceProvider serviceProvider,
+        Folder<int> room,
+        IDictionary<string, StringValues> headers,
+        ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        try
+        {
+            await serviceProvider.GetService<FilesMessageService>().SendAsync(room.FolderType.RoomCreatedAction(), room, headers, room.Title);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotRecordRoomCreated(ex, room.Id);
         }
     }
 

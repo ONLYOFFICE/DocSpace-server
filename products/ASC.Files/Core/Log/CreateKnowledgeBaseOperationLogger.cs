@@ -44,6 +44,9 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the file {fileId} was not copied and is skipped")]
     public static partial void WarningCanNotCopyFile(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
 
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} was created, but its audit record was not written")]
+    public static partial void WarningCanNotRecordRoomCreated(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
+
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was made, but its audit record, webhook or socket event was not sent")]
     public static partial void WarningCanNotAnnounceCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
 }
