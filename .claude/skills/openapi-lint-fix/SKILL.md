@@ -204,9 +204,13 @@ Three checks that always apply — each catches what the others miss — and the
 documentation fixes, that is worth more than the three together:
 
 ```bash
-dotnet build <the project you edited>
+dotnet build <the project you edited> --no-dependencies --no-incremental
 dotnet format style <the project you edited> --verify-no-changes
 ```
+
+`--no-incremental` matters when the edit is in a `*.Core` library: the base libraries produce
+reference assemblies, a doc comment does not change them, and an incremental build of the service
+compiles nothing, so the analyzer prints no warning. Build the edited library first, then the service.
 
 - **LSP diagnostics on every file you touched** — type errors and missing usings surface here before
   they cost you a build.
