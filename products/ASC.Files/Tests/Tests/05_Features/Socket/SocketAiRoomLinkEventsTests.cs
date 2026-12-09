@@ -35,7 +35,8 @@ namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
 /// What a change of the links between AI projects and rooms pushes to clients: the update of each room whose number
-/// of projects changed, to whoever watches the AI rooms section and may read the room. A Knowledge room needs
+/// of projects changed, to whoever watches the AI rooms section and may read the room, and to no DocSpace admin who
+/// may not. A Knowledge room needs
 /// vectorization, which the test environment does not have, so the rooms here are Instructions rooms.
 /// </summary>
 [Trait("Category", "Socket")]
@@ -119,6 +120,24 @@ public class SocketAiRoomLinkEventsTests(AspireAppFixture fixture) : SocketTestB
 
         var second = () => socket.WaitForCountAsync(ModifyFolder, Modified("update", "folder", roomId), 2, _noDeliveryWindow, TestContext.Current.CancellationToken);
         await second.Should().ThrowAsync<TimeoutException>("the repeated link changed the number of projects of no room");
+    }
+
+    [Fact]
+    public async Task LinkSources_DocSpaceAdminOutsideTheRoom_ReceivesNoEvent()
+    {
+        await _filesClient.Authenticate(Owner);
+        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
+        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var aiHubId = await GetAiHubIdAsync();
+        await using var ownerSocket = await ConnectAndWatch(Owner, aiHubId);
+        await using var adminSocket = await ConnectAndWatch(admin, aiHubId);
+
+        await LinkAsync(projectId, roomId);
+        await WaitForModified(ownerSocket, "update", "folder", roomId);
+
+        var adminEvent = () => adminSocket.WaitForAsync(ModifyFolder, Modified("update", "folder", roomId), _noDeliveryWindow, TestContext.Current.CancellationToken);
+        await adminEvent.Should().ThrowAsync<TimeoutException>("a DocSpace admin outside the room may not read it");
     }
 
     private static Task<SocketEvent> WaitForUpdates(PortalSocket socket, int roomId, int count)
