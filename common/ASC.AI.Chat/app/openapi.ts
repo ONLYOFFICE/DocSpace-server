@@ -288,15 +288,17 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiSendCustom:
     "Runs a free-form one-turn call against a system prompt supplied in the request, with no thread, no history and nothing persisted. The model is the explicit `profileId`, which has to name an existing profile, or the `Default` assignment slot when none is sent. `systemPrompt` is required and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. The shape of the answer depends on the body rather than on the route: with `isStream: true` it arrives as a newline-delimited stream of chat events, and without it as a single JSON document, so a client has to handle both; `isStream` has to be a real boolean when sent, a string is refused. With no thread there is no scope either: the entry the round is attributed to is `actionArgs.entityId`, which only this operation reads. Use `POST api/2.0/ai/ai/send` when the prompt should come from the portal's own action configuration instead of from the caller.",
   aiSendWithStream:
-    "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
   aiSendWithStreamOpenAI:
-    'The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: "tool_calls"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
+    "The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: \"tool_calls\"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. `queuedMessages` carries the messages the user queued before the request left, stored after the round's user message or after the next tool result. No `queueId` opens a live queue here: the stream reports no stored user message, so a caller could not tell which queued message the round took.",
   aiRegenerateStream:
     "Re-rolls the last assistant reply of an existing thread: the previous reply and any tool-call hops after the last user message are replaced, and a fresh reply is streamed as newline-delimited `ChatEvent` objects against the unchanged prompt. The thread has to exist already, `threadId` is required, and no title is generated. A finished previous reply is kept as an earlier version in the new reply's `metadata.custom.replyVersions`, so the user can switch back to it; only the active version is the message's content and the history the model gets next. Unlike `send-with-stream` the profile is not verified before the stream opens, so an unusable model surfaces as an error frame inside the 200 rather than as a 4xx. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
   aiApproveToolCall:
-    "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
   aiDenyToolCall:
-    'Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `"User deny tool call"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
+    "Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `\"User deny tool call\"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
+  aiQueueMessages:
+    "Hands messages the user wrote while a reply runs to the round of that reply, which reads them after its next tool result and answers them in the same reply. The round is the one whose request carried the same `queueId` - `POST api/2.0/ai/ai/send-with-stream`, `approve-tool-call` or `deny-tool-call`, not a bare one - from the same caller, and it takes messages from the moment its request has passed its checks until its response ends. Each message is a user message like the round's own `userMessage`, with text or an attachment, and carries a client `id`: a message whose `id` the round already holds, from the `queuedMessages` of its request or from an earlier call, is taken once. A message is stored in the thread when the round reads it, and the round's stream then yields its `user-message-stored` event with that `id` as `clientMessageId`. A round that makes no further tool call ends without reading what it took, so a message with no such event is the caller's to send again, as the next round. The answer is 409 when no round of this `queueId` and caller is open in the instance of the service that serves the call - the round has not opened its queue yet, has ended, or another instance runs it - and when taking the messages would give the round more than 50 queued messages, in which case none of them is taken; the caller then sends the messages once the reply has ended.",
 
   // Context - the rooms a chat can be connected to and the skills inside them.
   aiContextGetContextFolders:
@@ -663,7 +665,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, no AI " +
       "profile could be resolved for the requested action, or `threadId`, `entityId`, " +
-      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. `queueId` that is not a string of 1 to 64 letters, digits, `-` or `_`, and `queuedMessages` that is not an array of at most 20 messages, each with an `id` of that form and text or an attachment within the limit, are refused as well.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
@@ -673,7 +675,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiSendWithStreamOpenAI: {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, " +
-      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. `queuedMessages` that is not an array of at most 20 messages, each with an `id` of 1 to 64 letters, digits, `-` or `_` and text or an attachment within the limit, is refused as well.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
@@ -691,7 +693,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   },
   aiApproveToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. `queueId` that is not a string of 1 to 64 letters, digits, `-` or `_`, and `queuedMessages` that is not an array of at most 20 messages, each with an `id` of that form and text or an attachment within the limit, are refused as well.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
@@ -700,12 +702,18 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   },
   aiDenyToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. `queueId` that is not a string of 1 to 64 letters, digits, `-` or `_`, and `queuedMessages` that is not an array of at most 20 messages, each with an `id` of that form and text or an attachment within the limit, are refused as well.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
       "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+  },
+  aiQueueMessages: {
+    "400":
+      "The body is not an object, `queueId` is missing or not a string of 1 to 64 letters, digits, `-` or `_`, `messages` is not a non-empty array of at most 20 messages, or a message has no `id` of that form, carries neither text nor an attachment, or carries more attachments than the limit allows.",
+    "409":
+      "No round of this `queueId` and caller is open in the instance that serves the call, or taking the messages would give the round more than 50 queued messages; none of them is taken then.",
   },
 
   // Assignments - every write validates its action type first; reading all
@@ -1407,6 +1415,23 @@ const REQUEST_BODY_DOCS: Readonly<Record<string, RequestBodyDoc>> = {
       "body; a value here does not scope it to a room.",
   },
 
+  // Read by the controller itself (see OPERATION_REQUEST_SCHEMAS).
+  aiQueueMessages: {
+    description:
+      "The `queueId` the round's request carried, and the messages queued since that " +
+      "request left, oldest first, each with its client `id`.",
+    example: {
+      queueId: "3f6c1a52-8d0e-4b7a-9c61-2e5d4f7b8a90",
+      messages: [
+        {
+          id: "q-1",
+          role: "user",
+          content: [{ type: "text", text: "Also list the files changed this week." }],
+        },
+      ],
+    },
+  },
+
   // Free-form bodies: the shape belongs to another contract.
   aiAssignmentsBulkAssign: {
     description:
@@ -1586,6 +1611,9 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
   aiContextGetKnowledgeFolders: "The Knowledge rooms the caller can connect, grouped by account.",
   aiContextGetRoomSkills: "The skills of the room, frontmatter only.",
   aiContextGetRoomSkill: "The skill's Markdown file as a JSON string, its first 256 KiB.",
+
+  aiQueueMessages:
+    "The round took the messages. It stores each one when it reads it, after its next tool result.",
 
   aiEditorToolsList: "The tools the editor plugin may offer the model, four fields each.",
   aiEditorToolsCall:
@@ -1900,6 +1928,20 @@ const OPERATION_RESPONSE_SCHEMAS: Readonly<Record<string, Json>> = {
       },
     },
     required: ["tools", "prompt"],
+    additionalProperties: false,
+  },
+
+  // `res.json({ accepted: true })`; a round that cannot take the messages answers 409.
+  aiQueueMessages: {
+    type: "object",
+    properties: {
+      accepted: {
+        type: "boolean",
+        const: true,
+        description: "The round took the messages; a round that cannot take them answers 409.",
+      },
+    },
+    required: ["accepted"],
     additionalProperties: false,
   },
 
@@ -2304,6 +2346,45 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
     },
     required: ["profileId"],
     additionalProperties: false,
+  },
+
+  // The controller reads `queueId` and `messages` and ignores anything else.
+  aiQueueMessages: {
+    type: "object",
+    properties: {
+      queueId: {
+        type: "string",
+        pattern: "^[A-Za-z0-9_-]{1,64}$",
+        description:
+          "The `queueId` of the running round's request: `send-with-stream`, " +
+          "`approve-tool-call` or `deny-tool-call`.",
+      },
+      messages: {
+        type: "array",
+        minItems: 1,
+        maxItems: 20,
+        description:
+          "The messages queued since the round's request left, oldest first. Each is a user " +
+          "message with text or an attachment, at most 5 file and 5 image parts.",
+        items: {
+          type: "object",
+          properties: {
+            id: {
+              type: "string",
+              pattern: "^[A-Za-z0-9_-]{1,64}$",
+              description:
+                "The client id of the message: a message is taken once per id, and its " +
+                "`user-message-stored` event carries it as `clientMessageId`.",
+            },
+            content: {
+              description: "The message: a string, or an array of text, file and image parts.",
+            },
+          },
+          required: ["id", "content"],
+        },
+      },
+    },
+    required: ["queueId", "messages"],
   },
 
   // The controller reads exactly these four keys and ignores anything else.

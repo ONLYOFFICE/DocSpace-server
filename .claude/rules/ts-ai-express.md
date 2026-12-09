@@ -143,4 +143,5 @@ Read from `app.ts`, `app/createApp.ts`, `app/routes.ts`, `controllers/_helpers.t
 | §2 no parser without a reader | `bodyParser.urlencoded` runs on every parsed route (not on the raw ones); a handler reads `req.body` whatever parser made it, so a form posted to a JSON route is served |
 | §4 `trust proxy`, `helmet` | not set |
 | §5 graceful shutdown | `SIGTERM` flushes telemetry and exits; with telemetry off there is no handler |
+| §5 nothing a later request needs lives only in memory | `POST ai/queue-messages` (`controllers/roundQueue.ts`) reaches a running round only in the process that runs it: the round lives inside its own request. A call another process serves answers 409, and the widget sends the message once the reply has ended, as it does without the route |
 | §7 maintained releases | `express` 4.17.1 and `body-parser` 1.19.0 are pinned |

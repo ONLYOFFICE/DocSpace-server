@@ -1173,7 +1173,8 @@ SHALL finish the reply.
 
 #### Scenario: Two-hop chain
 
-- **WHEN** the model calls tool A, the owner approves, the model calls tool B and the owner approves again
+- **WHEN** the model calls tool A, the owner approves, the model calls tool B and the owner approves again,
+  with no message queued meanwhile
 - **THEN** both calls, both results and the final answer are stored in order in one message
 
 #### Scenario: Deny
@@ -1213,6 +1214,48 @@ anonymous, 403 to a non-member of the thread and 403 while AI is off.
 
 - **WHEN** the owner denies a call that was already denied
 - **THEN** the follow-up text is not generated again
+
+### Requirement: Messages queued while a reply runs
+
+`aiSendWithStream`, `aiApproveToolCall` and `aiDenyToolCall` SHALL take `queuedMessages` and a `queueId`,
+refusing a malformed one with 400 before anything is stored. `aiQueueMessages` SHALL hand the round of that
+`queueId` and caller the messages queued later, answering 409 when no such round is open in the serving
+process or the round would exceed its limit. The round SHALL store each queued message as a user turn after
+its next tool result.
+
+#### Scenario: Message queued during a tool call
+
+- **WHEN** the owner sends with a `queueId`, the model calls a tool, and `aiQueueMessages` hands that
+  `queueId` a message before the tool result
+- **THEN** the answer is 200 with `accepted` true, the stream yields `user-message-stored` with the
+  message's `id` as `clientMessageId`, and the reply goes on in a new assistant message after that turn
+
+#### Scenario: Another caller's round
+
+- **WHEN** another user calls `aiQueueMessages` with the owner's `queueId`
+- **THEN** the system answers 409 and the owner's round takes nothing
+
+#### Scenario: Reply ended
+
+- **WHEN** `aiQueueMessages` names the `queueId` of a reply that has ended
+- **THEN** the system answers 409 and nothing is stored
+
+#### Scenario: Limits of a call
+
+- **WHEN** an `aiQueueMessages` call carries no message, it or a send's `queuedMessages` carries more than 20,
+  or a `queueId` or message `id` is not 1 to 64 letters, digits, `-` or `_`
+- **THEN** the system answers 400 and nothing is stored; 20 messages and 64 characters are taken
+
+#### Scenario: Limit of a round
+
+- **WHEN** an `aiQueueMessages` call would give the round more than 50 queued messages
+- **THEN** the system answers 409 and none of that call's messages is taken
+
+#### Scenario: Rounds that open no queue
+
+- **WHEN** the owner sends `aiSendWithStreamOpenAI`, or a bare round, with a `queueId`
+- **THEN** `aiQueueMessages` for that `queueId` answers 409; the `queuedMessages` the request carried are
+  read as on `aiSendWithStream`, except by a bare round
 
 ### Requirement: Deep mode and reasoning level
 

@@ -67,13 +67,21 @@ import {
 import { customToolsSource, primeCustomServers } from "../tools/customTools.js";
 import { storage } from "../storage/index.js";
 import { aiService, AiServiceHttpError } from "../storage/httpClient.js";
-import { asyncHandler, streamNdjson, streamOpenAiSse, attachmentLimitError } from "./_helpers.js";
+import {
+  asyncHandler,
+  streamNdjson,
+  streamOpenAiSse,
+  attachmentLimitError,
+  hasPromptContent,
+} from "./_helpers.js";
 import { observeChatStream } from "../telemetry/chatStream.js";
 import type { StreamDialect } from "../telemetry/chatStream.js";
 import { assertThreadCreatable } from "./threadsController.js";
 import { readStoredProfile } from "./storedProfile.js";
 import { assertAiAccess } from "./aiAccess.js";
-import { asActionType, isObject } from "../narrow.js";
+import { openRoundQueue, queuedMessagesError, roundQueueError } from "./roundQueue.js";
+import { badRequest } from "../httpErrors.js";
+import { asActionType, isObject, readProp } from "../narrow.js";
 import { KNOWLEDGE_ROOMS_LIMIT, parseKnowledgeRoomIds } from "../tools/knowledgeRooms.js";
 import {
   HttpToolsAdapter,
@@ -798,50 +806,6 @@ function tapStream<T>(
   return observeChatStream(route, logStreamErrors(route, iter), dialect);
 }
 
-// A user message must carry something for the model before a stream is
-// opened: non-whitespace text, or at least one attachment. `content` is
-// either a plain string or an array of parts; text lives on
-// `{ type: "text", text }` parts (and bare string parts), mirroring the
-// engine's own text extraction, attachments on `file` / `image` parts. A
-// truly empty prompt otherwise reaches the provider and streams back
-// nothing (Bug 82720). An attachment-only message is a valid prompt — the
-// composer sends one since ai-chat 0.5.115 (a dropped file with no text),
-// and the engine builds the provider request from the attachment alone.
-function hasPromptContent(userMessage: unknown): boolean {
-  if (!isObject(userMessage)) {
-    return false;
-  }
-  const content = userMessage["content"];
-  if (typeof content === "string") {
-    return content.trim().length > 0;
-  }
-  if (!Array.isArray(content)) {
-    return false;
-  }
-  for (const part of content) {
-    if (typeof part === "string") {
-      if (part.trim().length > 0) {
-        return true;
-      }
-      continue;
-    }
-    if (!isObject(part)) {
-      continue;
-    }
-    if (part["type"] === "file" || part["type"] === "image") {
-      return true;
-    }
-    if (
-      part["type"] === "text" &&
-      typeof part["text"] === "string" &&
-      part["text"].trim().length > 0
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Validation error when the effective profileId does not reference an
 // existing profile, or null when it does (or when no profileId is supplied —
 // the engine then resolves the scope's assignment itself). A malformed id
@@ -1137,6 +1101,13 @@ export const aiController = {
     if (!(await primeRound(req.body, res))) {
       return;
     }
+    {
+      const queueError = roundQueueError(req.body);
+      if (queueError) {
+        badRequest(queueError);
+      }
+    }
+    const withQueue = openRoundQueue(req, res, req.body);
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1153,8 +1124,10 @@ export const aiController = {
     if (!(await preflightStreamRound(req.body, res))) {
       return;
     }
-    const body = await withContextPrompt(
-      await withToolsPrompt(await withSourceMetadata(withRequestSignal(res, req.body))),
+    const body = withQueue(
+      await withContextPrompt(
+        await withToolsPrompt(await withSourceMetadata(withRequestSignal(res, req.body))),
+      ),
     );
     // The round's ids as the client sent them (see `toolsScopeOf`). An
     // in-engine tool upload (a generated image) targets
@@ -1183,6 +1156,18 @@ export const aiController = {
     }
     if (!(await primeRound(req.body, res))) {
       return;
+    }
+    // The queue as it stood when the request left is read like the native route's. No
+    // `queueId` opens a live queue here: the OpenAI stream carries no `user-message-stored`
+    // event, so the caller could not tell which message the round took and would send it again.
+    {
+      const queueError = queuedMessagesError(
+        readProp(req.body, "queuedMessages"),
+        "queuedMessages",
+      );
+      if (queueError) {
+        badRequest(queueError);
+      }
     }
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
@@ -1283,6 +1268,13 @@ export const aiController = {
         return;
       }
     }
+    {
+      const queueError = roundQueueError(req.body);
+      if (queueError) {
+        badRequest(queueError);
+      }
+    }
+    const withQueue = openRoundQueue(req, res, req.body);
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1309,7 +1301,7 @@ export const aiController = {
     // round: the document agent tool needs the round's profile and the
     // attachments of the message it answers, resolved from the thread.
     await primeRoundFromThread(req.body.threadId, req.body.profileId);
-    const body = await withSourceMetadata(withRequestSignal(res, req.body));
+    const body = withQueue(await withSourceMetadata(withRequestSignal(res, req.body)));
     await streamNdjson(res, tapStream("ai/approve-tool-call", engine.approveToolCall(body)));
   }),
 
@@ -1334,6 +1326,13 @@ export const aiController = {
         return;
       }
     }
+    {
+      const queueError = roundQueueError(req.body);
+      if (queueError) {
+        badRequest(queueError);
+      }
+    }
+    const withQueue = openRoundQueue(req, res, req.body);
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1347,7 +1346,7 @@ export const aiController = {
     // the engine's sync systemServerTypes callback sees their names
     // (approval gating) before the tools adapter fires.
     await primeCustomServers();
-    const body = await withSourceMetadata(withRequestSignal(res, req.body));
+    const body = withQueue(await withSourceMetadata(withRequestSignal(res, req.body)));
     await streamNdjson(res, tapStream("ai/deny-tool-call", engine.denyToolCall(body)));
   }),
 };

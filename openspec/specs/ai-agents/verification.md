@@ -336,7 +336,7 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Nothing to decide (scenario), unknown, out of range 409 | `T/McpTests/McpToolCallDecisionTests.cs:70,91` | TEST-CONFIRMED [run: PASS] |
 | Anonymous, non-member, AI off | `T/McpTests/McpToolCallDecisionTests.cs:103,120,143` | TEST-CONFIRMED [run: PASS] |
 | Replay (scenarios "Replayed approval", "Replayed denial"), stale | `T/McpTests/McpToolCallReplayTests.cs:63,76,89,106,123` | TEST-CONFIRMED [run: PASS] |
-| `message` snapshot ignored | `common/ASC.AI.Chat/scripts/schema/schemaTypes.ts:304-339`; yaml 71724 (`message` optional) | CODE-ONLY |
+| `message` snapshot ignored | `common/ASC.AI.Chat/scripts/schema/schemaTypes.ts:322-374`; yaml 71724 (`message` optional) | CODE-ONLY |
 | **Deep mode and reasoning level** | | |
 | Off and unset; on, off, clear; on after off (scenario) | `T/PreferenceTests/PreferenceDeepModeStateTests.cs:46-120` | TEST-CONFIRMED [run: PASS] |
 | Levels | `T/PreferenceTests/PreferenceReasoningLevelTests.cs:47,55,70` | TEST-CONFIRMED [run: PASS] |
@@ -703,7 +703,7 @@ No test was run. `Integration` is `common/ASC.AI.Integration/Profiles/`; `Gw` is
 
 | Claim | Source | Status |
 |---|---|---|
-| `aiByokKeysList`, `aiByokProviders`, `aiByokKeysSet`, `aiByokKeysDelete` on `/api/2.0/ai/byok`, `/byok/providers`, `/byok/{id}` | yaml (tag `AI / BYOK`); `Chat/routes.ts:230-233`; `Chat/controllers/byokKeysController.ts`; `AI/Server/Api/ByokKeysController.cs` | CODE-ONLY |
+| `aiByokKeysList`, `aiByokProviders`, `aiByokKeysSet`, `aiByokKeysDelete` on `/api/2.0/ai/byok`, `/byok/providers`, `/byok/{id}` | yaml (tag `AI / BYOK`); `Chat/routes.ts:234-237`; `Chat/controllers/byokKeysController.ts`; `AI/Server/Api/ByokKeysController.cs` | CODE-ONLY |
 | DocSpace admin only on all four; no gateway 404 | `AI/Server/Service/ProfileStorageService.cs` (`_writeTypes`, `AssertGatewayConfigured`); `T/ProfileTests/ByokRoutesWithoutGatewayTests.cs:67,88,99` | TEST-CONFIRMED [run: PASS] on the standalone stack: owner and DocSpace admin 404 (no gateway), Room admin, User and Guest 403 before it, anonymous 401 (`ByokRoutesWithoutGatewayTests.cs:67,88,99`); the admin-only check behind a configured gateway stays CODE-ONLY |
 | Providers: chat and image models only, grouped by provider, models with a key left out, logo of the owner when there is one owner (`52319262fe`) | `ProfileStorageService.ReadByokProvidersAsync`; `Integration/ByokKeyType.cs` | CODE-ONLY |
 | Keys list: revision id, name absent once the catalogue lost the model, provider, logo (`1b5e171fe3`); no key field (scenario "Stored key never read back") | `ProfileStorageService.ReadByokKeysAsync`; yaml `AiByokKey`; `Chat/storage/byokKeysStorage.ts:106-120` | CODE-ONLY |

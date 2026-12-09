@@ -252,6 +252,24 @@ export type AiSendStreamBody = {
   contextEntityId?: string;
   /** Session-level profile override for this request only. */
   profileId?: string;
+  /**
+   * The messages the user queued while a reply ran, as they stood when this
+   * request left, oldest first. Each is a user message with a client `id` of 1
+   * to 64 letters, digits, `-` or `_`, and text or an attachment within the
+   * limit. The round stores each after its user message or after its next tool
+   * result; a bare round reads none.
+   *
+   * @maxItems 20
+   */
+  queuedMessages?: ThreadMessageLike[];
+  /**
+   * Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the
+   * messages the user queues while it runs. Not read by a bare round, nor by
+   * `send-with-stream-openai`, whose stream reports no stored user message.
+   *
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  queueId?: string;
 };
 
 export type Req_aiSendWithStream = AiSendStreamBody;
@@ -326,6 +344,23 @@ export type AiToolCallData = {
   contextEntityId?: string;
   /** Session-level profile override for this request only. */
   profileId?: string;
+  /**
+   * The messages the user queued while the reply ran, as they stood when this
+   * request left, oldest first. Each is a user message with a client `id` of 1
+   * to 64 letters, digits, `-` or `_`, and text or an attachment within the
+   * limit. The round stores each after its next tool result; a bare round
+   * reads none.
+   *
+   * @maxItems 20
+   */
+  queuedMessages?: ThreadMessageLike[];
+  /**
+   * Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the
+   * messages the user queues while it runs. Not read by a bare round.
+   *
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  queueId?: string;
 };
 
 export type Req_aiApproveToolCall = AiToolCallData & {

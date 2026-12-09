@@ -221,6 +221,28 @@
         "strict": {
           "type": "boolean",
           "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
+        },
+        "inputExamples": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Sample arguments of a correct call, each one valid against `inputSchema`. Sent as `input_examples` to a provider that takes them (Anthropic refuses the request when an example does not fit the schema); ignored elsewhere."
+        },
+        "deferLoading": {
+          "type": "boolean",
+          "description": "Hold the tool back from the model until the provider's own tool search finds it. A source may set it either way to overrule the engine's own choice (every tool of an MCP server); the engine clears it on a profile whose provider cannot load a tool on demand."
+        },
+        "allowedCallers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "programmatic"
+            ]
+          },
+          "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
         }
       },
       "required": [
@@ -691,6 +713,19 @@
           "examples": [
             "00000000-0000-0000-0000-000000000000"
           ]
+        },
+        "queuedMessages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AiThreadMessageLike"
+          },
+          "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its user message or after its next tool result; a bare round reads none.",
+          "maxItems": 20
+        },
+        "queueId": {
+          "type": "string",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round, nor by `send-with-stream-openai`, whose stream reports no stored user message.",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
       "required": [
@@ -749,6 +784,10 @@
         "serverExecuted": {
           "type": "boolean",
           "description": "The tool is run by the service itself: the client must not run it, only ask for approval (unless `autoAllow`) and approve or deny the call - an approval needs no `result`."
+        },
+        "hostCall": {
+          "type": "boolean",
+          "description": "Set for the call a round was opened with through `SendStreamInput.seedCall`: no tool list names it, so the consumer runs the host's own function for it, without an approval dialog or tool middleware."
         },
         "title": {
           "type": "string",
@@ -1013,6 +1052,19 @@
           "examples": [
             "00000000-0000-0000-0000-000000000000"
           ]
+        },
+        "queuedMessages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AiThreadMessageLike"
+          },
+          "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+          "maxItems": 20
+        },
+        "queueId": {
+          "type": "string",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
       "required": [
@@ -3308,6 +3360,19 @@
           "profileId": {
             "type": "string",
             "description": "Session-level profile override for this request only."
+          },
+          "queuedMessages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiThreadMessageLike"
+            },
+            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+            "maxItems": 20
+          },
+          "queueId": {
+            "type": "string",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },
         "required": [
