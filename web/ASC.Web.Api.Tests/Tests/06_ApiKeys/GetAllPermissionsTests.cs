@@ -47,6 +47,7 @@ public class GetAllPermissionsTests(
         "*", "*:read", "*:write",
         "accounts:read", "accounts:write",
         "accounts.self:read", "accounts.self:write",
+        "ai:read", "ai:write",
         "files:read", "files:write",
         "rooms:read", "rooms:write"
     ];

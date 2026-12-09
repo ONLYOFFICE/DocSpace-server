@@ -50,7 +50,9 @@ public class ScopeManagementTests(
         ("rooms:read", "rooms", "read"),
         ("rooms:write", "rooms", "write"),
         ("accounts:read", "accounts", "read"),
-        ("accounts:write", "accounts", "write")
+        ("accounts:write", "accounts", "write"),
+        ("ai:read", "ai", "read"),
+        ("ai:write", "ai", "write")
     ];
 
     [Theory]

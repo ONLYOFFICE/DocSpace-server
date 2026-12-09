@@ -67,7 +67,7 @@ public class CreateClientTests(
             scopes:
             [
                 "accounts.self:read", "accounts.self:write", "accounts:read", "accounts:write",
-                "rooms:read", "rooms:write", "files:read", "files:write", "openid"
+                "rooms:read", "rooms:write", "files:read", "files:write", "ai:read", "ai:write", "openid"
             ]);
 
         // Act
@@ -91,7 +91,7 @@ public class CreateClientTests(
         client.LogoutRedirectUris.Should().Contain("https://example.com/logout");
         client.Scopes.Should().Contain([
             "openid", "files:read", "files:write", "rooms:read", "rooms:write",
-            "accounts:read", "accounts:write", "accounts.self:read", "accounts.self:write"
+            "accounts:read", "accounts:write", "accounts.self:read", "accounts.self:write", "ai:read", "ai:write"
         ]);
         client.AuthenticationMethods.Should().NotBeNull();
         client.CreatedOn.Should().NotBe(default);
