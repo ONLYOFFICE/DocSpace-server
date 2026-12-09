@@ -17,6 +17,7 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
 - Only a 404 (or the AI's 400 for a bad id) reads as absent; a timeout, 5xx or unreadable 200 is rethrown (§1)
 - An engine refusal `{ success: false }` is sent as 400/404/409, unless its 200 is pinned as contract (§2)
 - The AI access gate runs before body or query checks, calls, tools and writes, except the `NOT_GATED_FIRST` routes (§3)
+- A route that calls a model or search provider asks `assertModelCallAccess` first, next to its provider mark (§3)
 - Each body field is narrowed through `app/narrow.ts` with a 400 naming it; input arrays have a named limit (§4)
 - Answers list named fields; no key, headers or upstream 5xx body leaves, on any route returning the object (§5)
 - Refusing checks run first; a later failure undoes or names what exists; an unknown answer deletes nothing (§6)
@@ -101,6 +102,13 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
   made one until the gate was put first). A new route is in it
   without a line of its own; a new exception goes into the list with its source. The same file pins
   the parser's 400 and 413 in front of the gates.
+- A route that sends a request to a model or search provider asks the scope check of such a call
+  first (`assertModelCallAccess`, `storage/modelCallAccess.ts`), next to its
+  `markForwardHeadersToProvider()`. The AI service checks the scope of a token or an API key only
+  on the calls made to it: a route that only reads there and then calls the provider itself, or
+  asks the model before it stores, would otherwise serve a caller without the write scope.
+  Guard: `app/__tests__/modelCallAccess.guard.test.ts` fails for a file that marks a provider call
+  without asking; an exception goes into its list with its reason.
 
 ## 4. A request body is narrowed, not cast
 

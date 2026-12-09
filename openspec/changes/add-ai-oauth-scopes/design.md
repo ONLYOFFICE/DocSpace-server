@@ -57,7 +57,7 @@ Existing behaviour the design relies on:
 3. **PATCH only in the AI write rows.** Without it the one PATCH storage route would keep demanding `*:write`.
    Adding PATCH to the rows of the other areas changes what they accept and is not part of this change.
 4. **Read or write is decided per storage route.** A public operation passes with `ai:read` exactly when every
-   storage call it makes is a GET. The requirement in `ai-agents` names the rule and pins two operations by test;
+   storage call it makes is a GET; an operation that calls a provider makes a write of its own first (decision 7). The requirement in `ai-agents` names the rule and pins two operations by test;
    it does not list every operation. An operation that makes no storage call at all — the `aiContext*` reads, which
    call only the Files API (`app.aiGate.test.ts`, `NOT_GATED_FIRST`) — never reaches the AI rows: it is decided by
    the `files` and `rooms` scopes, with or without an `ai` scope (pinned for `aiContextGetKnowledgeFolders`).
@@ -73,6 +73,25 @@ Existing behaviour the design relies on:
    gets an access token by the `personal_access_token` grant and calls the public routes through the router. For
    that the AI suite waits for the two identity services in the classes that need its lazy resources, and the
    identity client setup moved from the Web.Api suite into the shared `PortalClientsBase`.
+7. **A call to a provider is a write, asked before the call.** Added at the self-check of the change. A request
+   to a model or search provider spends the key the portal keeps, so it takes `ai:write`, as a chat message does.
+   The scope is checked only by the AI service, on the calls made to it, and the chat service may not check
+   credentials itself (`ts-ai-style.md`, Security); whether an operation ends in a provider call is known to the
+   chat service alone, so the storage calls of an operation cannot decide it. The chat service therefore makes a
+   call of its own before a provider is called, `POST internal/ai/modelCalls` (`ModelCallController`): the action
+   checks and changes nothing, the route map reads it as a write. It carries no `[AiFeature]` and no check of the
+   user's type (pinned for a Guest's session), so who may use the AI is still decided by the calls made after it.
+   - Where: next to every `markForwardHeadersToProvider()`, the line that precedes a provider call. A guard test
+     (`modelCallAccess.guard.test.ts`) fails for a file that marks without asking; its exceptions are the editor
+     tools (both routes read the tool catalogue with a POST first), the tools that run inside a chat round, and
+     `aiThreadsOpenOrCreate` for a thread that exists, which generates no title and stays a read.
+   - The streamed chat rounds ask as well, so that their refusal does not rest on the order of the writes inside
+     the chat library.
+   - Suggested questions are generated in a background job: the check runs before the job starts, so the caller
+     gets the 403 as the answer and not a "pending" that nothing follows.
+   - Cost: one more request from the chat service to the AI service per operation that calls a provider.
+   - Alternative not taken: refusing in the AI service the read of a profile with its key. The chat service reads
+     profiles that way in operations that call no provider, and a provider without a key would still be called.
 
 Consistency for existing data: no stored key, client or consent holds the new values, so nothing has to be
 converted. A portal restored from an older backup or migrated from another region gets the two rows from the
@@ -87,6 +106,8 @@ migration, not from the backup; whether `identity_scopes` is part of a backup at
 - [A public "read" operation makes a storage write (touching a thread, saving a preference) and is refused with
   `ai:read`] → accepted: the requirement states the rule, the tests pin `aiThreadsList`; other operations are
   reported as found, not promised.
+- [`aiEditorToolsList` is a read for the caller and is refused with `ai:read`] → found by a run: the tool catalogue
+  is read from the AI service with a POST. Left as it is; named in the PR description.
 - [The token's audience is validated against the request's root path, and the chat service calls the AI service
   directly] → not verified: the local and the test stack do not validate the token
   (`core:oidc:disableValidateToken` in `buildtools/config/appsettings.json`). The chat service sends the caller's

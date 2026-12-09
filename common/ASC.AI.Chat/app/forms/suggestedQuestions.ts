@@ -42,6 +42,7 @@ import { ActionType } from "@onlyoffice/ai-chat/core";
 import { storage } from "../storage/index.js";
 import type { FormColumn, FormSchema, SuggestedQuestion } from "../storage/formAnalysisStorage.js";
 import { markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { getString, isObject } from "../narrow.js";
 import logger from "../log.js";
 
@@ -238,6 +239,9 @@ export async function getSuggestedQuestions(
     return { status: "ready", questions: analysis.questions };
   }
 
+  // Asked here and not in the job: a caller whose token or API key lacks the write scope gets
+  // the refusal as the answer, not a "pending" that no generation follows.
+  await assertModelCallAccess();
   // Run once in the background (single-flight), answer "pending" now. The job inherits this
   // request's AsyncLocalStorage context, so its saveQuestions call keeps the forwarded auth.
   if (!inflight.has(attachmentId)) {

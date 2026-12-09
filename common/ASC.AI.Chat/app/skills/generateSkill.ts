@@ -46,6 +46,7 @@
 import { ActionType } from "@onlyoffice/ai-chat/core";
 import type { Profile } from "@onlyoffice/ai-chat/core";
 import { markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { extractText } from "../forms/suggestedQuestions.js";
 import { storage } from "../storage/index.js";
 import { getFolderInfo } from "../storage/docspaceFilesApi.js";
@@ -309,6 +310,7 @@ export async function generateSkill(input: GenerateSkillInput): Promise<Generate
   }
   await assertInstructionsRoom(input.destId);
 
+  await assertModelCallAccess();
   markForwardHeadersToProvider();
   const profile = await resolveSkillProfile();
   if (!profile) {

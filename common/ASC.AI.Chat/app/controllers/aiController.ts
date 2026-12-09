@@ -53,6 +53,7 @@ import {
   setRoundThreadId,
   setRoundSignal,
 } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { primeChatContext, describeChatContextUsage } from "../storage/chatContext.js";
 import { applyAiProjectChatContext } from "../storage/aiProjectChatContext.js";
 import {
@@ -994,6 +995,7 @@ export const aiController = {
     // plus an auth error, or fails outright with a 500 (Bugs 82833, 82835).
     // Mirrors sendWithStream. (No profile pinning here: SendInput carries no
     // profileId, so there is nothing for a caller to override.)
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     await primeChatContext({
       entityId: idOf(req.body, "entityId"),
@@ -1059,6 +1061,7 @@ export const aiController = {
     }
     // As with `send`, the forwarded headers must be marked before the
     // provider call or a correct request fails with a 500 (Bug 82836).
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     await primeChatContext({ entityId: customScopeOf(req.body) });
     // The ids are checked after the access gate at the top of the handler.
@@ -1113,6 +1116,7 @@ export const aiController = {
   }),
 
   sendWithStream: asyncHandler<SendStreamInput>(async (req, res) => {
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // A body of JSON `null` (the parser runs with `strict: false`; a request without a body
     // arrives as `{}`): the reads below would throw on it. The gate is asked first, so that a
@@ -1163,6 +1167,7 @@ export const aiController = {
   // engine emits OpenAI `chat.completion.chunk` objects (and a native
   // OpenAI error envelope on provider failure), which we frame as SSE.
   sendWithStreamOpenAI: asyncHandler<SendStreamInput>(async (req, res) => {
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // A body of JSON `null` (the parser runs with `strict: false`; a request without a body
     // arrives as `{}`): the reads below would throw on it. The gate is asked first, so that a
@@ -1204,6 +1209,7 @@ export const aiController = {
   }),
 
   regenerateStream: asyncHandler<RegenerateStreamInput>(async (req, res) => {
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // A body that is no object (the parser runs with `strict: false`, so JSON `null`, a string
     // or a number arrive as they are; a request without a body arrives as `{}`), or one without
@@ -1255,6 +1261,7 @@ export const aiController = {
   }),
 
   approveToolCall: asyncHandler<ApproveToolCallInput>(async (req, res) => {
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // A body that is no object (the parser runs with `strict: false`, so JSON `null`, a string
     // or a number arrive as they are; a request without a body arrives as `{}`), or one without
@@ -1306,6 +1313,7 @@ export const aiController = {
   }),
 
   denyToolCall: asyncHandler<DenyToolCallInput>(async (req, res) => {
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // A body that is no object (the parser runs with `strict: false`, so JSON `null`, a string
     // or a number arrive as they are; a request without a body arrives as `{}`), or one without

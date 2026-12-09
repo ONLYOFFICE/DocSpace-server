@@ -40,6 +40,7 @@
  */
 
 import { markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { extractText } from "../forms/suggestedQuestions.js";
 import { sanitizeInstruction } from "../sanitizeInstruction.js";
 import { getString, isObject } from "../narrow.js";
@@ -164,6 +165,7 @@ export function parseFields(text: string): MetaField[] {
 }
 
 export async function generateMeta(input: GenerateMetaInput): Promise<GenerateMetaResult> {
+  await assertModelCallAccess();
   markForwardHeadersToProvider();
   const profile = await resolveMetaProfile();
   if (!profile) {

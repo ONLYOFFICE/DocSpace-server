@@ -15,6 +15,8 @@ the first to hit it.
 - The routes of the DocSpace AI service — the storage routes the public `/api/2.0/ai/*` surface calls and the routes
   the service publishes under `/api/2.0/ai/` itself — accept `ai:read` or `ai:write` on GET and `ai:write` on POST,
   PUT, PATCH and DELETE, next to the global `*:read` / `*:write` they accept today.
+- An operation under `/api/2.0/ai/` that sends a request to a model or search provider takes `ai:write`, whether or
+  not it stores anything: the chat service asks the AI service for it before the provider is called.
 - **BREAKING** `getAllPermissions` returns 13 values instead of 11: `ai:read` and `ai:write` are added, and both are
   accepted in `permissions` of `createApiKey` and `updateApiKey`.
 - **BREAKING** `getScopes` returns two more entries, `ai:read` and `ai:write`, and an OAuth client may be registered
@@ -42,6 +44,9 @@ None.
 - `oauth2-applications`: "Scope catalogue" (`getScopes`, `GET /api/2.0/oauth2/scopes`) lists the two new scopes.
 - `ai-agents`: a new requirement states which scopes the routes under `/api/2.0/ai/*` accept (found by the route
   prefix; the operations used in its scenarios are `aiThreadsList` and `aiThreadsCreate`).
+  A second new requirement states that a call to a model or search provider takes the write scope (the operations of
+  its scenarios: `aiOpenaiChatCompletions`, `aiWebSearchPassthroughSearch`, `aiWebSearchPassthroughContents`,
+  `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle`, `aiThreadsOpenOrCreate`).
 
 ## Breaks current behaviour
 
@@ -74,6 +79,8 @@ No row of `openspec/deviations.md` is touched.
   migration, MySQL SaaS (the Standalone edition applies it too; the PostgreSQL tree gets none, see the design).
 - `common/ASC.Identity` (Java) — a Flyway migration and the list behind `scopes_supported`. The
   registration service loads the scope table once at start, so it has to be restarted after the migration.
+- `common/ASC.AI.Chat` and `products/ASC.AI/Server` — the scope check before a provider call: one more request
+  from the chat service to the AI service in each operation that calls a provider, a chat round included.
 - Tests: `web/ASC.Web.Api.Tests` (API keys, OAuth2), `products/ASC.AI/ASC.AI.Tests` (which now waits for the two
   identity services in the classes that need its lazy resources), `common/Tests/ASC.Tests.Common` (the setup of an
   identity client, moved there from the Web.Api suite).

@@ -39,3 +39,31 @@ API still needs that area's scope.
 - **WHEN** a key holding only `files:read` and `rooms:read` calls `aiContextGetKnowledgeFolders`, and one holding
   only `ai:read` and `ai:write` does the same
 - **THEN** the first call answers 200 and the second 403
+
+### Requirement: Scope of a call to a model or search provider
+
+An operation under `/api/2.0/ai/` that sends a request to a model or search provider SHALL answer 403 to an OAuth
+token or a scoped API key without `ai:write` or `*:write`, with no request sent to the provider: the OpenAI-compatible
+and web-search passthroughs, `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle` and `aiThreadsOpenOrCreate` for a
+new thread. Opening a thread that exists stays a read.
+
+#### Scenario: Read scope on the OpenAI-compatible passthrough
+
+- **WHEN** a key holding only `ai:read` calls `aiOpenaiChatCompletions` for a profile of a third-party provider, and
+  one holding only `ai:write` does the same
+- **THEN** the first call answers 403 and the provider receives no request; the second answers 200 and the provider
+  receives one
+
+#### Scenario: Read scope on the web-search passthrough
+
+- **WHEN** a key holding only `ai:read` calls `aiWebSearchPassthroughSearch` or `aiWebSearchPassthroughContents` on a
+  portal with a search provider of its own, and one holding only `ai:write` does the same
+- **THEN** the first call answers 403 and the provider receives no request; the second answers 200 and the provider
+  receives one
+
+#### Scenario: Read scope on a chat operation that asks the model
+
+- **WHEN** a key holding only `ai:read` calls `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle`, or
+  `aiThreadsOpenOrCreate` without a thread id, and one holding only `ai:write` does the same
+- **THEN** each call of the first answers 403 and the model receives no request; each call of the second answers 200
+  and the model receives one

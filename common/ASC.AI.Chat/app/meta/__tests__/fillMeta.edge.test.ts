@@ -38,6 +38,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { assistantText, FakeDocspaceApiHttpError, logger, PROXY, withTimeout } from "./mocks.js";
 
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("../../storage/httpClient.js", () => ({ withTimeout, proxyBaseUrl: PROXY }));
 vi.mock("../../requestContext.js", () => ({
   markForwardHeadersToProvider: vi.fn(),
