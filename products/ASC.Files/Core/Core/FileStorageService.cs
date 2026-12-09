@@ -3871,18 +3871,17 @@ public class FileStorageService //: IFileStorageService
         var entries = await GetEntriesAsync(await globalFolderHelper.GetFolderVirtualRooms());
         entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderAiAgentsAsync()));
         var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
-        entries.AddRange(await GetEntriesAsync(aiHubId));
 
-        var ids = entries.OfType<Folder<int>>().Where(f => f.FolderType != FolderType.AiProjectRoom).Select(f => f.Id);
+        var ids = entries.OfType<Folder<int>>().Select(f => f.Id);
         var thirdIds = entries.OfType<Folder<string>>().Select(f => f.Id);
-        var projectIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
-            .Where(f => f.FolderType == FolderType.AiProjectRoom && f.CreateBy == user)
+        var aiHubRoomIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
+            .Where(f => f.FolderType.IsAiHubRoom() && f.CreateBy == user)
             .Select(f => f.Id)
             .ToListAsync();
 
         await ChangeOwnerAsync(ids, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
         await ChangeOwnerAsync(thirdIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
-        await ChangeOwnerAsync(projectIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
+        await ChangeOwnerAsync(aiHubRoomIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
 
         return;
 

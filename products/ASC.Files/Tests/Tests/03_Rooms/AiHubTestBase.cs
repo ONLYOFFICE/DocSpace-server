@@ -244,6 +244,31 @@ public abstract class AiHubTestBase(AspireAppFixture fixture) : BaseTest(fixture
             cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    protected async Task<TaskProgressResponseDto> DemoteToUserAsync(Guid userId)
+    {
+        await _peopleClient.Authenticate(Owner);
+        var config = new Configuration { BasePath = _peopleClient.BaseAddress!.ToString().TrimEnd('/') };
+        var userTypeApi = new UserTypeApi(_peopleClient, config);
+
+        await userTypeApi.StartUserTypeUpdateAsync(
+            new StartUpdateUserTypeDto(EmployeeType.User, userId, Owner.Id),
+            TestContext.Current.CancellationToken);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var progress = (await userTypeApi.GetUserTypeUpdateProgressAsync(userId, TestContext.Current.CancellationToken)).Response;
+
+            if (progress.IsCompleted || DateTime.UtcNow >= deadline)
+            {
+                return progress;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
     protected async Task<Guid> CreateGroupAsync(params User[] members)
     {
         var request = new GroupRequestDto(members: [.. members.Select(m => m.Id)], groupManager: Owner.Id, groupName: Guid.NewGuid().ToString("N")[..10]);
