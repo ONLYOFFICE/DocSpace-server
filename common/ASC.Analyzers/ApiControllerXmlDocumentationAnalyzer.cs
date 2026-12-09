@@ -373,6 +373,19 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
+            // A nullable struct model (ItemDto?) is checked as the model itself.
+            if (typeSymbol is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            {
+                typeSymbol = nullable.TypeArguments[0];
+            }
+
+            // A System/Microsoft type (string, CancellationToken, IFormFile) is no API model either, as for the return
+            // type. Unlike the return type, another generic one (List<ItemDto>) is not unwrapped to its type argument here.
+            if (IsSystemNamespace(typeSymbol))
+            {
+                continue;
+            }
+
             ReportMissingXmlDocumentation(context, methodDeclaration, typeSymbol, state);
         }
     }

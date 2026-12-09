@@ -43,7 +43,7 @@ missing API documentation as warnings:
 | API002 | a public `[Http*]` action has no XML doc |
 | API003 | the action has no `<summary>` |
 | API004 | the action has no `<remarks>` |
-| API005 | a property of a DTO used as a parameter or a result has no `<summary>` (a `[FromServices]` or `[FromKeyedServices]` parameter is a service, not a DTO, and is not checked) |
+| API005 | a property of a DTO used as a parameter or a result has no `<summary>` (a `[FromServices]` or `[FromKeyedServices]` parameter is a service, not a DTO, and a parameter of a `System`/`Microsoft` type such as `string` or `CancellationToken` is no DTO either; neither is checked) |
 | API006 | that property (a scalar, enum or system collection) has no `<example>`; a property typed by a type parameter of a generic DTO (`Pair<T>.Value`) needs none, whatever the type argument |
 | API007 | such a DTO comes from a referenced assembly whose XML documentation file was not found or could not be read, so API005/API006 could not check it |
 
@@ -64,7 +64,9 @@ leaves the public surface alone (a doc comment, a method body) does not change t
 build of the controller project compiles nothing and runs no analyzer.
 
 API007 means the library that declares the DTO writes no XML documentation file, or the file could not
-be read: set `GenerateDocumentationFile` in that library rather than leaving its DTOs unchecked.
+be read: set `GenerateDocumentationFile` in that library rather than leaving its DTOs unchecked. When the
+type comes from a NuGet package, that file cannot be added: the type is a foreign class on the HTTP
+boundary, which `api-models.md` forbids, so the action takes or returns a DTO of `ApiModels` instead.
 
 A controller hidden as a whole with `[ApiExplorerSettings(IgnoreApi = true)]` is skipped; an action
 hidden by its own attribute inside a published controller is not, so API002–API006 still fire on it

@@ -156,6 +156,16 @@ public sealed class ReferencedDtoDocumentationTests : IDisposable
         }}
         """;
 
+    private const string StructNameOnly = """
+        namespace {0};
+
+        public struct ItemDto
+        {{
+            /// <summary>The value.</summary>
+            public int Value {{ get; set; }}
+        }}
+        """;
+
     private const string HostSource = """
         namespace Fake.Mvc
         {{
@@ -243,6 +253,21 @@ public sealed class ReferencedDtoDocumentationTests : IDisposable
     }
 
     [Fact]
+    public async Task XmlThatCannotBeRead_ReportedOnceInsteadOfPassingSilently()
+    {
+        var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
+        var dll = EmitLibrary(DocumentedNameOnly, bin, bin, metadataOnly: false);
+        var xmlPath = Path.Combine(bin, "Lib.xml");
+        var xml = File.ReadAllBytes(xmlPath);
+        File.WriteAllBytes(xmlPath, xml[..(xml.Length / 2)]);
+
+        var diagnostics = await AnalyzeAsync(dll);
+
+        diagnostics.Should().ContainSingle().Which.Id.Should().Be(XmlNotFoundId);
+        diagnostics[0].GetMessage().Should().Contain(xmlPath);
+    }
+
+    [Fact]
     public async Task XmlWrittenAfterAnEarlierCompilation_IsReadByTheNextOne()
     {
         var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
@@ -314,6 +339,39 @@ public sealed class ReferencedDtoDocumentationTests : IDisposable
     }
 
     [Fact]
+    public async Task SystemTypeParameters_AreNotCheckedAsModels()
+    {
+        var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
+        var dll = EmitLibrary(DocumentedBoth, bin, bin, metadataOnly: false);
+
+        var diagnostics = await AnalyzeAsync(dll, $"public {_namespace}.ItemDto Get(string name, System.Threading.CancellationToken cancellationToken) => null!;");
+
+        diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ModelParameter_IsStillChecked()
+    {
+        var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
+        var dll = EmitLibrary(DocumentedNameOnly, bin, bin, metadataOnly: false);
+
+        var diagnostics = await AnalyzeAsync(dll, $"public void Put({_namespace}.ItemDto item, string name) {{ }}");
+
+        diagnostics.Select(Describe).Should().BeEquivalentTo(["API006 ItemDto.Value"]);
+    }
+
+    [Fact]
+    public async Task NullableStructModelParameter_IsCheckedAsTheModel()
+    {
+        var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
+        var dll = EmitLibrary(StructNameOnly, bin, bin, metadataOnly: false);
+
+        var diagnostics = await AnalyzeAsync(dll, $"public void Put({_namespace}.ItemDto? item) {{ }}");
+
+        diagnostics.Select(Describe).Should().BeEquivalentTo(["API006 ItemDto.Value"]);
+    }
+
+    [Fact]
     public async Task GenericModelDeclaredInTheControllerProject_PropertyOfATypeParameter_NeedsNoExample()
     {
         var bin = Path.Combine(_root, "bin", "Debug", "net10.0");
@@ -343,8 +401,8 @@ public sealed class ReferencedDtoDocumentationTests : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // A file still mapped by a metadata reference cannot be deleted on Windows; the folder is under the
-            // temp path and carries a unique name, so leaving it does not affect another run.
+            // Best-effort cleanup: the folder is under the temp path and carries a unique name, so leaving it does
+            // not affect another run.
         }
     }
 
