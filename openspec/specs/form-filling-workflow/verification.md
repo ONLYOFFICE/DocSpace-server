@@ -166,7 +166,7 @@ rows above, which stay the primary evidence.
 | Submission out of turn or of a completed form (Step submission and interruption) | `FormRoleQueue.cs::Decide` (`NotYourTurn` and `Completed` carry no role); `EntryManager.cs::SubmitVDRFormAsync` (under the `FormRoleQueue.cs::GetSubmissionLockKey` lock: a submission from the editor returns before the role is marked; a `docs/fillForm` submission, which holds that lock from its check before the save, is refused if the turn differs from the claim. Even a claim built without roles cannot match a `NotYourTurn` or `Completed` refusal (`FormRoleQueue.cs::FormSubmissionClaim.Matches`)) | TEST-CONFIRMED [run: PASS] (the refusal: `common/Tests/ASC.Core.Common.Tests/DocumentBuilderFormFillerTests.cs::FormRoleQueue_EveryRoleSubmitted_IsCompleted, FormRoleQueue_MyRoleAtALaterStep_IsNotMyTurn`; the claim: `FormSubmissionClaim_TurnAsBuilt_Matches, FormSubmissionClaim_TurnMovedMeanwhile_DoesNotMatch, FormSubmissionClaim_CompletingTurnNoLongerCompletes_DoesNotMatch, FormSubmissionClaim_NoTurnOfTheCallerAnyMore_DoesNotMatch, FormSubmissionClaim_BuiltWithoutRoles_OtherUsersTurnOrCompletedFormDoesNotMatch, FormSubmissionClaim_RolesRemovedMeanwhile_OnlyARolelessClaimMatches`) / CODE-ONLY (no role on a refusal, the return and the refusal in `SubmitVDRFormAsync`, the lock the fill holds: no test races an editor submission with fillForm) |
 | Fill link refused in other room types (Sharing a form to fill out) | `openspec/specs/user-type-permissions` (live run); release notes v3.7.1 line 27 | CODE-ONLY (owned by the other spec) |
 | Submit payload (Webhook events) — the triggers are `WebhookTrigger` `FormSubmit`, `FormFilledOut`, `FormStopped` | `WebhookManager.PublishAsync` (150, 220); `common/ASC.Webhooks.Core/WebhookTrigger.cs` 212–227 | CODE-ONLY |
-| Submission through fillForm emits form.submit (Webhook events) | `DocumentBuilderFormFiller.cs::FillDraftAsync, FillInPlaceAsync` (`SavedFileAnnouncer.cs::AnnounceAsync` with `userSubmit` true) | VDR completion and form.submit payload covered by `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` (not run: Docker Engine unavailable on 2026-12-09). CODE-ONLY for the filling-room draft and intermediate VDR step |
+| Submission through fillForm emits form.submit (Webhook events) | `DocumentBuilderFormFiller.cs::FillDraftAsync, FillInPlaceAsync` (`SavedFileAnnouncer.cs::AnnounceAsync` with `userSubmit` true) | VDR completion and form.submit payload covered by `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` (failed on 2026-12-09 against document service 10.0.0, which has no `SetRoleFilled`: needs 10.0.5 or later). CODE-ONLY for the filling-room draft and intermediate VDR step |
 | Names moved out of the spec text: the form signature is the `DSE3` header with the form flag or the configured `oform` signature (`FileChecker.CheckExtendedPDFstream`); `startFillingMode` values are `StartFillingMode` `ShareToFillOut` (1) and `StartFillingFormRoom` (3); the Forms root is `FolderType.Forms` (36); the "product code where the tests stop" of the Purpose is `FileStorageService`, `FileSecurity`, `EntryManager`, `DocumentServiceHelper`, `EditorController`, `FileMoveCopyOperation` and `FormFillingReportCreator` | `FileChecker.cs` (57); yaml `StartFillingMode`, `FolderType`; files cited in the rows above | CODE-ONLY |
 
 ## VDR submission and failure coverage (2026-12-09)
@@ -182,7 +182,23 @@ rows above, which stay the primary evidence.
 The editor/worker submission race and Stop racing with a worker are **not proven**. No integration test
 pauses a writer under the submission or fill lock. The order of the final PDF and role writes and continuation
 after a throwing publisher are **not proven** by fault injection. The final-role integration test covers the
-successful state and form.submit payload. Its project built, but Docker Engine was unavailable for a run.
+successful state and form.submit payload. On 2026-12-09 it failed with error -3 on the document service of the
+integration stack, 10.0.0.
+
+A submission of a form with roles needs document service 10.0.5 or later. The fill script marks roles filled with
+`ApiFormRoles.SetRoleFilled`, which 10.0.0 and 10.0.3 do not have; there the build fails with error -3
+(`FillFormBuilderCharacterizationTests.cs::FillScript_SubmissionOfRoleA_MarksTheRolesItIsToldTo`: four cases red on
+10.0.0, green on 10.0.5.33). 10.0.5 refuses a signed build that saves several files with error -7, which the fill
+build never asks for (`FillScript_AskedToSign_GivesNoSignedPdf`).
+
+A submission that completes the form also needs a signing key store in the document service: the signing build
+(`DocumentBuilderFormFiller.cs::SignAsync`) fails with error -3 without one. The service reads it from
+`Data/signing-keystore.p12`, which the image does not ship (`ResaveScript_AskedToSign_SavesASignedPdf`: red on 10.0.5.33
+without the file, green with a self-signed one). The editors container of the AppHost makes a self-signed key store
+there when the bind-mounted Data folder has none (`ConnectionStringManager.cs::AddEditors`); CODE-ONLY: no test starts
+the stack and checks that the file is made.
+The integration stack keeps document service 10.0.0 (`onlyoffice/documentserver:latest`) until a public 10.0.5
+image is out, so `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` stays red there by decision (2026-12-09).
 
 Prove-red on 2026-12-09: rethrowing the lock release error, changing the listing timeout from 429 to 503,
 and omitting the parent folder from the file stamp caused all four selected cases to fail. All four passed

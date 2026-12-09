@@ -716,8 +716,8 @@ public class DocumentBuilderFormFiller(
         // only the submission that completes the form is signed
         var script = CreateFillScript(template, sourceUrl, roleName, roleFilled, submit, sign != null);
 
-        // the document service signs only a build that saves one PDF and nothing else, so the field data are read from
-        // an unsigned build and the filled form is signed by a second one
+        // the document service signs only a build that saves one PDF and nothing else (10.0.5 refuses a signed build of
+        // several files with error -7), so the field data are read from an unsigned build and a second one signs the form
         var urls = await scriptRunner.BuildAsync(script, fields, heartbeat, cancellationToken, BuildFailureHint);
 
         if (!urls.TryGetValue(FormsDataFileName, out var formsDataUrl))

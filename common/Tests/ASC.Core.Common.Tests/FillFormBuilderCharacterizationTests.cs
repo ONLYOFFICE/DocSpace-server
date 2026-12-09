@@ -37,18 +37,24 @@ namespace ASC.Core.Common.Tests;
 /// How the document builder keeps the role marks of a PDF form, run against a real document service: the fill script
 /// marks a role filled only as it is told, the signing build's re-save as "form" keeps the marks, and a save as "pdf"
 /// leaves no form fields. Also what the fill and the signature of a submitted form rest on: the service signs the PDF
-/// of a build asked to sign that saves one PDF and nothing else, and not the PDFs of the fill build, which saves two
-/// and a text; the fill script refuses a text over the limit of its field, and a field of several parts given another
-/// number of parts. Skipped unless DOCSPACE_TEST_DOCSERVICE_URL
-/// (the address the test calls the service by, such as http://localhost:8085/) and DOCSPACE_TEST_DOCSERVICE_SECRET (its
-/// JWT secret) are set. The service fetches the forms it saved at DOCSPACE_TEST_DOCSERVICE_SELF_URL, the address it
-/// reaches itself by, http://localhost/ by default.
+/// of a build asked to sign that saves one PDF and nothing else, and gives no signed PDF from the fill build, which
+/// saves two and a text (version 10.0.5 refuses such a build with error -7); the fill script refuses a text over the
+/// limit of its field, and a field of several parts given another number of parts. The role marks need document
+/// service 10.0.5 or later: 10.0.0 and 10.0.3 have no SetRoleFilled or IsRoleFilled, and on 10.0.0 the tests of a
+/// form with roles fail with error -3. The signing build needs a key store at Data/signing-keystore.p12 of the
+/// service, which the image does not ship; without it the signing test fails with error -3. Skipped unless DOCSPACE_TEST_DOCSERVICE_URL (the address the test calls the service
+/// by, such as http://localhost:8085/) and DOCSPACE_TEST_DOCSERVICE_SECRET (its JWT secret) are set. The service fetches
+/// the forms it saved at DOCSPACE_TEST_DOCSERVICE_SELF_URL, the address it reaches itself by, http://localhost/ by
+/// default.
 /// </summary>
 public class FillFormBuilderCharacterizationTests
 {
     private static readonly string? _url = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_URL");
     private static readonly string? _secret = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_SECRET");
     private static readonly string _selfUrl = Environment.GetEnvironmentVariable("DOCSPACE_TEST_DOCSERVICE_SELF_URL") ?? "http://localhost/";
+
+    // the error of the document service for a signed build that saves more than one file
+    private const int MultipleOutputsSignRefused = -7;
 
     private static readonly JsonSerializerOptions _resultOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -118,10 +124,20 @@ public class FillFormBuilderCharacterizationTests
         IsSigned(await DownloadAsync(signed.Values.Single())).Should().BeTrue();
     }
 
+    // Version 10.0.5 refuses a signed build that saves more than one file with error -7. A version that runs it must
+    // sign neither PDF: only the signing build gives a signed form.
     [Fact]
-    public async Task FillScript_AskedToSign_SavesNoSignedPdf()
+    public async Task FillScript_AskedToSign_GivesNoSignedPdf()
     {
-        var filled = await FillAsync(roleFilled: true, completes: true, DocumentBuilderFormFiller.CreateSubmitSign("https://portal.example.com"));
+        Dictionary<string, string> filled;
+        try
+        {
+            filled = await FillAsync(roleFilled: true, completes: true, DocumentBuilderFormFiller.CreateSubmitSign("https://portal.example.com"));
+        }
+        catch (DocumentService.DocumentServiceException e) when ((int)e.Code == MultipleOutputsSignRefused)
+        {
+            return;
+        }
 
         IsSigned(await DownloadAsync(filled[DocumentBuilderFormFiller.GetFilledFileName(false)])).Should().BeFalse();
         IsSigned(await DownloadAsync(filled[DocumentBuilderFormFiller.GetFilledFileName(true)])).Should().BeFalse();

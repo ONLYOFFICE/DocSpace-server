@@ -151,8 +151,11 @@ public class DocsController(
     /// PDF. In a form filling room, the portal fills your draft of the form. It creates the draft in "In progress" when
     /// you have none. Name the form or your draft. A submission adds a completed form to the room. The portal then
     /// deletes the draft when it is not open in the editor. In a virtual data room with roles, only the role whose turn
-    /// it is can fill. It fills only its own fields. The submission of the last role completes the form. A caller runs
-    /// one fill or builder script at a time. Poll `GET api/2.0/files/fileops` with the returned `id` until `finished`
+    /// it is can fill. It fills only its own fields. The submission of the last role completes the form. A submission
+    /// of a form with roles needs document service 10.0.5 or later. With an earlier version, `error` reports error -3.
+    /// A submission that completes the form also needs a signing key store in the document service. Without one,
+    /// `error` reports error -3 too.
+    /// A caller runs one fill or builder script at a time. Poll `GET api/2.0/files/fileops` with the returned `id` until `finished`
     /// is true. Then `files` holds the filled form, or `error` gives the reason. The fill fails for an unknown key, a
     /// field of another role, or a value that does not fit. A value for a button or a read-only field also fails it.
     /// The fill also fails if the form is moved, saved or renamed, or opens in the editor meanwhile. A change of the turn of
