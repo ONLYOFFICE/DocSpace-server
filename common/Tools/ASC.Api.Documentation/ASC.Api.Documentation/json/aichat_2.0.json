@@ -412,7 +412,7 @@
         ],
         "operationId": "aiSendWithStream",
         "summary": "Send with stream",
-        "description": "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
+        "description": "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored right after the round's user message. A bare round, or one with a `seedCall`, reads neither.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -573,7 +573,7 @@
         ],
         "operationId": "aiSendWithStreamOpenAI",
         "summary": "Stream a chat in OpenAI format",
-        "description": "The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: \"tool_calls\"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. `queuedMessages` carries the messages the user queued before the request left, stored after the round's user message or after the next tool result. No `queueId` opens a live queue here: the stream reports no stored user message, so a caller could not tell which queued message the round took.",
+        "description": "The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: \"tool_calls\"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. `queuedMessages` carries the messages the user queued before the request left, stored right after the round's user message. A malformed `queuedMessages` or `queueId` is refused as on `send-with-stream`, but no `queueId` opens a live queue here: the stream reports no stored user message, so a caller could not tell which queued message the round took.",
         "responses": {
           "200": {
             "description": "Server-sent events stream of OpenAI `chat.completion.chunk` objects, terminated by a `[DONE]` sentinel.",
@@ -586,7 +586,7 @@
             }
           },
           "400": {
-            "description": "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. `queuedMessages` that is not an array of at most 20 messages, each with an `id` of 1 to 64 letters, digits, `-` or `_` and text or an attachment within the limit, is refused as well. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A `queueId` that is not a string of 1 to 64 letters, digits, `-` or `_`, and `queuedMessages` that is not an array of at most 20 messages, each with an `id` of that form and text or an attachment within the limit, are refused as well. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -877,7 +877,7 @@
         ],
         "operationId": "aiApproveToolCall",
         "summary": "Approve tool call",
-        "description": "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
+        "description": "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored once every tool call of the answer has its result. A round resumed with `bare` set reads neither.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -1027,7 +1027,7 @@
         ],
         "operationId": "aiDenyToolCall",
         "summary": "Deny tool call",
-        "description": "Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `\"User deny tool call\"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored after the round's user message or after the next tool result. A bare round reads neither.",
+        "description": "Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `\"User deny tool call\"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored once every tool call of the answer has its result. A deny has no bare round: both are read whatever `bare` says.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -16430,10 +16430,10 @@
         ],
         "operationId": "aiQueueMessages",
         "summary": "Queue messages for a running reply",
-        "description": "Hands messages the user wrote while a reply runs to the round of that reply, which reads them after its next tool result and answers them in the same reply. The round is the one whose request carried the same `queueId` - `POST api/2.0/ai/ai/send-with-stream`, `approve-tool-call` or `deny-tool-call`, not a bare one - from the same caller, and it takes messages from the moment its request has passed its checks until its response ends. Each message is a user message like the round's own `userMessage`, with text or an attachment, and carries a client `id`: a message whose `id` the round already holds, from the `queuedMessages` of its request or from an earlier call, is taken once. A message is stored in the thread when the round reads it, and the round's stream then yields its `user-message-stored` event with that `id` as `clientMessageId`. A round that makes no further tool call ends without reading what it took, so a message with no such event is the caller's to send again, as the next round. The answer is 409 when no round of this `queueId` and caller is open in the instance of the service that serves the call - the round has not opened its queue yet, has ended, or another instance runs it - and when taking the messages would give the round more than 50 queued messages, in which case none of them is taken; the caller then sends the messages once the reply has ended.",
+        "description": "Hands messages the user wrote while a reply runs to the round of that reply, which stores them once every tool call of an answer has its result and answers them in the same reply. The round is the one whose request carried the same `queueId` - `POST api/2.0/ai/ai/send-with-stream`, `approve-tool-call` or `deny-tool-call`, not a bare one - from the same caller, and it takes messages from the moment the queue fields of its request have passed their checks until its response ends; a round that a later check of its request refuses stores none of them. Each message is a user message like the round's own `userMessage`, with text or an attachment, and carries a client `id`: a message whose `id` the round already holds, from the `queuedMessages` of its request or from an earlier call, is taken once. A message is stored in the thread when the round reads it, and the round's stream then yields its `user-message-stored` event with that `id` as `clientMessageId`. A round that reads no more - its answer ends without a tool call, pauses for approval or is stopped - ends without storing what it took, so a message with no such event is the caller's to send again, as the next round. The answer is 409 when no round of this `queueId` and caller is open in the instance of the service that serves the call - the round has not opened its queue yet, has ended, runs in another instance, or opened none because the caller already holds 8 open rounds there - and when taking the messages would give the round more than 50 messages from this route (the `queuedMessages` of its request not counted), in which case none of them is taken; the caller then sends the messages once the reply has ended.",
         "responses": {
           "200": {
-            "description": "The round took the messages. It stores each one when it reads it, after its next tool result.",
+            "description": "The round took the messages. It stores each one once every tool call of an answer has its result, and none if its answer ends without one, pauses for approval or is stopped.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16484,7 +16484,7 @@
             }
           },
           "409": {
-            "description": "No round of this `queueId` and caller is open in the instance that serves the call, or taking the messages would give the round more than 50 queued messages; none of them is taken then.",
+            "description": "No round of this `queueId` and caller is open in the instance that serves the call (a round the caller opens while holding 8 there opens none), or taking the messages would give the round more than 50 messages from this route; none of them is taken then.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17283,12 +17283,12 @@
             "items": {
               "$ref": "#/components/schemas/AiThreadMessageLike"
             },
-            "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its user message or after its next tool result; a bare round reads none.",
+            "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them right after its user message; a bare round, or one with a `seedCall`, reads none.",
             "maxItems": 20
           },
           "queueId": {
             "type": "string",
-            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round, nor by `send-with-stream-openai`, whose stream reports no stored user message.",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in a bare round, nor on `send-with-stream-openai`, whose stream reports no stored user message.",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },
@@ -17626,12 +17626,12 @@
             "items": {
               "$ref": "#/components/schemas/AiThreadMessageLike"
             },
-            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result; an approve resumed with `bare` set reads none (a deny has no bare round).",
             "maxItems": 20
           },
           "queueId": {
             "type": "string",
-            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in an approve resumed with `bare` set.",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },
@@ -19900,12 +19900,12 @@
             "items": {
               "$ref": "#/components/schemas/AiThreadMessageLike"
             },
-            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result; an approve resumed with `bare` set reads none (a deny has no bare round).",
             "maxItems": 20
           },
           "queueId": {
             "type": "string",
-            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in an approve resumed with `bare` set.",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },

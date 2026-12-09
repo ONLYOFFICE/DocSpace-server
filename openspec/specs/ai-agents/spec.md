@@ -1217,18 +1217,30 @@ anonymous, 403 to a non-member of the thread and 403 while AI is off.
 
 ### Requirement: Messages queued while a reply runs
 
-`aiSendWithStream`, `aiApproveToolCall` and `aiDenyToolCall` SHALL take `queuedMessages` and a `queueId`,
-refusing a malformed one with 400 before anything is stored. `aiQueueMessages` SHALL hand the round of that
-`queueId` and caller the messages queued later, answering 409 when no such round is open in the serving
-process or the round would exceed its limit. The round SHALL store each queued message as a user turn after
-its next tool result.
+`aiSendWithStream`, `aiSendWithStreamOpenAI`, `aiApproveToolCall` and `aiDenyToolCall` SHALL refuse a malformed
+`queuedMessages` or `queueId` with 400, storing nothing. `aiQueueMessages` SHALL hand the open round of
+that `queueId` and caller the messages queued later, else answer 409. The round SHALL store a send's
+`queuedMessages` right after its user message, and any other queued message once every tool call of an answer
+has its result; one taken after the last such point is not stored.
 
 #### Scenario: Message queued during a tool call
 
-- **WHEN** the owner sends with a `queueId`, the model calls a tool, and `aiQueueMessages` hands that
-  `queueId` a message before the tool result
+- **WHEN** the owner sends with a `queueId`, the model calls a tool the round runs without asking for approval,
+  and `aiQueueMessages` hands that `queueId` a message before the tool result
 - **THEN** the answer is 200 with `accepted` true, the stream yields `user-message-stored` with the
   message's `id` as `clientMessageId`, and the reply goes on in a new assistant message after that turn
+
+#### Scenario: Queue sent with the round
+
+- **WHEN** the owner sends with `queuedMessages`
+- **THEN** each is stored right after the round's user message and goes to the model with it
+
+#### Scenario: Message the round does not reach
+
+- **WHEN** `aiQueueMessages` hands the round a message and the round's answer then ends without a tool call,
+  pauses for approval or is stopped
+- **THEN** the answer is 200 with `accepted` true, but no `user-message-stored` carries that `id` and the
+  message is not stored
 
 #### Scenario: Another caller's round
 
@@ -1242,18 +1254,21 @@ its next tool result.
 
 #### Scenario: Limits of a call
 
-- **WHEN** an `aiQueueMessages` call carries no message, it or a send's `queuedMessages` carries more than 20,
-  or a `queueId` or message `id` is not 1 to 64 letters, digits, `-` or `_`
+- **WHEN** an `aiQueueMessages` call carries no message, it or the `queuedMessages` of one of the four rounds
+  carries more than 20, or a `queueId` or message `id` is not 1 to 64 letters, digits, `-` or `_`
 - **THEN** the system answers 400 and nothing is stored; 20 messages and 64 characters are taken
 
 #### Scenario: Limit of a round
 
-- **WHEN** an `aiQueueMessages` call would give the round more than 50 queued messages
-- **THEN** the system answers 409 and none of that call's messages is taken
+- **WHEN** an `aiQueueMessages` call would give the round more than 50 messages taken through `aiQueueMessages`
+  (the `queuedMessages` of the round's own request are not counted)
+- **THEN** the system answers 409 and none of that call's messages is taken; 50 are taken
 
 #### Scenario: Rounds that open no queue
 
-- **WHEN** the owner sends `aiSendWithStreamOpenAI`, or a bare round, with a `queueId`
+- **WHEN** the owner sends `aiSendWithStreamOpenAI` with a `queueId`, sends a bare round or one with a
+  `seedCall`, resumes `aiApproveToolCall` with `bare` set, or opens a round while 8 of the owner's rounds
+  with a queue are open in the serving process
 - **THEN** `aiQueueMessages` for that `queueId` answers 409; the `queuedMessages` the request carried are
   read as on `aiSendWithStream`, except by a bare round
 

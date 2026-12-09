@@ -52,6 +52,7 @@ import { invoke } from "../../__tests__/helpers/http.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
 import { aiGate, useUpstream } from "../../__tests__/helpers/upstream.js";
 import { openRoundQueue, roundQueueController } from "../roundQueue.js";
+import type { RoundRoute } from "../roundQueue.js";
 
 type Message = Parameters<StorageAdapter["messages"]["create"]>[1];
 type Chunk = { isEnd: boolean; responseMessage: Message };
@@ -163,14 +164,19 @@ const queued = (id: string, value: string): Record<string, unknown> => ({
 
 const ALICE = { host: "portal.example.com", authorization: "Bearer alice" };
 
-/** Opens the queue of a round as a stream route does, and what closes its response. */
-function openRound(body: Record<string, unknown>): {
+/** Opens the queue of a round as the stream route `route` does, and what closes its response. */
+function openRound(
+  body: Record<string, unknown>,
+  route: RoundRoute = "sendWithStream",
+): {
   feed: ReturnType<typeof openRoundQueue>;
   close: () => void;
 } {
   const req = createRequest({ headers: ALICE });
   const res = createResponse({ eventEmitter: EventEmitter, req });
-  return { feed: openRoundQueue(req, res, body), close: () => res.emit("close") };
+  const feed = openRoundQueue(req, res, body, route);
+  rounds.push(() => res.emit("close"));
+  return { feed, close: () => res.emit("close") };
 }
 
 /** `POST ai/queue-messages` of the same caller. */
@@ -181,8 +187,8 @@ async function postQueue(queueId: string, messages: Record<string, unknown>[]) {
   });
 }
 
-async function collect(stream: AsyncGenerator<ChatEvent>): Promise<ChatEvent[]> {
-  const events: ChatEvent[] = [];
+async function collect<T>(stream: AsyncGenerator<T>): Promise<T[]> {
+  const events: T[] = [];
   for await (const event of stream) {
     events.push(event);
   }
@@ -237,7 +243,6 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       queueId: "queue-1",
     };
     const round = openRound(body);
-    rounds.push(round.close);
     let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
     sendMessageMock
       .mockImplementationOnce(async function* () {
@@ -267,7 +272,6 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       queuedMessages: [queued("q1", "one")],
     };
     const round = openRound(body);
-    rounds.push(round.close);
     sendMessageMock
       .mockImplementationOnce(async function* () {
         // `q1` again is the widget resending what the snapshot already carries.
@@ -296,8 +300,7 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       });
       const engine = new AIEngine({ storage, toolProgress: true });
       const body = { threadId: "t1", messageId: "m1", idx: 0, queueId: `queue-${method}` };
-      const round = openRound(body);
-      rounds.push(round.close);
+      const round = openRound(body, method);
       sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
 
       const stream =
@@ -315,4 +318,198 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       expect(messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
     },
   );
+});
+
+// What the engine leaves unread: the places where the texts say a queued message is not stored, and
+// the rounds `openRoundQueue` opens no queue for because the engine reads none in them.
+describe("what the engine of the pinned chat library leaves unread", () => {
+  const go = { role: "user", content: [{ type: "text", text: "go" }] };
+
+  it("stores no message taken while the model writes an answer without a tool call", async () => {
+    const { storage, messages } = memoryStorage();
+    const engine = new AIEngine({ storage, toolProgress: true });
+    const body = { userMessage: go, queueId: "queue-text" };
+    const round = openRound(body);
+    let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
+    sendMessageMock.mockImplementationOnce(async function* () {
+      queuedReply = await postQueue("queue-text", [queued("q1", "too late")]);
+      yield* answer(text("answer"));
+    });
+
+    const events = await collect(engine.sendWithStream(round.feed(body)));
+
+    expect(queuedReply?.status).toBe(200);
+    expect(storedClientIds(events)).toEqual([undefined]);
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+  });
+
+  it("stores no message taken when the approved call leaves another call of the answer waiting", async () => {
+    const { storage, messages } = memoryStorage();
+    await storage.messages.create("t1", {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: "c1", toolName: "search", args: {} },
+        { type: "tool-call", toolCallId: "c2", toolName: "search", args: {} },
+      ],
+    });
+    const engine = new AIEngine({ storage, toolProgress: true });
+    const body = { threadId: "t1", messageId: "m1", idx: 0, queueId: "queue-pause" };
+    const round = openRound(body, "approveToolCall");
+
+    // A tool the round offers: the engine leaves its call to the caller instead of answering it.
+    const tools = [{ name: "search", description: "", inputSchema: {} }];
+    const stream = engine.approveToolCall(
+      round.feed({ ...body, result: "found", actionArgs: { tools } }),
+    );
+    const queuedReply = await postQueue("queue-pause", [queued("q1", "more")]);
+    const events = await collect(stream);
+
+    expect(queuedReply.status).toBe(200);
+    expect(events.map((e) => e.type)).toContain("tool-call-pending");
+    expect(storedClientIds(events)).toEqual([]);
+    expect(sendMessageMock).not.toHaveBeenCalled();
+    expect(messages.map((m) => m.role)).toEqual(["assistant"]);
+  });
+
+  it("stores no message taken when the round is stopped before its tool result", async () => {
+    const { storage, messages } = memoryStorage();
+    const engine = new AIEngine({ storage, toolProgress: true });
+    const stop = new AbortController();
+    const body = { userMessage: go, queueId: "queue-stop", actionArgs: { signal: stop.signal } };
+    const round = openRound(body);
+    let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
+    sendMessageMock.mockImplementationOnce(async function* () {
+      queuedReply = await postQueue("queue-stop", [queued("q1", "too late")]);
+      // The client goes away as the controller sees it: the signal aborts and the response closes.
+      stop.abort();
+      round.close();
+      yield* answer(ghostCall);
+    });
+    // This provider ignores the signal, so the engine asks it once more; a real one's request aborts.
+    sendMessageMock.mockImplementationOnce(() => answer(text("after the stop")));
+
+    const events = await collect(engine.sendWithStream(round.feed(body)));
+
+    expect(queuedReply?.status).toBe(200);
+    expect(storedClientIds(events)).toEqual([undefined]);
+    expect(request()).toEqual(["user:go", "assistant:tool-call"]);
+    expect(messages.some((m) => JSON.stringify(m).includes("too late"))).toBe(false);
+  });
+
+  it.each([
+    ["bare: true", { bare: true }],
+    ["a seedCall", { seedCall: { title: "Open", args: {} } }],
+  ])(
+    "a send with %s opens no queue and stores none of its queuedMessages",
+    async (_case, fields) => {
+      const { storage, messages } = memoryStorage();
+      const engine = new AIEngine({ storage, toolProgress: true });
+      const body = {
+        userMessage: go,
+        ...fields,
+        queueId: "queue-bare",
+        queuedMessages: [queued("q1", "one")],
+      };
+      const round = openRound(body);
+      sendMessageMock.mockImplementation(() => answer(text("answer")));
+
+      const queuedReply = await postQueue("queue-bare", [queued("q2", "two")]);
+      const events = await collect(engine.sendWithStream(round.feed(body)));
+
+      expect(queuedReply.status).toBe(409);
+      expect(storedClientIds(events).filter((id) => id !== undefined)).toEqual([]);
+      expect(messages.some((m) => JSON.stringify(m.content).includes("one"))).toBe(false);
+    },
+  );
+
+  it.each([
+    ["bare: true", true],
+    ["bare: 1", 1],
+  ])(
+    "an approve with %s opens no queue and stores none of its queuedMessages",
+    async (_case, bare) => {
+      const { storage, messages } = memoryStorage();
+      await storage.messages.create("t1", {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "c1", toolName: "search", args: {} }],
+      });
+      const engine = new AIEngine({ storage, toolProgress: true });
+      const body = {
+        threadId: "t1",
+        messageId: "m1",
+        idx: 0,
+        bare,
+        queueId: "queue-bare",
+        queuedMessages: [queued("q1", "one")],
+      };
+      const round = openRound(body, "approveToolCall");
+      sendMessageMock.mockImplementation(() => answer(text("answer")));
+
+      const queuedReply = await postQueue("queue-bare", [queued("q2", "two")]);
+      // The engine's type says boolean; the route hands it the body as the caller sent it.
+      const events = await collect(
+        engine.approveToolCall(round.feed({ ...body, result: "found" }) as unknown as never),
+      );
+
+      expect(queuedReply.status).toBe(409);
+      expect(storedClientIds(events)).toEqual([]);
+      expect(messages.some((m) => m.role === "user")).toBe(false);
+    },
+  );
+
+  it("a deny with bare: true reads its queue, as a deny has no bare round", async () => {
+    const { storage, messages } = memoryStorage();
+    await storage.messages.create("t1", {
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "c1", toolName: "search", args: {} }],
+    });
+    const engine = new AIEngine({ storage, toolProgress: true });
+    const body = { threadId: "t1", messageId: "m1", idx: 0, bare: true, queueId: "queue-deny" };
+    const round = openRound(body, "denyToolCall");
+    sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
+
+    const stream = engine.denyToolCall(round.feed(body));
+    const queuedReply = await postQueue("queue-deny", [queued("q1", "more")]);
+    const events = await collect(stream);
+
+    expect(queuedReply.status).toBe(200);
+    expect(storedClientIds(events)).toEqual(["q1"]);
+    expect(messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+  });
+
+  it("the OpenAI stream stores the queuedMessages after the round's message and reports none of them", async () => {
+    const { storage, messages } = memoryStorage();
+    const engine = new AIEngine({ storage, toolProgress: true });
+    sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
+
+    const chunks = await collect(
+      engine.sendWithStreamOpenAI({
+        userMessage: go,
+        queuedMessages: [queued("q1", "one")],
+      } as never),
+    );
+
+    expect(JSON.stringify(chunks)).not.toContain("user-message-stored");
+    expect(JSON.stringify(chunks)).not.toContain("q1");
+    expect(request(0)).toEqual(["user:go", "user:one"]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
+  });
+
+  it("skips a queued message without an id", async () => {
+    const { storage, messages } = memoryStorage();
+    const engine = new AIEngine({ storage, toolProgress: true });
+    sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
+
+    const events = await collect(
+      engine.sendWithStream({
+        userMessage: go,
+        queuedMessages: [{ role: "user", content: [{ type: "text", text: "no id" }] }],
+      } as never),
+    );
+
+    expect(storedClientIds(events)).toEqual([undefined]);
+    expect(request(0)).toEqual(["user:go"]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+  });
 });

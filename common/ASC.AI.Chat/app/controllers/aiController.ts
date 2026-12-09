@@ -79,7 +79,7 @@ import type { StreamDialect } from "../telemetry/chatStream.js";
 import { assertThreadCreatable } from "./threadsController.js";
 import { readStoredProfile } from "./storedProfile.js";
 import { assertAiAccess } from "./aiAccess.js";
-import { openRoundQueue, queuedMessagesError, roundQueueError } from "./roundQueue.js";
+import { openRoundQueue, roundQueueError } from "./roundQueue.js";
 import { badRequest } from "../httpErrors.js";
 import { asActionType, isObject, readProp } from "../narrow.js";
 import { KNOWLEDGE_ROOMS_LIMIT, parseKnowledgeRoomIds } from "../tools/knowledgeRooms.js";
@@ -1107,7 +1107,7 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body);
+    const withQueue = openRoundQueue(req, res, req.body, "sendWithStream");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1157,14 +1157,12 @@ export const aiController = {
     if (!(await primeRound(req.body, res))) {
       return;
     }
-    // The queue as it stood when the request left is read like the native route's. No
-    // `queueId` opens a live queue here: the OpenAI stream carries no `user-message-stored`
-    // event, so the caller could not tell which message the round took and would send it again.
+    // The queue as it stood when the request left is read like the native route's, and its
+    // fields are refused as there. No `queueId` opens a live queue here: the OpenAI stream
+    // carries no `user-message-stored` event (`roundQueue.engine.test.ts`), so the caller could
+    // not tell which message the round took and would send it again.
     {
-      const queueError = queuedMessagesError(
-        readProp(req.body, "queuedMessages"),
-        "queuedMessages",
-      );
+      const queueError = roundQueueError(req.body);
       if (queueError) {
         badRequest(queueError);
       }
@@ -1274,7 +1272,7 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body);
+    const withQueue = openRoundQueue(req, res, req.body, "approveToolCall");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1332,7 +1330,7 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body);
+    const withQueue = openRoundQueue(req, res, req.body, "denyToolCall");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {

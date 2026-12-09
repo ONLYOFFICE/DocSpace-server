@@ -719,12 +719,12 @@
           "items": {
             "$ref": "#/components/schemas/AiThreadMessageLike"
           },
-          "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its user message or after its next tool result; a bare round reads none.",
+          "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them right after its user message; a bare round, or one with a `seedCall`, reads none.",
           "maxItems": 20
         },
         "queueId": {
           "type": "string",
-          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round, nor by `send-with-stream-openai`, whose stream reports no stored user message.",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in a bare round, nor on `send-with-stream-openai`, whose stream reports no stored user message.",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
@@ -1062,12 +1062,12 @@
           "items": {
             "$ref": "#/components/schemas/AiThreadMessageLike"
           },
-          "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+          "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result; an approve resumed with `bare` set reads none (a deny has no bare round).",
           "maxItems": 20
         },
         "queueId": {
           "type": "string",
-          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in an approve resumed with `bare` set.",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
@@ -3371,12 +3371,12 @@
             "items": {
               "$ref": "#/components/schemas/AiThreadMessageLike"
             },
-            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores each after its next tool result; a bare round reads none.",
+            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result; an approve resumed with `bare` set reads none (a deny has no bare round).",
             "maxItems": 20
           },
           "queueId": {
             "type": "string",
-            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Not read by a bare round.",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue in an approve resumed with `bare` set.",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },

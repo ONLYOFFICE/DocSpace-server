@@ -29,8 +29,6 @@
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
 
-using System.Text.Json.Nodes;
-
 namespace ASC.AI.Tests.Tests.QueuedMessageTests;
 
 /// <summary>
@@ -41,6 +39,9 @@ namespace ASC.AI.Tests.Tests.QueuedMessageTests;
 [Trait("Feature", "AI/QueuedMessages")]
 public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBase(fixture)
 {
+    private const string NoRound = "no reply of this queue is running in this process";
+    private const string QueueIdRefused = "queueId must be a string of 1 to 64 letters, digits, \"-\" or \"_\"";
+
     [Fact]
     public async Task QueueMessages_WhileTheReplyRuns_Returns200()
     {
@@ -52,7 +53,26 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueAsync(queueId, "Also list the files changed this week.");
 
         status.Should().Be(HttpStatusCode.OK, body);
-        JsonNode.Parse(body)!.ToJsonString().Should().Be("""{"accepted":true}""");
+        body.Should().Be(Accepted);
+    }
+
+    [Fact]
+    public async Task QueueMessages_MemberOnTheirOwnThread_Returns200()
+    {
+        var profile = await CreateProfileOnAsync(Provider);
+        var roomId = await CreateRoomAsync();
+        var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
+        await InviteToRoomAsync(roomId, member);
+        await _aiChatClient.Authenticate(member);
+        var thread = await CreateThreadAsync(profileId: profile.Id, entityId: roomId.ToString());
+        var queueId = Guid.NewGuid().ToString("N");
+        await using var round = await OpenHeldRoundAsync(thread.ThreadId, profile.Id, queueId);
+
+        var (status, body) = await QueueAsync(queueId, "Also list the files of this room.");
+
+        // The lowest role that runs a reply: queue-messages asks for no more than the round did.
+        status.Should().Be(HttpStatusCode.OK, body);
+        body.Should().Be(Accepted);
     }
 
     [Fact]
@@ -64,7 +84,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueAsync(Guid.NewGuid().ToString("N"), "Also list the files.");
 
         status.Should().Be(HttpStatusCode.Conflict, body);
-        body.Should().Contain("no reply of this queue is running in this process");
+        ErrorOf(body).Should().Be(NoRound);
     }
 
     [Fact]
@@ -88,6 +108,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, error) = await QueueAsync(queueId, "Too late for that reply.");
 
         status.Should().Be(HttpStatusCode.Conflict, error);
+        ErrorOf(error).Should().Be(NoRound);
     }
 
     [Fact]
@@ -111,6 +132,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         }
 
         status.Should().Be(HttpStatusCode.Conflict, body);
+        ErrorOf(body).Should().Be(NoRound);
     }
 
     [Fact]
@@ -127,7 +149,9 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (ownerStatus, ownerBody) = await QueueAsync(queueId, "Queued by the owner.");
 
         memberStatus.Should().Be(HttpStatusCode.Conflict, memberBody);
+        ErrorOf(memberBody).Should().Be(NoRound, "another caller's round is answered as no round at all");
         ownerStatus.Should().Be(HttpStatusCode.OK, "the member's call left the owner's round open: " + ownerBody);
+        ownerBody.Should().Be(Accepted);
     }
 
     [Fact]
@@ -139,6 +163,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueAsync(Guid.NewGuid().ToString("N"), "From a guest.");
 
         status.Should().Be(HttpStatusCode.Forbidden, body);
+        ErrorOf(body).Should().Be("Forbidden");
     }
 
     [Fact]
@@ -149,6 +174,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueAsync(Guid.NewGuid().ToString("N"), "From nobody.");
 
         status.Should().Be(HttpStatusCode.Unauthorized, body);
+        ErrorOf(body).Should().Be("Unauthorized");
     }
 
     [Fact]
@@ -160,15 +186,15 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueRawAsync("{}");
 
         status.Should().Be(HttpStatusCode.Forbidden, body);
-        body.Should().Contain("Forbidden");
+        ErrorOf(body).Should().Be("Forbidden");
     }
 
     public static TheoryData<string, string, string> MalformedBodies => new()
     {
         { "no queueId", """{"messages":[{"id":"a","role":"user","content":"hi"}]}""", "queueId is required" },
-        { "a queueId with a slash", """{"queueId":"a/b","messages":[{"id":"a","role":"user","content":"hi"}]}""", "queueId must be a string" },
+        { "a queueId with a slash", """{"queueId":"a/b","messages":[{"id":"a","role":"user","content":"hi"}]}""", QueueIdRefused },
         { "no message", """{"queueId":"q1","messages":[]}""", "messages must be a non-empty array" },
-        { "a message without an id", """{"queueId":"q1","messages":[{"role":"user","content":"hi"}]}""", "messages[0].id must be a string" },
+        { "a message without an id", """{"queueId":"q1","messages":[{"role":"user","content":"hi"}]}""", "messages[0].id must be a string of 1 to 64 letters, digits, \"-\" or \"_\"" },
         { "a message without text", """{"queueId":"q1","messages":[{"id":"a","role":"user","content":"  "}]}""", "messages[0] must contain non-empty text content or an attachment" }
     };
 
@@ -179,7 +205,7 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var (status, body) = await QueueRawAsync(rawJson);
 
         status.Should().Be(HttpStatusCode.BadRequest, @case + ": " + body);
-        body.Should().Contain(expected, @case);
+        ErrorOf(body).Should().Be(expected, @case);
     }
 
     [Fact]
@@ -193,7 +219,8 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
         var atLimit = await QueueAsync(queueId, [.. Enumerable.Range(0, 20).Select(i => $"message {i}")]);
 
         over.Status.Should().Be(HttpStatusCode.BadRequest, over.Body);
-        over.Body.Should().Contain("messages may carry at most 20 messages");
+        ErrorOf(over.Body).Should().Be("messages may carry at most 20 messages");
         atLimit.Status.Should().Be(HttpStatusCode.OK, atLimit.Body);
+        atLimit.Body.Should().Be(Accepted);
     }
 }

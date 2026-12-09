@@ -29,32 +29,35 @@
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
 
-using System.Text.Json.Nodes;
-
 namespace ASC.AI.Tests.Tests.QueuedMessageTests;
 
 /// <summary>
 /// The queue fields of the routes that run a reply: a malformed <c>queueId</c> or <c>queuedMessages</c> is refused with
 /// 400 before anything is stored or reaches the model, and on approve and deny before the check of the tool call
-/// (which answers 409 for a message that holds none). The OpenAI-shaped route reads no <c>queueId</c>.
+/// (which answers 409 for a message that holds none). The OpenAI-shaped route checks a <c>queueId</c> as well, but opens
+/// no queue with it.
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/QueuedMessages")]
 public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageTestBase(fixture)
 {
-    private static JsonArray TwentyOneMessages() =>
-        new([.. Enumerable.Range(0, 21).Select(i => (JsonNode)Queued($"m{i}", $"message {i}"))]);
+    private const string QueueIdRefused = "queueId must be a string of 1 to 64 letters, digits, \"-\" or \"_\"";
+    private const string IdRefused = "queuedMessages[0].id must be a string of 1 to 64 letters, digits, \"-\" or \"_\"";
+
+    private static System.Text.Json.Nodes.JsonArray TwentyOneMessages() =>
+        new([.. Enumerable.Range(0, 21).Select(i => (System.Text.Json.Nodes.JsonNode)Queued($"m{i}", $"message {i}"))]);
 
     public static TheoryData<string, string, string> MalformedFields => new()
     {
-        { SendWithStreamPath, "queueId", "queueId must be a string" },
-        { SendWithStreamPath, "message without id", "queuedMessages[0].id must be a string" },
+        { SendWithStreamPath, "queueId", QueueIdRefused },
+        { SendWithStreamPath, "message without id", IdRefused },
         { SendWithStreamPath, "twenty-one messages", "queuedMessages may carry at most 20 messages" },
-        { SendWithStreamOpenAiPath, "message without id", "queuedMessages[0].id must be a string" },
-        { ApproveToolCallPath, "queueId", "queueId must be a string" },
-        { ApproveToolCallPath, "message without id", "queuedMessages[0].id must be a string" },
-        { DenyToolCallPath, "queueId", "queueId must be a string" },
-        { DenyToolCallPath, "message without id", "queuedMessages[0].id must be a string" }
+        { SendWithStreamOpenAiPath, "queueId", QueueIdRefused },
+        { SendWithStreamOpenAiPath, "message without id", IdRefused },
+        { ApproveToolCallPath, "queueId", QueueIdRefused },
+        { ApproveToolCallPath, "message without id", IdRefused },
+        { DenyToolCallPath, "queueId", QueueIdRefused },
+        { DenyToolCallPath, "message without id", IdRefused }
     };
 
     private const string SendWithStreamOpenAiPath = "/api/2.0/ai/ai/send-with-stream-openai";
@@ -70,9 +73,9 @@ public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageT
 
         var bad = field switch
         {
-            "queueId" => ("queueId", (JsonNode?)"a/b"),
-            "message without id" => ("queuedMessages", new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "hi" })),
-            _ => ("queuedMessages", (JsonNode?)TwentyOneMessages())
+            "queueId" => ("queueId", (System.Text.Json.Nodes.JsonNode?)"a/b"),
+            "message without id" => ("queuedMessages", new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["role"] = "user", ["content"] = "hi" })),
+            _ => ("queuedMessages", (System.Text.Json.Nodes.JsonNode?)TwentyOneMessages())
         };
         var body = path == SendWithStreamPath || path == SendWithStreamOpenAiPath
             ? new AiSendStreamBody(threadId: threadId, userMessage: BuildUserMessage(question), profileId: profile.Id).ToJson()
@@ -88,7 +91,7 @@ public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageT
         var after = await ReadMessagesAsync(threadId);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, answer);
-        answer.Should().Contain(expected);
+        ErrorOf(answer).Should().Be(expected);
         after.Select(m => m.Id).Should().Equal(stored.Select(m => m.Id), "the refused request stored nothing");
         StreamedRequests(Provider).Should().Be(requestsBefore, "the refused request reached no model");
     }
@@ -113,5 +116,6 @@ public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageT
 
         // Its stream reports no stored user message, so the caller could not tell which queued message the round took.
         status.Should().Be(HttpStatusCode.Conflict, error);
+        ErrorOf(error).Should().Be("no reply of this queue is running in this process");
     }
 }
