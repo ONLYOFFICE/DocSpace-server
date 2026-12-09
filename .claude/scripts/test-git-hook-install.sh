@@ -24,7 +24,7 @@ make_repo() {
   rm -rf "$1"; mkdir -p "$1/common/ASC.Common" "$1/common/Other"
   cp "$REPO/Directory.Build.props" "$REPO/lefthook.yml" "$1/"
   for p in ASC.Common Other; do
-    printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n' > "$1/common/$p/$p.csproj"
+    printf '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>\n' > "$1/common/$p/$p.csproj"
     echo 'class C {}' > "$1/common/$p/C.cs"
   done
   git init -q "$1"
@@ -141,13 +141,13 @@ said "Git hooks not installed" || fail "a newer lefthook.yml retries a refused i
 pass "target: a refused install (core.hooksPath) is reported once and retried after lefthook.yml changes"
 
 (cd "$R" && dotnet clean common/ASC.Common -nologo -v:q >/dev/null 2>&1)
-[ -f "$R/common/ASC.Common/obj/Debug/net10.0/docspace-git-hooks.stamp" ] && fail "dotnet clean deletes the stamp"
+[ -f "$R/common/ASC.Common/obj/Debug/net11.0/docspace-git-hooks.stamp" ] && fail "dotnet clean deletes the stamp"
 build "$R" ASC.Common
 said "Git hooks not installed" || fail "a clean retries the install"
 git -C "$R" config --unset core.hooksPath
 pass "target: dotnet clean deletes the stamp and the next build retries"
 
-rm -f "$HOOK" "$R/common/ASC.Common/obj/Debug/net10.0/docspace-git-hooks.stamp"
+rm -f "$HOOK" "$R/common/ASC.Common/obj/Debug/net11.0/docspace-git-hooks.stamp"
 DOTNET_DIR="$(dirname "$(command -v dotnet)")"; GIT_DIR_BIN="$(dirname "$(command -v git)")"
 PATH="$DOTNET_DIR:$GIT_DIR_BIN:/usr/bin:/bin" build "$R" ASC.Common
 if PATH="$DOTNET_DIR:$GIT_DIR_BIN:/usr/bin:/bin" command -v npx >/dev/null; then
@@ -157,7 +157,7 @@ else
   pass "target: an install without Node.js is reported and does not fail the build"
 fi
 
-rm -f "$R/common/ASC.Common/obj/Debug/net10.0/docspace-git-hooks.stamp"
+rm -f "$R/common/ASC.Common/obj/Debug/net11.0/docspace-git-hooks.stamp"
 if PATH="$DOTNET_DIR:/usr/bin:/bin" command -v git >/dev/null; then
   echo "skip no-git check: git is in $DOTNET_DIR, /usr/bin or /bin"
 else
