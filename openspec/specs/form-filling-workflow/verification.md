@@ -36,8 +36,8 @@ commits `cdf59c1bf7` … `90dff55cf5`) and in `FileStorageService.cs::GenerateXl
 > new case of `IsFormPdfTests` replace CODE-ONLY rows; the existing `ExternalDbSync*`, `FormXlsxTests`,
 > `FormSubmissionsTests`, `OpenEditFormFillingTests`, `StartFillingFilePermissionsTests` and
 > `CheckFillFormDraftPermissionsTests` were run for the rows that cite them. Two tests in that run carried
-> `Category=Bug` (F4 and the former F5). What stays CODE-ONLY needs a submission made from inside the editor (the document server's
-> track callback with `isSubmitForm`), which the stack cannot produce: the submitted copy, its number and name, the
+> `Category=Bug` (F4 and the former F5). That run did not exercise the editor track callback with
+> `isSubmitForm`. Its uncovered paths included the submitted copy, its number and name, the
 > results spreadsheet rows, the external database push, a VDR step submitted, the fill result of a real session,
 > the obsolete-draft refusal; or a value the API never shows (`startedByUserId`, `toFolderId`, `copyToFillOut`,
 > history entries, notifications, socket events). The webhook rows belong to `webhooks-and-api-keys`.
@@ -161,13 +161,55 @@ rows above, which stay the primary evidence.
 | Room id for a file link (Fill result) — the mapping lives in the hybrid (distributed) cache | `FillingFormResultDto.cs::GetAsync`; `FilesController.cs::GetFillResult` | CODE-ONLY |
 | Roles assigned (Role-based filling in a VDR) | `FileStorageService.cs::SaveFormRoleMapping` | TEST-CONFIRMED [run: PASS] (`01_Files/Forms/FormRoleMappingTests.cs:97`) / CODE-ONLY (notification, history entry) |
 | Statuses along the queue, rule part (Form roles listing) — `roleStatus` is `FormFillingStatus` `0` None, `1` Draft, `2` YouTurn, `3` InProgress, `4` Complete, `5` Stoped; `history` entries are `0` opened, `1` submitted, `2` stopped | `FileStorageService.cs::GetAllFormRoles` and its `currentStep` switch; `products/ASC.Files/Core/Core/Entries/FormFillingStatus.cs`; yaml `FormRoleDto` | TEST-CONFIRMED [run: PASS] (`01_Files/Forms/FormRoleMappingTests.cs:135`, `:149`, `:162`, `:179`) / CODE-ONLY (`history` entries) |
-| File saved or renamed while fillForm builds the result | `DocumentBuilderFormFiller.cs::LockAndRecheckAsync, CheckUnchanged` compare the saved file stamp before writing | TEST-CONFIRMED [run: PASS] (only `ModifiedOn` differs in `DocumentBuilderFormFillerTests.cs::CheckUnchanged_SameVersionSavedAgainLaterDuringTheBuild_IsRefused`) / CODE-ONLY (`FileDao.cs::FileRenameAsync` updates `ModifiedOn` on a rename) |
-| Last step completes the form / Stop and resume / Member with an unfinished role removed (Step submission and interruption) | `EntryManager.cs::SubmitVDRFormAsync` (the `FormFilledOut` publish; `SaveCompletedFormAsync` saves the completed content before `ChangeUserFormRoleAsync` marks the role); `FileStorageService.cs::ManageFormFilling` case `Stop` (VDR branch); `VirtualRoomsController.cs::SetRoomSecurity` (`ShouldPreventUserDeletion`); yaml `RoomSecurityError` | TEST-CONFIRMED [run: PASS] (Stop and resume `01_Files/Forms/FormRoleMappingTests.cs::Stop_MarksTheCurrentRoleStoppedAndResumeClearsTheInterruption`, member removal `SetRoomSecurity_RemovingHolderOfARole_IsRefusedWithoutForce`) / CODE-ONLY (the order of the completed save and role mark, and the final-step effects) |
-| Submission out of turn or of a completed form (Step submission and interruption) | `FormRoleQueue.cs::Decide` (`NotYourTurn` and `Completed` carry no role); `EntryManager.cs::SubmitVDRFormAsync` (under the `FormRoleQueue.cs::GetSubmissionLockKey` lock: a submission from the editor returns before the role is marked; a `docs/fillForm` submission, which holds that lock from its check before the save, is refused if the turn differs from the claim. Even a claim built without roles cannot match a `NotYourTurn` or `Completed` refusal (`FormRoleQueue.cs::FormSubmissionClaim.Matches`)) | TEST-CONFIRMED [run: PASS] (the refusal: `common/Tests/ASC.Core.Common.Tests/DocumentBuilderFormFillerTests.cs::FormRoleQueue_EveryRoleSubmitted_IsCompleted, FormRoleQueue_MyRoleAtALaterStep_IsNotMyTurn`; the claim: `FormSubmissionClaim_TurnAsBuilt_Matches, FormSubmissionClaim_TurnMovedMeanwhile_DoesNotMatch, FormSubmissionClaim_CompletingTurnNoLongerCompletes_DoesNotMatch, FormSubmissionClaim_NoTurnOfTheCallerAnyMore_DoesNotMatch, FormSubmissionClaim_BuiltWithoutRoles_OtherUsersTurnOrCompletedFormDoesNotMatch, FormSubmissionClaim_RolesRemovedMeanwhile_OnlyARolelessClaimMatches`) / CODE-ONLY (no role on a refusal, the return and the refusal in `SubmitVDRFormAsync`, the lock the fill holds: need an editor submission or a document service) |
+| File moved, saved or renamed while fillForm builds the result | `DocumentBuilderFormFiller.cs::LockAndRecheckAsync, CheckUnchanged, CheckSameLocation` compare the saved file stamp and the resolved place before writing | TEST-CONFIRMED [run: PASS] (changed parent folder in `CheckUnchanged_FormMovedDuringTheBuild_IsRefused`, another fill mode, room or original form in `CheckSameLocation_ModeRoomOrFormChangedDuringTheBuild_IsRefused`, only `ModifiedOn` differs in `DocumentBuilderFormFillerTests.cs::CheckUnchanged_SameVersionSavedAgainLaterDuringTheBuild_IsRefused`) / CODE-ONLY (`FileDao.cs::FileRenameAsync` updates `ModifiedOn` on a rename) |
+| Last step completes the form / Stop and resume / Member with an unfinished role removed (Step submission and interruption) | `EntryManager.cs::SubmitVDRFormAsync` (the `FormFilledOut` publish; `SaveCompletedFormAsync` saves the completed content before `FileDao.cs::SubmitFormRoleAsync` marks the role); `FileStorageService.cs::ManageFormFilling` case `Stop` (VDR branch); `VirtualRoomsController.cs::SetRoomSecurity` (`ShouldPreventUserDeletion`); yaml `RoomSecurityError` | TEST-CONFIRMED [run: PASS] (Stop and resume `01_Files/Forms/FormRoleMappingTests.cs::Stop_MarksTheCurrentRoleStoppedAndResumeClearsTheInterruption`, member removal `SetRoomSecurity_RemovingHolderOfARole_IsRefusedWithoutForce`) / CODE-ONLY (the order of the completed save and role mark, and the final-step effects) |
+| Submission out of turn or of a completed form (Step submission and interruption) | `FormRoleQueue.cs::Decide` (`NotYourTurn` and `Completed` carry no role); `EntryManager.cs::SubmitVDRFormAsync` (under the `FormRoleQueue.cs::GetSubmissionLockKey` lock: a submission from the editor returns before the role is marked; a `docs/fillForm` submission, which holds that lock from its check before the save, is refused if the turn differs from the claim. Even a claim built without roles cannot match a `NotYourTurn` or `Completed` refusal (`FormRoleQueue.cs::FormSubmissionClaim.Matches`)) | TEST-CONFIRMED [run: PASS] (the refusal: `common/Tests/ASC.Core.Common.Tests/DocumentBuilderFormFillerTests.cs::FormRoleQueue_EveryRoleSubmitted_IsCompleted, FormRoleQueue_MyRoleAtALaterStep_IsNotMyTurn`; the claim: `FormSubmissionClaim_TurnAsBuilt_Matches, FormSubmissionClaim_TurnMovedMeanwhile_DoesNotMatch, FormSubmissionClaim_CompletingTurnNoLongerCompletes_DoesNotMatch, FormSubmissionClaim_NoTurnOfTheCallerAnyMore_DoesNotMatch, FormSubmissionClaim_BuiltWithoutRoles_OtherUsersTurnOrCompletedFormDoesNotMatch, FormSubmissionClaim_RolesRemovedMeanwhile_OnlyARolelessClaimMatches`) / CODE-ONLY (no role on a refusal, the return and the refusal in `SubmitVDRFormAsync`, the lock the fill holds: no test races an editor submission with fillForm) |
 | Fill link refused in other room types (Sharing a form to fill out) | `openspec/specs/user-type-permissions` (live run); release notes v3.7.1 line 27 | CODE-ONLY (owned by the other spec) |
 | Submit payload (Webhook events) — the triggers are `WebhookTrigger` `FormSubmit`, `FormFilledOut`, `FormStopped` | `WebhookManager.PublishAsync` (150, 220); `common/ASC.Webhooks.Core/WebhookTrigger.cs` 212–227 | CODE-ONLY |
-| Submission through fillForm emits form.submit (Webhook events) | `DocumentBuilderFormFiller.cs::FillDraftAsync, FillInPlaceAsync` (`SavedFileAnnouncer.cs::AnnounceAsync` with `userSubmit` true) | CODE-ONLY (a fill needs a document service that reaches the portal) |
+| Submission through fillForm emits form.submit (Webhook events) | `DocumentBuilderFormFiller.cs::FillDraftAsync, FillInPlaceAsync` (`SavedFileAnnouncer.cs::AnnounceAsync` with `userSubmit` true) | VDR completion and form.submit payload covered by `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` (not run: Docker Engine unavailable on 2026-12-09). CODE-ONLY for the filling-room draft and intermediate VDR step |
 | Names moved out of the spec text: the form signature is the `DSE3` header with the form flag or the configured `oform` signature (`FileChecker.CheckExtendedPDFstream`); `startFillingMode` values are `StartFillingMode` `ShareToFillOut` (1) and `StartFillingFormRoom` (3); the Forms root is `FolderType.Forms` (36); the "product code where the tests stop" of the Purpose is `FileStorageService`, `FileSecurity`, `EntryManager`, `DocumentServiceHelper`, `EditorController`, `FileMoveCopyOperation` and `FormFillingReportCreator` | `FileChecker.cs` (57); yaml `StartFillingMode`, `FolderType`; files cited in the rows above | CODE-ONLY |
+
+## VDR submission and failure coverage (2026-12-09)
+
+| Interruption | Stored state and retry |
+|---|---|
+| Before either write | The role and file retain their previous state. A retry resolves the location, permissions and turn again. |
+| After a non-final save, before the role update | The new values are visible. Repeating the open step may create another version. |
+| During the final PDF save | FileDao commits version metadata before writing the bytes. Its write-error handler attempts to remove a version missing from storage. A process crash can leave metadata and storage inconsistent. |
+| After the completed PDF is stored, before the last role update, or the role row was deleted meanwhile (`FileDao.cs::SubmitFormRoleAsync` throws) | The PDF is complete, the last role is pending and fillForm rejects a repeat with 400. Tracker removal, socket stop, form.filled.out, completion audit, email and the later form.submit announcement can all be lost. There is no automatic replay. |
+| After the role update | The file and role are committed. A handler exception is logged and the next handler runs. A process crash loses the outstanding events. |
+
+The editor/worker submission race and Stop racing with a worker are **not proven**. No integration test
+pauses a writer under the submission or fill lock. The order of the final PDF and role writes and continuation
+after a throwing publisher are **not proven** by fault injection. The final-role integration test covers the
+successful state and form.submit payload. Its project built, but Docker Engine was unavailable for a run.
+
+Prove-red on 2026-12-09: rethrowing the lock release error, changing the listing timeout from 429 to 503,
+and omitting the parent folder from the file stamp caused all four selected cases to fail. All four passed
+after restoration (`FormOperationLock_ReleaseFails_PreservesTheOutcome`, two cases,
+`FormOperationLock_ListingTimesOut_Returns429WithThePublicMessage`, and `CheckUnchanged_FormMovedDuringTheBuild_IsRefused`).
+The tests use a stub lock provider and an in-memory file. A single build under
+two concurrent listings of the same version is **not proven**. The unsupported-room fallback in ResolveAsync
+is **not proven** because the integration request is rejected by the earlier CanFillAsync check.
+
+Decisions moved into functions of their inputs for unit tests (`DocumentBuilderFormFillerTests.cs`):
+`DocumentBuilderFormFiller.cs::CheckSameLocation` (`CheckSameLocation_SamePlaceAndForm_IsAccepted,
+CheckSameLocation_ModeRoomOrFormChangedDuringTheBuild_IsRefused`), `ShouldDiscardFailedDraft`
+(`ShouldDiscardFailedDraft_LinkedUnchangedInTheBuiltRoom_IsDiscarded, ShouldDiscardFailedDraft_UnlinkedGoneChangedOrMoved_IsKept`)
+and `GetFillErrorMessage`, which `FileBuilderOperation.cs::DoJob` reports for a form fill
+(`GetFillErrorMessage_LockNotAcquired_HidesTheLockKey, GetFillErrorMessage_OtherFailure_KeepsItsMessage`).
+The wiring of the three in `LockAndRecheckAsync`, `DeleteDraftAsync` and `DoJob` is **not proven**.
+
+The role writes are split: `FileDao.cs::MarkFormRoleOpenedAsync` sets only `OpenedAt`, and only while it is unset;
+`SubmitFormRoleAsync` sets only `Submitted` and `SubmissionDate`, and throws when no row matched. That the first
+opening in the editor no longer overwrites a submission made meanwhile is **not proven**: no test can pause
+`DocumentServiceHelper.cs::GetFormOpenSetupForVirtualDataRoomAsync` between its read and its write. CODE-ONLY:
+a submission of a role that does not complete the form reads the stored file again
+(`EntryManager.cs::SubmitVDRFormAsync`), so the socket and the webhook carry the saved version; no test reads the
+version a role-only submission announces. CODE-ONLY: a stop of a VDR fill waits for the lock up to the lock
+provider's minimum timeout, 30 seconds unless configured higher (`InMemoryLockProvider._defaultMinTimeout`,
+`ZooKeeperDistributedLockProvider._defaultMinTimeout`, `RedisLockOptions.MinTimeout`), and its timeout returns 503
+(`CustomExceptionHandlerLockTests.cs::LockNotAcquired_Returns503WithRetryAfter`).
 
 ## Left out of the spec, and why
 

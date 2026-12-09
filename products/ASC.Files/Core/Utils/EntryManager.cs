@@ -2683,8 +2683,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         // the turn is read and the role marked under one lock, so that two users of one role who submit at once, from
         // the editor or through docs/fillForm, do not both leave the turn to the other
-        var submissionLock = claim == null ? await distributedLockProvider.TryAcquireFairLockAsync(FormRoleQueue.GetSubmissionLockKey(form.Id)) : null;
-        try
+        await using (claim == null ? await FormOperationLock.AcquireAsync(distributedLockProvider, logger, FormRoleQueue.GetSubmissionLockKey(form.Id)) : null)
         {
             allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
             var properties = allRoles.Count == 0 ? null : await fileDao.GetProperties(form.Id);
@@ -2699,6 +2698,13 @@ public class EntryManager(IDaoFactory daoFactory,
             if (claim != null && !claim.Matches(turn))
             {
                 throw new InvalidOperationException("The turn of the roles changed while the form was being filled: fill it again");
+            }
+
+            // SaveEditingAsync prepared a new version for a possible write. A role-only submission
+            // returns the stored revision to the socket, webhook and editor callback.
+            if (!turn.Completes)
+            {
+                form = (await fileDao.GetFileAsync(form.Id)).NotFoundIfNull();
             }
 
             // a submission out of turn, or of a completed form, changes no role
@@ -2718,21 +2724,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
             turn.Role.Submitted = true;
             turn.Role.SubmissionDate = DateTime.UtcNow;
-            await fileDao.ChangeUserFormRoleAsync(form.Id, turn.Role);
-        }
-        finally
-        {
-            if (submissionLock != null)
-            {
-                try
-                {
-                    await submissionLock.DisposeAsync();
-                }
-                catch (Exception e)
-                {
-                    logger.WarnSubmissionLockNotReleased(e, form.Id.ToString());
-                }
-            }
+            await fileDao.SubmitFormRoleAsync(form.Id, turn.Role);
         }
 
         if (turn.NextSequence == FormRoleTurn.NoNext)

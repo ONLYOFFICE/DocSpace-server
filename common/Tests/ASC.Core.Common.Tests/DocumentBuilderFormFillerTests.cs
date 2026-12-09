@@ -41,6 +41,57 @@ namespace ASC.Core.Common.Tests;
 public class DocumentBuilderFormFillerTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FormOperationLock_ReleaseFails_PreservesTheOutcome(bool failWhileListing)
+    {
+        var handle = StubProxy<IDistributedLockHandle>.Create(new()
+        {
+            [nameof(IAsyncDisposable.DisposeAsync)] = _ => ValueTask.FromException(new IOException("release failed"))
+        });
+        var provider = StubProxy<IDistributedLockProvider>.Create(new()
+        {
+            [nameof(IDistributedLockProvider.TryAcquireFairLockAsync)] = _ => Task.FromResult(handle)
+        });
+
+        async Task<int> ListAsync()
+        {
+            await using var held = await FormOperationLock.AcquireAsync(provider, NullLogger.Instance, "form", cancellationToken: TestContext.Current.CancellationToken);
+            if (failWhileListing)
+            {
+                throw new CustomHttpException(HttpStatusCode.BadGateway, "read failed");
+            }
+
+            return 42;
+        }
+
+        if (failWhileListing)
+        {
+            var failure = await Assert.ThrowsAsync<CustomHttpException>(ListAsync);
+            failure.StatusCode.Should().Be(502);
+        }
+        else
+        {
+            (await ListAsync()).Should().Be(42);
+        }
+    }
+
+    [Fact]
+    public async Task FormOperationLock_ListingTimesOut_Returns429WithThePublicMessage()
+    {
+        var provider = StubProxy<IDistributedLockProvider>.Create(new()
+        {
+            [nameof(IDistributedLockProvider.TryAcquireFairLockAsync)] = _ =>
+                throw new DistributedLockException(LockStatus.NotAcquired, "internal-key", 30_000)
+        });
+
+        var failure = await Assert.ThrowsAsync<CustomHttpException>(() =>
+            FormOperationLock.AcquireAsync(provider, NullLogger.Instance, "internal-key", "Listing in progress", cancellationToken: TestContext.Current.CancellationToken));
+        failure.StatusCode.Should().Be(429);
+        failure.Message.Should().Be("Listing in progress");
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(1000)]
     public void SerializeFields_UpToTheLimit_IsAccepted(int count)
@@ -387,7 +438,7 @@ public class DocumentBuilderFormFillerTests
     }
 
     private static readonly DateTime _savedOn = new(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
-    private static readonly FormFileStamp _stamp = new(3, _savedOn, 1000);
+    private static readonly FormFileStamp _stamp = new(3, _savedOn, 1000, 7);
 
     [Fact]
     public void CheckUnchanged_SameVersionAndRole_IsAccepted()
@@ -405,6 +456,74 @@ public class DocumentBuilderFormFillerTests
         var check = () => DocumentBuilderFormFiller.CheckUnchanged(_stamp, _stamp with { Version = currentVersion }, null, null, false, false, false, false);
 
         check.Should().Throw<InvalidOperationException>().Which.Message.Should().Be("The form was changed while it was being filled: fill it again");
+    }
+
+    [Fact]
+    public void CheckUnchanged_FormMovedDuringTheBuild_IsRefused()
+    {
+        var file = new ASC.Files.Core.File<int>(null!) { ParentId = 7 };
+        var built = FormFileStamp.Of(file);
+        file.ParentId = 8;
+
+        var check = () => DocumentBuilderFormFiller.CheckUnchanged(built, FormFileStamp.Of(file), null, null, false, false, false, false);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("form was changed");
+    }
+
+    [Fact]
+    public void CheckSameLocation_SamePlaceAndForm_IsAccepted()
+    {
+        var check = () => DocumentBuilderFormFiller.CheckSameLocation(
+            DocumentBuilderFormFiller.FillMode.VirtualDataRoom, 10, 1, DocumentBuilderFormFiller.FillMode.VirtualDataRoom, 10, 1);
+
+        check.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(DocumentBuilderFormFiller.FillMode.FillingRoom, 10, 1)]
+    [InlineData(DocumentBuilderFormFiller.FillMode.VirtualDataRoom, 11, 1)]
+    [InlineData(DocumentBuilderFormFiller.FillMode.VirtualDataRoom, null, 1)]
+    [InlineData(DocumentBuilderFormFiller.FillMode.VirtualDataRoom, 10, 2)]
+    public void CheckSameLocation_ModeRoomOrFormChangedDuringTheBuild_IsRefused(DocumentBuilderFormFiller.FillMode currentMode, int? currentRoomId, int currentFormId)
+    {
+        var check = () => DocumentBuilderFormFiller.CheckSameLocation(
+            DocumentBuilderFormFiller.FillMode.VirtualDataRoom, 10, 1, currentMode, currentRoomId, currentFormId);
+
+        check.Should().Throw<InvalidOperationException>().Which.Message
+            .Should().Be("The location or source of the form changed while it was being filled: fill it again");
+    }
+
+    [Fact]
+    public void ShouldDiscardFailedDraft_LinkedUnchangedInTheBuiltRoom_IsDiscarded()
+    {
+        DocumentBuilderFormFiller.ShouldDiscardFailedDraft(true, _stamp, _stamp, 10, 10).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, false, false, 10)]
+    [InlineData(true, true, false, 10)]
+    [InlineData(true, false, true, 10)]
+    [InlineData(true, false, false, 11)]
+    [InlineData(true, false, false, null)]
+    public void ShouldDiscardFailedDraft_UnlinkedGoneChangedOrMoved_IsKept(bool linked, bool gone, bool changed, int? currentRoomId)
+    {
+        var current = gone ? null : changed ? _stamp with { ContentLength = _stamp.ContentLength + 1 } : _stamp;
+
+        DocumentBuilderFormFiller.ShouldDiscardFailedDraft(linked, _stamp, current, currentRoomId, 10).Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetFillErrorMessage_LockNotAcquired_HidesTheLockKey()
+    {
+        var message = DocumentBuilderFormFiller.GetFillErrorMessage(new DistributedLockException(LockStatus.NotAcquired, "123_vdrsubmit", 30_000));
+
+        message.Should().Be("The form is busy: try again later");
+    }
+
+    [Fact]
+    public void GetFillErrorMessage_OtherFailure_KeepsItsMessage()
+    {
+        DocumentBuilderFormFiller.GetFillErrorMessage(new InvalidOperationException("The form was changed")).Should().Be("The form was changed");
     }
 
     // a save over a version saved by forcesave keeps its number (EntryManager.SaveEditingAsync, replaceVersion)

@@ -39,8 +39,8 @@ internal static partial class DocumentBuilderFormFillerLogger
     [LoggerMessage(LogLevel.Information, "Form {formId} filled through the document builder into file {resultId}, submitted: {submitted}")]
     public static partial void InformationFormFilled(this ILogger<DocumentBuilderFormFiller> logger, int formId, int resultId, bool submitted);
 
-    [LoggerMessage(LogLevel.Warning, "The fill lock for form {formId} was not released")]
-    public static partial void WarnFillLockNotReleased(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int formId);
+    [LoggerMessage(LogLevel.Warning, "The form operation lock {key} was not released")]
+    public static partial void WarnFormLockNotReleased(this ILogger logger, Exception exception, string key);
 
     [LoggerMessage(LogLevel.Warning, "The fill-form draft {draftId} was not deleted")]
     public static partial void WarnDraftNotDeleted(this ILogger<DocumentBuilderFormFiller> logger, Exception exception, int draftId);

@@ -71,6 +71,75 @@ public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(f
     }
 
     [Fact]
+    [Trait("Category", "DocumentServer")]
+    public async Task FillForm_LastVdrRole_CompletesFormAndPublishesSubmission()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await Fixture.WaitForDocumentServerAsync().WaitAsync(token);
+        var filler = await InviteMember(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateVDRRoom("Autotest FillForm Last Role " + Guid.NewGuid().ToString("N"));
+        await InviteToRoom(room.Id, filler, FileShare.FillForms);
+        const string script = """
+            builder.CreateFile("pdf");
+            var doc = Api.GetDocument();
+            doc.GetFormRoles().Add("Role 1", { color: Api.HexColor("#ff0000") });
+            var field = Api.CreateTextForm({ key: "name", required: true, placeholder: "Name" });
+            field.SetRole("Role 1");
+            doc.GetElement(0).AddElement(field);
+            builder.SaveFile("form", "request.pdf");
+            builder.CloseFile();
+            """;
+        var docs = new DocSpace.API.SDK.Api.Docs.DocsApi(_filesClient, new Configuration { BasePath = _filesClient.BaseAddress!.ToString().TrimEnd('/') });
+        var build = (await docs.RunBuilderScriptAsync(new RunBuilderScriptRequestDto(script, folderId: room.Id), token)).Response;
+        var operation = build.Finished ? build : (await WaitLongOperation(build.Id, TimeSpan.FromMinutes(3)))!.Single(r => r.Id == build.Id);
+        operation.Finished.Should().BeTrue();
+        operation.Error.Should().BeNullOrEmpty();
+        var content = (await _foldersApi.GetFolderByFolderIdAsync(room.Id, cancellationToken: token)).Response;
+        var form = content.Files.OfType<FileDto>().Single(f => f.Title == "request.pdf");
+        await AssignRolesAsync(room.Id, form.Id, filler);
+
+        var subscription = await SubscribeToWebhook(WebhookTrigger.FormSubmit);
+        try
+        {
+            await _filesClient.Authenticate(filler);
+            using var response = await FillFormAsync(form.Id, new() { ["name"] = "Alice" }, submit: true);
+            await AssertFillSucceededAsync(response);
+
+            await _filesClient.Authenticate(Owner);
+            var saved = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: token)).Response;
+            saved.FileStatus.GetValueOrDefault().HasFlag(FileStatus.IsCompletedForm).Should().BeTrue();
+            var roles = (await _filesApi.GetAllFormRolesAsync(form.Id, token)).Response;
+            roles.Should().ContainSingle().Which.Submitted.Should().BeTrue();
+
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            do
+            {
+                var logs = (await _webhooksApi.GetWebhooksLogsAsync(configId: subscription, cancellationToken: token)).Response;
+                foreach (var record in logs.Where(r => r.Trigger == WebhookTrigger.FormSubmit))
+                {
+                    using var json = JsonDocument.Parse(record.RequestPayload);
+                    var payload = json.RootElement.GetProperty("payload");
+                    if (payload.GetProperty("submittedForm").GetProperty("id").GetInt32() == form.Id)
+                    {
+                        payload.GetProperty("originalForm").GetProperty("id").GetInt32().Should().Be(form.Id);
+                        payload.GetProperty("submittedForm").GetProperty("version").GetInt32().Should().Be(saved.Version);
+                        return;
+                    }
+                }
+
+                await Task.Delay(500, token);
+            } while (DateTime.UtcNow < deadline);
+
+            Assert.Fail("The form.submit webhook for the completed VDR form was missing from the subscription log.");
+        }
+        finally
+        {
+            await _webhooksApi.RemoveWebhookAsync(subscription, token);
+        }
+    }
+
+    [Fact]
     public async Task FillForm_SubmitInMyDocuments_Returns400()
     {
         // Arrange

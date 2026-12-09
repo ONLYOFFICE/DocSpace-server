@@ -855,10 +855,10 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
     {
         return AsyncEnumerable.Empty<FormRole>();
     }
-    public Task<FormRole> ChangeUserFormRoleAsync(string formId, FormRole formRole)
-    {
-        return Task.FromResult<FormRole>(null);
-    }
+    public Task MarkFormRoleOpenedAsync(string formId, FormRole role) => Task.CompletedTask;
+
+    public Task SubmitFormRoleAsync(string formId, FormRole role) => Task.CompletedTask;
+
     public Task DeleteFormRolesAsync(string formId)
     {
         return Task.CompletedTask;

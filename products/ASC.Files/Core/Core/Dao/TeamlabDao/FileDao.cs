@@ -2195,21 +2195,31 @@ internal class FileDao(
             yield return r;
         }
     }
-    public async Task<FormRole> ChangeUserFormRoleAsync(int formId, FormRole formRole)
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery
+    public async Task MarkFormRoleOpenedAsync(int formId, FormRole role)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        await context.FilesFormRoleMapping
+            .Where(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == role.RoleName && r.UserId == role.UserId
+                && r.OpenedAt == DateTime.MinValue)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.OpenedAt, role.OpenedAt));
+    }
 
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        var toUpdate = await filesDbContext.FilesFormRoleAsync(tenantId, formId, formRole.RoleName, formRole.UserId);
-
-        toUpdate.Submitted = formRole.Submitted;
-        toUpdate.OpenedAt = formRole.OpenedAt;
-        toUpdate.SubmissionDate = formRole.SubmissionDate;
-
-        filesDbContext.Update(toUpdate);
-        await filesDbContext.SaveChangesAsync();
-
-        return formRole;
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery
+    public async Task SubmitFormRoleAsync(int formId, FormRole role)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var updated = await context.FilesFormRoleMapping
+            .Where(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == role.RoleName && r.UserId == role.UserId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.Submitted, true)
+                .SetProperty(r => r.SubmissionDate, role.SubmissionDate));
+        if (updated == 0)
+        {
+            throw new InvalidOperationException("The form role no longer exists");
+        }
     }
 
     public async Task DeleteFormRolesAsync(int formId)

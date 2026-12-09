@@ -155,9 +155,9 @@ public class DocsController(
     /// one fill or builder script at a time. Poll `GET api/2.0/files/fileops` with the returned `id` until `finished`
     /// is true. Then `files` holds the filled form, or `error` gives the reason. The fill fails for an unknown key, a
     /// field of another role, or a value that does not fit. A value for a button or a read-only field also fails it.
-    /// The fill also fails if the form is saved or renamed, or opens in the editor meanwhile. A change of the turn of
+    /// The fill also fails if the form is moved, saved or renamed, or opens in the editor meanwhile. A change of the turn of
     /// the roles meanwhile also fails it. Do not repeat a submission that succeeded. A PDF from another editor has no
-    /// roles, and its keys are the full names of its fields. Only a form stored in the portal can be filled. A form in
+    /// roles, and its keys are the full names of its fields. Text field length limits count UTF-16 code units. Only a form stored in the portal can be filled. A form in
     /// a connected third-party storage has a text id, which `fileId` does not take. The call returns 400 for empty or
     /// too long `fields`, more than 1000 values, or a blank key. It also returns 400 for a file that is not a PDF. A
     /// submitted form in "Done" or a filled-out form also returns 400. A submission in "My documents" also returns 400.
@@ -194,8 +194,9 @@ public class DocsController(
     /// copy the file, every `value` is null. A form in a room with a watermark also returns no values. The call is
     /// read-only, and you can repeat it. The document service gets at most 2 minutes to read the form while the call
     /// waits. Of your calls that read a form, one runs at a time. Another such call waits, and returns 429 if the wait
-    /// runs out. A call for a form that another user is reading waits for that read. If that read succeeded, the call
-    /// returns its fields. In a form filling room, name your draft to see your own values. Only a form stored in the
+    /// runs out. Another listing of the same form makes the call wait. The wait lasts up to 3 minutes. If that
+    /// listing read the same version, the call returns its fields. In a form filling room, name your draft to see
+    /// your own values. Only a form stored in the
     /// portal is listed. A form in a connected third-party storage has a text id, which `fileId` does not take. A PDF
     /// from another editor has no ONLYOFFICE form layer. A form signed on its final submission loses it too. Such a PDF
     /// lists its fields by their full names, with no roles and no date format. The call returns 400 for a file that is

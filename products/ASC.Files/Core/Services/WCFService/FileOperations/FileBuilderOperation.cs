@@ -181,7 +181,7 @@ internal class FileBuilderOperation<T>(IServiceProvider serviceProvider, FileBui
         catch (Exception e) when (e is not (OperationCanceledException or AuthorizingException or FileNotFoundException or DirectoryNotFoundException))
         {
             // the base job only logs other errors, but the caller has to see why the build failed
-            Err = e.Message;
+            Err = _data.FormId.HasValue ? DocumentBuilderFormFiller.GetFillErrorMessage(e) : e.Message;
             Logger.ErrorWithException(e);
         }
         finally

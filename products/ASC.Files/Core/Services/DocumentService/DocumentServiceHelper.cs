@@ -752,7 +752,7 @@ public class DocumentServiceHelper(IDaoFactory daoFactory,
                 if (role.OpenedAt.Equals(DateTime.MinValue))
                 {
                     role.OpenedAt = DateTime.UtcNow;
-                    await fileDao.ChangeUserFormRoleAsync(file.Id, role);
+                    await fileDao.MarkFormRoleOpenedAsync(file.Id, role);
                 }
             }
             else

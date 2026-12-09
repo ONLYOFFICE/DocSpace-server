@@ -130,6 +130,8 @@ public class FillFormBuilderCharacterizationTests
     [Theory]
     [InlineData("12345", false)]
     [InlineData("123456", true)]
+    [InlineData("123\U0001F600", false)]
+    [InlineData("1234\U0001F600", true)]
     public async Task FillScript_TextOverTheLimitOfItsField_IsReportedInvalid(string value, bool invalid)
     {
         SkipWithoutService();

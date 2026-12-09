@@ -346,8 +346,10 @@ public class DocumentBuilderFormFiller(
             return cached.Value;
         }
 
-        await using var userLock = await AcquireListingLockAsync(GetFieldsLockKey(tenantId, authContext.CurrentAccount.ID), default, "Another listing of form fields of yours is still running: try again later", cancellationToken);
-        await using var fileLock = await AcquireListingLockAsync(GetFieldsFileLockKey(tenantId, file.Id), SameFileListingWait, "Another listing of the fields of this form is still running: try again later", cancellationToken);
+        await using var userLock = await FormOperationLock.AcquireAsync(distributedLockProvider, logger, GetFieldsLockKey(tenantId, authContext.CurrentAccount.ID),
+            "Another listing of form fields of yours is still running: try again later", cancellationToken: cancellationToken);
+        await using var fileLock = await FormOperationLock.AcquireAsync(distributedLockProvider, logger, GetFieldsFileLockKey(tenantId, file.Id),
+            "Another listing of the fields of this form is still running: try again later", SameFileListingWait, cancellationToken);
 
         // a listing of the same version that ran while this one waited
         cached = await fusionCache.TryGetAsync<FormFieldList>(key, token: cancellationToken);
@@ -360,18 +362,6 @@ public class DocumentBuilderFormFiller(
         await fusionCache.SetAsync(key, list, _fieldsCacheDuration, token: cancellationToken);
 
         return list;
-    }
-
-    private async Task<IDistributedLockHandle> AcquireListingLockAsync(string key, TimeSpan wait, string busyMessage, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await distributedLockProvider.TryAcquireFairLockAsync(key, wait, cancellationToken: cancellationToken);
-        }
-        catch (DistributedLockException)
-        {
-            throw new CustomHttpException(HttpStatusCode.TooManyRequests, busyMessage);
-        }
     }
 
     /// <summary>
@@ -500,7 +490,7 @@ public class DocumentBuilderFormFiller(
 
             var (formUrl, formsDataUrl) = await BuildAsync(draft, fields, null, false, submit, sign, heartbeat, cancellationToken);
 
-            await using (await LockAndRecheckAsync(draft, null, submit))
+            await using (await LockAndRecheckAsync(draft, target, submit))
             {
                 result = submit
                     ? await entryManager.SaveEditingAsync(
@@ -519,7 +509,7 @@ public class DocumentBuilderFormFiller(
         catch (Exception) when (created)
         {
             // a draft this call made and could not fill would be left in "In progress" with nothing in it
-            await DeleteDraftAsync(draft, target.Form);
+            await DeleteDraftAsync(draft, target.Form, target.Room.Id);
             throw;
         }
 
@@ -610,23 +600,24 @@ public class DocumentBuilderFormFiller(
     /// submission in a virtual data room also takes the submission lock of the form after the fill lock, so that no
     /// submission from the editor moves the turn between this check and the fill's own submission. Answers with the
     /// locks and the fresh target. <paramref name="source"/> is the file as stored when the build read it;
-    /// <paramref name="built"/> is the target the build was made for, null for a draft.
+    /// <paramref name="built"/> is the target the build was made for, including the original form for a draft.
     /// </summary>
     private async Task<RecheckedTarget> LockAndRecheckAsync(File<int> source, FormTarget built, bool submit)
     {
-        var handle = await distributedLockProvider.TryAcquireFairLockAsync(GetFillLockKey(source.Id));
-        IDistributedLockHandle submission = null;
+        var handle = await FormOperationLock.AcquireAsync(distributedLockProvider, logger, GetFillLockKey(source.Id));
+        FormOperationLock submission = null;
         try
         {
-            if (submit && built?.Mode == FillMode.VirtualDataRoom)
+            if (submit && built.Mode == FillMode.VirtualDataRoom)
             {
-                submission = await distributedLockProvider.TryAcquireFairLockAsync(FormRoleQueue.GetSubmissionLockKey(source.Id));
+                submission = await FormOperationLock.AcquireAsync(distributedLockProvider, logger, FormRoleQueue.GetSubmissionLockKey(source.Id));
             }
 
             var fresh = await ResolveAsync(source.Id, submit);
             var current = fresh.Draft ?? fresh.Form;
 
-            CheckUnchanged(FormFileStamp.Of(source), FormFileStamp.Of(current), built?.RoleName, fresh.RoleName, built?.RoleFilled ?? false, fresh.RoleFilled, built?.Completes ?? false, fresh.Completes);
+            CheckSameLocation(built.Mode, built.Room?.Id, built.Form.Id, fresh.Mode, fresh.Room?.Id, fresh.Form.Id);
+            CheckUnchanged(FormFileStamp.Of(source), FormFileStamp.Of(current), built.RoleName, fresh.RoleName, built.RoleFilled, fresh.RoleFilled, built.Completes, fresh.Completes);
             await CheckNotEditedAsync(current);
 
             return new RecheckedTarget(fresh, submission != null, ReleaseLocksAsync);
@@ -641,26 +632,44 @@ public class DocumentBuilderFormFiller(
         {
             if (submission != null)
             {
-                await ReleaseLockAsync(submission, source.Id);
+                await submission.DisposeAsync();
             }
 
-            await ReleaseLockAsync(handle, source.Id);
-        }
-    }
-
-    private async ValueTask ReleaseLockAsync(IDistributedLockHandle handle, int formId)
-    {
-        try
-        {
             await handle.DisposeAsync();
-        }
-        catch (Exception e)
-        {
-            logger.WarnFillLockNotReleased(e, formId);
         }
     }
 
     public static string GetFillLockKey(int fileId) => fileId + "_fill";
+
+    /// <summary>
+    /// Refuses a fill whose form now resolves to another kind of place, another room or another original form than
+    /// the one the build was made for: the form was moved, or its draft was relinked, while it was built.
+    /// </summary>
+    internal static void CheckSameLocation(FillMode builtMode, int? builtRoomId, int builtFormId, FillMode currentMode, int? currentRoomId, int currentFormId)
+    {
+        if (builtMode != currentMode || builtRoomId != currentRoomId || builtFormId != currentFormId)
+        {
+            throw new InvalidOperationException("The location or source of the form changed while it was being filled: fill it again");
+        }
+    }
+
+    /// <summary>
+    /// Whether a fill whose build failed deletes the draft it created: only while the draft is still linked to the form,
+    /// unchanged since it was created and in the room the build was made for.
+    /// </summary>
+    internal static bool ShouldDiscardFailedDraft(bool linked, FormFileStamp created, FormFileStamp current, int? currentRoomId, int builtRoomId)
+    {
+        return linked && current != null && created == current && currentRoomId == builtRoomId;
+    }
+
+    /// <summary>
+    /// The error a fill operation reports to its caller: a lock that was not acquired is reported as a busy form,
+    /// without the internal lock key its message carries.
+    /// </summary>
+    public static string GetFillErrorMessage(Exception e)
+    {
+        return e is DistributedLockException ? "The form is busy: try again later" : e.Message;
+    }
 
     /// <summary>
     /// Refuses a fill whose file was saved (as a new version or over the same one), or renamed during the build, whose
@@ -1098,7 +1107,7 @@ public class DocumentBuilderFormFiller(
         static string Quote(IEnumerable<string> keys) => string.Join(", ", keys.Select(key => $"\"{key}\""));
     }
 
-    private async Task DeleteDraftAsync(File<int> draft, File<int> form)
+    private async Task DeleteDraftAsync(File<int> draft, File<int> form, int? failedBuildRoomId = null)
     {
         try
         {
@@ -1109,8 +1118,21 @@ public class DocumentBuilderFormFiller(
             }
 
             var linkDao = daoFactory.GetLinkDao<int>();
+            var linked = await linkDao.GetLinkedAsync(form.Id) == draft.Id;
+            if (failedBuildRoomId.HasValue)
+            {
+                // A failed build may have discovered that its draft was moved, replaced or relinked.
+                // Only discard the unchanged draft that this request created.
+                var current = linked ? await daoFactory.GetFileDao<int>().GetFileAsync(draft.Id) : null;
+                int? currentRoomId = current == null ? null : (await daoFactory.GetFolderDao<int>().GetParentRoomInfoFromFileEntryAsync(current)).RoomId;
+                if (!ShouldDiscardFailedDraft(linked, FormFileStamp.Of(draft), current == null ? null : FormFileStamp.Of(current), currentRoomId, failedBuildRoomId.Value))
+                {
+                    return;
+                }
+            }
+
             var unlinked = false;
-            if (await linkDao.GetLinkedAsync(form.Id) == draft.Id)
+            if (linked)
             {
                 await linkDao.DeleteLinkAsync(form.Id);
                 unlinked = true;
@@ -1151,7 +1173,7 @@ public class DocumentBuilderFormFiller(
         }
     }
 
-    private enum FillMode
+    public enum FillMode
     {
         FillingRoom,
         Personal,
@@ -1173,12 +1195,12 @@ public class DocumentBuilderFormFiller(
 
 /// <summary>
 /// What a fill compares to tell that the file was not changed while it was built: the version number, the modification
-/// time, which a save and a rename set, and the size, since a save can replace a version under the same number and
+/// time, which a save and a rename set, the parent folder, and the size, since a save can replace a version under the same number and
 /// MySQL keeps the time as a <c>datetime</c> of whole seconds (<c>DbFile</c>).
 /// </summary>
-public sealed record FormFileStamp(int Version, DateTime ModifiedOn, long ContentLength)
+public sealed record FormFileStamp(int Version, DateTime ModifiedOn, long ContentLength, int ParentId)
 {
-    public static FormFileStamp Of(File<int> file) => new(file.Version, file.ModifiedOn, file.ContentLength);
+    public static FormFileStamp Of(File<int> file) => new(file.Version, file.ModifiedOn, file.ContentLength, file.ParentId);
 }
 
 /// <summary>
