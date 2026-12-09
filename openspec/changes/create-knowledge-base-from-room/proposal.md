@@ -1,0 +1,56 @@
+# Proposal
+
+## Why
+
+A Knowledge room can only be filled file by file: uploaded, or copied in with `copyBatchItems`, which refuses folders
+for such a target. A team whose documents already sit in a room has no single call that makes a Knowledge room out of
+them. This change adds that call, so the web client can offer "create a knowledge base from this room".
+
+## What Changes
+
+- A read-only operation `getKnowledgeBaseSourceSummary` that tells, for a room, how many files a Knowledge room would
+  take and how many it would leave out, by reason, and whether the room protects its content.
+- An operation `createKnowledgeBaseFromRoom` that starts a background job: it creates a **new** Knowledge room under
+  the AI rooms root and copies into its root every file of the source room that a Knowledge room accepts and the
+  caller may copy. The source room is not changed.
+- An operation `getKnowledgeBaseCreatingStatus` that returns the progress and the result of the caller's own job.
+- A new right `CreateKnowledgeBase` in the `security` of a room, which tells a client whether to offer the action.
+- Deliberate limits of this version: a whole room only; folders are flattened; a one-time copy; no members, links,
+  logo, tags, quota or settings carried over; no limit on the number or size of the files of one job.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `room-types`: new requirements for the three operations above and for the new right. Found by the routes they sit
+  next to: `createRoom` (`POST api/2.0/files/rooms`), `createRoomFromTemplate`
+  (`POST api/2.0/files/rooms/fromtemplate`) and `getRoomCreatingStatus`, all governed by `room-types`, and by the
+  requirement "Rooms of the AI rooms section" there, which the new Knowledge room obeys unchanged.
+
+## Breaks current behaviour
+
+None. No existing requirement is modified or removed. Checked for each kind of caller:
+
+- The web client (`../client`): every room gets one more boolean in `security`; a client that does not know it
+  ignores it. The client change of the same name reads it.
+- The published SDKs and the OpenAPI document: three operations and one `security` field are added; nothing is
+  renamed or removed. The documents and SDKs are regenerated in the tasks.
+- Webhooks: the job raises the webhook a created Knowledge room already raises, and the file webhooks a copy
+  already raises. No new trigger.
+- Socket events: the events of a created room and of created files, as today.
+- Backup and restore, the portal migration and stored data: no new table or column; the new room and its files are
+  ordinary rows.
+
+The change touches no row of `openspec/deviations.md`.
+
+## Impact
+
+- `products/ASC.Files`: the rooms controller, request and response models, a background operation with its queue,
+  the room security rules, the OpenAPI remarks.
+- `sdk/`: regenerated API documents and SDKs.
+- Tests: integration tests of the three operations and of the right.
+- The paired client change `create-knowledge-base-from-room` in `../client` is built against this contract.

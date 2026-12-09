@@ -1,0 +1,179 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Right to make a knowledge base from a room
+
+The `security` of a room SHALL carry `CreateKnowledgeBase`. It SHALL be true only when the room is a Custom,
+Collaboration, Public, Form filling or Virtual Data Room kept in the Rooms section on the portal's own storage, is
+not private, the caller may read it, the caller may create rooms under the AI rooms root, and vectorization is set
+up on the portal. In every other case it SHALL be false.
+
+#### Scenario: A room admin on a Custom room
+
+- **WHEN** a Room admin who is a member of a Custom room reads the room while vectorization is set up
+- **THEN** its `security.CreateKnowledgeBase` is true
+
+#### Scenario: A user or a guest
+
+- **WHEN** a User invited to that room as Room manager, or a Guest, reads the room
+- **THEN** its `security.CreateKnowledgeBase` is false
+
+#### Scenario: Rooms that are never a source
+
+- **WHEN** the Owner reads a private room, a room on a third-party storage, an archived room, a room template, or an Instructions room, a Knowledge room or an AI project
+- **THEN** `security.CreateKnowledgeBase` is false for each
+
+#### Scenario: Vectorization is not set up
+
+- **WHEN** the Owner reads a Custom room on a portal where vectorization is not set up
+- **THEN** its `security.CreateKnowledgeBase` is false
+
+### Requirement: Summary of a room as a knowledge-base source
+
+`getKnowledgeBaseSourceSummary` SHALL return, for a room whose `security.CreateKnowledgeBase` is true for the
+caller, `eligibleCount` and `eligibleSize` (bytes) of the files a Knowledge room would take, `skipped` with the
+counts `unsupportedFormat`, `tooLarge` and `noAccess`, and `protected`. It SHALL count files at every depth, SHALL
+leave out the system folders of a Form filling room and the Trash, and SHALL change nothing.
+
+#### Scenario: A mixed room
+
+- **WHEN** the Owner asks for the summary of a room holding three `.docx` files in nested folders, two `.png` files and one `.pdf` over the size limit of a Knowledge room
+- **THEN** it reports `eligibleCount` 3, `eligibleSize` as the sum of the three, `skipped.unsupportedFormat` 2, `skipped.tooLarge` 1 and `skipped.noAccess` 0
+
+#### Scenario: One reason per file
+
+- **WHEN** a file is both of an unsupported format and over the size limit
+- **THEN** it is counted once, under `unsupportedFormat`; a file the caller may not copy is counted under `noAccess` whatever its format and size
+
+#### Scenario: An empty room
+
+- **WHEN** the summary of a room with no files is asked for
+- **THEN** every count and `eligibleSize` are 0
+
+#### Scenario: Form filling room
+
+- **WHEN** the summary of a Form filling room with a form in its root and filled-in forms in its system folders is asked for
+- **THEN** only the form in the root is counted
+
+#### Scenario: No right or no room
+
+- **WHEN** a caller whose `security.CreateKnowledgeBase` is false for the room asks for its summary, or the id names no room
+- **THEN** the system answers 403 for the first and 404 for the second; anonymous gets 401
+
+### Requirement: Protected source rooms
+
+The summary SHALL report `protected` true when the room has a watermark, has the download restriction turned on, or
+is a Virtual Data Room, and false otherwise. `createKnowledgeBaseFromRoom` SHALL refuse a protected room (400)
+unless the request carries `confirmProtected` true, and SHALL ignore `confirmProtected` for a room that is not
+protected.
+
+#### Scenario: A Virtual Data Room without confirmation
+
+- **WHEN** `createKnowledgeBaseFromRoom` is called for a Virtual Data Room without `confirmProtected`, or with it false
+- **THEN** the system answers 400 and creates no room
+
+#### Scenario: Confirmed
+
+- **WHEN** it is called for a Custom room with the download restriction on and `confirmProtected` true
+- **THEN** the job starts
+
+#### Scenario: Not protected
+
+- **WHEN** it is called for a Custom room without protection and without `confirmProtected`
+- **THEN** the job starts
+
+### Requirement: Starting a knowledge base from a room
+
+`createKnowledgeBaseFromRoom` SHALL start a background job for a room whose `security.CreateKnowledgeBase` is true
+for the caller and return the job's status. Before queueing it SHALL answer as `createRoom` does for a Knowledge
+room when the caller may not create one, when vectorization is not set up, or when the plan's limit of AI rooms is
+reached, and 400 when `title` is not a room title or the room has no eligible file.
+
+#### Scenario: Started
+
+- **WHEN** the Owner calls it for a Custom room with eligible files and the title "Contracts"
+- **THEN** the answer is a status with `isCompleted` false or true and no `error`
+
+#### Scenario: Title boundaries
+
+- **WHEN** it is called without `title`, with an empty or whitespace title, or with a title of 171 characters
+- **THEN** the system answers 400 and creates no room, while a title of 170 characters is accepted
+
+#### Scenario: Nothing eligible
+
+- **WHEN** it is called for a room that holds only `.png` files, or no files
+- **THEN** the system answers 400 and creates no room
+
+#### Scenario: No right or no room
+
+- **WHEN** it is called by a User, for a private room, for a Knowledge room, or with an id that names no room
+- **THEN** the system answers 403 for the first three and 404 for the last; anonymous gets 401
+
+#### Scenario: A second start
+
+- **WHEN** the caller starts a second job while their first one is running
+- **THEN** no second room is created and the status of the running job is returned
+
+### Requirement: What the job creates
+
+The job SHALL create a Knowledge room under the AI rooms root, titled by the request, owned by the caller and with
+no other member, link, logo, tag, quota or setting taken from the source, and SHALL copy into its root the current
+version of every eligible file at any depth of the source. A copy whose name is taken SHALL get a free name. The
+source room SHALL NOT be changed. Each copied file is queued for vectorization as any file saved into a Knowledge
+room is.
+
+#### Scenario: Nested folders are flattened
+
+- **WHEN** the job runs for a room with `a.docx` in its root and `a.docx` and `b.md` in a nested folder
+- **THEN** the new room holds three files and no folder, two of them named after `a.docx` with different titles, and each has a vectorization status
+
+#### Scenario: Nothing carried over
+
+- **WHEN** the source is a Public room with five members, an external link, tags and a logo
+- **THEN** the new room lists only the caller in its members and has no link, tag or logo, and the source keeps all of them
+
+#### Scenario: Counted as an AI room
+
+- **WHEN** the job ends
+- **THEN** the new room is listed under `searchArea=AiHub` with `type=11` and counts toward the `aiagent` limit of the plan
+
+### Requirement: Files the job skips
+
+The job SHALL skip, without failing, a file that a Knowledge room does not accept (format, size), a file the caller
+may not copy or download, and a file whose copy fails, and SHALL report the numbers in `copiedCount` and
+`skippedCount`. It applies these checks when it copies, whatever the summary said earlier. When no file was copied,
+or the job fails as a whole, the job SHALL delete the room it created and report an `error`.
+
+#### Scenario: Some files skipped
+
+- **WHEN** the job runs for a room with three `.docx` files and two `.png` files
+- **THEN** the status ends with `copiedCount` 3, `skippedCount` 2 and no `error`, and the new room holds three files
+
+#### Scenario: A file removed meanwhile
+
+- **WHEN** the only eligible file is deleted after the start was accepted and before the job copies it
+- **THEN** the status ends with an `error`, and no Knowledge room of that title is left
+
+### Requirement: Status of the job
+
+`getKnowledgeBaseCreatingStatus` SHALL return the job the caller started: `roomId`, `progress` from 0 to 100,
+`error`, `isCompleted`, `copiedCount` and `skippedCount`. It SHALL show only the caller's own job, SHALL be
+read-only, and SHALL return an empty body when the caller has no job record. The record stays after the job ends,
+until the caller starts the next one. The portal SHALL keep one job record per account: a start while the caller's job
+runs returns that job.
+
+#### Scenario: Polling to the end
+
+- **WHEN** the caller polls after a successful start
+- **THEN** a poll ends with `isCompleted` true, `progress` 100, no `error` and the `roomId` of the new Knowledge room
+
+#### Scenario: Another account
+
+- **WHEN** a second Room admin polls while the first one's job is running
+- **THEN** the answer is an empty body
+
+#### Scenario: Anonymous
+
+- **WHEN** the status is asked for without authentication
+- **THEN** the system answers 401
