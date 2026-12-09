@@ -31,7 +31,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Skill creation: a new Markdown skill file in an Instructions room, written
+ * Skill creation: a new Markdown skill file in a skill set, written
  * from a template, for the user to fill in. No model is involved. The Files
  * service refuses a skill without its `name` / `description` frontmatter
  * (`SkillFrontmatter` in ASC.Files.Core), so an empty file could never be
@@ -42,7 +42,7 @@
 import { uploadFile } from "../storage/docspaceFileTransfer.js";
 import type { UploadedFile } from "../storage/docspaceFileTransfer.js";
 import {
-  assertInstructionsRoom,
+  assertSkillSet,
   buildSkillFile,
   cleanDescription,
   toSkillName,
@@ -109,7 +109,7 @@ export async function createSkill(input: CreateSkillInput): Promise<UploadedFile
   if (!toSkillName(title)) {
     throw clientFault(400, "title must contain a letter or a digit");
   }
-  await assertInstructionsRoom(input.destId);
+  await assertSkillSet(input.destId);
 
   const bytes = new TextEncoder().encode(buildSkillTemplate(title));
   return uploadFile(input.destId, `${title}.md`, bytes, "text/markdown");

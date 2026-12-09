@@ -628,20 +628,20 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Zoeken in mapmetagegevens</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Een AI-project kan maximaal {0} instructieruimtes koppelen</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Een AI-agent kan maximaal {0} vaardighedensets koppelen</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Een AI-project kan maximaal {0} kennisruimtes koppelen</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Een AI-agent kan maximaal {0} kennisbanken koppelen</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Deze ruimtes kunnen niet aan het AI-project worden gekoppeld: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Deze ruimtes kunnen niet aan de AI-agent worden gekoppeld: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Aan een instructieruimte kunnen alleen Markdown-bestanden (.md) worden toegevoegd</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Aan een vaardighedenset kunnen alleen Markdown-bestanden (.md) worden toegevoegd</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Een instructieruimte kan maximaal {0} skills bevatten</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Een vaardighedenset kan maximaal {0} skills bevatten</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>De beschrijving van de skill moet 1 tot 1024 tekens lang zijn en mag geen XML-tags bevatten</value>

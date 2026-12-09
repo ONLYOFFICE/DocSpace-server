@@ -31,7 +31,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The skills of the Instructions rooms a user picked in the composer
+// The skills of the skill sets a user picked in the composer
 // (`actionArgs.contextRooms`), read again for every round. The widget sends
 // the list it read when the room was connected; the server reads the
 // room's Markdown files afresh (`getRoomSkills`, the Files API, which caches

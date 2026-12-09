@@ -628,20 +628,20 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Szukaj w metadanych folderu</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Projekt AI może być powiązany z maksymalnie {0} pokojami instrukcji</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Agent AI może być powiązany z maksymalnie {0} zestawami umiejętności</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Projekt AI może być powiązany z maksymalnie {0} pokojami wiedzy</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Agent AI może być powiązany z maksymalnie {0} bazami wiedzy</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Tych pokojów nie można powiązać z projektem AI: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Tych pokojów nie można powiązać z agentem AI: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Do pokoju instrukcji można dodawać tylko pliki Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Do zestawu umiejętności można dodawać tylko pliki Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Pokój instrukcji może zawierać maksymalnie {0} umiejętności</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Zestaw umiejętności może zawierać maksymalnie {0} umiejętności</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Opis umiejętności musi mieć od 1 do 1024 znaków i nie może zawierać znaczników XML</value>

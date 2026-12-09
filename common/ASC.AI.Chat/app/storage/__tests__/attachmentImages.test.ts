@@ -76,15 +76,15 @@ vi.mock("../docspaceFilesApi.js", () => {
     getFolderInfo: vi.fn(),
     getMyDocumentsFolderId: vi.fn(),
     canTakeUpload: vi.fn(),
-    resolveAiProjectEntityId: vi.fn(async () => undefined),
+    resolveAiAgentEntityId: vi.fn(async () => undefined),
   };
 });
 vi.mock("../threadFiles.js", () => ({ uploadThreadArtifact: vi.fn() }));
-vi.mock("../projectAttachments.js", () => ({ copyManyIntoProject: vi.fn() }));
+vi.mock("../agentAttachments.js", () => ({ copyManyIntoAgent: vi.fn() }));
 
 const { HttpAttachmentsStorage } = await import("../attachmentsStorage.js");
-const { DocspaceApiHttpError, resolveAiProjectEntityId } = await import("../docspaceFilesApi.js");
-const { copyManyIntoProject } = await import("../projectAttachments.js");
+const { DocspaceApiHttpError, resolveAiAgentEntityId } = await import("../docspaceFilesApi.js");
+const { copyManyIntoAgent } = await import("../agentAttachments.js");
 
 const PNG = [0x89, 0x50, 0x4e, 0x47];
 const fetchMock = vi.fn();
@@ -101,7 +101,7 @@ const dto = (id: string, dataUrl: string) => ({
 beforeEach(() => {
   aiGet.mockReset();
   aiPost.mockReset();
-  vi.mocked(copyManyIntoProject).mockReset();
+  vi.mocked(copyManyIntoAgent).mockReset();
   fetchMock.mockReset().mockImplementation(async () => image(PNG));
 });
 
@@ -167,24 +167,24 @@ describe("a file is saved from a folder that cannot be read", () => {
     ["the Files API is down (503)", new DocspaceApiHttpError(503, "", "url")],
     ["the read times out", new DOMException("timed out", "TimeoutError")],
   ])("attached as it is, without a copy, when %s", async (_case, failure) => {
-    vi.mocked(resolveAiProjectEntityId).mockRejectedValueOnce(failure);
+    vi.mocked(resolveAiAgentEntityId).mockRejectedValueOnce(failure);
     aiPost.mockResolvedValue(saved);
 
     const [attachment] = await save();
 
     expect(attachment?.id).toBe("a1");
-    expect(copyManyIntoProject).not.toHaveBeenCalled();
+    expect(copyManyIntoAgent).not.toHaveBeenCalled();
     expect(aiPost.mock.calls[0]?.[1]).toMatchObject({ entryIds: ["40"] });
   });
 
-  it("and copied into the project when the folder is one", async () => {
-    vi.mocked(resolveAiProjectEntityId).mockResolvedValueOnce("12");
-    vi.mocked(copyManyIntoProject).mockResolvedValueOnce(["77"]);
+  it("and copied into the agent when the folder is one", async () => {
+    vi.mocked(resolveAiAgentEntityId).mockResolvedValueOnce("12");
+    vi.mocked(copyManyIntoAgent).mockResolvedValueOnce(["77"]);
     aiPost.mockResolvedValue([{ ...saved[0], entryId: "77" }]);
 
     await save();
 
-    expect(copyManyIntoProject).toHaveBeenCalledWith("12", ["40"]);
+    expect(copyManyIntoAgent).toHaveBeenCalledWith("12", ["40"]);
     expect(aiPost.mock.calls[0]?.[1]).toMatchObject({ entryIds: ["77"] });
   });
 });

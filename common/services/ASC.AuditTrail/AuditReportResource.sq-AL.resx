@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>Aplikacioni u çaktivizua: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Grupe aftësish dhe baza njohurish të lidhura me agjentin IA {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Grupe aftësish dhe baza njohurish të shkëputura nga agjenti IA {0}: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>Modeli IA i agjentit IA {0} u ndryshua në {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

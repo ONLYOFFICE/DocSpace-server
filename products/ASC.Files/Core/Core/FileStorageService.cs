@@ -248,7 +248,7 @@ public class FileStorageService //: IFileStorageService
                 throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
             }
 
-            if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub)
+            if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat)
             {
                 parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
             }
@@ -298,7 +298,7 @@ public class FileStorageService //: IFileStorageService
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiChatRootAgents = false)
     {
         var subjectId = subject ?? Guid.Empty;
         var subjectOwnerIdGuid = subjectOwnerId ?? Guid.Empty;
@@ -330,7 +330,7 @@ public class FileStorageService //: IFileStorageService
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FolderNotFound);
             }
 
-            if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub)
+            if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat)
             {
                 parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) && !parent.ProviderEntry ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
 
@@ -346,15 +346,15 @@ public class FileStorageService //: IFileStorageService
                 parent.ParentRoomCreatedBy = parentRoom.CreateBy;
             }
 
-            if (parent.FolderType == FolderType.AiRoom)
+            if (parent.FolderType == FolderType.LegacyAiRoom)
             {
                 withSubfolders = false;
 
                 parent = searchArea switch
                 {
-                    SearchArea.Knowledge => await folderDao.GetFoldersAsync(parent.Id, FolderType.Knowledge)
+                    SearchArea.Knowledge => await folderDao.GetFoldersAsync(parent.Id, FolderType.LegacyKnowledge)
                         .FirstOrDefaultAsync(),
-                    SearchArea.ResultStorage => await folderDao.GetFoldersAsync(parent.Id, FolderType.ChatOutputs)
+                    SearchArea.ResultStorage => await folderDao.GetFoldersAsync(parent.Id, FolderType.LegacyChatOutputs)
                         .FirstOrDefaultAsync(),
                     _ => parent
                 };
@@ -415,8 +415,8 @@ public class FileStorageService //: IFileStorageService
             // Virtual Rooms and Form Filling Rooms templates share the same physical RoomTemplates root,
             // so the requested FormTemplates area must be preserved to keep the split.
             FolderType.RoomTemplates => searchArea == SearchArea.FormTemplates ? SearchArea.FormTemplates : SearchArea.Templates,
-            FolderType.AiAgents => SearchArea.AiAgents,
-            FolderType.AiHub => SearchArea.AiHub,
+            FolderType.LegacyAiAgents => SearchArea.AiAgents,
+            FolderType.AiChat => SearchArea.AiHub,
             FolderType.Forms => SearchArea.Forms,
             FolderType.PrivateRooms => SearchArea.PrivateRooms,
             _ => searchArea
@@ -473,7 +473,7 @@ public class FileStorageService //: IFileStorageService
                 groupId,
                 privacyFilter,
                 folderType,
-                withAiFolder, metadataFilter, aiHubRootProjects);
+                withAiFolder, metadataFilter, aiChatRootAgents);
         }
         catch (Exception e)
         {
@@ -679,13 +679,13 @@ public class FileStorageService //: IFileStorageService
         var tenantId = tenantManager.GetCurrentTenantId();
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
 
-        if (folderType.IsAiHubRoom() && (privacy || indexing.HasValue || lifetime != null || denyDownload.HasValue || watermark != null || chatSettings != null ||
+        if (folderType.IsAiChatRoom() && (privacy || indexing.HasValue || lifetime != null || denyDownload.HasValue || watermark != null || chatSettings != null ||
                                           sendFormToExternalDB.HasValue || saveFormAsXLSX.HasValue))
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(roomType));
         }
 
-        if (folderType.IsAiHubRoom())
+        if (folderType.IsAiChatRoom())
         {
             await CheckQuotaFeatureAsync<TenantAiAgentQuotaSettings>(quota);
         }
@@ -695,19 +695,19 @@ public class FileStorageService //: IFileStorageService
         }
 
         await CheckPublicRoomCreationAsync(folderType);
-        await CheckKnowledgeRoomCreationAsync(folderType);
-        await CheckAiProjectRoomCreationAsync(folderType);
+        await CheckKnowledgeBaseCreationAsync(folderType);
+        await CheckAiAgentCreationAsync(folderType);
 
-        if (folderType.IsAiHubRoom())
+        if (folderType.IsAiChatRoom())
         {
-            var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
+            var aiChatId = await globalFolderHelper.GetFolderAiChatAsync();
 
             return await CreateRoomAsync(async () =>
             {
                 await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
                 {
                     await countAIAgentChecker.CheckAppend();
-                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    return await InternalCreateFolderAsync(aiChatId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
                 }
             });
         }
@@ -724,21 +724,21 @@ public class FileStorageService //: IFileStorageService
         });
     }
 
-    public async Task<Folder<int>> CreateAiAgentAsync(string title, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings,
+    public async Task<Folder<int>> CreateLegacyAiAgentAsync(string title, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings,
         bool? sendFormToExternalDB = null,
         bool? saveFormAsXLSX = null)
     {
         await CheckQuotaFeatureAsync<TenantRoomQuotaSettings>(quota);
 
         var tenantId = tenantManager.GetCurrentTenantId();
-        var parentId = await globalFolderHelper.GetFolderAiAgentsAsync();
+        var parentId = await globalFolderHelper.GetFolderLegacyAiAgentsAsync();
 
         return await CreateRoomAsync(async () =>
         {
             await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
             {
                 await countAIAgentChecker.CheckAppend();
-                return await InternalCreateFolderAsync(parentId, title, FolderType.AiRoom, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                return await InternalCreateFolderAsync(parentId, title, FolderType.LegacyAiRoom, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
             }
         });
     }
@@ -810,7 +810,7 @@ public class FileStorageService //: IFileStorageService
 
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
 
-        if (folderType.IsAiHubRoom())
+        if (folderType.IsAiChatRoom())
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -885,7 +885,7 @@ public class FileStorageService //: IFileStorageService
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
-        if (room.FolderType.IsAiHubRoom() || room.SettingsPrivate)
+        if (room.FolderType.IsAiChatRoom() || room.SettingsPrivate)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -973,11 +973,11 @@ public class FileStorageService //: IFileStorageService
     /// template operations the quota itself is applied at the end of the background job; the toggle
     /// is validated up front so the caller gets a synchronous refusal instead of an operation that
     /// fails after all the copying is done. The toggle is picked by the entity's own kind, so a
-    /// room of the AI rooms section reaching this path is gated by the agent feature, not the room one.
+    /// room of the AI Chat section reaching this path is gated by the agent feature, not the room one.
     /// </summary>
     private async Task CheckQuotaFeatureAsync<T>(Folder<T> entity, long? quota)
     {
-        if (entity.FolderType.IsAiHubRoom())
+        if (entity.FolderType.IsAiChatRoom())
         {
             await CheckQuotaFeatureAsync<TenantAiAgentQuotaSettings>(quota);
         }
@@ -1053,7 +1053,7 @@ public class FileStorageService //: IFileStorageService
 
         await CheckPublicRoomCreationAsync(template.FolderType);
 
-        if (template.FolderType.IsAiHubRoom())
+        if (template.FolderType.IsAiChatRoom())
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -1238,12 +1238,12 @@ public class FileStorageService //: IFileStorageService
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        if (!isRoom && parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiProjectRoom or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms or FolderType.Knowledge or FolderType.KnowledgeRoom or FolderType.InstructionsRoom)
+        if (!isRoom && parent.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiAgent or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms or FolderType.LegacyKnowledge or FolderType.KnowledgeBase or FolderType.SkillSet)
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
 
-        if (isRoom && (parent.FolderType == FolderType.AiHub) != folderType.IsAiHubRoom())
+        if (isRoom && (parent.FolderType == FolderType.AiChat) != folderType.IsAiChatRoom())
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -1252,7 +1252,7 @@ public class FileStorageService //: IFileStorageService
         {
             // A Public and a Form filling room make an external link of their own, and an AI agent is used by people
             // who hold no key: nobody could open what such a room keeps. Refused before anything is saved.
-            if (folderType is FolderType.PublicRoom or FolderType.FillingFormsRoom or FolderType.AiRoom)
+            if (folderType is FolderType.PublicRoom or FolderType.FillingFormsRoom or FolderType.LegacyAiRoom)
             {
                 throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomTypeNotSupported);
             }
@@ -1326,15 +1326,15 @@ public class FileStorageService //: IFileStorageService
 
             T folderId;
 
-            if (folderType == FolderType.AiRoom)
+            if (folderType == FolderType.LegacyAiRoom)
             {
                 var knowledge = serviceProvider.GetService<Folder<T>>();
                 knowledge.Title = FilesCommonResource.KnowledgeFolder;
-                knowledge.FolderType = FolderType.Knowledge;
+                knowledge.FolderType = FolderType.LegacyKnowledge;
 
                 var resultStorage = serviceProvider.GetService<Folder<T>>();
                 resultStorage.Title = FilesCommonResource.ChatOutputsFolder;
-                resultStorage.FolderType = FolderType.ChatOutputs;
+                resultStorage.FolderType = FolderType.LegacyChatOutputs;
 
                 folderId = await folderDao.SaveFolderAsync(newFolder, [knowledge, resultStorage]);
             }
@@ -1409,7 +1409,7 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// The folder whose Markdown files are the AI chat skills of a room: the root of an Instructions room.
+    /// The folder whose Markdown files are the AI chat skills of a room: the root of a skill set.
     /// Any other room has no skills folder and is answered as not found.
     /// </summary>
     public async Task<Folder<int>> GetRoomSkillsFolderAsync(int roomId)
@@ -1417,7 +1417,7 @@ public class FileStorageService //: IFileStorageService
         var folderDao = daoFactory.GetFolderDao<int>();
         var room = await folderDao.GetFolderAsync(roomId);
 
-        if (room is not { IsRoom: true, FolderType: FolderType.InstructionsRoom })
+        if (room is not { IsRoom: true, FolderType: FolderType.SkillSet })
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
@@ -1465,7 +1465,7 @@ public class FileStorageService //: IFileStorageService
 
         // The per-entity quota is a portal feature: refuse to set or reset one while it is off.
         // Each entity kind has its own toggle (same classification as CheckCustomQuotaAsync).
-        TenantEntityQuotaSettings entityQuotaSettings = folder.FolderType.IsAiHubRoom()
+        TenantEntityQuotaSettings entityQuotaSettings = folder.FolderType.IsAiChatRoom()
             ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
             : isRoom
                 ? await settingsManager.LoadAsync<TenantRoomQuotaSettings>()
@@ -1571,12 +1571,12 @@ public class FileStorageService //: IFileStorageService
         // silently, so the caller believed it had configured a chat that does not exist.
         // ArgumentException is what the middleware maps to 400; BadHttpRequestException is not in
         // that table and would surface as 500.
-        if (updateData.ChatSettings != null && folder.FolderType != FolderType.AiRoom)
+        if (updateData.ChatSettings != null && folder.FolderType != FolderType.LegacyAiRoom)
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(updateData));
         }
 
-        if (folder.FolderType.IsAiHubRoom() && (updateData.Indexing.HasValue || updateData.DenyDownload.HasValue || updateData.Lifetime != null || updateData.Watermark != null ||
+        if (folder.FolderType.IsAiChatRoom() && (updateData.Indexing.HasValue || updateData.DenyDownload.HasValue || updateData.Lifetime != null || updateData.Watermark != null ||
                                                  updateData.SendFormToExternalDB.HasValue || updateData.SaveFormAsXLSX.HasValue))
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(updateData));
@@ -1718,18 +1718,18 @@ public class FileStorageService //: IFileStorageService
             {
                 if (updateData.Quota >= 0)
                 {
-                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentChanged : MessageAction.CustomQuotaPerRoomChanged, updateData.Quota.ToString(), [folder.Title]);
+                    filesMessageService.Send(folder.FolderType.IsAiChatRoom() ? MessageAction.CustomQuotaPerAiAgentChanged : MessageAction.CustomQuotaPerRoomChanged, updateData.Quota.ToString(), [folder.Title]);
                 }
                 else if (updateData.Quota == -1)
                 {
-                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentDisabled : MessageAction.CustomQuotaPerRoomDisabled, folder.Title);
+                    filesMessageService.Send(folder.FolderType.IsAiChatRoom() ? MessageAction.CustomQuotaPerAiAgentDisabled : MessageAction.CustomQuotaPerRoomDisabled, folder.Title);
                 }
                 else
                 {
-                    TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
+                    TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiChatRoom()
                         ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                         : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
-                    filesMessageService.Send(folder.FolderType.IsAiHubRoom() ? MessageAction.CustomQuotaPerAiAgentDefault : MessageAction.CustomQuotaPerRoomDefault, quotaSettings.DefaultQuota.ToString(), [folder.Title]);
+                    filesMessageService.Send(folder.FolderType.IsAiChatRoom() ? MessageAction.CustomQuotaPerAiAgentDefault : MessageAction.CustomQuotaPerRoomDefault, quotaSettings.DefaultQuota.ToString(), [folder.Title]);
                 }
             }
         }
@@ -1980,15 +1980,15 @@ public class FileStorageService //: IFileStorageService
             folder = await folderDao.GetFolderAsync(fileWrapper.ParentId);
             var canCreate = await fileSecurity.CanCreateAsync(folder) &&
                             folder.FolderType != FolderType.VirtualRooms &&
-                            folder.FolderType != FolderType.AiAgents &&
-                            folder.FolderType != FolderType.AiProjectRoom &&
-                            folder.FolderType != FolderType.AiHub &&
+                            folder.FolderType != FolderType.LegacyAiAgents &&
+                            folder.FolderType != FolderType.AiAgent &&
+                            folder.FolderType != FolderType.AiChat &&
                             folder.FolderType != FolderType.RoomTemplates &&
                             folder.FolderType != FolderType.DefaultTemplates &&
                             folder.FolderType != FolderType.Archive &&
                             folder.FolderType != FolderType.Forms &&
                             folder.FolderType != FolderType.PrivateRooms &&
-                            folder.FolderType != FolderType.KnowledgeRoom;
+                            folder.FolderType != FolderType.KnowledgeBase;
 
             if (!canCreate)
             {
@@ -3470,7 +3470,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         // a section root holds rooms only: the operation refuses any file there (PermissionCheckStarter.CheckFilesPermissionsAsync)
-        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.Forms or FolderType.PrivateRooms && filesId.Any())
+        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.Forms or FolderType.PrivateRooms && filesId.Any())
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_MoveFile);
         }
@@ -3535,7 +3535,7 @@ public class FileStorageService //: IFileStorageService
         // the destinations the operation refuses (PermissionCheckStarter): a section root holds rooms only, so no file
         // goes there; a folder that is not a room goes neither there, nor into a knowledge folder or the archive; and a
         // room goes nowhere but the Rooms root and the archive
-        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.Forms or FolderType.PrivateRooms && filesId.Any())
+        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.Forms or FolderType.PrivateRooms && filesId.Any())
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_MoveFile);
         }
@@ -3543,7 +3543,7 @@ public class FileStorageService //: IFileStorageService
         // only the folders the caller can read are looked at, so the answer tells nothing about the others
         var readableFolders = await fileSecurity.FilterReadAsync(folderDao.GetFoldersAsync(foldersId)).OfType<Folder<TFrom>>().ToListAsync();
 
-        if ((toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.Forms or FolderType.PrivateRooms or FolderType.Knowledge
+        if ((toFolder.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.Forms or FolderType.PrivateRooms or FolderType.LegacyKnowledge
              || toFolder.RootFolderType == FolderType.Archive)
             && readableFolders.Any(f => !f.IsRoom))
         {
@@ -3860,19 +3860,19 @@ public class FileStorageService //: IFileStorageService
     public async Task ChangeRoomsOwnerAsync(Guid user, Guid? reassign)
     {
         var entries = await GetEntriesAsync(await globalFolderHelper.GetFolderVirtualRooms());
-        entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderAiAgentsAsync()));
-        var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
+        entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderLegacyAiAgentsAsync()));
+        var aiChatId = await globalFolderHelper.GetFolderAiChatAsync();
 
         var ids = entries.OfType<Folder<int>>().Select(f => f.Id);
         var thirdIds = entries.OfType<Folder<string>>().Select(f => f.Id);
-        var aiHubRoomIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
-            .Where(f => f.FolderType.IsAiHubRoom() && f.CreateBy == user)
+        var aiChatRoomIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiChatId, null, FilterType.None, false, user, string.Empty)
+            .Where(f => f.FolderType.IsAiChatRoom() && f.CreateBy == user)
             .Select(f => f.Id)
             .ToListAsync();
 
         await ChangeOwnerAsync(ids, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
         await ChangeOwnerAsync(thirdIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
-        await ChangeOwnerAsync(aiHubRoomIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
+        await ChangeOwnerAsync(aiChatRoomIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
 
         return;
 
@@ -4325,14 +4325,14 @@ public class FileStorageService //: IFileStorageService
         await fileDao.ReassignRoomsFilesAsync(userFromId);
     }
 
-    public async Task DeleteAiProjectThreadsAsync(Guid userId)
+    public async Task DeleteAiAgentThreadsAsync(Guid userId)
     {
-        await fileSecurity.MarkAiProjectThreadsDeletedAsync(userId);
+        await fileSecurity.MarkAiAgentThreadsDeletedAsync(userId);
     }
 
-    public async Task DeleteOwnedAiProjectThreadsAsync(Guid userId)
+    public async Task DeleteOwnedAiAgentThreadsAsync(Guid userId)
     {
-        await fileSecurity.MarkOwnedAiProjectThreadsDeletedAsync(userId);
+        await fileSecurity.MarkOwnedAiAgentThreadsDeletedAsync(userId);
     }
 
     #endregion
@@ -4736,9 +4736,9 @@ public class FileStorageService //: IFileStorageService
                                             {
                                                 await notifyClient.SendRoomUpdateAccessForUser(folder, user, ace.Access);
 
-                                                var role = FileShareExtensions.GetAccessString(ace.Access, true, folder.FolderType == FolderType.AiRoom);
+                                                var role = FileShareExtensions.GetAccessString(ace.Access, true, folder.FolderType == FolderType.LegacyAiRoom);
                                                 var url = commonLinkUtility.GetFullAbsolutePath($"rooms/shared/{folder.Id}");
-                                                await studioNotifyService.SendMsgUserRoleChangedAsync(user, folder.UniqID, folder.SettingsPrivate ? null : folder.Title, url, ace.Access.ToStringFast(), role, folder.FolderType == FolderType.AiRoom);
+                                                await studioNotifyService.SendMsgUserRoleChangedAsync(user, folder.UniqID, folder.SettingsPrivate ? null : folder.Title, url, ace.Access.ToStringFast(), role, folder.FolderType == FolderType.LegacyAiRoom);
                                             }
                                             break;
                                     }
@@ -4768,20 +4768,20 @@ public class FileStorageService //: IFileStorageService
                                 var isSystem = await userManager.IsSystemGroup(group.ID);
                                 if (entry is Folder<T> { IsRoom: true } folder)
                                 {
-                                    var isAgent = folder.FolderType == FolderType.AiRoom;
+                                    var isLegacyAgent = folder.FolderType == FolderType.LegacyAiRoom;
 
                                     switch (eventType)
                                     {
                                         case EventType.Create:
-                                            await filesMessageService.SendAsync(MessageAction.RoomGroupAdded, entry, group.Name, FileShareExtensions.GetAccessString(ace.Access, true, folder.FolderType == FolderType.AiRoom), group.ID.ToString(), isSystem.ToString(CultureInfo.InvariantCulture));
+                                            await filesMessageService.SendAsync(MessageAction.RoomGroupAdded, entry, group.Name, FileShareExtensions.GetAccessString(ace.Access, true, folder.FolderType == FolderType.LegacyAiRoom), group.ID.ToString(), isSystem.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         case EventType.Remove:
                                             await filesMessageService.SendAsync(MessageAction.RoomGroupRemove, entry, group.Name, group.ID.ToString(), isSystem.ToString(CultureInfo.InvariantCulture));
                                             break;
                                         case EventType.Update:
                                             await filesMessageService.SendAsync(MessageAction.RoomUpdateAccessForGroup, entry, group.Name,
-                                                FileShareExtensions.GetAccessString(ace.Access, true, isAgent), group.ID.ToString(),
-                                                FileShareExtensions.GetAccessString(pastRecord.Share, true, isAgent), isSystem.ToString(CultureInfo.InvariantCulture));
+                                                FileShareExtensions.GetAccessString(ace.Access, true, isLegacyAgent), group.ID.ToString(),
+                                                FileShareExtensions.GetAccessString(pastRecord.Share, true, isLegacyAgent), isSystem.ToString(CultureInfo.InvariantCulture));
                                             break;
                                     }
                                 }
@@ -4857,9 +4857,9 @@ public class FileStorageService //: IFileStorageService
 
                 foreach (var record in records)
                 {
-                    if (record.SubjectType == SubjectType.User && entry is Folder<T> { FolderType: FolderType.AiProjectRoom, Id: int projectId })
+                    if (record.SubjectType == SubjectType.User && entry is Folder<T> { FolderType: FolderType.AiAgent, Id: int agentId })
                     {
-                        await fileSecurity.RemoveAiProjectMemberAsync(record.Subject, projectId);
+                        await fileSecurity.RemoveAiAgentMemberAsync(record.Subject, agentId);
                     }
                     else
                     {
@@ -4963,7 +4963,7 @@ public class FileStorageService //: IFileStorageService
         }
 
         await filesMessageService.SendAsync(_roomMessageActions[SubjectType.InvitationLink][result.EventType], room, result.Ace.Id, result.Ace.FileShareOptions?.Title,
-            FileShareExtensions.GetAccessString(result.Ace.Access, true, room.FolderType == FolderType.AiRoom));
+            FileShareExtensions.GetAccessString(result.Ace.Access, true, room.FolderType == FolderType.LegacyAiRoom));
 
         return await fileSharing.GetPureSharesAsync(room, [result.Ace.Id]).FirstOrDefaultAsync();
     }
@@ -5286,7 +5286,7 @@ public class FileStorageService //: IFileStorageService
     {
         var whoCanReadTask = (await fileSecurity.WhoCanReadAsync(entry, true)).ToList();
 
-        if (!await DocSpaceHelper.InAiProjectAsync(entry, daoFactory.GetCacheFolderDao<T>()))
+        if (!await DocSpaceHelper.InAiAgentAsync(entry, daoFactory.GetCacheFolderDao<T>()))
         {
             whoCanReadTask.AddRange((await userManager.GetUsersByGroupAsync(Constants.GroupAdmin.ID))
                 .Select(x => x.Id));
@@ -5334,13 +5334,13 @@ public class FileStorageService //: IFileStorageService
                 var internalIds = tags.Select(x => x.EntryId).OfType<int>();
                 var internalFolders = await daoFactory.GetFolderDao<int>().GetFoldersAsync(internalIds).ToListAsync();
 
-                var agentTagsCount = internalFolders.Count(x => x.IsAgent);
-                var aiHubTagsCount = internalFolders.Count(x => x.RootFolderType == FolderType.AiHub);
-                var roomTagsCount = tags.Count - agentTagsCount - aiHubTagsCount;
+                var agentTagsCount = internalFolders.Count(x => x.IsLegacyAgent);
+                var aiChatTagsCount = internalFolders.Count(x => x.RootFolderType == FolderType.AiChat);
+                var roomTagsCount = tags.Count - agentTagsCount - aiChatTagsCount;
 
-                var tagsCount = room.IsAgent
+                var tagsCount = room.IsLegacyAgent
                     ? agentTagsCount
-                    : room.RootFolderType == FolderType.AiHub ? aiHubTagsCount : roomTagsCount;
+                    : room.RootFolderType == FolderType.AiChat ? aiChatTagsCount : roomTagsCount;
 
                 if (tagsCount >= fileUtilityConfiguration.MaxPinnedRooms)
                 {
@@ -5733,7 +5733,7 @@ public class FileStorageService //: IFileStorageService
 
         await foreach (var folder in folders)
         {
-            if (folder.RootFolderType is not FolderType.COMMON and not FolderType.VirtualRooms and not FolderType.RoomTemplates and not FolderType.DefaultTemplates and not FolderType.AiAgents and not FolderType.AiHub)
+            if (folder.RootFolderType is not FolderType.COMMON and not FolderType.VirtualRooms and not FolderType.RoomTemplates and not FolderType.DefaultTemplates and not FolderType.LegacyAiAgents and not FolderType.AiChat)
             {
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
             }
@@ -5773,7 +5773,7 @@ public class FileStorageService //: IFileStorageService
                     Aces =
                     [
                         new AceWrapper { Access = FileShare.None, Id = userInfo.Id },
-                        new AceWrapper { Access = folder.FolderType == FolderType.AiProjectRoom ? FileShare.ContentCreator : newShare, Id = createBy }
+                        new AceWrapper { Access = folder.FolderType == FolderType.AiAgent ? FileShare.ContentCreator : newShare, Id = createBy }
                     ]
                 }, false, socket: false, beforeOwnerChange: true);
 
@@ -5949,14 +5949,14 @@ public class FileStorageService //: IFileStorageService
                 }
 
                 var inviteType = FileSecurity.GetTypeByShare(ace.Access);
-                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(user.Email, room.UniqID, inviteType, room.FolderType == FolderType.AiRoom);
+                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(user.Email, room.UniqID, inviteType, room.FolderType == FolderType.LegacyAiRoom);
                 if (!acceptance.Accepted)
                 {
                     continue;
                 }
 
                 var link = invitationService.GetInvitationLink(user.Email, ace.Access, authContext.CurrentAccount.ID, room.Id.ToString());
-                await studioNotifyService.SendEmailRoomInviteAsync(user.Email, room.UniqID, room.SettingsPrivate ? null : room.Title, await urlShortener.GetShortenLinkAsync(link), inviteType, room.FolderType == FolderType.AiRoom);
+                await studioNotifyService.SendEmailRoomInviteAsync(user.Email, room.UniqID, room.SettingsPrivate ? null : room.Title, await urlShortener.GetShortenLinkAsync(link), inviteType, room.FolderType == FolderType.LegacyAiRoom);
                 acceptance.Complete();
                 await filesMessageService.SendAsync(MessageAction.RoomInviteResend, room, user.Email, user.Id.ToString());
             }
@@ -5990,7 +5990,7 @@ public class FileStorageService //: IFileStorageService
                 }
 
                 var inviteType = FileSecurity.GetTypeByShare(ace.Access);
-                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(user.Email, room.UniqID, inviteType, room.FolderType == FolderType.AiRoom);
+                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(user.Email, room.UniqID, inviteType, room.FolderType == FolderType.LegacyAiRoom);
                 if (!acceptance.Accepted)
                 {
                     continue;
@@ -5999,7 +5999,7 @@ public class FileStorageService //: IFileStorageService
                 var link = invitationService.GetInvitationLink(user.Email, ace.Access, authContext.CurrentAccount.ID, id.ToString());
                 var shortenLink = await urlShortener.GetShortenLinkAsync(link);
 
-                await studioNotifyService.SendEmailRoomInviteAsync(user.Email, room.UniqID, room.SettingsPrivate ? null : room.Title, shortenLink, inviteType, room.FolderType == FolderType.AiRoom);
+                await studioNotifyService.SendEmailRoomInviteAsync(user.Email, room.UniqID, room.SettingsPrivate ? null : room.Title, shortenLink, inviteType, room.FolderType == FolderType.LegacyAiRoom);
                 acceptance.Complete();
                 await filesMessageService.SendAsync(MessageAction.RoomInviteResend, room, user.Email, user.Id.ToString());
             }
@@ -6954,7 +6954,7 @@ public class FileStorageService //: IFileStorageService
 
         var folder = entry as Folder<T>;
         var isRoom = folder is { IsRoom: true };
-        var isAgent = folder is { FolderType: FolderType.AiRoom };
+        var isLegacyAgent = folder is { FolderType: FolderType.LegacyAiRoom };
 
         var actions = folder == null ? _fileMessageActions : isRoom ? _roomMessageActions : _folderMessageActions;
 
@@ -7022,12 +7022,12 @@ public class FileStorageService //: IFileStorageService
             if (isRoom)
             {
                 await filesMessageService.SendAsync(actions[SubjectType.ExternalLink][eventType], entry, ace.FileShareOptions?.Title,
-                    FileShareExtensions.GetAccessString(ace.Access, isRoom, isAgent), ace.Id.ToString());
+                    FileShareExtensions.GetAccessString(ace.Access, isRoom, isLegacyAgent), ace.Id.ToString());
             }
             else
             {
                 await filesMessageService.SendAsync(actions[SubjectType.ExternalLink][eventType], entry, entry.Title, ace.FileShareOptions?.Title,
-                    FileShareExtensions.GetAccessString(ace.Access, isRoom, isAgent), ace.Id.ToString());
+                    FileShareExtensions.GetAccessString(ace.Access, isRoom, isLegacyAgent), ace.Id.ToString());
             }
         }
         else
@@ -7092,7 +7092,7 @@ public class FileStorageService //: IFileStorageService
 
     private async Task DetermineParentRoomType<T>(FileEntry<T> entry)
     {
-        if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub && entry.ParentRoomType == null)
+        if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat && entry.ParentRoomType == null)
         {
             var room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(entry.ParentId).FirstOrDefaultAsync(r => r.IsRoom);
             if (room != null)
@@ -7166,9 +7166,9 @@ public class FileStorageService //: IFileStorageService
         }
     }
 
-    private async Task CheckKnowledgeRoomCreationAsync(FolderType folderType)
+    private async Task CheckKnowledgeBaseCreationAsync(FolderType folderType)
     {
-        if (folderType != FolderType.KnowledgeRoom)
+        if (folderType != FolderType.KnowledgeBase)
         {
             return;
         }
@@ -7179,9 +7179,9 @@ public class FileStorageService //: IFileStorageService
         }
     }
 
-    private async Task CheckAiProjectRoomCreationAsync(FolderType folderType)
+    private async Task CheckAiAgentCreationAsync(FolderType folderType)
     {
-        if (folderType != FolderType.AiProjectRoom)
+        if (folderType != FolderType.AiAgent)
         {
             return;
         }

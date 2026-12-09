@@ -206,11 +206,11 @@ export default function registerRoutes(app: Application): void {
   // writes the values the text supports through the Files metadata API.
   router.post("/meta/fill", metaController.fill);
   // Skill generation: writes one Markdown skill from a title and the user's
-  // description for an Instructions room; the client saves it after review
+  // description for a skill set; the client saves it after review
   // (see skillsController).
   router.post("/skills/generate", skillsController.generate);
   // Skill creation: saves a new Markdown skill, written from a template
-  // and named by its title, into an Instructions room.
+  // and named by its title, into a skill set.
   router.post("/skills/create", skillsController.create);
   // Templates shipped with the service: agents, skill sets and knowledge
   // bases, and their installation into the portal through the Files API.

@@ -46,20 +46,20 @@ public abstract class ThreadFilesTestBase(AspireAppFixture fixture) : BaseTest(f
 
     protected sealed record Attachment(Guid Id, string Kind, string Title, string? Content, string? EntryId);
 
-    protected async Task<int> CreateProjectAsync()
+    protected async Task<int> CreateAgentAsync()
     {
         await FilesHttpClient.Authenticate(Owner);
 
-        return await CreateAiProjectAsync();
+        return await CreateAiAgentAsync();
     }
 
-    protected async Task<User> InviteMemberAsync(int projectId)
+    protected async Task<User> InviteMemberAsync(int agentId)
     {
         var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(Owner);
         await RoomsApi.SetRoomSecurityAsync(
-            projectId,
+            agentId,
             new RoomInvitationRequest([new RoomInvitation(member.Id, FileShare.ContentCreator)], notify: false),
             TestContext.Current.CancellationToken);
 
@@ -83,26 +83,26 @@ public abstract class ThreadFilesTestBase(AspireAppFixture fixture) : BaseTest(f
         return await _ai.ReadAsync<ThreadFile>(response, TestContext.Current.CancellationToken);
     }
 
-    protected Task<int> ArtifactsStatusAsync(int projectId, Guid threadId)
+    protected Task<int> ArtifactsStatusAsync(int agentId, Guid threadId)
     {
-        return StatusOfAsync(() => RoomsAiApi.GetThreadArtifactsAsync(projectId, threadId, cancellationToken: TestContext.Current.CancellationToken));
+        return StatusOfAsync(() => RoomsAiApi.GetThreadArtifactsAsync(agentId, threadId, cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    protected async Task<ThreadFilesPage> ListArtifactsAsync(int projectId, Guid threadId, int? count = null, int? startIndex = null)
+    protected async Task<ThreadFilesPage> ListArtifactsAsync(int agentId, Guid threadId, int? count = null, int? startIndex = null)
     {
-        var page = await RoomsAiApi.GetThreadArtifactsAsync(projectId, threadId, count, startIndex, cancellationToken: TestContext.Current.CancellationToken);
+        var page = await RoomsAiApi.GetThreadArtifactsAsync(agentId, threadId, count, startIndex, cancellationToken: TestContext.Current.CancellationToken);
 
         return ToPage(page);
     }
 
-    protected Task<int> AttachmentsStatusAsync(int projectId, Guid threadId)
+    protected Task<int> AttachmentsStatusAsync(int agentId, Guid threadId)
     {
-        return StatusOfAsync(() => RoomsAiApi.GetThreadAttachmentsAsync(projectId, threadId, cancellationToken: TestContext.Current.CancellationToken));
+        return StatusOfAsync(() => RoomsAiApi.GetThreadAttachmentsAsync(agentId, threadId, cancellationToken: TestContext.Current.CancellationToken));
     }
 
-    protected async Task<ThreadFilesPage> ListAttachmentsAsync(int projectId, Guid threadId)
+    protected async Task<ThreadFilesPage> ListAttachmentsAsync(int agentId, Guid threadId)
     {
-        var page = await RoomsAiApi.GetThreadAttachmentsAsync(projectId, threadId, cancellationToken: TestContext.Current.CancellationToken);
+        var page = await RoomsAiApi.GetThreadAttachmentsAsync(agentId, threadId, cancellationToken: TestContext.Current.CancellationToken);
 
         return ToPage(page);
     }
@@ -121,9 +121,9 @@ public abstract class ThreadFilesTestBase(AspireAppFixture fixture) : BaseTest(f
         return _ai.PutAsync(AttachmentsPath, new { ids, messageId }, TestContext.Current.CancellationToken);
     }
 
-    protected async Task<ThreadFile> SendAsync(int projectId, Guid threadId, string name)
+    protected async Task<ThreadFile> SendAsync(int agentId, Guid threadId, string name)
     {
-        var file = await UploadAsync(projectId, name);
+        var file = await UploadAsync(agentId, name);
         var attachment = await AttachAsync(file.Id);
         var message = await CreateMessageInternalAsync(threadId);
 
@@ -186,14 +186,14 @@ public abstract class ThreadFilesTestBase(AspireAppFixture fixture) : BaseTest(f
         return operation;
     }
 
-    protected async Task<long> UsedSpaceAsync(int projectId)
+    protected async Task<long> UsedSpaceAsync(int agentId)
     {
-        var room = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
+        var room = (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response;
 
         return room.UsedSpace ?? 0;
     }
 
-    protected async Task<CleanupState> WaitForCleanupAsync(int projectId, int artifactId, int attachmentId, long expectedSpace)
+    protected async Task<CleanupState> WaitForCleanupAsync(int agentId, int artifactId, int attachmentId, long expectedSpace)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
 
@@ -202,7 +202,7 @@ public abstract class ThreadFilesTestBase(AspireAppFixture fixture) : BaseTest(f
             var state = new CleanupState(
                 await StatusOfAsync(() => FilesApi.GetFileInfoAsync(artifactId, cancellationToken: TestContext.Current.CancellationToken)),
                 await StatusOfAsync(() => FilesApi.GetFileInfoAsync(attachmentId, cancellationToken: TestContext.Current.CancellationToken)),
-                await UsedSpaceAsync(projectId));
+                await UsedSpaceAsync(agentId));
 
             if ((state.ArtifactStatus == 404 && state.AttachmentStatus == 404 && state.UsedSpace == expectedSpace) || DateTime.UtcNow >= deadline)
             {

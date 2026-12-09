@@ -80,7 +80,7 @@ describe("filesApiGet", () => {
   });
 });
 
-// The type a folder is billed under. An AI project is an Agent whichever of
+// The type a folder is billed under. An AI agent is an Agent whichever of
 // its two type spellings the DTO carries.
 describe("folderSourceType", () => {
   it.each([

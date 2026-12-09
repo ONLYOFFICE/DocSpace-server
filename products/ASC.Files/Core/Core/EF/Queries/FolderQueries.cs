@@ -198,9 +198,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFolderQuery> AiHubRootProjectsAsync(int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count)
+    public IAsyncEnumerable<DbFolderQuery> AiChatRootAgentsAsync(int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count)
     {
-        return FolderQueries.AiHubRootProjectsAsync(this, tenantId, pinnedIds, parentId, userId, count);
+        return FolderQueries.AiChatRootAgentsAsync(this, tenantId, pinnedIds, parentId, userId, count);
     }
 
     [PreCompileQuery]
@@ -360,15 +360,15 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiProjectIdsAsync(int tenantId)
+    public IAsyncEnumerable<int> AiAgentIdsAsync(int tenantId)
     {
-        return FolderQueries.AiProjectIdsAsync(this, tenantId);
+        return FolderQueries.AiAgentIdsAsync(this, tenantId);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiProjectChildFolderIdsAsync(int tenantId)
+    public IAsyncEnumerable<int> AiAgentChildFolderIdsAsync(int tenantId)
     {
-        return FolderQueries.AiProjectChildFolderIdsAsync(this, tenantId);
+        return FolderQueries.AiAgentChildFolderIdsAsync(this, tenantId);
     }
 
     [PreCompileQuery]
@@ -429,11 +429,11 @@ public partial class FilesDbContext
 
 static file class FolderQueries
 {
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, Guid, int, IAsyncEnumerable<DbFolderQuery>> AiHubRootProjectsAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, Guid, int, IAsyncEnumerable<DbFolderQuery>> AiChatRootAgentsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count) =>
                 ctx.Folders
-                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom && f.ParentId == parentId)
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiAgent && f.ParentId == parentId)
                     .Join(ctx.Folders,
                         f => new { f.TenantId, Id = f.ParentId },
                         root => new { root.TenantId, root.Id },
@@ -941,19 +941,19 @@ static file class FolderQueries
                         s.InternalEntryId == f.Id && s.Subject == userId))
                     .Select(f => f.Id));
 
-    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectIdsAsync =
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiAgentIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId) =>
                 ctx.Folders
-                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom)
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiAgent)
                     .Select(f => f.Id));
 
-    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectChildFolderIdsAsync =
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiAgentChildFolderIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId) =>
                 ctx.Folders
                     .Where(f => f.TenantId == tenantId &&
-                                ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.AiProjectRoom))
+                                ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.AiAgent))
                     .Select(f => f.Id));
 
     public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IEnumerable<int>, IAsyncEnumerable<FolderReassignInfo>> GetRoomsFoldersReassignInfoAsync =

@@ -38,10 +38,10 @@ namespace ASC.AI.Tests.Tests.ThreadAttachmentsTests;
 public class DraftFileDeleteTests(AspireAppFixture fixture) : ThreadFilesTestBase(fixture)
 {
     [Fact]
-    public async Task Delete_ADraftOfAProjectFile_DeletesTheFileAtOnce()
+    public async Task Delete_ADraftOfAnAgentFile_DeletesTheFileAtOnce()
     {
-        var projectId = await CreateProjectAsync();
-        var file = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var file = await UploadAsync(agentId, "notes.txt");
         var attachment = await AttachAsync(file.Id);
         var before = await FileStatusAsync(file.Id);
 
@@ -55,11 +55,11 @@ public class DraftFileDeleteTests(AspireAppFixture fixture) : ThreadFilesTestBas
     }
 
     [Fact]
-    public async Task DeleteMany_DraftsOfProjectFiles_DeletesTheFilesAtOnce()
+    public async Task DeleteMany_DraftsOfAgentFiles_DeletesTheFilesAtOnce()
     {
-        var projectId = await CreateProjectAsync();
-        var first = await UploadAsync(projectId, "first.txt");
-        var second = await UploadAsync(projectId, "second.txt");
+        var agentId = await CreateAgentAsync();
+        var first = await UploadAsync(agentId, "first.txt");
+        var second = await UploadAsync(agentId, "second.txt");
         var firstAttachment = await AttachAsync(first.Id);
         var secondAttachment = await AttachAsync(second.Id);
 
@@ -86,14 +86,14 @@ public class DraftFileDeleteTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task DeleteMany_WithADraftOfAnotherUser_LeavesThatDraftAndItsFile()
     {
-        var projectId = await CreateProjectAsync();
-        var ownerFile = await UploadAsync(projectId, "owner.txt");
+        var agentId = await CreateAgentAsync();
+        var ownerFile = await UploadAsync(agentId, "owner.txt");
         var ownerAttachment = await AttachAsync(ownerFile.Id);
-        var member = await InviteMemberAsync(projectId);
+        var member = await InviteMemberAsync(agentId);
 
         await _aiClient.Authenticate(member);
         await FilesHttpClient.Authenticate(member);
-        var memberFile = await UploadAsync(projectId, "member.txt");
+        var memberFile = await UploadAsync(agentId, "member.txt");
         var memberAttachment = await AttachAsync(memberFile.Id);
         using var response = await DeleteManyAsync(memberAttachment.Id, ownerAttachment.Id);
         var memberFileStatus = await FileStatusAsync(memberFile.Id);

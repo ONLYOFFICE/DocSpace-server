@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Որոնել թղթապանակի մետատվյալներում</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>ԱԲ նախագծին կարելի է կապել առավելագույնը {0} հրահանգների սենյակ</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>ԱԲ-գործակալին կարելի է կապել առավելագույնը {0} հմտությունների հավաքածու</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>ԱԲ նախագծին կարելի է կապել առավելագույնը {0} գիտելիքների սենյակ</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>ԱԲ-գործակալին կարելի է կապել առավելագույնը {0} գիտելիքների բազա</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Այս սենյակները հնարավոր չէ կապել ԱԲ նախագծին՝ {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Այս սենյակները հնարավոր չէ կապել ԱԲ-գործակալին՝ {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Հրահանգների սենյակում կարելի է ավելացնել միայն Markdown (.md) ֆայլեր</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Հմտությունների հավաքածուում կարելի է ավելացնել միայն Markdown (.md) ֆայլեր</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Հրահանգների սենյակը կարող է պարունակել առավելագույնը {0} հմտություն</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն կարող է պարունակել առավելագույնը {0} հմտություն</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Հմտության նկարագրությունը պետք է լինի 1-ից 1024 նիշ և չպետք է պարունակի XML պիտակներ</value>

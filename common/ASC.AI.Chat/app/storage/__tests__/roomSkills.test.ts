@@ -66,7 +66,7 @@ describe("getKnowledgeFolders", () => {
     filesApiGet.mockReset();
   });
 
-  it("lists the Knowledge rooms of the AI rooms root, not of Rooms", async () => {
+  it("lists the knowledge bases of the AI Chat root, not of Rooms", async () => {
     filesApiGet.mockResolvedValue({ folders: [{ id: 7, title: "Docs", roomType: 11 }], total: 1 });
 
     const folders = await getKnowledgeFolders();
@@ -128,7 +128,7 @@ describe("skills catalog", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("offers only the Instructions rooms that hold a skill", async () => {
+  it("offers only the skill sets that hold a skill", async () => {
     filesApiGet.mockImplementation(async (path: string) =>
       path === "rooms"
         ? {

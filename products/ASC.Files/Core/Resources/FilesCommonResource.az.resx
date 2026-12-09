@@ -628,20 +628,20 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Qovluq metadatasında axtarış</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Sİ layihəsinə ən çox {0} təlimat otağı bağlana bilər</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>AI agentinə ən çox {0} bacarıq dəsti bağlana bilər</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Sİ layihəsinə ən çox {0} bilik otağı bağlana bilər</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>AI agentinə ən çox {0} bilik bazası bağlana bilər</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Bu otaqlar Sİ layihəsinə bağlana bilməz: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Bu otaqlar AI agentinə bağlana bilməz: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Təlimat otağına yalnız Markdown (.md) faylları əlavə edilə bilər</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Bacarıq dəstinə yalnız Markdown (.md) faylları əlavə edilə bilər</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Təlimat otağında ən çox {0} bacarıq ola bilər</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Bacarıq dəstində ən çox {0} bacarıq ola bilər</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Bacarığın təsviri 1 ilə 1024 simvol arasında olmalı və XML teqləri ehtiva etməməlidir</value>

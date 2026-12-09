@@ -45,7 +45,7 @@ public class ChatPermissionNonMemberTests(AspireAppFixture fixture) : ChatPermis
     // Not ported: "a DocSpace admin not in the agent cannot start a thread". The agent and its membership check are
     // gone (ecf76402b3); an entityId now only has to be a folder the caller can read, and a DocSpace admin reads every
     // room that is not private (FileSecurity's administrator bypass), so the admin is let in by design. The same rule
-    // for an AI project (canChat = inRoom) is what a replacement test would have to check.
+    // for an AI agent (canChat = inRoom) is what a replacement test would have to check.
 
     // No Guest row: a Guest is refused by user type wherever they are, invited or not, with or without a room in scope
     // (ChatPermissionGuestTests), so a Guest outsider is answered by that gate and never reaches the membership check

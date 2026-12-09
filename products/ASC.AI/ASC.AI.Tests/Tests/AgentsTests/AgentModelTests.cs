@@ -34,10 +34,10 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>GET|PUT files/rooms/{id}/model</c>: the one model of an AI project. A project starts without one, the Owner
-/// selects it and replaces it, it cannot be cleared, and a profile that is malformed is refused with the project
-/// keeping its model. The unknown profile, the image-only profile, an Instructions room and an empty profile id are in
-/// <c>AiProjectModelTests</c> (Files) and <c>ChatProjectModelTests</c>.
+/// <c>GET|PUT files/rooms/{id}/model</c>: the one model of an AI agent. An agent starts without one, the Owner
+/// selects it and replaces it, it cannot be cleared, and a profile that is malformed is refused with the agent
+/// keeping its model. The unknown profile, the image-only profile, a skill set and an empty profile id are in
+/// <c>AiAgentModelTests</c> (Files) and <c>ChatAgentModelTests</c>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
@@ -48,14 +48,14 @@ public class AgentModelTests(AspireAppFixture fixture) : AgentTestBase(fixture)
     {
         // Arrange
         var (_, chat) = await NewChatModelAsync();
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
         // Act
-        var set = (await RoomsAiApi.SetProjectModelAsync(projectId, new UpdateAiProjectModelRequest(Guid.Parse(chat.Id)), TestContext.Current.CancellationToken)).Response;
+        var set = (await RoomsAiApi.SetAgentModelAsync(agentId, new UpdateAiAgentModelRequest(Guid.Parse(chat.Id)), TestContext.Current.CancellationToken)).Response;
 
         // Assert
         set.ProfileId.Should().Be(Guid.Parse(chat.Id));
-        (await ProjectModelAsync(projectId)).Should().Be(chat.Id);
+        (await AgentModelAsync(agentId)).Should().Be(chat.Id);
     }
 
     [Fact]
@@ -64,13 +64,13 @@ public class AgentModelTests(AspireAppFixture fixture) : AgentTestBase(fixture)
         // Arrange
         var (_, first) = await NewChatModelAsync();
         var (_, second) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(first);
+        var agentId = await CreateAgentOnAsync(first);
 
         // Act
-        await SetProjectModelAsync(projectId, second);
+        await SetAgentModelAsync(agentId, second);
 
         // Assert
-        (await ProjectModelAsync(projectId)).Should().Be(second.Id);
+        (await AgentModelAsync(agentId)).Should().Be(second.Id);
     }
 
     // Raw: the typed request carries the profile id as a required constructor parameter, so a body without one and a
@@ -78,18 +78,18 @@ public class AgentModelTests(AspireAppFixture fixture) : AgentTestBase(fixture)
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"profileId":"not-a-uuid"}""")]
-    public async Task SetModel_BodyThatNamesNoProfile_Returns400AndTheProjectKeepsItsModel(string body)
+    public async Task SetModel_BodyThatNamesNoProfile_Returns400AndTheAgentKeepsItsModel(string body)
     {
         // Arrange
         var (_, chat) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(chat);
+        var agentId = await CreateAgentOnAsync(chat);
 
         // Act
-        using var response = await FilesRaw.PutRawAsync(ModelRoute(projectId), body, TestContext.Current.CancellationToken);
+        using var response = await FilesRaw.PutRawAsync(ModelRoute(agentId), body, TestContext.Current.CancellationToken);
 
         // Assert
         ((int)response.StatusCode).Should().Be(400, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        (await ProjectModelAsync(projectId)).Should().Be(chat.Id, "the model cannot be cleared");
+        (await AgentModelAsync(agentId)).Should().Be(chat.Id, "the model cannot be cleared");
     }
 
     [Fact]
@@ -115,21 +115,21 @@ public class AgentModelTests(AspireAppFixture fixture) : AgentTestBase(fixture)
         // Arrange: the read answers 200 first, so the 403 is the switch and not a refusal for another reason.
         var (_, first) = await NewChatModelAsync();
         var (_, second) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(first);
-        (await ModelReadStatusAsync(projectId)).Should().Be(200);
+        var agentId = await CreateAgentOnAsync(first);
+        (await ModelReadStatusAsync(agentId)).Should().Be(200);
 
         // Act
         await SwitchPortalAiOffAsync();
-        var read = await PollUntilAsync(() => ModelReadStatusAsync(projectId), status => status == 403);
-        var write = await ModelWriteStatusAsync(projectId, second);
+        var read = await PollUntilAsync(() => ModelReadStatusAsync(agentId), status => status == 403);
+        var write = await ModelWriteStatusAsync(agentId, second);
         await SetPortalAiAccessAsync(true);
-        var restored = await PollUntilAsync(() => ModelReadStatusAsync(projectId), status => status == 200);
+        var restored = await PollUntilAsync(() => ModelReadStatusAsync(agentId), status => status == 200);
 
         // Assert
         read.Should().Be(403, "the model is unreadable while AI is off");
         write.Should().Be(403, "and cannot be changed");
         restored.Should().Be(200);
-        (await ProjectModelAsync(projectId)).Should().Be(first.Id, "the refused write changed nothing");
+        (await AgentModelAsync(agentId)).Should().Be(first.Id, "the refused write changed nothing");
     }
 
     /// <summary>Repeats <paramref name="read"/> until <paramref name="until"/> holds or ten seconds pass; returns the last answer.</summary>

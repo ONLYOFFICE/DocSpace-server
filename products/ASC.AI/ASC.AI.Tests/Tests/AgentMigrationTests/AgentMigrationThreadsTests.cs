@@ -35,14 +35,14 @@
 namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 
 /// <summary>
-/// Requirements "Threads of an agent become threads of the project" and "The model of an agent becomes the model of
-/// the project".
+/// Requirements "Threads of a legacy agent become threads of the agent" and "The model of a legacy agent becomes the model of
+/// the agent".
 /// </summary>
 /// <remarks>
-/// A thread or a Chat binding that names the agent as its entity has no public route to be created through: the
-/// chat service stores every thread without an entity unless the entity is an AI project
+/// A thread or a Chat binding that names the legacy agent as its entity has no public route to be created through: the
+/// chat service stores every thread without an entity unless the entity is an AI agent
 /// (<c>threadsStorage.ts</c>), and its assign route takes no entity. They are arranged through the internal storage
-/// API of ASC.AI, which is where such rows of an agent come from; what the conversion made of them is read through
+/// API of ASC.AI, which is where such rows of a legacy agent come from; what the conversion made of them is read through
 /// the public routes.
 /// </remarks>
 [Trait("Category", "Migration")]
@@ -50,15 +50,15 @@ namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrationTestBase(fixture)
 {
     [Fact]
-    public async Task Convert_ThreadOfAMemberInTheAgent_FollowsTheAgentIntoTheProject()
+    public async Task Convert_ThreadOfAMemberInTheLegacyAgent_FollowsTheLegacyAgentIntoTheAgent()
     {
         // Arrange
         var title = NewTitle("Chat agent");
-        var agent = await CreateAgentAsync(title);
-        var member = await InviteContentCreatorAsync(agent.Id);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var member = await InviteContentCreatorAsync(legacyAgent.Id);
 
         await _aiClient.Authenticate(member);
-        var thread = await CreateThreadInternalAsync("Autotest agent thread", entityId: agent.Id.ToString());
+        var thread = await CreateThreadInternalAsync("Autotest agent thread", entityId: legacyAgent.Id.ToString());
 
         // The messages go through the public route: a message stored by the internal one carries no role, and
         // the public read of the thread cannot be parsed by the SDK then.
@@ -66,17 +66,17 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
         var first = await AppendUserMessageAsync(thread.Id.ToString());
         var second = await AppendUserMessageAsync(thread.Id.ToString());
 
-        (await ReadThreadInternalAsync(thread.Id)).EntityId.Should().Be(agent.Id.ToString(), "the thread belongs to the agent before the conversion");
+        (await ReadThreadInternalAsync(thread.Id)).EntityId.Should().Be(legacyAgent.Id.ToString(), "the thread belongs to the agent before the conversion");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
         await _aiChatClient.Authenticate(member);
-        (await ListedThreadIdsAsync(project.Id.ToString())).Should().Contain(thread.Id, "the thread is listed for the project");
-        (await ListedThreadIdsAsync(null)).Should().NotContain(thread.Id, "a thread of a project is not listed without an entity");
+        (await ListedThreadIdsAsync(agent.Id.ToString())).Should().Contain(thread.Id, "the thread is listed for the agent");
+        (await ListedThreadIdsAsync(null)).Should().NotContain(thread.Id, "a thread of an agent is not listed without an entity");
 
         var messages = await _aiThreads.AiThreadsReadMessagesAsync(thread.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken);
         messages.Select(message => message.Id).Should().BeEquivalentTo(new[] { first, second });
@@ -87,32 +87,32 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
     {
         // Arrange
         var title = NewTitle("Chat agent");
-        var agent = await CreateAgentAsync(title);
-        var member = await InviteContentCreatorAsync(agent.Id);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var member = await InviteContentCreatorAsync(legacyAgent.Id);
 
         await _aiClient.Authenticate(member);
-        var agentThread = await CreateThreadInternalAsync("Autotest agent thread", entityId: agent.Id.ToString());
+        var legacyAgentThread = await CreateThreadInternalAsync("Autotest agent thread", entityId: legacyAgent.Id.ToString());
         var freeThread = await CreateThreadInternalAsync("Autotest free thread");
 
         // Act
         await ConvertAgentsAsync();
 
-        // Assert - the agent's thread moved, so the list of the project is not empty for another reason
-        var project = await ProjectOfAsync(title);
+        // Assert - the legacy agent's thread moved, so the list of the agent is not empty for another reason
+        var agent = await AgentOfAsync(title);
 
         await _aiChatClient.Authenticate(member);
-        var ofProject = await ListedThreadIdsAsync(project.Id.ToString());
-        ofProject.Should().Contain(agentThread.Id);
-        ofProject.Should().NotContain(freeThread.Id);
+        var ofAgent = await ListedThreadIdsAsync(agent.Id.ToString());
+        ofAgent.Should().Contain(legacyAgentThread.Id);
+        ofAgent.Should().NotContain(freeThread.Id);
         (await ListedThreadIdsAsync(null)).Should().Contain(freeThread.Id);
     }
 
     [Fact]
-    public async Task Convert_AgentBoundToAProfile_GivesTheProjectThatModel()
+    public async Task Convert_LegacyAgentBoundToAProfile_GivesTheAgentThatModel()
     {
         // Arrange - the agent runs on profile A while the portal's Chat binding is B
         var title = NewTitle("Model agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
 
         await _aiChatClient.Authenticate(Owner);
         var profileA = Guid.Parse((await CreateProfileAsync($"autotest-a-{Guid.NewGuid():N}")).Id);
@@ -120,26 +120,26 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
 
         await _aiClient.Authenticate(Owner);
         await CreateAssignmentInternalAsync("Chat", profileB);
-        await CreateAssignmentInternalAsync("Chat", profileA, agent.Id.ToString());
+        await CreateAssignmentInternalAsync("Chat", profileA, legacyAgent.Id.ToString());
 
-        (await ReadAssignmentInternalAsync("Chat", agent.Id.ToString())).Should().Be(profileA);
+        (await ReadAssignmentInternalAsync("Chat", legacyAgent.Id.ToString())).Should().Be(profileA);
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
-        (await ProjectModelAsync(project.Id)).Should().Be(profileA);
+        (await AgentModelAsync(agent.Id)).Should().Be(profileA);
         (await ReadAssignmentInternalAsync("Chat")).Should().Be(profileB, "the portal's own binding is not touched");
     }
 
     [Fact]
-    public async Task Convert_AgentWithoutAnAssignment_LeavesTheProjectWithoutAModel()
+    public async Task Convert_LegacyAgentWithoutAnAssignment_LeavesTheAgentWithoutAModel()
     {
         // Arrange - the portal has a Chat binding, the agent has none of its own
         var title = NewTitle("Model agent");
-        await CreateAgentAsync(title);
+        await CreateLegacyAgentAsync(title);
 
         await _aiChatClient.Authenticate(Owner);
         var profile = Guid.Parse((await CreateProfileAsync($"autotest-{Guid.NewGuid():N}")).Id);
@@ -151,26 +151,26 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
-        (await ProjectModelAsync(project.Id)).Should().BeNull();
+        (await AgentModelAsync(agent.Id)).Should().BeNull();
     }
 
     /// <summary>
     /// Scenario "Thread of a Guest": a Guest is refused on every thread route by its account type
-    /// (<c>ThreadStorageService</c>), before the thread is looked at, so the thread stays stored in the project and
+    /// (<c>ThreadStorageService</c>), before the thread is looked at, so the thread stays stored in the agent and
     /// out of the Guest's reach.
     /// </summary>
     [Fact]
-    public async Task Convert_ThreadOfAGuestOfTheAgent_StaysStoredAndAnswers403ToTheGuest()
+    public async Task Convert_ThreadOfAGuestOfTheLegacyAgent_StaysStoredAndAnswers403ToTheGuest()
     {
         // Arrange - a Guest cannot start a thread, so the thread is started by a User who is made a Guest afterwards
         var title = NewTitle("Guest agent");
-        var agent = await CreateAgentAsync(title);
-        var member = await InviteContentCreatorAsync(agent.Id);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var member = await InviteContentCreatorAsync(legacyAgent.Id);
 
         await _aiClient.Authenticate(member);
-        var thread = await CreateThreadInternalAsync("Autotest guest thread", entityId: agent.Id.ToString());
+        var thread = await CreateThreadInternalAsync("Autotest guest thread", entityId: legacyAgent.Id.ToString());
 
         await MakeGuestAsync(member);
 
@@ -178,10 +178,10 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
-        Lists(await RoomSharesAsync(project.Id), member.Id).Should().BeFalse("a Guest is not carried over to the project");
-        (await StoredEntryIdAsync(thread.Id)).Should().Be(project.Id, "the thread is stored as a thread of the project");
+        Lists(await RoomSharesAsync(agent.Id), member.Id).Should().BeFalse("a Guest is not carried over to the agent");
+        (await StoredEntryIdAsync(thread.Id)).Should().Be(agent.Id, "the thread is stored as a thread of the agent");
 
         // the token of the account was issued while it was a User: sign in again as the Guest it is now
         await _aiClient.Authenticate(member with { Token = null });
@@ -191,11 +191,11 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
     }
 
     /// <summary>A User with the lowest role of an agent that may chat in it: a Viewer cannot start a thread.</summary>
-    private async Task<User> InviteContentCreatorAsync(int agentId)
+    private async Task<User> InviteContentCreatorAsync(int legacyAgentId)
     {
         var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
-        await ShareRoomAsync(agentId, member.Id, FileShare.ContentCreator);
+        await ShareRoomAsync(legacyAgentId, member.Id, FileShare.ContentCreator);
 
         return member;
     }
@@ -209,11 +209,11 @@ public class AgentMigrationThreadsTests(AspireAppFixture fixture) : AgentMigrati
         return [.. threads.Select(thread => Guid.Parse(thread.ThreadId))];
     }
 
-    private async Task<Guid?> ProjectModelAsync(int projectId)
+    private async Task<Guid?> AgentModelAsync(int agentId)
     {
         await FilesHttpClient.Authenticate(Owner);
 
-        return (await RoomsAiApi.GetProjectModelAsync(projectId, TestContext.Current.CancellationToken)).Response.ProfileId;
+        return (await RoomsAiApi.GetAgentModelAsync(agentId, TestContext.Current.CancellationToken)).Response.ProfileId;
     }
 
     private async Task MakeGuestAsync(User user)

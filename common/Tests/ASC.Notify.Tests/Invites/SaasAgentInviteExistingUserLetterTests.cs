@@ -38,7 +38,7 @@ namespace ASC.Notify.Tests.Invites;
 /// (<c>saas_agent_invite_existing_user</c>). The inviter is whoever is authenticated, so the letter is
 /// asserted against that name rather than a made-up one.
 /// </summary>
-public class SaasAgentInviteExistingUserLetterTests : LetterTestBase<SaasAgentInviteExistingUserNotifyAction>
+public class SaasAgentInviteExistingUserLetterTests : LetterTestBase<SaasLegacyAgentInviteExistingUserNotifyAction>
 {
     // Named by whoever creates the agent and rendered as ${Message}, so the letter has to escape it —
     // see SaasRoomInviteExistingUserLetterTests for the room twin.
@@ -50,7 +50,7 @@ public class SaasAgentInviteExistingUserLetterTests : LetterTestBase<SaasAgentIn
         return $"{scope.PortalUrl}/ai/agents/1";
     }
 
-    protected override Task InitAsync(SaasAgentInviteExistingUserNotifyAction action, LetterScope scope)
+    protected override Task InitAsync(SaasLegacyAgentInviteExistingUserNotifyAction action, LetterScope scope)
     {
         action.Init(scope.Recipient, AgentTitle, AgentUrl(scope));
 

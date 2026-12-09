@@ -127,8 +127,8 @@ public class FileSharingAceHelper(
         var handledAces = new List<ProcessedItem<T>>(aceWrappers.Count);
 
         var roomUrl = room != null
-            ? room.FolderType == FolderType.AiRoom
-                ? pathProvider.GetAgentUrl(room.Id.ToString())
+            ? room.FolderType == FolderType.LegacyAiRoom
+                ? pathProvider.GetLegacyAgentUrl(room.Id.ToString())
                 : pathProvider.GetRoomsUrl(room.Id.ToString(), false)
             : null;
         var entryType = entry.FileEntryType;
@@ -210,7 +210,7 @@ public class FileSharingAceHelper(
             if (file != null)
             {
                 if ((w.Access is not (FileShare.Read or FileShare.Restrict or FileShare.ReadWrite or FileShare.None) && !fileUtility.CanWebView(entry.Title))
-                    || (entry.RootFolderType != FolderType.USER && entry.RootFolderType != FolderType.VirtualRooms && entry.RootFolderType != FolderType.AiAgents && entry.RootFolderType != FolderType.AiHub))
+                    || (entry.RootFolderType != FolderType.USER && entry.RootFolderType != FolderType.VirtualRooms && entry.RootFolderType != FolderType.LegacyAiAgents && entry.RootFolderType != FolderType.AiChat))
                 {
                     continue;
                 }
@@ -313,14 +313,14 @@ public class FileSharingAceHelper(
 
             if (room != null && !w.IsLink && (existedShare == null || (!existedShare.IsLink && existedShare.SubjectType != SubjectType.Group)))
             {
-                if (room.FolderType == FolderType.AiRoom &&
+                if (room.FolderType == FolderType.LegacyAiRoom &&
                     currentUserType == EmployeeType.Guest &&
                     w.Access is FileShare.RoomManager or FileShare.ContentCreator)
                 {
                     throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
                 }
 
-                if (room.FolderType == FolderType.AiProjectRoom &&
+                if (room.FolderType == FolderType.AiAgent &&
                     w.SubjectType == SubjectType.User &&
                     w.Access != FileShare.None &&
                     (emailInvite ? await userManager.GetUserTypeAsync(await userManager.GetUserByEmailAsync(w.Email)) : currentUserType) == EmployeeType.Guest)
@@ -461,10 +461,10 @@ public class FileSharingAceHelper(
                 else if (share == FileShare.None &&
                     !beforeOwnerChange &&
                     existedShare is { SubjectType: SubjectType.User } &&
-                    room is { FolderType: FolderType.AiProjectRoom, Id: int projectId } &&
+                    room is { FolderType: FolderType.AiAgent, Id: int agentId } &&
                     room.CreateBy != w.Id)
                 {
-                    await fileSecurity.RemoveAiProjectMemberAsync(w.Id, projectId);
+                    await fileSecurity.RemoveAiAgentMemberAsync(w.Id, agentId);
                 }
                 else
                 {
@@ -501,10 +501,10 @@ public class FileSharingAceHelper(
             if (emailInvite && share != FileShare.None)
             {
                 var inviteType = FileSecurity.GetTypeByShare(share);
-                var isAgent = entry is IFolder { FolderType: FolderType.AiRoom };
+                var isLegacyAgent = entry is IFolder { FolderType: FolderType.LegacyAiRoom };
 
                 // a repeat of the same invitation within the period builds no link and spends no invitation
-                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(w.Email, entry.UniqID, inviteType, isAgent);
+                await using var acceptance = await studioNotifyService.TryAcceptEmailRoomInviteAsync(w.Email, entry.UniqID, inviteType, isLegacyAgent);
                 if (acceptance.Accepted)
                 {
                     var link = invitationService.GetInvitationLink(w.Email, share, authContext.CurrentAccount.ID, entry.Id.ToString(), culture);
@@ -516,7 +516,7 @@ public class FileSharingAceHelper(
                         entry is Folder<T> { SettingsPrivate: true } ? null : entry.Title,
                         shortenLink,
                         inviteType,
-                        isAgent,
+                        isLegacyAgent,
                         culture,
                         true,
                         acceptance);
@@ -528,7 +528,7 @@ public class FileSharingAceHelper(
                 {
                     var user = await userManager.GetUsersAsync(w.Id);
 
-                    await studioNotifyService.SendEmailRoomInviteExistingUserAsync(user, room.UniqID, room.SettingsPrivate ? null : room.Title, roomUrl, room.FolderType is FolderType.AiRoom);
+                    await studioNotifyService.SendEmailRoomInviteExistingUserAsync(user, room.UniqID, room.SettingsPrivate ? null : room.Title, roomUrl, room.FolderType is FolderType.LegacyAiRoom);
                 }
             }
 
@@ -1703,8 +1703,8 @@ public class FileSharing(
     public async Task<List<AceShortDto>> GetSharedInfoShortFileAsync<T>(File<T> file)
     {
         var aces = await GetSharedInfoAsync([file.Id], []);
-        var inRoom = file.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.Archive;
-        var inAgent = file.RootFolderType == FolderType.AiRoom;
+        var inRoom = file.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat or FolderType.Archive;
+        var inAgent = file.RootFolderType == FolderType.LegacyAiRoom;
 
         return
         [

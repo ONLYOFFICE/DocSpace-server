@@ -34,9 +34,9 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>POST files/rooms</c> with an AI project's room type (the TypeScript "agent"): who creates one, where it lands, and
+/// <c>POST files/rooms</c> with an AI agent's room type (the TypeScript "agent"): who creates one, where it lands, and
 /// the settings it refuses. Quota and denyDownload on create, a User and the AI switch are in the Files suite
-/// (<c>AiHubRoomSettingsTests</c>, <c>AiProjectRoomTests</c>, <c>AiHubAiAccessTests</c>).
+/// (<c>AiChatRoomSettingsTests</c>, <c>AiAgentTests</c>, <c>AiChatAiAccessTests</c>).
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
@@ -48,19 +48,19 @@ public class AgentCreateTests(AspireAppFixture fixture) : AgentTestBase(fixture)
     [InlineData(EmployeeType.RoomAdmin)]
     public async Task Create_ByEveryRoleThatMay_LandsInTheAiRoomsSectionAndNotInRooms(EmployeeType? type)
     {
-        // Arrange: a project needs a model profile on the portal; the Owner's helper plants one.
-        await CreateProjectAsync();
+        // Arrange: an agent needs a model profile on the portal; the Owner's helper plants one.
+        await CreateAgentAsync();
         var creator = type is { } employeeType ? await NewMemberAsync(employeeType) : Owner;
         await ActAsync(creator);
 
         // Act
         var created = (await RoomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto("Autotest Agent", roomType: RoomType.AiProjectRoom, tags: ["autotest"]),
+            new CreateRoomRequestDto("Autotest Agent", roomType: RoomType.AiAgent, tags: ["autotest"]),
             TestContext.Current.CancellationToken)).Response;
 
         // Assert
         created.Title.Should().Be("Autotest Agent");
-        created.RoomType.Should().Be(RoomType.AiProjectRoom);
+        created.RoomType.Should().Be(RoomType.AiAgent);
         created.Tags.Should().Contain("autotest");
         (await ListedAgentIdsAsync()).Should().Contain(created.Id);
         (await ListedRoomIdsAsync()).Should().NotContain(created.Id);
@@ -69,14 +69,14 @@ public class AgentCreateTests(AspireAppFixture fixture) : AgentTestBase(fixture)
     [Theory]
     [InlineData("a prompt in chatSettings")]
     [InlineData("indexing")]
-    public async Task Create_WithASettingAProjectDoesNotTake_Returns400AndNothingIsCreated(string setting)
+    public async Task Create_WithASettingAnAgentDoesNotTake_Returns400AndNothingIsCreated(string setting)
     {
         // Arrange
-        await CreateProjectAsync();
+        await CreateAgentAsync();
         var title = $"Autotest Refused {Guid.NewGuid():N}";
         var request = setting == "indexing"
-            ? new CreateRoomRequestDto(title, roomType: RoomType.AiProjectRoom, indexing: true)
-            : new CreateRoomRequestDto(title, roomType: RoomType.AiProjectRoom, chatSettings: new ChatSettings(prompt: "Answer in English only"));
+            ? new CreateRoomRequestDto(title, roomType: RoomType.AiAgent, indexing: true)
+            : new CreateRoomRequestDto(title, roomType: RoomType.AiAgent, chatSettings: new ChatSettings(prompt: "Answer in English only"));
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
@@ -85,7 +85,7 @@ public class AgentCreateTests(AspireAppFixture fixture) : AgentTestBase(fixture)
         // Assert
         exception.ErrorCode.Should().Be(400);
         (await RoomsApi.GetRoomsFolderAsync(
-            type: [RoomType.AiProjectRoom], searchArea: SearchArea.AiHub, count: 100, cancellationToken: TestContext.Current.CancellationToken))
+            type: [RoomType.AiAgent], searchArea: SearchArea.AiHub, count: 100, cancellationToken: TestContext.Current.CancellationToken))
             .Response.Folders.OfType<FolderDto>().Select(folder => folder.Title).Should().NotContain(title);
     }
 
@@ -95,13 +95,13 @@ public class AgentCreateTests(AspireAppFixture fixture) : AgentTestBase(fixture)
     public async Task Create_ByAGuestOrAnAnonymousCaller_IsRefused(bool anonymous)
     {
         // Arrange
-        await CreateProjectAsync();
+        await CreateAgentAsync();
         await ActAsync(anonymous ? null : await NewMemberAsync(EmployeeType.Guest));
         var title = $"Autotest Agent {Guid.NewGuid():N}";
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await RoomsApi.CreateRoomAsync(new CreateRoomRequestDto(title, roomType: RoomType.AiProjectRoom), TestContext.Current.CancellationToken));
+            async () => await RoomsApi.CreateRoomAsync(new CreateRoomRequestDto(title, roomType: RoomType.AiAgent), TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(anonymous ? 401 : 403);

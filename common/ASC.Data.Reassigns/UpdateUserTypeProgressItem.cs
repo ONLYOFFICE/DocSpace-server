@@ -150,9 +150,9 @@ public class UpdateUserTypeProgressItem : DistributedTaskProgress
                 await securityContext.AuthenticateMeWithoutCookieAsync(_currentUserId);
                 await fileSecurity.UpdateShareByFolderTypesAsync(
                     User,
-                    [FolderType.AiRoom],
+                    [FolderType.LegacyAiRoom],
                     Files.Core.Security.FileShare.Read);
-                await fileSecurity.RemoveFromAiProjectsAsync(User);
+                await fileSecurity.RemoveFromAiAgentsAsync(User);
 
                 await SetPercentageAndCheckCancellationAsync(60, true);
             }

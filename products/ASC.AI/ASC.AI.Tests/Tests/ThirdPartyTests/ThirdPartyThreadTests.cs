@@ -60,7 +60,7 @@ public class ThirdPartyThreadTests(AspireAppFixture fixture) : ThirdPartyTestBas
 
     /// <summary>
     /// A thread started in a third-party room is listed for an unrelated internal room and for no entity at all: outside
-    /// an AI project there is one thread list per user (Bug 82855, confirmed by design), whether or not the id resolves
+    /// an AI agent there is one thread list per user (Bug 82855, confirmed by design), whether or not the id resolves
     /// to internal storage.
     /// </summary>
     [Fact]

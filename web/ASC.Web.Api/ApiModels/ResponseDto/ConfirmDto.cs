@@ -73,7 +73,8 @@ public class ConfirmDto
     /// person is taken. It is `false` whenever `roomId` is empty.
     /// </summary>
     /// <example>true</example>
-    public bool IsAgent { get; set; }
+    [JsonPropertyName("isAgent")]
+    public bool IsLegacyAgent { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]

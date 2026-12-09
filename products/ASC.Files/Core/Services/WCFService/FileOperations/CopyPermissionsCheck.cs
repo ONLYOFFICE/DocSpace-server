@@ -156,9 +156,9 @@ public class PermissionCheckStarter<T, TTo>(
 
         var parentFolders = await ttoFolderDao.GetParentFoldersAsync(toFolder.Id).ToListAsync();
 
-        var attachToProject = copy && folders.Count == 0 && toFolder.FolderType == FolderType.AiProjectRoom && await security.CanUseAiAsync(toFolder);
+        var attachToAgent = copy && folders.Count == 0 && toFolder.FolderType == FolderType.AiAgent && await security.CanUseAiAsync(toFolder);
 
-        if (!attachToProject && toFolder.FolderType != FolderType.VirtualRooms && toFolder.FolderType != FolderType.Archive && !await security.CanCreateAsync(toFolder))
+        if (!attachToAgent && toFolder.FolderType != FolderType.VirtualRooms && toFolder.FolderType != FolderType.Archive && !await security.CanCreateAsync(toFolder))
         {
             errorMsg = FilesCommonResource.ErrorMessage_SecurityException_Create;
             if (check)
@@ -316,7 +316,7 @@ public class PermissionCheckStarter<T, TTo>(
             }
         }
 
-        if (copy && !attachToProject && !(isRoom && toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiHub) && !await security.CanCopyToAsync(toFolder))
+        if (copy && !attachToAgent && !(isRoom && toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiChat) && !await security.CanCopyToAsync(toFolder))
         {
             errorMsg = FilesCommonResource.ErrorMessage_SecurityException_CopyToFolder;
             if (check)
@@ -381,7 +381,7 @@ public class PermissionCheckStarter<T, TTo>(
             toFolderRoom is { ProviderEntry: false } &&
             !string.Equals(parentRoomId, toFolderRoom.Id.ToString()))
         {
-            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType.IsAiHubRoom()
+            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType.IsAiChatRoom()
                ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -456,15 +456,15 @@ public class PermissionCheckStarter<T, TTo>(
             return errorMsg;
         }
 
-        if (!isRoom && (toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiProjectRoom or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms or FolderType.Knowledge or FolderType.KnowledgeRoom or FolderType.InstructionsRoom || toFolder.RootFolderType == FolderType.Archive))
+        if (!isRoom && (toFolder.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiAgent or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms or FolderType.LegacyKnowledge or FolderType.KnowledgeBase or FolderType.SkillSet || toFolder.RootFolderType == FolderType.Archive))
         {
             errorMsg = FilesCommonResource.ErrorMessage_SecurityException_MoveFolder;
             return check ? throw new SecurityException(errorMsg) : errorMsg;
         }
 
-        // a room of the AI rooms root is never archived and never leaves its root: the only
+        // a room of the AI Chat root is never archived and never leaves its root: the only
         // operation that lands it anywhere is a duplicate into the same root
-        if (isRoom && folder.RootFolderType == FolderType.AiHub && (!copy || toFolder.FolderType != FolderType.AiHub))
+        if (isRoom && folder.RootFolderType == FolderType.AiChat && (!copy || toFolder.FolderType != FolderType.AiChat))
         {
             errorMsg = toFolder.FolderType == FolderType.Archive
                 ? FilesCommonResource.ErrorMessage_SecurityException_ArchiveRoom
@@ -472,7 +472,7 @@ public class PermissionCheckStarter<T, TTo>(
             return check ? throw new SecurityException(errorMsg) : errorMsg;
         }
 
-        if (isRoom && folder.RootFolderType != FolderType.AiHub && toFolder.FolderType != FolderType.VirtualRooms && toFolder.FolderType != FolderType.Archive)
+        if (isRoom && folder.RootFolderType != FolderType.AiChat && toFolder.FolderType != FolderType.VirtualRooms && toFolder.FolderType != FolderType.Archive)
         {
             errorMsg = FilesCommonResource.ErrorMessage_SecurityException_UnarchiveRoom;
             if (check)
@@ -521,7 +521,7 @@ public class PermissionCheckStarter<T, TTo>(
 
         if (!canUseRoomQuota)
         {
-            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiProjectRoom).Message;
+            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiAgent).Message;
             if (check)
             {
                 throw new InvalidOperationException(errorMsg);
@@ -623,9 +623,9 @@ public class PermissionCheckStarter<T, TTo>(
             return errorMsg;
         }
 
-        var toProject = toFolder.FolderType == FolderType.AiProjectRoom;
+        var toAgent = toFolder.FolderType == FolderType.AiAgent;
 
-        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms || (toProject && !copy) || toFolder.RootFolderType == FolderType.Archive)
+        if (toFolder.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms || (toAgent && !copy) || toFolder.RootFolderType == FolderType.Archive)
         {
             errorMsg = FilesCommonResource.ErrorMessage_SecurityException_MoveFile;
             if (check)
@@ -704,7 +704,7 @@ public class PermissionCheckStarter<T, TTo>(
             return errorMsg;
         }
 
-        var toKnowledgeBase = toFolder.FolderType is FolderType.Knowledge || parentFolders.Exists(f => f.FolderType == FolderType.KnowledgeRoom);
+        var toKnowledgeBase = toFolder.FolderType is FolderType.LegacyKnowledge || parentFolders.Exists(f => f.FolderType == FolderType.KnowledgeBase);
         switch (toKnowledgeBase)
         {
             case true when !vectorizationSettings.IsSupportedContentExtraction(file.Title):
@@ -716,7 +716,7 @@ public class PermissionCheckStarter<T, TTo>(
                 return check ? throw new InvalidOperationException(errorMsg) : errorMsg;
         }
 
-        if (toProject &&
+        if (toAgent &&
             FileUtility.GetFileTypeByFileName(file.Title) != FileType.Image &&
             !vectorizationSettings.IsSupportedContentExtraction(file.Title))
         {
@@ -740,7 +740,7 @@ public class PermissionCheckStarter<T, TTo>(
                                file.RootFolderType == FolderType.Privacy ||
                                file.Encrypted ||
                                toKnowledgeBase ||
-                               toProject
+                               toAgent
                     ? null
                     : await ttoFileDao.GetFileAsync(toFolder.Id, file.Title);
 

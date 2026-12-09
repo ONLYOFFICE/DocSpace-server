@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>앱이 비활성화되었습니다: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>AI 에이전트 {0}에 연결된 스킬 세트 및 지식 기반: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>AI 에이전트 {0}에서 연결 해제된 스킬 세트 및 지식 기반: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>AI 에이전트 {0}의 AI 모델이 {1}(으)로 변경되었습니다</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

@@ -144,7 +144,7 @@ public abstract class RoomPinTestsBase(
         RoomType.FillingFormsRoom => CreateFillingFormsRoom(title),
         RoomType.EditingRoom => CreateCollaborationRoom(title),
         RoomType.VirtualDataRoom => CreateVDRRoom(title),
-        RoomType.AiRoom => CreateAiRoom(title),
+        RoomType.LegacyAiRoom => CreateAiRoom(title),
         _ => throw new ArgumentOutOfRangeException(nameof(roomType), roomType, "Room type not supported by this helper.")
     };
 

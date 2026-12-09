@@ -34,9 +34,9 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// Who reads and who changes the model of an AI project: a caller outside the project reads it neither by id nor from
+/// Who reads and who changes the model of an AI agent: a caller outside the project reads it neither by id nor from
 /// the section listing. The member reading, the member writing and a DocSpace admin outside reading are in the Files
-/// suite (<c>AiProjectModelTests</c>, <c>AiRoomOutsiderAccessTests</c>).
+/// suite (<c>AiAgentModelTests</c>, <c>AiRoomOutsiderAccessTests</c>).
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "AI/Agents")]
@@ -46,56 +46,56 @@ public class AgentModelPermissionsTests(AspireAppFixture fixture) : AgentTestBas
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
-    public async Task GetModel_CallerOutsideTheProject_Returns403AndTheProjectIsNotListed(EmployeeType type)
+    public async Task GetModel_CallerOutsideTheAgent_Returns403AndTheAgentIsNotListed(EmployeeType type)
     {
         // Arrange
         var (_, chat) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(chat);
+        var agentId = await CreateAgentOnAsync(chat);
         await ActAsync(await NewMemberAsync(type));
 
         // Act
-        var status = await ModelReadStatusAsync(projectId);
+        var status = await ModelReadStatusAsync(agentId);
 
         // Assert
         status.Should().Be(403);
 
-        // A Guest has no AI rooms section to list, so only the model is checked for it.
+        // A Guest has no AI Chat section to list, so only the model is checked for it.
         if (type != EmployeeType.Guest)
         {
-            (await ListedAgentIdsAsync()).Should().NotContain(projectId);
+            (await ListedAgentIdsAsync()).Should().NotContain(agentId);
         }
     }
 
     [Fact]
-    public async Task SetModel_RoomAdminOutsideTheProject_Returns403AndTheModelStays()
+    public async Task SetModel_RoomAdminOutsideTheAgent_Returns403AndTheModelStays()
     {
         // Arrange
         var (_, first) = await NewChatModelAsync();
         var (_, other) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(first);
+        var agentId = await CreateAgentOnAsync(first);
         await ActAsync(await NewMemberAsync(EmployeeType.RoomAdmin));
 
         // Act
-        var status = await ModelWriteStatusAsync(projectId, other);
+        var status = await ModelWriteStatusAsync(agentId, other);
 
         // Assert
         status.Should().Be(403);
-        (await ProjectModelAsync(projectId)).Should().Be(first.Id);
+        (await AgentModelAsync(agentId)).Should().Be(first.Id);
     }
 
     [Fact]
     public async Task Share_UserAtRoomManager_Returns403AndTheUserIsNotAMember()
     {
-        // Arrange: RoomManager can only be granted to a Room admin, and an AI project offers no such role at all.
-        var projectId = await CreateProjectAsync();
+        // Arrange: RoomManager can only be granted to a Room admin, and an AI agent offers no such role at all.
+        var agentId = await CreateAgentAsync();
         var user = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(projectId, user, FileShare.RoomManager));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(agentId, user, FileShare.RoomManager));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
-        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(projectId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(agentId, cancellationToken: TestContext.Current.CancellationToken)).Response;
         shares.Should().NotContain(share => JsonSerializer.Serialize(share.SharedTo).Contains(user.Id.ToString(), StringComparison.OrdinalIgnoreCase));
     }
 }

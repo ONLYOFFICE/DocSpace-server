@@ -54,7 +54,7 @@ public class ChatComposerAgentTests(AspireAppFixture fixture) : ChatPart3TestBas
     {
         var provider = NewProvider();
         var profile = await CreateProfileOnAsync(provider);
-        var roomId = (await CreateRoomOfTypeAsync(RoomType.AiRoom)).Id.ToString();
+        var roomId = (await CreateRoomOfTypeAsync(RoomType.LegacyAiRoom)).Id.ToString();
         var question = $"picked-{Guid.NewGuid():N}";
 
         // A composer whose picker is hidden behind the room sends no profileId: the portal's model answers.
@@ -111,7 +111,7 @@ public class ChatComposerAgentTests(AspireAppFixture fixture) : ChatPart3TestBas
         // instructions (the control above) — a composer offering "instructions for this message" must change them.
         var provider = NewProvider();
         var profile = await CreateProfileOnAsync(provider);
-        var room = await CreateRoomOfTypeAsync(RoomType.AiRoom, chatSettings: new ChatSettings(prompt: InstructionsEndingWith(AgentMarker)));
+        var room = await CreateRoomOfTypeAsync(RoomType.LegacyAiRoom, chatSettings: new ChatSettings(prompt: InstructionsEndingWith(AgentMarker)));
         (room.ChatSettings?.Prompt).Should().Be(InstructionsEndingWith(AgentMarker), "the room holds the instructions the request overrides");
 
         var roomId = room.Id.ToString();

@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Chat;
 
 /// <summary>
 /// <c>chatSettings</c> on PUT /files/rooms/{id}. The field belongs to an AI room only — it is part
-/// of the room DTO for <see cref="RoomType.AiRoom"/> and absent on every other room type — so
+/// of the room DTO for <see cref="RoomType.LegacyAiRoom"/> and absent on every other room type — so
 /// sending it for a plain room is a validation error rather than a silent no-op.
 /// </summary>
 [Trait("Category", "Rooms")]

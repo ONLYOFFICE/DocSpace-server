@@ -55,14 +55,14 @@ import {
 // Derived from the DocSpace `FolderDto<int>` (see
 // products/ASC.Files/Core/ApiModels/ResponseDto/FolderDto.cs) returned by
 // `GET /api/2.0/files/folder/{folderId}` (FoldersController.GetFolderInfo).
-/** `FolderType.AiProjectRoom` on the C# side — an AI project. */
-const AI_PROJECT_FOLDER_TYPE = 40;
+/** `FolderType.AiAgent` on the C# side — an AI agent. */
+const AI_AGENT_FOLDER_TYPE = 40;
 /**
- * `RoomType.AiProjectRoom` on the C# side. `FolderDto.Type` is filled for a
- * few system folders only and not for an AI project, so the DTO of
- * `GET files/folder/{id}` names a project by its `roomType` alone.
+ * `RoomType.AiAgent` on the C# side. `FolderDto.Type` is filled for a
+ * few system folders only and not for an AI agent, so the DTO of
+ * `GET files/folder/{id}` names an agent by its `roomType` alone.
  */
-const AI_PROJECT_ROOM_TYPE = 12;
+const AI_AGENT_ROOM_TYPE = 12;
 
 export interface DocspaceFolderInfo {
   /** The folder's display name (`FolderDto.Title`). */
@@ -109,9 +109,9 @@ const SECTION_ROOT_FOLDER_TYPES = new Set<number>([
   14, // FolderType.VirtualRooms — the "Rooms" root
   20, // FolderType.Archive
   30, // FolderType.RoomTemplates
-  34, // FolderType.AiAgents
+  34, // FolderType.LegacyAiAgents
   36, // FolderType.Forms
-  41, // FolderType.AiHub — the "AI rooms" root
+  41, // FolderType.AiChat — the "AI Chat" root
   42, // FolderType.PrivateRooms
 ]);
 
@@ -441,7 +441,7 @@ export async function getFolderInfo(folderId: string): Promise<DocspaceFolderInf
 
 /**
  * Request-scoped memoization of {@link getFolderInfo}. A single chat round
- * reads the same folder more than once — the AI-project detection, the
+ * reads the same folder more than once — the AI-agent detection, the
  * source metadata — and the DTO cannot change mid-request, so the second reader
  * joins the first fetch instead of issuing its own. Falls through to a plain
  * fetch outside a request context. Rejections are not cached: the entry is
@@ -482,9 +482,9 @@ export type SourceKind = "folder" | "file";
 
 /**
  * The DocSpace entry a model request is attributed to, as the billing
- * backend classifies it. An AI project is an `Agent` (the backend's name for
- * it, shown as "AI agent"). Rooms split by the section they belong to: a
- * `Form` is a room of the "Forms" section, a `Room` one of the "Rooms"
+ * backend classifies it. An AI agent is an `Agent`. Rooms split by the
+ * section they belong to: a `Form` is a room of the "Forms" section, a
+ * `Room` one of the "Rooms"
  * section. Every other folder — a plain folder in any room or in "My
  * documents", the system subfolders of a form room, the section roots — is a
  * `Folder`; every file is a `File`.
@@ -506,11 +506,11 @@ export interface SourceMeta {
 /**
  * Classify a folder by the DTO's `type` (`FolderType`) and `roomType`
  * (`RoomType`); either spelling suffices. Mirrors `DocSpaceHelper.RoomTypes`
- * on the C# side, split by section, with an AI project set apart.
+ * on the C# side, split by section, with an AI agent set apart.
  */
 export function folderSourceType(info: DocspaceFolderInfo): SourceType {
   const { folderType, roomType } = info;
-  if (folderType === AI_PROJECT_FOLDER_TYPE || roomType === AI_PROJECT_ROOM_TYPE) {
+  if (folderType === AI_AGENT_FOLDER_TYPE || roomType === AI_AGENT_ROOM_TYPE) {
     return "Agent";
   }
   if (folderType === FOLDER_TYPE_FORM_ROOM || roomType === ROOM_TYPE_FORM_ROOM) {
@@ -667,7 +667,7 @@ export async function primeSourceMeta(
  * Resolve the current user's "My documents" folder id
  * (`GET api/2.0/files/@my` -> `current.id`). The target for a generated
  * file when the round names no folder or the folder it names cannot take an
- * upload, and the folder context of a round inside an AI project. The
+ * upload, and the folder context of a round inside an AI agent. The
  * numeric id is resolved rather than posting to the `@my/insert` alias so the
  * upload goes through the same code path (and logs the real folder) as any
  * other target. Resolves to `undefined` when the Files API refuses the
@@ -702,11 +702,11 @@ export async function getMyDocumentsFolderId(): Promise<string | undefined> {
 }
 
 /**
- * The project id when `entityId` is an AI project (`FolderType.AiProjectRoom`),
+ * The agent id when `entityId` is an AI agent (`FolderType.AiAgent`),
  * `undefined` for any other folder, an unknown one, or no id at all. Served
  * from the primed chat-context snapshot when it describes the folder.
  */
-export async function resolveAiProjectEntityId(
+export async function resolveAiAgentEntityId(
   entityId: string | undefined,
 ): Promise<string | undefined> {
   if (!entityId || !/^\d+$/.test(entityId)) {
@@ -714,9 +714,9 @@ export async function resolveAiProjectEntityId(
   }
   const folderInfo = await getFolderInfoOnce(entityId);
   // The chat-context snapshot carries the folder type, the Files DTO only
-  // the room type (see AI_PROJECT_ROOM_TYPE): either one names a project.
-  return folderInfo?.folderType === AI_PROJECT_FOLDER_TYPE ||
-    folderInfo?.roomType === AI_PROJECT_ROOM_TYPE
+  // the room type (see AI_AGENT_ROOM_TYPE): either one names an agent.
+  return folderInfo?.folderType === AI_AGENT_FOLDER_TYPE ||
+    folderInfo?.roomType === AI_AGENT_ROOM_TYPE
     ? entityId
     : undefined;
 }
@@ -729,7 +729,7 @@ export async function resolveAiProjectEntityId(
  * nothing and made a write to a room answer differently from a read of it
  * (Bug 83998). An absent entityId is the legitimate global scope and passes.
  * Any accessible folder is a valid id: the per-user AI data is global, so
- * the id only matters where it is read for what it is (an AI project, a
+ * the id only matters where it is read for what it is (an AI agent, a
  * location, an upload target). Used to gate thread creation and the
  * settings writes that still take an `entityId`.
  */

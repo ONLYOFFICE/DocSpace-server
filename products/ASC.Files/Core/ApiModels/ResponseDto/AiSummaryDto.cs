@@ -35,41 +35,41 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// What an AI project works with: its own chat model and the rooms linked to it.
+/// What an AI agent works with: its own chat model and the rooms linked to it.
 /// </summary>
 /// <example>{"model": {"profileId": "0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10", "name": "GPT-4.1"}, "skillSets": [{"id": 17001, "title": "Brand voice"}], "knowledgeBases": [{"id": 17005, "title": "Product docs"}]}</example>
 public class AiSummaryDto
 {
     /// <summary>
-    /// The chat model chosen for the project itself. Null when the project has no model of its own and chats with the
-    /// portal's default one, and also when the model chosen for it is no longer available, so that the project chats
+    /// The chat model chosen for the agent itself. Null when the agent has no model of its own and chats with the
+    /// portal's default one, and also when the model chosen for it is no longer available, so that the agent chats
     /// with the default one as well. While the list of available models cannot be read, a model of its own is reported
     /// with a null `name`, whether it is still available or not.
     /// </summary>
     public AiSummaryModelDto Model { get; set; }
 
     /// <summary>
-    /// The Instructions rooms linked to the project, all of them, sorted by title and then by ID. Empty when no
-    /// Instructions room is linked.
+    /// The skill sets linked to the agent, all of them, sorted by title and then by ID. Empty when no
+    /// Skill set is linked.
     /// </summary>
     /// <example>[{"id": 17001, "title": "Brand voice"}]</example>
     public List<AiSummaryRoomDto> SkillSets { get; set; }
 
     /// <summary>
-    /// The Knowledge rooms linked to the project, all of them, sorted by title and then by ID. Empty when no Knowledge
-    /// room is linked.
+    /// The knowledge bases linked to the agent, all of them, sorted by title and then by ID. Empty when no knowledge
+    /// base is linked.
     /// </summary>
     /// <example>[{"id": 17005, "title": "Product docs"}]</example>
     public List<AiSummaryRoomDto> KnowledgeBases { get; set; }
 }
 
 /// <summary>
-/// The chat model chosen for an AI project.
+/// The chat model chosen for an AI agent.
 /// </summary>
 public class AiSummaryModelDto
 {
     /// <summary>
-    /// ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the project.
+    /// ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the agent.
     /// </summary>
     /// <example>0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10</example>
     public Guid ProfileId { get; set; }
@@ -83,7 +83,7 @@ public class AiSummaryModelDto
 }
 
 /// <summary>
-/// A room linked to an AI project.
+/// A room linked to an AI agent.
 /// </summary>
 public class AiSummaryRoomDto
 {

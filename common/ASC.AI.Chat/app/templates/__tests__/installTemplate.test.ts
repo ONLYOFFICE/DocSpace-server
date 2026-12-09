@@ -54,7 +54,7 @@ vi.mock("../../storage/httpClient.js", () => ({
   AiServiceHttpError: class AiServiceHttpError extends Error {},
 }));
 const portalChatProfileId = vi.hoisted(() => vi.fn());
-vi.mock("../../storage/aiProjectChatContext.js", () => ({ portalChatProfileId }));
+vi.mock("../../storage/aiAgentChatContext.js", () => ({ portalChatProfileId }));
 
 const logger = (await import("../../log.js")).default;
 const { uploadFile } = await import("../../storage/docspaceFileTransfer.js");

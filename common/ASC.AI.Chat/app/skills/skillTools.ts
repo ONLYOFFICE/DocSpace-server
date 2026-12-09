@@ -31,26 +31,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The skill tool of the chat: `create_skill` saves one skill, written by the chat's own model in
-// the conversation, into the Instructions room the user is in. Like `install_plugin` it is the
+// the conversation, into the skill set the user is in. Like `install_plugin` it is the
 // step that puts the result of a conversation into the portal; unlike a plugin nothing is built
 // or delegated - a skill is one Markdown file, and the model that talked the request through
 // writes it.
 //
-// Offered in a round whose folder is an Instructions room the caller may create files in. The
+// Offered in a round whose folder is a skill set the caller may create files in. The
 // tool takes no room among its arguments: the room is the folder of the request that runs the
 // call, checked under the caller's rights in that request.
 //
-// That folder is where the user is only outside an AI project. A round of a project is given
-// the first context folder picked in the project, or My documents (`applyAiProjectChatContext`);
-// were that folder an Instructions room, the skill would be saved into a room the user has not
-// open and the approval card does not name. So a project round has no `create_skill`.
+// That folder is where the user is only outside an AI agent. A round of an agent is given
+// the first context folder picked in the agent, or My documents (`applyAiAgentChatContext`);
+// were that folder a skill set, the skill would be saved into a room the user has not
+// open and the approval card does not name. So an agent round has no `create_skill`.
 
 import type { TMCPItem, ToolCallOptions, ToolsAdapter } from "@onlyoffice/ai-chat/core";
 
 import { SKILL_CREATE_TYPE } from "../../config/index.js";
 import logger from "../log.js";
 import { isObject } from "../narrow.js";
-import { isAiProjectRound } from "../requestContext.js";
+import { isAiAgentRound } from "../requestContext.js";
 import { DocspaceApiHttpError, getFolderInfoCached } from "../storage/docspaceFilesApi.js";
 import { UpstreamShapeError } from "../storage/upstreamShape.js";
 import type { DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
@@ -61,7 +61,7 @@ import {
   buildSkillFile,
   cleanTitle,
   flattenDescription,
-  isInstructionsRoom,
+  isSkillSet,
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   parseSkill,
@@ -142,11 +142,11 @@ const CREATE_SKILL_TOOL: TMCPItem = {
 
 /** Whether skills can be created in the folder by the caller. */
 function takesSkills(info: DocspaceFolderInfo | undefined): boolean {
-  return info !== undefined && isInstructionsRoom(info) && info.canCreate !== false;
+  return info !== undefined && isSkillSet(info) && info.canCreate !== false;
 }
 
-const IN_AN_AI_PROJECT =
-  "Skills are created in a set of skills the user has open, and this conversation is in an AI project. Nothing was created.";
+const IN_AN_AI_AGENT =
+  "Skills are created in a set of skills the user has open, and this conversation is in an AI agent. Nothing was created.";
 
 const NOT_A_SET_OF_SKILLS =
   "The room is not a set of skills the user can create files in. Nothing was created.";
@@ -280,7 +280,7 @@ export const skillTools: ToolsAdapter = {
   // Asked on every chat round, and nothing here fails the round. The folder is the round's own,
   // which a primed round already holds, so the offer costs no request of its own there.
   async getTools(entityId?: string): Promise<Record<string, TMCPItem[]>> {
-    if (!entityId || isAiProjectRound()) {
+    if (!entityId || isAiAgentRound()) {
       return {};
     }
     let offered: boolean;
@@ -307,8 +307,8 @@ export const skillTools: ToolsAdapter = {
     if (!entityId) {
       return "Skills are created in a set of skills, and this conversation is in no room. Nothing was created.";
     }
-    if (isAiProjectRound()) {
-      return IN_AN_AI_PROJECT;
+    if (isAiAgentRound()) {
+      return IN_AN_AI_AGENT;
     }
     try {
       return await createSkill(isObject(args) ? args : {}, entityId);

@@ -125,18 +125,18 @@
           "items": {
             "$ref": "#/components/schemas/AiContextRoomRef"
           },
-          "description": "Instructions rooms connected to the chat as context, each with the skills the round may use."
+          "description": "Skill sets connected to the chat as context, each with the skills the round may use."
         },
         "knowledgeRooms": {
           "type": "array",
           "items": {
             "$ref": "#/components/schemas/AiKnowledgeRoomRef"
           },
-          "description": "Knowledge rooms connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id. The first 20 distinct ids are used and any further entry is ignored."
+          "description": "Knowledge bases connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id. The first 20 distinct ids are used and any further entry is ignored."
         },
         "knowledgeRoom": {
           "$ref": "#/components/schemas/AiKnowledgeRoomRef",
-          "description": "A single knowledge room, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
+          "description": "A single knowledge base, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
           "deprecated": true
         },
         "folderContexts": {
@@ -221,6 +221,28 @@
         "strict": {
           "type": "boolean",
           "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
+        },
+        "inputExamples": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Sample arguments of a correct call, each one valid against `inputSchema`. Sent as `input_examples` to a provider that takes them (Anthropic refuses the request when an example does not fit the schema); ignored elsewhere."
+        },
+        "deferLoading": {
+          "type": "boolean",
+          "description": "Hold the tool back from the model until the provider's own tool search finds it. A source may set it either way to overrule the engine's own choice (every tool of an MCP server); the engine clears it on a profile whose provider cannot load a tool on demand."
+        },
+        "allowedCallers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "programmatic"
+            ]
+          },
+          "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
         }
       },
       "required": [
@@ -286,7 +308,7 @@
         "id"
       ],
       "additionalProperties": false,
-      "description": "One Instructions room a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use."
+      "description": "One skill set a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use."
     },
     "AiRoomSkill": {
       "type": "object",
@@ -319,7 +341,7 @@
         "description"
       ],
       "additionalProperties": false,
-      "description": "A skill of an Instructions room: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`."
+      "description": "A skill of a skill set: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`."
     },
     "AiKnowledgeRoomRef": {
       "type": "object",
@@ -344,7 +366,7 @@
         "id"
       ],
       "additionalProperties": false,
-      "description": "One Knowledge room a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`."
+      "description": "One knowledge base a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`."
     },
     "AiFolderContextRef": {
       "type": "object",
@@ -749,6 +771,10 @@
         "serverExecuted": {
           "type": "boolean",
           "description": "The tool is run by the service itself: the client must not run it, only ask for approval (unless `autoAllow`) and approve or deny the call - an approval needs no `result`."
+        },
+        "hostCall": {
+          "type": "boolean",
+          "description": "Set for the call a round was opened with through `SendStreamInput.seedCall`: no tool list names it, so the consumer runs the host's own function for it, without an approval dialog or tool middleware."
         },
         "title": {
           "type": "string",
@@ -4813,7 +4839,7 @@
               "string",
               "number"
             ],
-            "description": "The integer id of the Instructions room the skill is written for."
+            "description": "The integer id of the skill set the skill is written for."
           },
           "title": {
             "type": "string",
@@ -4863,7 +4889,7 @@
               "string",
               "number"
             ],
-            "description": "The integer id of the Instructions room the skill is created in."
+            "description": "The integer id of the skill set the skill is created in."
           },
           "title": {
             "type": "string",
@@ -5147,7 +5173,7 @@
               "additionalProperties": false,
               "description": "A room an installation made."
             },
-            "description": "The Instructions rooms made for an agent's skill sets; empty for the other kinds."
+            "description": "The skill sets made for the skill sets of an agent template; empty for the other kinds."
           },
           "knowledgeBases": {
             "type": "array",
@@ -5175,7 +5201,7 @@
               "additionalProperties": false,
               "description": "A room an installation made."
             },
-            "description": "The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds."
+            "description": "The knowledge bases made for the knowledge bases of an agent template; empty for the other kinds."
           },
           "warnings": {
             "type": "array",

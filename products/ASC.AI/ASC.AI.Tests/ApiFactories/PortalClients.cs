@@ -78,7 +78,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi { get; }
     public DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi { get; }
 
-    /// <summary>The project routes of a room (<c>files/rooms/{id}/model</c>), on the Files service.</summary>
+    /// <summary>The agent routes of a room (<c>files/rooms/{id}/model</c>), on the Files service.</summary>
     public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
 
     // People service

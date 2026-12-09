@@ -209,8 +209,8 @@ public class ProductEntryPoint : Product
             }
 
             activityInfo.TargetUsers = additionalInfo.UserIds;
-            activityInfo.IsAgent = additionalInfo.IsAgent.HasValue && additionalInfo.IsAgent.Value;
-            activityInfo.IsKnowledge = additionalInfo.ParentType is (int)FolderType.Knowledge;
+            activityInfo.IsLegacyAgent = additionalInfo.IsLegacyAgent.HasValue && additionalInfo.IsLegacyAgent.Value;
+            activityInfo.IsKnowledge = additionalInfo.ParentType is (int)FolderType.LegacyKnowledge;
 
             switch (e.Action)
             {
@@ -268,9 +268,9 @@ public class ProductEntryPoint : Product
                 }
             }
 
-            activityInfo.RoomUri = activityInfo.IsAgent
-                ? _pathProvider.GetAgentUrl(roomId.ToString())
-                : roomType?.IsAiHubRoom() == true
+            activityInfo.RoomUri = activityInfo.IsLegacyAgent
+                ? _pathProvider.GetLegacyAgentUrl(roomId.ToString())
+                : roomType?.IsAiChatRoom() == true
                     ? _pathProvider.GetAiRoomUrl(roomId.ToString())
                     : _pathProvider.GetRoomsUrl(roomId.ToString(), false);
 
@@ -279,7 +279,7 @@ public class ProductEntryPoint : Product
 
             if (e.Action == (int)MessageAction.RoomUpdateAccessForUser)
             {
-                activityInfo.UserRole = GetRoomRoleString((FileShare)additionalInfo.UserRole, activityInfo.IsAgent);
+                activityInfo.UserRole = GetRoomRoleString((FileShare)additionalInfo.UserRole, activityInfo.IsLegacyAgent);
             }
 
             result.Add(activityInfo);
@@ -359,11 +359,11 @@ public class ProductEntryPoint : Product
             }
         }
         var virtualRoomsFolderId = await _globalFolder.GetFolderVirtualRoomsAsync(_daoFactory);
-        var aiAgentsFolderId = await _globalFolder.GetFolderAiAgentsAsync(_daoFactory);
-        var aiHubFolderId = await _globalFolder.GetFolderAiHubAsync(_daoFactory);
+        var aiAgentsFolderId = await _globalFolder.GetFolderLegacyAiAgentsAsync(_daoFactory);
+        var aiChatFolderId = await _globalFolder.GetFolderAiChatAsync(_daoFactory);
         var formsFolderId = await _globalFolder.GetFolderFormsAsync(_daoFactory);
 
-        var myRooms = await folderDao.GetRoomsAsync(null, null, null, Guid.Empty, null, false, false, false, ProviderFilter.None, userId, null, new List<int> { virtualRoomsFolderId, aiAgentsFolderId, aiHubFolderId, formsFolderId }).ToListAsync();
+        var myRooms = await folderDao.GetRoomsAsync(null, null, null, Guid.Empty, null, false, false, false, ProviderFilter.None, userId, null, new List<int> { virtualRoomsFolderId, aiAgentsFolderId, aiChatFolderId, formsFolderId }).ToListAsync();
 
         foreach (var room in myRooms)
         {
@@ -446,9 +446,9 @@ public class ProductEntryPoint : Product
         };
     }
 
-    private static string GetRoomRoleString(FileShare userRoomRole, bool isAgent)
+    private static string GetRoomRoleString(FileShare userRoomRole, bool isLegacyAgent)
     {
-        if (isAgent && userRoomRole == FileShare.RoomManager)
+        if (isLegacyAgent && userRoomRole == FileShare.RoomManager)
         {
             return FilesCommonResource.AgentManager;
         }

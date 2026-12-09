@@ -377,10 +377,11 @@ public class EventDescription<T>
     public string FromParentTitle { get; set; }
     public int? FromParentType { get; set; }
     public int? FromFolderId { get; set; }
-    public bool? IsAgent { get; set; }
+    [JsonPropertyName("IsAgent")]
+    public bool? IsLegacyAgent { get; set; }
 
     /// <summary>
-    /// Set on an event of an AI agent, an AI project, a skill set or a knowledge base: the audit trail gives the event
+    /// Set on an event of a legacy AI agent, an AI agent, a skill set or a knowledge base: the audit trail gives the event
     /// the context "AI Chat: &lt;title&gt;". Its location follows the action, not this mark.
     /// </summary>
     public bool? IsAiChat { get; set; }

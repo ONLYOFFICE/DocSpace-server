@@ -150,7 +150,7 @@ public class WebhookFixtureCaptureTests(
         await _foldersApi.CreateFolderAsync(room.Id, new CreateFolderRequest("Drafts"), cancellationToken);
         await _filesApi.CreateFileAsync(room.Id, new CreateFileRequest("Report.docx"), cancellationToken);
         await _filesApi.CreateFileAsync(room.Id, new CreateFileRequest("Notes.docx"), cancellationToken);
-        await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto(title: "Assistant", roomType: RoomType.AiRoom), cancellationToken);
+        await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto(title: "Assistant", roomType: RoomType.LegacyAiRoom), cancellationToken);
 
         // group.deleted, user.deleted
         await _peopleClient.Authenticate(Owner);

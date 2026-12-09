@@ -286,7 +286,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                 else
                 {
                     var immediately = _immediately || !FolderDao.UseTrashForRemoveAsync(folder);
-                    var projectRoomIds = immediately ? await GetProjectRoomIdsAsync(scope, folder) : null;
+                    var agentRoomIds = immediately ? await GetAgentRoomIdsAsync(scope, folder) : null;
                     if (immediately && FolderDao.UseRecursiveOperation(folder.Id, default(T)))
                     {
                         // fast path: the whole subtree is checked and cleaned at once, folder rows are
@@ -389,7 +389,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                                 }
                             }
 
-                            await NotifyProjectRoomsUpdatedAsync(scope, projectRoomIds);
+                            await NotifyAgentRoomsUpdatedAsync(scope, agentRoomIds);
 
                             ProcessedFolder(folderId);
                         }
@@ -495,7 +495,7 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
                                     }
                                 }
 
-                                await NotifyProjectRoomsUpdatedAsync(scope, projectRoomIds);
+                                await NotifyAgentRoomsUpdatedAsync(scope, agentRoomIds);
                             }
                             else
                             {
@@ -530,17 +530,17 @@ internal class FileDeleteOperation<T> : FileOperation<FileDeleteOperationData<T>
         }
     }
 
-    private async Task<List<int>> GetProjectRoomIdsAsync(IServiceScope scope, Folder<T> folder)
+    private async Task<List<int>> GetAgentRoomIdsAsync(IServiceScope scope, Folder<T> folder)
     {
-        if (folder is not Folder<int> { FolderType: FolderType.AiProjectRoom } project)
+        if (folder is not Folder<int> { FolderType: FolderType.AiAgent } agent)
         {
             return null;
         }
 
-        return await scope.ServiceProvider.GetService<AiProjectRoomDao>().GetRoomIdsAsync(CurrentTenantId, project.Id);
+        return await scope.ServiceProvider.GetService<AiAgentSourceDao>().GetRoomIdsAsync(CurrentTenantId, agent.Id);
     }
 
-    private async Task NotifyProjectRoomsUpdatedAsync(IServiceScope scope, List<int> roomIds)
+    private async Task NotifyAgentRoomsUpdatedAsync(IServiceScope scope, List<int> roomIds)
     {
         if (roomIds is not { Count: > 0 })
         {

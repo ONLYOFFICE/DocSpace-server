@@ -434,9 +434,9 @@ repeated call SHALL deliver again.
 
 ### Requirement: Reading one skill file
 
-`aiContextGetRoomSkill` SHALL answer 200 with the Markdown of one skill of an Instructions room as a JSON string,
+`aiContextGetRoomSkill` SHALL answer 200 with the Markdown of one skill of a skill set as a JSON string,
 at most its first 256 KiB. A missing `roomId` or `skillId` SHALL answer 400. A `skillId` that is not one of that
-room's skills, or a room that is not an Instructions room the caller can read, SHALL answer 404, and no file is
+room's skills, or a room that is not a skill set the caller can read, SHALL answer 404, and no file is
 read.
 
 #### Scenario: Another file of the portal
@@ -451,12 +451,12 @@ read.
 
 ### Requirement: Requests to generate a skill
 
-`aiSkillsGenerate` SHALL check AI access first, then need `destId` (the integer id of an Instructions room),
+`aiSkillsGenerate` SHALL check AI access first, then need `destId` (the integer id of a skill set),
 `title` (1-64 characters after trimming, with a letter or digit) and `description` (1-2000 characters with text
 left). Faults SHALL answer 400, another kind of folder 400, an unknown folder 404, a caller who cannot create
 files there 403, all before a model runs.
 
-#### Scenario: Not an Instructions room
+#### Scenario: Not a skill set
 
 - **WHEN** a member passes the id of another kind of folder as `destId`
 - **THEN** the system answers 400 and no model is called

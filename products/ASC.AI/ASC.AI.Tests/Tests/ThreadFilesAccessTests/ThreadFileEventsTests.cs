@@ -43,20 +43,20 @@ public class ThreadFileEventsTests(AspireAppFixture fixture) : ThreadFilesTestBa
 
     public enum Watcher
     {
-        ProjectOwner,
+        AgentOwner,
         PortalAdmin,
         Member
     }
 
     [Fact]
-    public async Task UploadArtifact_ToANewThread_ReachesTheAuthorInTheProjectRoom()
+    public async Task UploadArtifact_ToANewThread_ReachesTheAuthorInTheAgentRoom()
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
-        await using var authorSocket = await WatchAsync(author, projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
+        await using var authorSocket = await WatchAsync(author, agentId);
 
         await _aiClient.Authenticate(author);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var artifact = await UploadArtifactAsync(thread.Id, "report.txt");
         await _aiClient.Authenticate(Owner);
 
@@ -64,25 +64,25 @@ public class ThreadFileEventsTests(AspireAppFixture fixture) : ThreadFilesTestBa
     }
 
     [Theory]
-    [InlineData(Watcher.ProjectOwner)]
+    [InlineData(Watcher.AgentOwner)]
     [InlineData(Watcher.PortalAdmin)]
     [InlineData(Watcher.Member)]
     public async Task UploadArtifact_DoesNotReachAnotherUser(Watcher watcher)
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
         var other = watcher switch
         {
-            Watcher.ProjectOwner => Owner,
+            Watcher.AgentOwner => Owner,
             Watcher.PortalAdmin => await InviteContact(EmployeeType.DocSpaceAdmin, TestContext.Current.CancellationToken),
-            Watcher.Member => await InviteMemberAsync(projectId),
+            Watcher.Member => await InviteMemberAsync(agentId),
             _ => throw new ArgumentOutOfRangeException(nameof(watcher))
         };
-        await using var authorSocket = await WatchAsync(author, projectId);
-        await using var otherSocket = await WatchAsync(other, projectId);
+        await using var authorSocket = await WatchAsync(author, agentId);
+        await using var otherSocket = await WatchAsync(other, agentId);
 
         await _aiClient.Authenticate(author);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var artifact = await UploadArtifactAsync(thread.Id, "report.txt");
         await _aiClient.Authenticate(Owner);
 
@@ -94,11 +94,11 @@ public class ThreadFileEventsTests(AspireAppFixture fixture) : ThreadFilesTestBa
     [Fact]
     public async Task SendAttachment_ReachesTheAuthorAsAnAttachment()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        await using var authorSocket = await WatchAsync(Owner, projectId);
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        await using var authorSocket = await WatchAsync(Owner, agentId);
 
-        var file = await SendAsync(projectId, thread.Id, "notes.txt");
+        var file = await SendAsync(agentId, thread.Id, "notes.txt");
 
         await authorSocket.WaitForAsync(ModifyThreadFiles, Created(file.Id, thread.Id, "attachments"), cancellationToken: TestContext.Current.CancellationToken);
     }

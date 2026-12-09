@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>Sovellus otettu pois käytöstä: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Taitokokoelmat ja tietämyskannat linkitetty AI-agenttiin {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Taitokokoelmien ja tietämyskantojen linkitys AI-agenttiin {0} poistettu: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>AI-agentin {0} AI-malli vaihdettu: {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

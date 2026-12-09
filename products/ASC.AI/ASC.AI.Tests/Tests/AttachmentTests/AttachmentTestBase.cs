@@ -526,7 +526,7 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
 
     /// <summary>Creates an AI room as the owner (the agent of the TypeScript suite) and returns its id.</summary>
     protected async Task<int> CreateAiRoomAsync(string? title = null) =>
-        (await CreateRoomOfTypeAsync(RoomType.AiRoom, title ?? $"Autotest AI Room {Guid.NewGuid():N}"[..24])).Id;
+        (await CreateRoomOfTypeAsync(RoomType.LegacyAiRoom, title ?? $"Autotest AI Room {Guid.NewGuid():N}"[..24])).Id;
 
     /// <summary>Creates an ordinary (custom) room as the owner and returns its id.</summary>
     protected async Task<int> CreateCustomRoomAsync(string title) =>

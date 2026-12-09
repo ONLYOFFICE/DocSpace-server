@@ -193,8 +193,8 @@ public class HistoryApiHelper(
                 : FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
-        if (entry is Folder<int> { FolderType: FolderType.AiProjectRoom } ||
-            await DocSpaceHelper.InAiProjectAsync(entry, daoFactory.GetFolderDao<int>()))
+        if (entry is Folder<int> { FolderType: FolderType.AiAgent } ||
+            await DocSpaceHelper.InAiAgentAsync(entry, daoFactory.GetFolderDao<int>()))
         {
             throw new SecurityException(entryType == FileEntryType.File
                 ? FilesCommonResource.ErrorMessage_SecurityException_ReadFile

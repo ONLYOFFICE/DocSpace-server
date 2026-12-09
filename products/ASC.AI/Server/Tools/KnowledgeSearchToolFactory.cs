@@ -122,12 +122,12 @@ public class KnowledgeSearchToolFactory(
             return ToolBundle.Empty;
         }
 
-        var rooms = context.KnowledgeRooms.Count > 0
-            ? await fileSecurity.FilterReadAsync(context.KnowledgeRooms.ToAsyncEnumerable()).Cast<Folder<int>>().ToListAsync()
+        var rooms = context.KnowledgeBases.Count > 0
+            ? await fileSecurity.FilterReadAsync(context.KnowledgeBases.ToAsyncEnumerable()).Cast<Folder<int>>().ToListAsync()
             : context.Folder switch
             {
-                Folder<int> { IsAgent: true } agent => await fileSecurity.CanUseAiAsync(agent) && await HasKnowledgeAsync(agent) ? [agent] : [],
-                Folder<int> { FolderType: FolderType.KnowledgeRoom } room => await fileSecurity.CanReadAsync(room) ? [room] : [],
+                Folder<int> { IsLegacyAgent: true } agent => await fileSecurity.CanUseAiAsync(agent) && await HasKnowledgeAsync(agent) ? [agent] : [],
+                Folder<int> { FolderType: FolderType.KnowledgeBase } room => await fileSecurity.CanReadAsync(room) ? [room] : [],
                 _ => []
             };
 
@@ -144,7 +144,7 @@ public class KnowledgeSearchToolFactory(
     private async Task<bool> HasKnowledgeAsync(Folder<int> agent)
     {
         var knowledge = await daoFactory.GetFolderDao<int>()
-            .GetFoldersAsync(agent.Id, FolderType.Knowledge)
+            .GetFoldersAsync(agent.Id, FolderType.LegacyKnowledge)
             .FirstOrDefaultAsync();
 
         return knowledge is { FilesCount: > 0 };

@@ -276,9 +276,9 @@ public class FilesModuleSpecificsTests
     }
 
     [Fact]
-    public async Task TryPrepareRow_FilesAiProjectRoom_RemapsProjectAndRoom()
+    public async Task TryPrepareRow_FilesAiAgentSource_RemapsAgentAndRoom()
     {
-        // Arrange — an Instructions or Knowledge room linked to an AI project
+        // Arrange — a skill set or knowledge base linked to an AI agent
         const int oldRoomId = 100;
         const int newRoomId = 500;
 
@@ -296,7 +296,7 @@ public class FilesModuleSpecificsTests
         // Act
         var (prepared, preparedRow) = await specifics.PrepareRowAsync(columnMapper, DeclaredTable(specifics, "files_ai_project_room"), row);
 
-        // Assert — both the project and the linked room are folders and have to follow their new ids
+        // Assert — both the agent and the linked room are folders and have to follow their new ids
         prepared.Should().BeTrue();
         preparedRow.Should().NotBeNull();
         Convert.ToInt32(preparedRow!["project_id"]).Should().Be(NewFolderId);
@@ -306,7 +306,7 @@ public class FilesModuleSpecificsTests
     [Fact]
     public async Task TryPrepareRow_FilesSkill_RemapsFile()
     {
-        // Arrange — the frontmatter of a skill file in an Instructions room
+        // Arrange — the frontmatter of a skill file in a skill set
         const int oldFileId = 100;
         const int newFileId = 500;
 

@@ -42,12 +42,12 @@ import { AiServiceHttpError, aiServiceBaseUrl, proxyBaseUrl } from "../httpClien
 import { fileDto, folderDto, inRequest } from "../../__tests__/fixtures/filesApi.js";
 
 // The attachment storage over a stubbed network, with the real httpClient.js, requestContext.js,
-// docspaceFilesApi.js, threadFiles.js, projectAttachments.js and the download of roomSkills.js.
+// docspaceFilesApi.js, threadFiles.js, agentAttachments.js and the download of roomSkills.js.
 // Routes of the AI service: AttachmentsStorageController (products/ASC.AI/Server/Api/
 // AttachmentsStorageController.cs) under `internal/ai/attachments`, and
 // ThreadArtifactsController `POST internal/ai/threads/{id}/artifacts`. Routes of the Files API:
 // `GET files/folder/{id}`, `GET files/@my`, `POST files/{folderId}/insert` and the copy of
-// projectAttachments.ts.
+// agentAttachments.ts.
 const upstream = useUpstream();
 const AI = `${aiServiceBaseUrl}/internal/ai`;
 const FILES = `${proxyBaseUrl}/api/2.0/files`;
@@ -595,7 +595,7 @@ describe("createMany of portal files", () => {
     expect(upstream.seen[0]?.body).toEqual({ entryIds: ["40"], analyzeEntryIds: ["40", "99"] });
   });
 
-  it("reads the folder of a room that is no project and attaches the file itself", async () => {
+  it("reads the folder of a room that is no agent and attaches the file itself", async () => {
     upstream.use(http.get(`${FILES}/folder/12`, () => HttpResponse.json(folderDto({ id: 12 }))));
     saved([attachmentDto()]);
 
@@ -638,7 +638,7 @@ describe("createMany of portal files", () => {
     },
   );
 
-  it("attaches the copy of a portal file in a chat of an AI project and analyzes the copy", async () => {
+  it("attaches the copy of a portal file in a chat of an AI agent and analyzes the copy", async () => {
     upstream.use(
       http.get(`${FILES}/folder/37`, () => HttpResponse.json(folderDto({ id: 37, roomType: 12 }))),
       http.get(`${FILES}/file/40`, () => HttpResponse.json(fileDto({ id: 40, folderId: 5 }))),
@@ -1339,7 +1339,7 @@ describe("createMany of a generated image", () => {
     expect(bodies).toHaveLength(1);
   });
 
-  describe("in a conversation of an AI project", () => {
+  describe("in a conversation of an AI agent", () => {
     const artifacts = (answer: () => Response) => {
       const posted: { path: string; title: unknown; name: string }[] = [];
       upstream.use(

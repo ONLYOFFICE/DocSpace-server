@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Αναζήτηση σε μεταδεδομένα φακέλου</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Ένα έργο ΤΝ μπορεί να συνδέσει έως {0} δωμάτια οδηγιών</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Ένας AI πράκτορας μπορεί να συνδέσει έως {0} σύνολα δεξιοτήτων</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Ένα έργο ΤΝ μπορεί να συνδέσει έως {0} δωμάτια γνώσης</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Ένας AI πράκτορας μπορεί να συνδέσει έως {0} βάσεις γνώσης</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Αυτά τα δωμάτια δεν μπορούν να συνδεθούν με το έργο ΤΝ: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Αυτά τα δωμάτια δεν μπορούν να συνδεθούν με τον AI πράκτορα: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Σε ένα δωμάτιο οδηγιών μπορούν να προστεθούν μόνο αρχεία Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Σε ένα σύνολο δεξιοτήτων μπορούν να προστεθούν μόνο αρχεία Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Ένα δωμάτιο οδηγιών μπορεί να περιέχει έως {0} δεξιότητες</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Ένα σύνολο δεξιοτήτων μπορεί να περιέχει έως {0} δεξιότητες</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Η περιγραφή της δεξιότητας πρέπει να έχει από 1 έως 1024 χαρακτήρες και να μην περιέχει ετικέτες XML</value>

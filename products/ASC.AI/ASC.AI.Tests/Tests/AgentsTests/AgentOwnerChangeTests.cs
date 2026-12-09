@@ -34,73 +34,73 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>POST files/owner</c> naming an AI project: only an active DocSpace admin or Room admin becomes its owner, and
-/// only the owner hands it over; a DocSpace admin who is not in the project is refused it like any outsider. The
-/// previous owner stays in the project as Content creator, the only role a project offers.
+/// <c>POST files/owner</c> naming an AI agent: only an active DocSpace admin or Room admin becomes its owner, and
+/// only the owner hands it over; a DocSpace admin who is not in the agent is refused it like any outsider. The
+/// previous owner stays in the agent as Content creator, the only role an agent offers.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
 public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fixture)
 {
-    private Task<FileEntryBaseArrayWrapper> ChangeOwnerAsync(int projectId, Guid newOwnerId) =>
+    private Task<FileEntryBaseArrayWrapper> ChangeOwnerAsync(int agentId, Guid newOwnerId) =>
         SharingApi.ChangeFileOwnerAsync(
-            new ChangeOwnerRequestDto(folderIds: [new BatchRequestDtoAllOfFileIds(projectId)], userId: newOwnerId),
+            new ChangeOwnerRequestDto(folderIds: [new BatchRequestDtoAllOfFileIds(agentId)], userId: newOwnerId),
             TestContext.Current.CancellationToken);
 
     /// <summary>
     /// <c>FileStorageService.ChangeOwnerAsync</c> gave the previous owner <c>RoomManager</c>, a role
-    /// <c>AvailableRoomAccesses</c> no longer offered for an AI project after c17aaf7877, so the handover answered 403
-    /// "The role is not available for this user type". It now gives the previous owner of a project
+    /// <c>AvailableRoomAccesses</c> no longer offered for an AI agent after c17aaf7877, so the handover answered 403
+    /// "The role is not available for this user type". It now gives the previous owner of an agent
     /// <c>ContentCreator</c>.
     /// </summary>
     [Fact]
     [Trait("Bug", "85475")]
-    public async Task ChangeOwner_OwnerHandsTheProjectToARoomAdmin_TheNewOwnerManagesItAndTheModelStays()
+    public async Task ChangeOwner_OwnerHandsTheAgentToARoomAdmin_TheNewOwnerManagesItAndTheModelStays()
     {
         // Arrange
         var (_, chat) = await NewChatModelAsync();
         var (_, other) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(chat);
+        var agentId = await CreateAgentOnAsync(chat);
         var admin = await NewMemberAsync(EmployeeType.RoomAdmin);
 
         await ActAsync(admin);
-        (await ModelWriteStatusAsync(projectId, other)).Should().Be(403, "the premise: before the handover the Room admin is an outsider");
+        (await ModelWriteStatusAsync(agentId, other)).Should().Be(403, "the premise: before the handover the Room admin is an outsider");
         await ActAsync(Owner);
 
         // Act
-        var changed = await StatusOfAsync(async () => await ChangeOwnerAsync(projectId, admin.Id));
+        var changed = await StatusOfAsync(async () => await ChangeOwnerAsync(agentId, admin.Id));
 
         // Assert
         changed.Should().Be(200);
-        (await RoomInfoAsOwnerAsync(projectId)).CreatedBy.Id.Should().Be(admin.Id);
-        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(projectId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        (await RoomInfoAsOwnerAsync(agentId)).CreatedBy.Id.Should().Be(admin.Id);
+        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(agentId, cancellationToken: TestContext.Current.CancellationToken)).Response;
         shares.Should().ContainSingle(share => share.SharedToUser != null && share.SharedToUser.Id == Owner.Id)
-            .Which.Access.Should().Be(FileShare.ContentCreator, "a project offers no Room manager, so the former owner stays as Content creator");
+            .Which.Access.Should().Be(FileShare.ContentCreator, "an agent offers no Room manager, so the former owner stays as Content creator");
 
         await ActAsync(admin);
-        (await ProjectModelAsync(projectId, admin)).Should().Be(chat.Id, "changing the owner leaves the model as it was");
-        (await ListedAgentIdsAsync()).Should().Contain(projectId);
-        (await ModelWriteStatusAsync(projectId, other)).Should().Be(200, "the new owner manages the project");
+        (await AgentModelAsync(agentId, admin)).Should().Be(chat.Id, "changing the owner leaves the model as it was");
+        (await ListedAgentIdsAsync()).Should().Contain(agentId);
+        (await ModelWriteStatusAsync(agentId, other)).Should().Be(200, "the new owner manages the agent");
     }
 
     [Fact]
-    public async Task ChangeOwner_DocSpaceAdminOutsideARoomAdminsProject_Returns403AndTheOwnerStays()
+    public async Task ChangeOwner_DocSpaceAdminOutsideARoomAdminsAgent_Returns403AndTheOwnerStays()
     {
         // Arrange
-        await CreateProjectAsync();
+        await CreateAgentAsync();
         var docSpaceAdmin = await NewMemberAsync(EmployeeType.DocSpaceAdmin);
         var roomAdmin = await NewMemberAsync(EmployeeType.RoomAdmin);
         await ActAsync(roomAdmin);
-        var projectId = await AgentsTests.AiProjects.CreateAsync(RoomsApi);
+        var agentId = await AgentsTests.AiAgents.CreateAsync(RoomsApi);
 
         // Act
         await ActAsync(docSpaceAdmin);
-        var changed = await StatusOfAsync(async () => await ChangeOwnerAsync(projectId, docSpaceAdmin.Id));
+        var changed = await StatusOfAsync(async () => await ChangeOwnerAsync(agentId, docSpaceAdmin.Id));
 
         // Assert
         changed.Should().Be(403);
         await ActAsync(roomAdmin);
-        (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response.CreatedBy.Id.Should().Be(roomAdmin.Id);
+        (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response.CreatedBy.Id.Should().Be(roomAdmin.Id);
     }
 
     [Theory]
@@ -109,33 +109,33 @@ public class AgentOwnerChangeTests(AspireAppFixture fixture) : AgentTestBase(fix
     public async Task ChangeOwner_ToAUserOrAGuest_Returns403AndTheOwnerStays(EmployeeType type)
     {
         // Arrange
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var candidate = await NewMemberAsync(type);
         await ActAsync(Owner);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ChangeOwnerAsync(projectId, candidate.Id));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ChangeOwnerAsync(agentId, candidate.Id));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent!.ToString().Should().Contain("You cannot select this user");
-        (await RoomInfoAsOwnerAsync(projectId)).CreatedBy.Id.Should().Be(Owner.Id);
+        (await RoomInfoAsOwnerAsync(agentId)).CreatedBy.Id.Should().Be(Owner.Id);
     }
 
     [Fact]
     public async Task ChangeOwner_ByAMember_Returns403AndTheOwnerStays()
     {
         // Arrange
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var admin = await NewMemberAsync(EmployeeType.RoomAdmin);
-        var member = await InviteToProjectAsync(projectId, EmployeeType.User);
+        var member = await InviteToAgentAsync(agentId, EmployeeType.User);
         await ActAsync(member);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ChangeOwnerAsync(projectId, admin.Id));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ChangeOwnerAsync(agentId, admin.Id));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
-        (await RoomInfoAsOwnerAsync(projectId)).CreatedBy.Id.Should().Be(Owner.Id);
+        (await RoomInfoAsOwnerAsync(agentId)).CreatedBy.Id.Should().Be(Owner.Id);
     }
 }

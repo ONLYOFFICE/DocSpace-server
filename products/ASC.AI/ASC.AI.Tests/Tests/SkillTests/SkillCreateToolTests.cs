@@ -35,7 +35,7 @@ namespace ASC.AI.Tests.Tests.SkillTests;
 
 /// <summary>
 /// The <c>create_skill</c> tool of the chat against the real engine and the real Files service: a round whose folder
-/// is an Instructions room offers the tool to the model, a call pauses for the user under the default permission mode,
+/// is a skill set offers the tool to the model, a call pauses for the user under the default permission mode,
 /// and the approved call leaves the skill in the room as a file the Files service accepted as a skill.
 /// </summary>
 [Trait("Category", "Chat")]
@@ -67,9 +67,9 @@ public class SkillCreateToolTests(AspireAppFixture fixture) : McpTests.McpTestBa
     }
 
     [Fact]
-    public async Task CreateSkill_InAnInstructionsRoom_IsOfferedPausesForTheUserAndSavesTheSkillOnceApproved()
+    public async Task CreateSkill_InASkillSet_IsOfferedPausesForTheUserAndSavesTheSkillOnceApproved()
     {
-        var chat = await StartChatInAsync(RoomType.InstructionsRoom);
+        var chat = await StartChatInAsync(RoomType.SkillSet);
         ScriptToolOnOffer(chat.Provider, CreateSkillTool, SkillArguments, "Saved.");
 
         var round = await SendAsync(chat, "Save what we agreed on as a skill.");
@@ -104,7 +104,7 @@ public class SkillCreateToolTests(AspireAppFixture fixture) : McpTests.McpTestBa
     [Fact]
     public async Task CreateSkill_ForARoomMemberWhoMayNotCreateFiles_IsNotOffered()
     {
-        var chat = await StartChatInAsync(RoomType.InstructionsRoom);
+        var chat = await StartChatInAsync(RoomType.SkillSet);
         var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
         await ShareRoomAsync(chat.RoomId, member, FileShare.Read);
         await ActAsAsync(member);

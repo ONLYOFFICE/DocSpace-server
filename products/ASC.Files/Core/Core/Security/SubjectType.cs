@@ -82,8 +82,8 @@ public enum SubjectType
     [Description("Primary external link")]
     PrimaryExternalLink = 4,
 
-    [Description("Read access to a room linked to an AI project the user is a member of")]
-    AiProject = 5
+    [Description("Read access to a room linked to an AI agent the user is a member of")]
+    AiAgent = 5
 }
 /// <summary>
 /// The kinds of link a share key may name: the primary external link and an additional one. The places that create

@@ -167,7 +167,7 @@ public class WebhookEntryPayloadTests(
         // Act
         await _filesClient.Authenticate(Owner);
         var agent = (await _roomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto(title: title, roomType: RoomType.AiRoom), TestContext.Current.CancellationToken)).Response;
+            new CreateRoomRequestDto(title: title, roomType: RoomType.LegacyAiRoom), TestContext.Current.CancellationToken)).Response;
 
         // Assert
         var payload = await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "agent.created", p => p.Title == title);
@@ -176,7 +176,7 @@ public class WebhookEntryPayloadTests(
         var p = payload!.Model;
 
         p.Id.GetInt().Should().Be(agent.Id);
-        p.RoomType.Should().Be((int)RoomType.AiRoom);
+        p.RoomType.Should().Be((int)RoomType.LegacyAiRoom);
         p.Type.Should().Be(FolderTypeAiRoom);
         p.CreatedBy.Id.Should().Be(Owner.Id);
         payload.Json.TryGetProperty("chatSettings", out _).Should().BeFalse("the chat settings are left to the REST API");

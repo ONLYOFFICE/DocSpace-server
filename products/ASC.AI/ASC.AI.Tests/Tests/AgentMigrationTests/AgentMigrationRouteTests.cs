@@ -39,7 +39,7 @@ namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 public class AgentMigrationRouteTests(AspireAppFixture fixture) : AgentMigrationTestBase(fixture)
 {
     [Fact]
-    public async Task Migrate_PortalWithoutAgents_ReturnsZeros()
+    public async Task Migrate_PortalWithoutLegacyAgents_ReturnsZeros()
     {
         var result = await MigrateAgentsAsync();
 
@@ -70,17 +70,17 @@ public class AgentMigrationRouteTests(AspireAppFixture fixture) : AgentMigration
     }
 
     [Fact]
-    public async Task Migrate_OwnerWithTwoAgents_ReturnsMigratedTwo()
+    public async Task Migrate_OwnerWithTwoLegacyAgents_ReturnsMigratedTwo()
     {
-        await CreateAgentAsync(NewTitle("First agent"));
-        await CreateAgentAsync(NewTitle("Second agent"));
+        await CreateLegacyAgentAsync(NewTitle("First agent"));
+        await CreateLegacyAgentAsync(NewTitle("Second agent"));
         await _aiClient.Authenticate(Owner);
 
         var result = await MigrateAgentsAsync();
 
         result.Migrated.Should().Be(2);
         result.Failed.Should().Be(0);
-        (await AgentsInAnySectionAsync()).Should().BeEmpty();
+        (await LegacyAgentsInAnySectionAsync()).Should().BeEmpty();
     }
 
     [Theory]
@@ -88,14 +88,14 @@ public class AgentMigrationRouteTests(AspireAppFixture fixture) : AgentMigration
     [InlineData(EmployeeType.User)]
     public async Task Migrate_MemberBelowDocSpaceAdmin_Returns403AndConvertsNothing(EmployeeType employeeType)
     {
-        var agent = await CreateAgentAsync(NewTitle("Agent"));
+        var legacyAgent = await CreateLegacyAgentAsync(NewTitle("Agent"));
         var member = await InviteContact(employeeType, TestContext.Current.CancellationToken);
         await _aiClient.Authenticate(member);
 
         using var response = await PostAgentsMigrationAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await RoomInfoAsync(agent.Id)).RoomType.Should().Be(RoomType.AiRoom, "a refused call converts no agent");
+        (await RoomInfoAsync(legacyAgent.Id)).RoomType.Should().Be(RoomType.LegacyAiRoom, "a refused call converts no agent");
     }
 
     [Fact]
@@ -109,9 +109,9 @@ public class AgentMigrationRouteTests(AspireAppFixture fixture) : AgentMigration
     }
 
     [Fact]
-    public async Task Migrate_AiSwitchedOff_ConvertsTheAgentsAllTheSame()
+    public async Task Migrate_AiSwitchedOff_ConvertsTheLegacyAgentsAllTheSame()
     {
-        var agent = await CreateAgentAsync(NewTitle("Agent"));
+        var legacyAgent = await CreateLegacyAgentAsync(NewTitle("Agent"));
         await SwitchPortalAiOffAsync();
         await _aiClient.Authenticate(Owner);
 
@@ -122,6 +122,6 @@ public class AgentMigrationRouteTests(AspireAppFixture fixture) : AgentMigration
 
         // the AI sections cannot be listed while the switch is off, so it is turned on again for the check
         await SetPortalAiAccessAsync(true);
-        (await AgentsInAnySectionAsync()).Select(room => room.Id).Should().NotContain(agent.Id);
+        (await LegacyAgentsInAnySectionAsync()).Select(room => room.Id).Should().NotContain(legacyAgent.Id);
     }
 }

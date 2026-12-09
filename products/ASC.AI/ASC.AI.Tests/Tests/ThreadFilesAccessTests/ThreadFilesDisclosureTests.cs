@@ -39,30 +39,30 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
 {
     public enum Viewer
     {
-        ProjectMember,
-        ProjectOwner
+        AgentMember,
+        AgentOwner
     }
 
     [Theory]
-    [InlineData(Viewer.ProjectMember, false)]
-    [InlineData(Viewer.ProjectOwner, true)]
-    public async Task GetRoomInfo_OfAProject_ShowsTheUsedSpaceToWhoManagesIt(Viewer viewer, bool sees)
+    [InlineData(Viewer.AgentMember, false)]
+    [InlineData(Viewer.AgentOwner, true)]
+    public async Task GetRoomInfo_OfAnAgent_ShowsTheUsedSpaceToWhoManagesIt(Viewer viewer, bool sees)
     {
-        var projectId = await CreateProjectAsync();
-        var uploader = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var uploader = await InviteMemberAsync(agentId);
 
         await FilesHttpClient.Authenticate(uploader);
-        await UploadAsync(projectId, "notes.txt");
+        await UploadAsync(agentId, "notes.txt");
         await FilesHttpClient.Authenticate(Owner);
-        (await UsedSpaceAsync(projectId)).Should().BePositive();
+        (await UsedSpaceAsync(agentId)).Should().BePositive();
 
         await FilesHttpClient.Authenticate(viewer switch
         {
-            Viewer.ProjectMember => await InviteMemberAsync(projectId),
-            Viewer.ProjectOwner => Owner,
+            Viewer.AgentMember => await InviteMemberAsync(agentId),
+            Viewer.AgentOwner => Owner,
             _ => throw new ArgumentOutOfRangeException(nameof(viewer))
         });
-        var room = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
+        var room = (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response;
         await FilesHttpClient.Authenticate(Owner);
 
         if (sees)
@@ -76,11 +76,11 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
     }
 
     [Fact]
-    public async Task ListAiHubRoot_SortedByUsedSpace_OrdersProjectsByTitle()
+    public async Task ListAiChatRoot_SortedByUsedSpace_OrdersAgentsByTitle()
     {
         await FilesHttpClient.Authenticate(Owner);
-        var empty = await CreateAiProjectAsync($"aaa-{Guid.NewGuid():N}");
-        var filled = await CreateAiProjectAsync($"zzz-{Guid.NewGuid():N}");
+        var empty = await CreateAiAgentAsync($"aaa-{Guid.NewGuid():N}");
+        var filled = await CreateAiAgentAsync($"zzz-{Guid.NewGuid():N}");
         var member = await InviteMemberAsync(filled);
         await RoomsApi.SetRoomSecurityAsync(
             empty,
@@ -91,11 +91,11 @@ public class ThreadFilesDisclosureTests(AspireAppFixture fixture) : ThreadFilesA
         (await UsedSpaceAsync(filled)).Should().BeGreaterThan(await UsedSpaceAsync(empty));
 
         await FilesHttpClient.Authenticate(member);
-        var aiHubRootId = (await RoomsApi.GetRoomsFolderAsync(
+        var aiChatRootId = (await RoomsApi.GetRoomsFolderAsync(
             searchArea: SearchArea.AiHub,
             cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
         var content = (await FoldersApi.GetFolderByFolderIdAsync(
-            aiHubRootId,
+            aiChatRootId,
             sortBy: "UsedSpace",
             sortOrder: SortOrder.Descending,
             cancellationToken: TestContext.Current.CancellationToken)).Response;

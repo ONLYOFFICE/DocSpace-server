@@ -51,7 +51,7 @@ import {
 import { asString, parseInteger, isObject, getString } from "../narrow.js";
 import { assertEntityAccessible, primeSourceMeta } from "../storage/docspaceFilesApi.js";
 import { getSourceMeta, markForwardHeadersToProvider } from "../requestContext.js";
-import { readAiProjectChatContext } from "../storage/aiProjectChatContext.js";
+import { readAiAgentChatContext } from "../storage/aiAgentChatContext.js";
 import { readStoredProfile, resolveStoredProfile } from "./storedProfile.js";
 import { clientFault } from "../httpErrors.js";
 import { assertAiAccess } from "./aiAccess.js";
@@ -143,34 +143,34 @@ interface CreateBody {
 //  1. If an `entityId` is supplied it must reference a folder the caller can
 //     access — a missing folder surfaces as 404, a no-access response as 403
 //     (see `assertEntityAccessible`). The client sends one only inside an AI
-//     project (the project id), and the thread then belongs to that project;
+//     agent (the agent id), and the thread then belongs to that agent;
 //     any other accessible folder is allowed BY DESIGN (Bug 82719 reopen
-//     decision): outside a project threads are one list per user, so
+//     decision): outside an agent threads are one list per user, so
 //     `HttpThreadsStorage` binds the thread to no folder instead of rejecting
 //     the id. An absent entityId is the ordinary case.
 //  2. A live profile must be resolvable — an explicit `profileId` that exists,
 //     or the `Chat` assignment for the scope — otherwise there is no model to
 //     run the thread against, so reject with 404.
-// Answers the profile id the thread must be stored with: inside an AI project
-// it is the project's model, whatever the caller sent (Bug 82915 — a foreign
-// profileId is ignored, as the round would be pinned to the project model
+// Answers the profile id the thread must be stored with: inside an AI agent
+// it is the agent's model, whatever the caller sent (Bug 82915 — a foreign
+// profileId is ignored, as the round would be pinned to the agent model
 // anyway); `undefined` elsewhere, where the caller's profile stands.
 export async function assertThreadCreatable(
   entityId: string | undefined,
   profileId: string | undefined,
 ): Promise<string | undefined> {
   await assertEntityAccessible(entityId);
-  // Inside an AI project only its owner, Project managers and Members may
-  // chat; the project's model is what the round will use.
-  const project = await readAiProjectChatContext(entityId);
-  if (project) {
-    if (!project.canChat) {
-      throw clientFault(403, "You cannot chat in this AI project");
+  // Inside an AI agent only its owner, Agent managers and Members may
+  // chat; the agent's model is what the round will use.
+  const agent = await readAiAgentChatContext(entityId);
+  if (agent) {
+    if (!agent.canChat) {
+      throw clientFault(403, "You cannot chat in this AI agent");
     }
-    if (project.profileAvailable && project.effectiveProfileId) {
-      return project.effectiveProfileId;
+    if (agent.profileAvailable && agent.effectiveProfileId) {
+      return agent.effectiveProfileId;
     }
-    throw clientFault(409, "The model of this AI project is not available");
+    throw clientFault(409, "The model of this AI agent is not available");
   }
   // A malformed profileId makes the C# lookup fail with 400; treat that the
   // same as "no such profile" and fall through to the scope-assignment
@@ -240,7 +240,7 @@ export const threadsController = {
     // object directly, so a missing/non-object profile means there is no model
     // to run the thread against → 404 (this also avoids the engine TypeError
     // that previously collapsed to a 500). A supplied entityId must be
-    // reachable; the thread belongs to it only when it is an AI project and
+    // reachable; the thread belongs to it only when it is an AI agent and
     // is global otherwise (see `assertThreadCreatable` for the Bug 82719
     // design decision).
     const body = req.body;
@@ -282,7 +282,7 @@ export const threadsController = {
     let profile = await resolveStoredProfile(body.profile);
     let profileId = getString(body, "profileId");
     // Without a threadId this creates a thread, so it is gated as
-    // threads/create is: inside an AI project only those who may chat in it
+    // threads/create is: inside an AI agent only those who may chat in it
     // get one, only while its model is available, and on that model (the
     // title included), whatever profile was sent (Bug 82915). Opening a
     // thread that exists is left to the storage, which answers the caller's

@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>Η εφαρμογή απενεργοποιήθηκε: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Σύνολα δεξιοτήτων και βάσεις γνώσης συνδέθηκαν με τον AI πράκτορα {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Σύνολα δεξιοτήτων και βάσεις γνώσης αποσυνδέθηκαν από τον AI πράκτορα {0}: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>Το μοντέλο AI του AI πράκτορα {0} άλλαξε σε {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

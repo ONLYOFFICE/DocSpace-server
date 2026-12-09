@@ -30,13 +30,13 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The files of one conversation. A conversation of an AI project (its
+// The files of one conversation. A conversation of an AI agent (its
 // `entityId`) keeps the files its replies produce in a folder of its own
-// inside the project, served by the AI service:
+// inside the agent, served by the AI service:
 // `POST internal/ai/threads/{id}/artifacts` stores one, and the Files service
 // lists them (`GET api/2.0/files/rooms/{id}/threads/{threadId}/artifacts`).
 // The files the user attached have a folder beside it, filled by the Files
-// service when they are bound to a message (see projectAttachments.ts) and
+// service when they are bound to a message (see agentAttachments.ts) and
 // listed by `GET api/2.0/files/rooms/{id}/threads/{threadId}/attachments`.
 
 import { aiService, AiServiceHttpError } from "./httpClient.js";
@@ -53,8 +53,8 @@ export interface ThreadArtifact {
 /**
  * Stores a file a reply produced among the conversation's artifacts, with
  * the caller's credentials. Answers `undefined` when the conversation takes
- * none - it belongs to no AI project (400), is not the caller's or lies in
- * a project the caller may not use AI in (403), or is gone (404) - so the
+ * none - it belongs to no AI agent (400), is not the caller's or lies in
+ * an agent the caller may not use AI in (403), or is gone (404) - so the
  * caller can keep the file where it kept it before. Other failures throw.
  */
 export async function uploadThreadArtifact(

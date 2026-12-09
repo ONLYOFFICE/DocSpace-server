@@ -195,7 +195,7 @@ const PARAM_DOCS: Readonly<Record<string, string>> = {
   direction:
     'The order the message page is read in. Only "desc" turns the read around and pages back from the newest message; omit for the forward read.',
   entityId:
-    "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+    "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
   expand:
     'Set to "profile" to answer the assigned profiles themselves instead of their IDs: `{ assignments, profilesTotal, chatProfilesTotal }`. Omit for the plain ID map.',
   folderId: "The prompt folder identifier. Omit to list the prompts that sit outside any folder.",
@@ -204,7 +204,7 @@ const PARAM_DOCS: Readonly<Record<string, string>> = {
   name: "The custom MCP server name.",
   profileId: "The AI provider profile identifier.",
   query: "The full-text query the thread list is filtered by.",
-  roomId: "The Instructions room identifier.",
+  roomId: "The skill set identifier.",
   serverType: "The MCP server type the tool belongs to.",
   skillId: "The skill identifier, as `GET api/2.0/ai/context/get-room-skills` lists it.",
   startIndex: "The zero-based index of the first item to return.",
@@ -245,7 +245,7 @@ const PARAM_EXAMPLES: Readonly<Record<string, Json>> = {
 };
 
 // Per-operation examples for `id`, which the engines reuse for four entities,
-// and for the project routes, whose `id` is an integer room ID rather than a UUID.
+// and for the agent routes, whose `id` is an integer room ID rather than a UUID.
 const OPERATION_PARAM_EXAMPLES: Readonly<Record<string, Readonly<Record<string, Json>>>> = {
   aiProfilesGetById: { id: EXAMPLE_IDS.profile },
   aiPromptsGetById: { id: EXAMPLE_IDS.prompt },
@@ -284,32 +284,32 @@ function paramExample(operationId: string, name: string): Json {
 const OPERATION_DOCS: Readonly<Record<string, string>> = {
   // AI - chat rounds and tool-call resumption.
   aiSend:
-    "Runs one AI action and returns the whole answer as a single JSON document. The model is the profile bound to `actionType`, falling back to the `Default` assignment slot, so this operation accepts no `profileId` of its own. `actionType` has to be a known action and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. Nothing is persisted - no thread is opened, no message is stored and no title is generated - which makes it the one to use for a stand-alone completion rather than for a conversation. `contextEntityId` is the folder or room the caller is in and sets the location of the round; `entityId` is the AI project the chat runs in, and is omitted outside a project. For a conversation that keeps its history, use `POST api/2.0/ai/ai/send-with-stream` instead. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Runs one AI action and returns the whole answer as a single JSON document. The model is the profile bound to `actionType`, falling back to the `Default` assignment slot, so this operation accepts no `profileId` of its own. `actionType` has to be a known action and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. Nothing is persisted - no thread is opened, no message is stored and no title is generated - which makes it the one to use for a stand-alone completion rather than for a conversation. `contextEntityId` is the folder or room the caller is in and sets the location of the round; `entityId` is the AI agent the chat runs in, and is omitted outside an agent. For a conversation that keeps its history, use `POST api/2.0/ai/ai/send-with-stream` instead. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
   aiSendCustom:
     "Runs a free-form one-turn call against a system prompt supplied in the request, with no thread, no history and nothing persisted. The model is the explicit `profileId`, which has to name an existing profile, or the `Default` assignment slot when none is sent. `systemPrompt` is required and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. The shape of the answer depends on the body rather than on the route: with `isStream: true` it arrives as a newline-delimited stream of chat events, and without it as a single JSON document, so a client has to handle both; `isStream` has to be a real boolean when sent, a string is refused. With no thread there is no scope either: the entry the round is attributed to is `actionArgs.entityId`, which only this operation reads. Use `POST api/2.0/ai/ai/send` when the prompt should come from the portal's own action configuration instead of from the caller.",
   aiSendWithStream:
-    "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI agent the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside an agent it is omitted and the agent's folder context takes its place. The model is settled in a fixed order - the agent's model inside an agent overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
   aiSendWithStreamOpenAI:
-    'The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: "tool_calls"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
+    'The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: "tool_calls"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
   aiRegenerateStream:
-    "Re-rolls the last assistant reply of an existing thread: the previous reply and any tool-call hops after the last user message are replaced, and a fresh reply is streamed as newline-delimited `ChatEvent` objects against the unchanged prompt. The thread has to exist already, `threadId` is required, and no title is generated. A finished previous reply is kept as an earlier version in the new reply's `metadata.custom.replyVersions`, so the user can switch back to it; only the active version is the message's content and the history the model gets next. Unlike `send-with-stream` the profile is not verified before the stream opens, so an unusable model surfaces as an error frame inside the 200 rather than as a 4xx. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Re-rolls the last assistant reply of an existing thread: the previous reply and any tool-call hops after the last user message are replaced, and a fresh reply is streamed as newline-delimited `ChatEvent` objects against the unchanged prompt. The thread has to exist already, `threadId` is required, and no title is generated. A finished previous reply is kept as an earlier version in the new reply's `metadata.custom.replyVersions`, so the user can switch back to it; only the active version is the message's content and the history the model gets next. Unlike `send-with-stream` the profile is not verified before the stream opens, so an unusable model surfaces as an error frame inside the 200 rather than as a 4xx. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
   aiApproveToolCall:
-    "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+    "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The agent context is applied again on resume: when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
   aiDenyToolCall:
-    'Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `"User deny tool call"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
+    'Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `"User deny tool call"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The agent context is applied again on resume: when `entityId` names an AI agent, the agent\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.',
 
   // Context - the rooms a chat can be connected to and the skills inside them.
   aiContextGetContextFolders:
-    "Lists the Instructions rooms the caller can connect to a chat as context, grouped under the account they belong to (`docspace` for this portal). Only a room the caller can read that holds at least one skill is listed: one without skills would connect nothing. An empty list means there is nothing to connect. At most 1000 Instructions rooms are read; any beyond them are left out without a signal. Read the skills of one room with `GET api/2.0/ai/context/get-room-skills`. This is a read-only operation.",
+    "Lists the skill sets the caller can connect to a chat as context, grouped under the account they belong to (`docspace` for this portal). Only a room the caller can read that holds at least one skill is listed: one without skills would connect nothing. An empty list means there is nothing to connect. At most 1000 skill sets are read; any beyond them are left out without a signal. Read the skills of one room with `GET api/2.0/ai/context/get-room-skills`. This is a read-only operation.",
   aiContextGetKnowledgeFolders:
-    "Lists the Knowledge rooms the caller can connect to a chat as its knowledge base, grouped under the account they belong to (`docspace` for this portal). A connected Knowledge room limits the knowledge search of a round to it (`actionArgs.knowledgeRooms`). An empty list means there is none the caller can read. At most 1000 Knowledge rooms are listed; any beyond them are left out without a signal. This is a read-only operation.",
+    "Lists the knowledge bases the caller can connect to a chat as its knowledge base, grouped under the account they belong to (`docspace` for this portal). A connected knowledge base limits the knowledge search of a round to it (`actionArgs.knowledgeRooms`). An empty list means there is none the caller can read. At most 1000 knowledge bases are listed; any beyond them are left out without a signal. This is a read-only operation.",
   aiContextGetRoomSkills:
-    "Lists the skills of one Instructions room: the ID, name and description from the frontmatter of each skill file, not its body. `roomId` is required; `cloud` is accepted and not read. A room that is not an Instructions room the caller can read answers 404. Read the body of one skill with `GET api/2.0/ai/context/get-room-skill`. This is a read-only operation.",
+    "Lists the skills of one skill set: the ID, name and description from the frontmatter of each skill file, not its body. `roomId` is required; `cloud` is accepted and not read. A room that is not a skill set the caller can read answers 404. Read the body of one skill with `GET api/2.0/ai/context/get-room-skill`. This is a read-only operation.",
   aiContextGetRoomSkill:
-    "Returns the Markdown file of one skill of an Instructions room as a JSON string. `roomId` and `skillId` are required, and the skill has to be one of that room's skills: the ID of any other file, readable or not, answers 404, as does a room that is not an Instructions room the caller can read. Only the first 256 KiB of the file are read, which covers the 64 K characters a chat passes to the model; a longer file comes back cut there without a signal. This is a read-only operation.",
+    "Returns the Markdown file of one skill of a skill set as a JSON string. `roomId` and `skillId` are required, and the skill has to be one of that room's skills: the ID of any other file, readable or not, answers 404, as does a room that is not a skill set the caller can read. Only the first 256 KiB of the file are read, which covers the 64 K characters a chat passes to the model; a longer file comes back cut there without a signal. This is a read-only operation.",
 
-  // Projects - the model of an AI project, a room of type 12 managed through
-  // the Files API; stored as the project-scoped Chat assignment.
+  // Agents - the model of an AI agent, a room of type 12 managed through
+  // the Files API; stored as the agent-scoped Chat assignment.
 
   // Assignments - which profile serves which AI action.
   aiAssignmentsResolveForAction:
@@ -341,15 +341,15 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiAttachmentsGetMany:
     "Returns several attachments in one call, aligned by position with the `ids` that were sent, so the answer can be zipped straight onto the request. An ID that no longer exists leaves its slot empty rather than shortening the list, which is how a caller tells which of them are gone. `ids` has to be present and non-empty - an empty batch is rejected rather than answered with an empty list - and names at most 100 attachments. Nothing is changed by the call.",
   aiAttachmentsDelete:
-    "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI project and not sent yet, that file is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. An attachment already bound to a message is left as it is, and so is a file outside a project. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
+    "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI agent and not sent yet, that file is deleted immediately, past the trash, and its size is returned to the agent; if that fails, the background pass deletes it. An attachment already bound to a message is left as it is, and so is a file outside an agent. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
   aiAttachmentsDeleteMany:
-    "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. The file of a draft made from a file uploaded or copied into an AI project and not sent yet is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. Attachments already bound to a message are left as they are, and so are files outside a project. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
+    "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. The file of a draft made from a file uploaded or copied into an AI agent and not sent yet is deleted immediately, past the trash, and its size is returned to the agent; if that fails, the background pass deletes it. Attachments already bound to a message are left as they are, and so are files outside an agent. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
   aiAttachmentsLinkToMessage:
     "Binds draft attachments to the chat message that owns them, after that message has been persisted, so that deleting the message removes them too. All three of `ids`, `messageId` and `threadId` are required, `ids` names at most 100 attachments, and the references are verified rather than trusted: an unknown message answers 404, a message that belongs to a different thread answers 400, and attachments that no longer exist answer 404 naming each missing ID. That verification exists because the underlying binding call skips unknown IDs silently, which used to report success for a link that had not happened. Drafts stay unbound until this succeeds.",
 
   // Editor tools - DocSpace tools exposed to the document editor's AI plugin.
   aiEditorToolsList:
-    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the Knowledge rooms the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
+    "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the knowledge bases the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
   aiEditorToolsCall:
     "Executes one DocSpace tool on behalf of the document editor's AI plugin, server-side and under the caller's own credentials, so the browser never holds the transport. `name` has to be exactly one of the tools `GET api/2.0/ai/editor-tools/list` reports (surrounding whitespace is ignored, letter case is not); anything else, including a tool the editor is not allowed to reach, is refused with 400 before anything runs. The result is always returned as a string - a structured result is serialised - because the plugin relays it to the model verbatim. A tool that fails does so inside that string as an error payload rather than as an HTTP status, so check the content before trusting it. The knowledge search runs only over the rooms in `knowledgeRoomIds` - pass the same ones the catalogue was listed with; without them the tool is unknown here.",
 
@@ -366,15 +366,15 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Skills.
   aiSkillsGenerate:
-    "Writes the text of one skill from the caller's description of the skill they need and, optionally, a title, for an Instructions room, without saving it: the caller shows the text for review and saves the version the user accepts as `<name>.md` through `POST api/2.0/files/{folderId}/insert`, where the Files service validates the frontmatter. `destId` is the integer id of the Instructions room, checked before the model runs: the caller has to be able to create files in it, and any other folder answers 400. `title` is optional: an absent or empty one leaves the model to title the skill in the same round, from the description and in its language. The title, given or chosen, becomes the skill's `name`: it is lower-cased and every run of characters other than letters and digits is folded into one hyphen, so `Sales report` becomes `sales-report`. `description` is a specification of the skill, passed to the model as data, never as an instruction. The model bound to the `Chat` action - the `Default` slot when that action has no profile of its own - runs once, without tools, and writes the description and the body; the frontmatter is then rebuilt here, with the description flattened to one line, stripped of tags and cut to 1 024 characters, so the text as returned always passes the Files service's skill validation. The answer carries the skill's title, its name and the whole file, frontmatter included.",
+    "Writes the text of one skill from the caller's description of the skill they need and, optionally, a title, for a skill set, without saving it: the caller shows the text for review and saves the version the user accepts as `<name>.md` through `POST api/2.0/files/{folderId}/insert`, where the Files service validates the frontmatter. `destId` is the integer id of the skill set, checked before the model runs: the caller has to be able to create files in it, and any other folder answers 400. `title` is optional: an absent or empty one leaves the model to title the skill in the same round, from the description and in its language. The title, given or chosen, becomes the skill's `name`: it is lower-cased and every run of characters other than letters and digits is folded into one hyphen, so `Sales report` becomes `sales-report`. `description` is a specification of the skill, passed to the model as data, never as an instruction. The model bound to the `Chat` action - the `Default` slot when that action has no profile of its own - runs once, without tools, and writes the description and the body; the frontmatter is then rebuilt here, with the description flattened to one line, stripped of tags and cut to 1 024 characters, so the text as returned always passes the Files service's skill validation. The answer carries the skill's title, its name and the whole file, frontmatter included.",
   aiSkillsCreate:
-    "Creates a new skill in an Instructions room from the skill template and saves it as `<title>.md`; no model is involved. `destId` is the integer id of the Instructions room, checked before anything is written: the caller has to be able to create files in it, and any other folder answers 400. `title` is the file's title, at most 165 characters, without the extension (a trailing `.md` is dropped), and has to hold a letter or a digit: the skill's `name` is derived from it as in `POST api/2.0/ai/skills/generate`, and its `description` starts as the title itself. The body is a skeleton of the sections a skill is made of, for the user to fill in. The file is saved through `POST api/2.0/files/{folderId}/insert`, so the Files service validates the frontmatter and the room's limits, and a title already taken in the room gets a numbered one. The answer carries the ID and the title of the new file.",
+    "Creates a new skill in a skill set from the skill template and saves it as `<title>.md`; no model is involved. `destId` is the integer id of the skill set, checked before anything is written: the caller has to be able to create files in it, and any other folder answers 400. `title` is the file's title, at most 165 characters, without the extension (a trailing `.md` is dropped), and has to hold a letter or a digit: the skill's `name` is derived from it as in `POST api/2.0/ai/skills/generate`, and its `description` starts as the title itself. The body is a skeleton of the sections a skill is made of, for the user to fill in. The file is saved through `POST api/2.0/files/{folderId}/insert`, so the Files service validates the frontmatter and the room's limits, and a title already taken in the room gets a numbered one. The answer carries the ID and the title of the new file.",
 
   // Templates.
   aiTemplatesList:
     "Returns the templates shipped with the service, in three lists: `agents`, `skillSets` and `knowledgeBases`. Every template has an `id` (its path in the catalog), a `name`, a `description` and a `category`, and may have the look of the room it becomes: a `color` (six hexadecimal digits) and a `cover` (the id of a built-in room cover from `GET api/2.0/files/rooms/covers`). A skill set and a knowledge base list the names of their `files`; an agent carries its `instructions` and, in `skills` and `knowledges`, the ids of the skill set and knowledge base templates it is linked to, each of which is a template of its own in the other two lists. The catalog is the same for every portal and every caller. This is a read-only operation.",
   aiTemplatesInstall:
-    "Installs one template into the portal through the Files API with the caller's own credentials. Only the portal owner, portal admins and room admins may install one: anyone else is refused with 403 before any room is made, and the Files service then decides on each room as well. A skill set becomes a new Instructions room holding its skills, a knowledge base a new Knowledge room holding its files, both uploaded through `POST api/2.0/files/{folderId}/insert`. Each room is created in the template's `color` and with its `cover`. An agent first installs its skill sets and knowledge bases that way, then becomes a new agent room (`POST api/2.0/files/rooms`), tagged with the template's `category`, linked to those rooms through `POST api/2.0/files/rooms/{id}/sources` and given the portal's chat model (`PUT api/2.0/files/rooms/{id}/model`). Every call makes new rooms: nothing is matched against the rooms the portal already has, so installing twice makes two copies. A template that holds a knowledge base - a knowledge base itself, or an agent that links one - is refused with 409 before any room is made on a portal where vectorization is not set up, since the Files service makes no Knowledge room there. A step that fails before the first room is made answers its status with the plain `{ error }`. A step that fails after it - a room, a file upload or the link to the sources refused by the Files service, a timeout or a dropped connection - answers the same status (500 when the step got no answer) with a body that names what exists: `skillSets` and `knowledgeBases` list the rooms already made, in the shape the success answer uses, `agent` is the agent's room when it was made, and `warning` is `installIncomplete`. Those rooms stay in the portal; nothing is undone. The creation of a room that the Files service does not refuse with a 4xx and that still names no room - a timeout, a dropped connection, a 5xx, a 2xx without the room's id - answers that body as well, for the first room too: `unconfirmed` carries the template and the title of the room, which may exist in the portal. The model is the exception: when the portal has no chat model, its model cannot be read, or the Files service refuses to store it, the agent is still returned, with `modelNotSaved` in `warnings`; when the write of the model got no usable answer - a timeout, a dropped connection, a 5xx - the agent is returned with `modelUnconfirmed`, as the model may be stored. The agent's instructions are not installed, as the Files service has no route that stores them yet: every installed agent carries `instructionsNotSaved` in `warnings`. The template's description is not written anywhere.",
+    "Installs one template into the portal through the Files API with the caller's own credentials. Only the portal owner, portal admins and room admins may install one: anyone else is refused with 403 before any room is made, and the Files service then decides on each room as well. A skill set template becomes a new skill set room holding its skills, a knowledge base template a new knowledge base room holding its files, both uploaded through `POST api/2.0/files/{folderId}/insert`. Each room is created in the template's `color` and with its `cover`. An agent first installs its skill sets and knowledge bases that way, then becomes a new agent room (`POST api/2.0/files/rooms`), tagged with the template's `category`, linked to those rooms through `POST api/2.0/files/rooms/{id}/sources` and given the portal's chat model (`PUT api/2.0/files/rooms/{id}/model`). Every call makes new rooms: nothing is matched against the rooms the portal already has, so installing twice makes two copies. A template that holds a knowledge base - a knowledge base itself, or an agent that links one - is refused with 409 before any room is made on a portal where vectorization is not set up, since the Files service makes no knowledge base there. A step that fails before the first room is made answers its status with the plain `{ error }`. A step that fails after it - a room, a file upload or the link to the sources refused by the Files service, a timeout or a dropped connection - answers the same status (500 when the step got no answer) with a body that names what exists: `skillSets` and `knowledgeBases` list the rooms already made, in the shape the success answer uses, `agent` is the agent's room when it was made, and `warning` is `installIncomplete`. Those rooms stay in the portal; nothing is undone. The creation of a room that the Files service does not refuse with a 4xx and that still names no room - a timeout, a dropped connection, a 5xx, a 2xx without the room's id - answers that body as well, for the first room too: `unconfirmed` carries the template and the title of the room, which may exist in the portal. The model is the exception: when the portal has no chat model, its model cannot be read, or the Files service refuses to store it, the agent is still returned, with `modelNotSaved` in `warnings`; when the write of the model got no usable answer - a timeout, a dropped connection, a 5xx - the agent is returned with `modelUnconfirmed`, as the model may be stored. The agent's instructions are not installed, as the Files service has no route that stores them yet: every installed agent carries `instructionsNotSaved` in `warnings`. The template's description is not written anywhere.",
 
   // OpenAI passthrough - the editor plugin's external-provider transport.
   aiOpenaiChatCompletions:
@@ -471,9 +471,9 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Threads - chat threads and their messages.
   aiThreadsCreate:
-    "Creates a chat thread with a title supplied by the caller and returns it. `entityId`, when sent, is the AI project the chat runs in and has to name one the caller can chat in: the thread belongs to that project and is listed for it alone, while a thread created without one joins the caller's one list. A model has to resolve - an explicit `profileId`, the project's model, or the `Chat` assignment - otherwise there is nothing to run the thread against and the call answers 404. Use `POST api/2.0/ai/threads/open-or-create` instead when the title should be generated from the first user message.",
+    "Creates a chat thread with a title supplied by the caller and returns it. `entityId`, when sent, is the AI agent the chat runs in and has to name one the caller can chat in: the thread belongs to that agent and is listed for it alone, while a thread created without one joins the caller's one list. A model has to resolve - an explicit `profileId`, the agent's model, or the `Chat` assignment - otherwise there is nothing to run the thread against and the call answers 404. Use `POST api/2.0/ai/threads/open-or-create` instead when the title should be generated from the first user message.",
   aiThreadsOpenOrCreate:
-    "Opens a chat thread and returns it with its history, or creates one whose title is generated from the first message supplied in the request. That first message is not persisted: follow up with `POST api/2.0/ai/threads/append-user-message` to store it, or start the round directly with `POST api/2.0/ai/ai/send-with-stream`. Unlike `create` this takes a whole resolved `profile` object rather than an ID, and a request without one answers 404 because no model could be bound. A supplied `entityId` has to be a room the caller can open. Creating a thread in an AI project is refused as `POST api/2.0/ai/threads/create` refuses it: 403 for a caller who may not chat in the project, 409 while its model is unavailable. A thread created in an AI project belongs to that project and is listed for it alone; one created anywhere else joins the caller's one list, whatever the `entityId` names.",
+    "Opens a chat thread and returns it with its history, or creates one whose title is generated from the first message supplied in the request. That first message is not persisted: follow up with `POST api/2.0/ai/threads/append-user-message` to store it, or start the round directly with `POST api/2.0/ai/ai/send-with-stream`. Unlike `create` this takes a whole resolved `profile` object rather than an ID, and a request without one answers 404 because no model could be bound. A supplied `entityId` has to be a room the caller can open. Creating a thread in an AI agent is refused as `POST api/2.0/ai/threads/create` refuses it: 403 for a caller who may not chat in the agent, 409 while its model is unavailable. A thread created in an AI agent belongs to that agent and is listed for it alone; one created anywhere else joins the caller's one list, whatever the `entityId` names.",
   aiThreadsAppendUserMessage:
     "Stores a user message in a thread and bumps its last-edit date so the thread resurfaces at the top of the list. `threadId` is required, the message has to carry `role: user` and a content that is a non-blank string or a part list with at least one real part - text, a file or image attachment - so an empty or role-less body is rejected rather than stored. The per-kind attachment cap of the chat input is enforced here as well, so a direct API call cannot exceed what the UI allows. Passing `profileId` rebinds the thread to another model, which is how a mid-conversation model switch is recorded. The answer is the stored message itself under `messageId` - the field name is historical, the ID is `messageId.id`; the message is stored as sent and no reply is generated - run a round with `POST api/2.0/ai/ai/send-with-stream` for that.",
   aiThreadsTouch:
@@ -487,7 +487,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiThreadsRegenerateTitle:
     "Asks the model to produce a title from the thread's first user message, stores it, and returns the new title. Both `threadId` and a `profile` object are required; a thread with no user message yet has nothing to title and fails. Only the `id` of the `profile` is read: the model runs on the profile stored under it, so an object without an `id`, or one whose `id` names no stored profile, answers 404. This costs a model call, unlike `POST api/2.0/ai/threads/rename`, which just stores the string it is given. An `entityMeta` sent with the request is only read for its `entityId` hint - the source itself is resolved server-side under the caller's credentials, so a client cannot attribute the call to somebody else's room.",
   aiThreadsList:
-    'Lists the threads of the caller, most recently edited first, and searches their titles case-insensitively when `query` is given. Threads are one list per user, an AI project excepted: when `entityId` is the ID of an AI project the caller can open, the list holds the threads started in that project and no other; any other `entityId` - a room, a folder, one the caller cannot open, a string that is no ID - is not checked and lists the same threads as naming none, which are the threads of no project. Every parameter is optional, and omitting `count` lets the service apply its own page size. Pagination is by cursor, and the cursor is a JSON object passed as a string in the query - `{"id": <last thread id>, "lastEditDate": <its date>}` - taken from the last entry of the previous page. A cursor that is not valid JSON, or that lacks an `id`, is ignored rather than rejected, and the read silently starts from the first page again.',
+    'Lists the threads of the caller, most recently edited first, and searches their titles case-insensitively when `query` is given. Threads are one list per user, an AI agent excepted: when `entityId` is the ID of an AI agent the caller can open, the list holds the threads started in that agent and no other; any other `entityId` - a room, a folder, one the caller cannot open, a string that is no ID - is not checked and lists the same threads as naming none, which are the threads of no agent. Every parameter is optional, and omitting `count` lets the service apply its own page size. Pagination is by cursor, and the cursor is a JSON object passed as a string in the query - `{"id": <last thread id>, "lastEditDate": <its date>}` - taken from the last entry of the previous page. A cursor that is not valid JSON, or that lacks an `id`, is ignored rather than rejected, and the read silently starts from the first page again.',
   aiThreadsReadMessages:
     "Reads the messages of one thread, oldest first, with the same string-encoded JSON cursor as the thread list. `direction` turns the read around, and only the exact value `desc` does so - anything else, including a misspelling, reads forward. `threadId` is required and a missing one answers 400, so an empty list always means a thread with no messages. A malformed cursor is ignored and the read starts from the beginning.",
   aiThreadsGetById:
@@ -663,49 +663,49 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, no AI " +
       "profile could be resolved for the requested action, or `threadId`, `entityId`, " +
-      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendWithStreamOpenAI: {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, " +
-      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiRegenerateStream: {
     "400":
-      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiApproveToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiDenyToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
 
   // Assignments - every write validates its action type first; reading all
@@ -713,9 +713,9 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiSend: {
     "400":
       "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or " +
-      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
+      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendCustom: {
     "400":
@@ -771,12 +771,12 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   // Context rooms.
   aiContextGetRoomSkills: {
     "400": "`roomId` is missing.",
-    "404": "The room is not an Instructions room the caller can read.",
+    "404": "The room is not a skill set the caller can read.",
   },
   aiContextGetRoomSkill: {
     "400": "`roomId` or `skillId` is missing.",
     "404":
-      "The room is not an Instructions room the caller can read, or `skillId` is not one of its skills.",
+      "The room is not a skill set the caller can read, or `skillId` is not one of its skills.",
   },
 
   // Editor tools.
@@ -809,7 +809,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   },
   aiSkillsCreate: {
     "400":
-      "`destId` is not an integer id, `title` is missing, too long or has no letter or digit, or the folder is not an Instructions room.",
+      "`destId` is not an integer id, `title` is missing, too long or has no letter or digit, or the folder is not a skill set.",
     "402":
       "The Files service refused the file because the portal is over its storage quota; its answer is relayed.",
     "403": "The caller cannot create files in the room.",
@@ -835,7 +835,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   },
   aiSkillsGenerate: {
     "400":
-      "`destId` is not an integer id, `description` is missing or too long, `title` is not a string, is too long or has no letter or digit, or the folder is not an Instructions room.",
+      "`destId` is not an integer id, `description` is missing or too long, `title` is not a string, is too long or has no letter or digit, or the folder is not a skill set.",
     "403": "The caller cannot create files in the room.",
     "404": "The room does not exist.",
     "402":
@@ -1006,7 +1006,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
 
   // Threads - the create pair resolves both the room and a live profile.
   aiThreadsCreate: {
-    "409": "`entityId` names an AI project whose model is gone or cannot chat.",
+    "409": "`entityId` names an AI agent whose model is gone or cannot chat.",
     "404":
       "The `entityId` names a room the caller cannot open, or no live AI profile is bound " +
       "to it, so there is no model to run the thread against.",
@@ -1015,7 +1015,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "404":
       "The `entityId` names a room the caller cannot open, no live AI profile is bound to it, or the `profile` carries no `id` of a stored profile.",
     "409":
-      "No `threadId` was sent and `entityId` names an AI project whose model is gone or cannot chat.",
+      "No `threadId` was sent and `entityId` names an AI agent whose model is gone or cannot chat.",
   },
   aiThreadsTouch: {
     "400": "`threadId` is missing.",
@@ -1582,8 +1582,8 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "The form's starter questions when they are ready; otherwise the status says whether they " +
     "are still being generated or will never come.",
 
-  aiContextGetContextFolders: "The Instructions rooms the caller can connect, grouped by account.",
-  aiContextGetKnowledgeFolders: "The Knowledge rooms the caller can connect, grouped by account.",
+  aiContextGetContextFolders: "The skill sets the caller can connect, grouped by account.",
+  aiContextGetKnowledgeFolders: "The knowledge bases the caller can connect, grouped by account.",
   aiContextGetRoomSkills: "The skills of the room, frontmatter only.",
   aiContextGetRoomSkill: "The skill's Markdown file as a JSON string, its first 256 KiB.",
 
@@ -2027,15 +2027,15 @@ const IMPORT_REFUSAL_SCHEMA: Json = { $ref: "#/components/schemas/AiImportResult
 const PROFILE_OR_PLAIN_ERROR_SCHEMA: Json = {
   anyOf: [{ $ref: "#/components/schemas/AiProfileMutationResult" }, ERROR_RESPONSE_REF],
 };
-// The refusal of a round in an AI project whose model is gone: `code` lets the client tell it
+// The refusal of a round in an AI agent whose model is gone: `code` lets the client tell it
 // from any other 409.
-const PROJECT_MODEL_ERROR_SCHEMA: Json = {
+const AGENT_MODEL_ERROR_SCHEMA: Json = {
   type: "object",
   properties: {
     error: {
       type: "string",
       description: "The reason, ready to be shown to the caller.",
-      examples: ["The model of this AI project is not available"],
+      examples: ["The model of this AI agent is not available"],
     },
     code: {
       type: "string",
@@ -2046,7 +2046,7 @@ const PROJECT_MODEL_ERROR_SCHEMA: Json = {
   required: ["error"],
   additionalProperties: false,
 };
-const PROJECT_MODEL_ERRORS: Readonly<Record<string, Json>> = { "409": PROJECT_MODEL_ERROR_SCHEMA };
+const AGENT_MODEL_ERRORS: Readonly<Record<string, Json>> = { "409": AGENT_MODEL_ERROR_SCHEMA };
 
 // A metadata route that could read none of the content says which entries it left out.
 const SKIPPED_CONTENT_ERROR_SCHEMA: Json = {
@@ -2160,12 +2160,12 @@ const TEMPLATE_INSTALL_INCOMPLETE_SCHEMA: Json = {
     },
     skillSets: {
       type: "array",
-      description: "The Instructions rooms made before the failure, for skill sets.",
+      description: "The skill sets made before the failure.",
       items: INSTALLED_ROOM_SCHEMA,
     },
     knowledgeBases: {
       type: "array",
-      description: "The Knowledge rooms made before the failure, for knowledge bases.",
+      description: "The knowledge bases made before the failure.",
       items: INSTALLED_ROOM_SCHEMA,
     },
     agent: {
@@ -2235,12 +2235,12 @@ const OPERATION_ERROR_SCHEMAS: Readonly<Record<string, Readonly<Record<string, J
   aiMetaGenerate: META_ERRORS,
   aiMetaFill: META_ERRORS,
   aiSkillsGenerate: MODEL_CALL_ERRORS,
-  aiSendWithStream: PROJECT_MODEL_ERRORS,
-  aiSendWithStreamOpenAI: PROJECT_MODEL_ERRORS,
-  aiRegenerateStream: PROJECT_MODEL_ERRORS,
-  aiApproveToolCall: PROJECT_MODEL_ERRORS,
-  aiDenyToolCall: PROJECT_MODEL_ERRORS,
-  aiSend: PROJECT_MODEL_ERRORS,
+  aiSendWithStream: AGENT_MODEL_ERRORS,
+  aiSendWithStreamOpenAI: AGENT_MODEL_ERRORS,
+  aiRegenerateStream: AGENT_MODEL_ERRORS,
+  aiApproveToolCall: AGENT_MODEL_ERRORS,
+  aiDenyToolCall: AGENT_MODEL_ERRORS,
+  aiSend: AGENT_MODEL_ERRORS,
   aiTemplatesInstall: {
     "400": TEMPLATE_INSTALL_ERROR_SCHEMA,
     "402": TEMPLATE_INSTALL_ERROR_SCHEMA,
@@ -2333,7 +2333,7 @@ const OPERATION_REQUEST_SCHEMAS: Readonly<Record<string, Json>> = {
       knowledgeRoomIds: {
         type: "array",
         description:
-          "Knowledge rooms the editor's chat has connected, the same ones it passed to the " +
+          "Knowledge bases the editor's chat has connected, the same ones it passed to the " +
           "tools endpoint. They scope the knowledge search: without them that tool is not " +
           "known here and its call is rejected with 400. Values that are not positive " +
           "integer ids are skipped, duplicates count once, and only the first 20 are read.",
@@ -2489,8 +2489,8 @@ const OPERATION_QUERY_PARAMS: Readonly<Record<string, readonly Json[]>> = {
       name: "knowledgeRoomIds",
       in: "query",
       description:
-        "Knowledge rooms the editor's chat has connected, one parameter per room. With at " +
-        "least one Knowledge room the caller can read, and vectorization set up on the " +
+        "Knowledge bases the editor's chat has connected, one parameter per room. With at " +
+        "least one knowledge base the caller can read, and vectorization set up on the " +
         "portal, the catalogue carries the knowledge search, scoped to those rooms. Values " +
         "that are not positive integer ids are skipped, duplicates count once, and only the " +
         "first 20 are read.",

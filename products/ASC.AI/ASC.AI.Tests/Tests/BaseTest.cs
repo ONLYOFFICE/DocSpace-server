@@ -461,18 +461,18 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Creates an AI project as whoever the Files client is signed in as; returns its room id. The Files API refuses
-    /// an AI project on a portal with neither the AI gateway nor a model profile, and the integration-test stack has
+    /// Creates an AI agent as whoever the Files client is signed in as; returns its room id. The Files API refuses
+    /// an AI agent on a portal with neither the AI gateway nor a model profile, and the integration-test stack has
     /// no gateway, so a portal without a profile gets one first. A profile the test made itself is left alone.
     /// </summary>
-    protected async Task<int> CreateAiProjectAsync(string? title = null)
+    protected async Task<int> CreateAiAgentAsync(string? title = null)
     {
         await EnsureAiProfileAsync();
 
-        return await AgentsTests.AiProjects.CreateAsync(RoomsApi, title);
+        return await AgentsTests.AiAgents.CreateAsync(RoomsApi, title);
     }
 
-    // Creating a profile drops the cached "has a profile" answer of the portal on every node, so the project
+    // Creating a profile drops the cached "has a profile" answer of the portal on every node, so the agent
     // created right after sees it.
     private async Task EnsureAiProfileAsync()
     {
@@ -637,7 +637,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     {
         await _clients.FilesHttpClient.Authenticate(Owner);
 
-        var request = new CreateRoomRequestDto(title ?? $"room-{Guid.NewGuid():N}", roomType: RoomType.AiRoom);
+        var request = new CreateRoomRequestDto(title ?? $"room-{Guid.NewGuid():N}", roomType: RoomType.LegacyAiRoom);
         var room = (await _clients.RoomsApi.CreateRoomAsync(request, TestContext.Current.CancellationToken)).Response;
 
         return room.Id;

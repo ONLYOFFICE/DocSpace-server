@@ -152,7 +152,7 @@ that the next call asks. `plugin_agent` asks for approval too, but may be pre-ap
 The chat's own model can run commands in a sandbox (`app/sandbox/`): `sandbox_exec`,
 `sandbox_read_file`, `sandbox_write_file`, and `sandbox_save_file`, which saves a file of the
 sandbox as a new file of the workspace under the user's session: among the artifacts of a
-conversation of an AI project, else into the current folder when the user may create there, else
+conversation of an AI agent, else into the current folder when the user may create there, else
 into My documents; an empty file is not saved. Nothing is delegated to a sub-agent. The tools
 are offered to every caller of the chat when the sandbox is configured, in the shared
 `appsettings.json` under `ai.sandbox` or from the environment:
@@ -269,7 +269,7 @@ along as well. Every server handed over must be reachable from the agent's host,
 refuses a task whose server it cannot connect to: the portal server's `ai.mcp` endpoint and
 `filesUrl` included, so an agent outside the deployment's network needs both named for it. The
 originals are
-never changed: the files the agent produces are saved as new files into the agent room's Result
+never changed: the files the agent produces are saved as new files into the legacy agent room's Result
 Storage, else the current folder, else My documents. While an agent is configured the
 `onlyoffice_generate_*` tools, which only create empty files, are not offered.
 
@@ -277,26 +277,26 @@ While the task runs the agent's steps (its one-line intent before every tool cal
 under the tool card: each becomes an MCP-shaped progress notification of the tool call, which the
 engine streams (`toolProgress`) until the result replaces it; nothing of it is persisted.
 
-### AI projects
+### AI agents
 
-An AI project is a room of type 12 (`FolderType.AiProjectRoom`, 40) under the AI rooms root
-(`FolderType.AiHub`) that links Instructions rooms (type 10) and Knowledge rooms (type 11) as its
-sources and shares them with a team. The client creates, lists, updates and deletes projects
+An AI agent is a room of type 12 (`FolderType.AiAgent`, 40) under the AI Chat root
+(`FolderType.AiChat`) that links skill sets (type 10) and knowledge bases (type 11) as its
+sources and shares them with a team. The client creates, lists, updates and deletes agents
 through the ordinary Files API (`files/rooms`, with `roomType=12` / `searchArea=AiHub&type=12`)
 and manages their sources and skills through `files/rooms/{id}/sources` and
-`files/rooms/{id}/skills` (`AiHubController` in ASC.Files).
+`files/rooms/{id}/skills` (`AiChatController` in ASC.Files).
 
-The project's chat model is in the Files API as well: `GET/PUT files/rooms/{id}/model`
-(`{ profileId }`, readable by every member, set by the owner and Project managers, never
-cleared). This service has no project route of its own.
+The agent's chat model is in the Files API as well: `GET/PUT files/rooms/{id}/model`
+(`{ profileId }`, readable by every member, set by the owner and Agent managers, never
+cleared). This service has no agent route of its own.
 
-A chat round whose `entityId` is a project (`storage/aiProjectChatContext.ts`) runs on the
-project, not on what the composer sent: members only (the room's `inRoom`), the project's model
-(else the portal's Chat model), the linked Instructions rooms as context (skills) rooms and the
-linked Knowledge rooms as knowledge bases. It reads the project from the Files API with the caller's credentials —
+A chat round whose `entityId` is an agent (`storage/aiAgentChatContext.ts`) runs on the
+agent, not on what the composer sent: members only (the room's `inRoom`), the agent's model
+(else the portal's Chat model), the linked skill sets as context (skills) rooms and the
+linked knowledge bases as `actionArgs.knowledgeRooms`. It reads the agent from the Files API with the caller's credentials —
 `GET files/rooms/{id}`, `GET files/rooms/{id}/sources`, `GET files/rooms/{id}/model` and
 `GET files/rooms/{id}/skills`. The
-skills of the Instructions rooms picked outside a project are read from
+skills of the skill sets picked outside an agent are read from
 `GET files/rooms/skills?roomIds=…` (`storage/roomSkills.ts`).
 
 ### License

@@ -364,7 +364,7 @@ public class EntryManager(IDaoFactory daoFactory,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiChatRootAgents = false)
     {
         int total;
         var withShared = true;
@@ -379,7 +379,7 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
-        if (parent.FolderType == FolderType.AiProjectRoom)
+        if (parent.FolderType == FolderType.AiAgent)
         {
             return ([], 0);
         }
@@ -571,13 +571,13 @@ public class EntryManager(IDaoFactory daoFactory,
 
             CalculateTotal();
         }
-        else if (aiHubRootProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
+        else if (aiChatRootAgents && parent.FolderType == FolderType.AiChat && !parent.ProviderEntry)
         {
-            entries = await fileSecurity.GetAiHubRootProjectsAsync();
+            entries = await fileSecurity.GetAiChatRootAgentsAsync();
 
             return (entries, entries.Count);
         }
-        else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
+        else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
                 provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter);
@@ -599,9 +599,9 @@ public class EntryManager(IDaoFactory daoFactory,
                     ? (parent.FolderType, AdditionalFilterOption.FormsWithFillingRole)
                     : (FolderType.DEFAULT, AdditionalFilterOption.All);
 
-                if (parent.FolderType == FolderType.Knowledge)
+                if (parent.FolderType == FolderType.LegacyKnowledge)
                 {
-                    parentFolderType = FolderType.Knowledge;
+                    parentFolderType = FolderType.LegacyKnowledge;
                 }
 
                 allFoldersCountTask = folderDao.GetFoldersCountAsync(parent.Id, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders, excludeSubject, roomId, parentFolderType, additionalOption, metadataFilter: metadataFilter);
@@ -632,7 +632,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     }
                 }
 
-                if (parent.FolderType is FolderType.AiRoom)
+                if (parent.FolderType is FolderType.LegacyAiRoom)
                 {
                     filesFilterType = FilterType.FoldersOnly;
                 }
@@ -675,7 +675,7 @@ public class EntryManager(IDaoFactory daoFactory,
                 var filesCount = count - folders.Count;
                 var filesOffset = Math.Max(folders.Count > 0 ? 0 : from - await allFoldersCountTask, 0);
 
-                var filesParentType = room is { FolderType: FolderType.KnowledgeRoom } ? FolderType.KnowledgeRoom : parent.FolderType;
+                var filesParentType = room is { FolderType: FolderType.KnowledgeBase } ? FolderType.KnowledgeBase : parent.FolderType;
                 var filesTask = fileDao.GetFilesAsync(parent.Id, orderBy, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders,
                     excludeSubject, filesOffset, filesCount, roomId, withShared, containingMyFiles && withSubfolders, filesParentType, formsItemDto,
                     applyFormStepFilter: applyFormStepFilter, applyFfrStartedFormsFilter: applyFfrStartedFormsFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
@@ -1258,7 +1258,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
     private static long SortedCounter<T>(Folder<T> room)
     {
-        return room.FolderType == FolderType.AiProjectRoom ? 0 : room.Counter;
+        return room.FolderType == FolderType.AiAgent ? 0 : room.Counter;
     }
 
     private static long GetContentLength(FileEntry entry)
@@ -1960,7 +1960,7 @@ public class EntryManager(IDaoFactory daoFactory,
             if (roomId != -1)
             {
                 var currentRoom = await folderDao.GetFolderAsync((T)Convert.ChangeType(roomId, typeof(T)));
-                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType.IsAiHubRoom()
+                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType.IsAiChatRoom()
                    ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
                 if (quotaSettings.EnableQuota)
@@ -1970,7 +1970,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     {
                         if (roomQuotaLimit - currentRoom.Counter < file.ContentLength)
                         {
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiAgent);
                         }
                     }
                 }

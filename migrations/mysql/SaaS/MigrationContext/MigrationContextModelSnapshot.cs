@@ -4590,13 +4590,13 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .HasAnnotation("Relational:Collation", "utf8_general_ci");
                 });
 
-            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesAiProjectRoom", b =>
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesAiAgentSource", b =>
                 {
                     b.Property<int>("TenantId")
                         .HasColumnType("int")
                         .HasColumnName("tenant_id");
 
-                    b.Property<int>("ProjectId")
+                    b.Property<int>("AgentId")
                         .HasColumnType("int")
                         .HasColumnName("project_id");
 
@@ -4604,7 +4604,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .HasColumnType("int")
                         .HasColumnName("room_id");
 
-                    b.HasKey("TenantId", "ProjectId", "RoomId")
+                    b.HasKey("TenantId", "AgentId", "RoomId")
                         .HasName("PRIMARY");
 
                     b.HasIndex("TenantId", "RoomId")
@@ -7650,7 +7650,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.Navigation("Tenant");
                 });
 
-            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesAiProjectRoom", b =>
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesAiAgentSource", b =>
                 {
                     b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
                         .WithMany()

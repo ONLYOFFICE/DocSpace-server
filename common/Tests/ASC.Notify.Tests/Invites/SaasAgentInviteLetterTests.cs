@@ -37,7 +37,7 @@ namespace ASC.Notify.Tests.Invites;
 /// The AI agent invitation for someone who has no account yet (<c>saas_agent_invite</c>). The agent twin
 /// of <see cref="SaasRoomInviteLetterTests"/>, with its own wording and subject.
 /// </summary>
-public class SaasAgentInviteLetterTests : LetterTestBase<SaasAgentInviteNotifyAction>
+public class SaasAgentInviteLetterTests : LetterTestBase<SaasLegacyAgentInviteNotifyAction>
 {
     private const string AgentTitle = "Agent title";
 
@@ -46,7 +46,7 @@ public class SaasAgentInviteLetterTests : LetterTestBase<SaasAgentInviteNotifyAc
         return $"{scope.PortalUrl}/confirm/LinkInvite";
     }
 
-    protected override Task InitAsync(SaasAgentInviteNotifyAction action, LetterScope scope)
+    protected override Task InitAsync(SaasLegacyAgentInviteNotifyAction action, LetterScope scope)
     {
         action.Init(scope.Culture.Name, AgentTitle, ConfirmUrl(scope), EmployeeType.User);
 

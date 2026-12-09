@@ -48,13 +48,13 @@ public interface ISecurityDao<T>
     /// The ids among these that name a link a share key may name, each once, without reading the records.
     /// </summary>
     IAsyncEnumerable<Guid> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids);
-    Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false);
+    Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiAgentAccess = false);
     Task RemoveBySubjectAsync(Guid subject, bool withoutOwner);
     Task RemoveSecuritiesAsync(Guid subject, Guid ownerId, SubjectType subjectType);
-    Task RemoveAiProjectMemberAsync(Guid userId, int projectId);
-    Task RemoveFromAiProjectsAsync(Guid userId);
-    Task MarkAiProjectThreadsDeletedAsync(Guid userId);
-    Task MarkOwnedAiProjectThreadsDeletedAsync(Guid userId);
+    Task RemoveAiAgentMemberAsync(Guid userId, int agentId);
+    Task RemoveFromAiAgentsAsync(Guid userId);
+    Task MarkAiAgentThreadsDeletedAsync(Guid userId);
+    Task MarkOwnedAiAgentThreadsDeletedAsync(Guid userId);
     IAsyncEnumerable<FileShareRecord<T>> GetPureShareRecordsAsync(IEnumerable<FileEntry<T>> entries);
     IAsyncEnumerable<FileShareRecord<T>> GetPureShareRecordsAsync(FileEntry<T> entry);
     Task DeleteShareRecordsAsync(IEnumerable<FileShareRecord<T>> records);

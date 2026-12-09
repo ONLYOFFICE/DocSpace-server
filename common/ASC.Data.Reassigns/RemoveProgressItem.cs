@@ -141,7 +141,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             await fileStorageService.DeletePersonalDataAsync(UserId);
 
-            await fileStorageService.DeleteAiProjectThreadsAsync(UserId);
+            await fileStorageService.DeleteAiAgentThreadsAsync(UserId);
 
             Percentage = 45;
             await PublishChanges();

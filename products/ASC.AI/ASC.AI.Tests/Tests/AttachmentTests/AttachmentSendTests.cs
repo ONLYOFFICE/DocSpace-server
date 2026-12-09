@@ -203,7 +203,7 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
         var provider = NewProvider();
         var profile = await CreateCapableProfileAsync(provider, ChatCapabilities);
         var roomId = await CreateAiRoomAsync("Autotest End To End Room");
-        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs);
+        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs);
         var marker = NewMarker();
         var uploaded = await UploadTextAsync(Owner, chatOutputsId.ToString(), $"autotest-device-{Suffix()}.txt", $"The code word is {marker}. Nothing else matters.");
 

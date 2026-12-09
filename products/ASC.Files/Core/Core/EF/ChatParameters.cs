@@ -39,9 +39,9 @@ public record ChatParameters
     public string Prompt { get; init; }
 }
 
-public record AiAgentChatBinding(int RoomId, int ChatProviderId, string ModelId);
+public record LegacyAiAgentChatBinding(int RoomId, int ChatProviderId, string ModelId);
 
-public record ChatDraftFile(int Id, int ProjectId, long Size);
+public record ChatDraftFile(int Id, int AgentId, long Size);
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]
 public static partial class ChatParametersMapper

@@ -431,7 +431,7 @@ public class FileCopyTests(
         // Arrange
         await _filesClient.Authenticate(Owner);
 
-        var roomRequest = new CreateRoomRequestDto("ai_room", indexing: true, roomType: RoomType.AiRoom);
+        var roomRequest = new CreateRoomRequestDto("ai_room", indexing: true, roomType: RoomType.LegacyAiRoom);
 
         var aiRoom = (await _roomsApi.CreateRoomAsync(
             roomRequest,
@@ -439,7 +439,7 @@ public class FileCopyTests(
 
         var subFolders = (await _foldersApi.GetFoldersAsync(aiRoom.Id, TestContext.Current.CancellationToken)).Response;
 
-        var knowledgeFolderId = subFolders.OfType<FolderDto>().FirstOrDefault(f => f.Type == FolderType.Knowledge)?.Id;
+        var knowledgeFolderId = subFolders.OfType<FolderDto>().FirstOrDefault(f => f.Type == FolderType.LegacyKnowledge)?.Id;
 
         knowledgeFolderId.Should().HaveValue();
 

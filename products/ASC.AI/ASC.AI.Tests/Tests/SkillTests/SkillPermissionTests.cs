@@ -34,7 +34,7 @@
 namespace ASC.AI.Tests.Tests.SkillTests;
 
 /// <summary>
-/// Permissions of the skills contract (skills.permission.spec.ts): a skill of an Instructions room is usable only by
+/// Permissions of the skills contract (skills.permission.spec.ts): a skill of a skill set is usable only by
 /// someone who can both read that room and chat in the entity — neither alone is enough, and losing either closes it
 /// again. The room owner's baseline is <see cref="SkillChatTests"/>.
 /// </summary>
@@ -49,11 +49,11 @@ public class SkillPermissionTests(AspireAppFixture fixture) : SkillTestBase(fixt
 {
     private sealed record Seed(AiProfile Profile, int SkillRoomId, SkillFile Skill, int EntityRoomId);
 
-    /// <summary>The owner's profile on the test's own provider, an Instructions room with the QA skill, and an AI room to chat in.</summary>
+    /// <summary>The owner's profile on the test's own provider, a skill set with the QA skill, and an AI room to chat in.</summary>
     private async Task<Seed> SeedAsync(StubModelProvider provider)
     {
         var profile = await CreateProfileOnAsync(provider);
-        var skillRoomId = await CreateInstructionsRoomAsync();
+        var skillRoomId = await CreateSkillSetAsync();
         var skill = await UploadQaSkillAsync(skillRoomId);
         var entityRoomId = await CreateRoomAsync();
 
@@ -154,8 +154,8 @@ public class SkillPermissionTests(AspireAppFixture fixture) : SkillTestBase(fixt
     {
         // Chat is off for a Guest by user type. The TS test gave the Guest ContentCreator so the refusal could only be
         // about the user type, but an AI room no longer accepts ContentCreator for a Guest ("The role is not available
-        // for this user type"), so Read is the most the Guest can hold. A Guest cannot hold any role in an Instructions
-        // room either, so the skill room is not shared.
+        // for this user type"), so Read is the most the Guest can hold. A Guest cannot hold any role in a skill
+        // set either, so the skill room is not shared.
         using var provider = new StubModelProvider();
         var seed = await SeedAsync(provider);
         var ownerThread = await CreateThreadAsync(profileId: seed.Profile.Id, entityId: seed.EntityRoomId.ToString());

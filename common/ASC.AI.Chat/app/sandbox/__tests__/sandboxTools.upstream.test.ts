@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 describe("where sandbox_save_file saves a file", () => {
-  it("keeps it among the artifacts of a conversation of an AI project, and says so", async () => {
+  it("keeps it among the artifacts of a conversation of an AI agent, and says so", async () => {
     upstream.use(
       http.post(ARTIFACTS, () => HttpResponse.json(fileDto({ id: 950, title: "report.csv" }))),
     );

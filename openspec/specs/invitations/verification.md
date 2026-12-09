@@ -21,20 +21,20 @@ VRC = `products/ASC.Files/Server/Api/VirtualRoomsController.cs`.
 
 Revision 2026-11-18 (c8bb15c779, no product change): line citations that no longer pointed at the code their row describes were moved to it (most shifted with the longer controller remarks); no row status or claim changed, except where a quoted remark or a removed attribute is noted in the row.
 
-Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the AI projects of the new AI rooms section
+Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the AI agents of the new AI Chat section
 refuse Guests on every invitation path and lower their link's Room manager access to Read for a User
-(scenarios "Guest invited to an AI project", "Joining an AI project through its link", the AI-project bullet
+(scenarios "Guest invited to an AI agent", "Joining an AI project through its link", the AI agent bullet
 of "Room types"); `GET`/`PUT settings/invitationsettings` got a test suite (`InvitationSettingsTests`), which
 also pinned that an omitted switch is stored as off (scenario "Omitted switch is stored as off"). The line
 numbers of UC moved with the `[RaisesWebhook]` declarations of the range and of FS by +8 after line 272; IS
-moved with the AI-project checks. Behaviour of the existing scenarios is unchanged.
+moved with the AI agent checks. Behaviour of the existing scenarios is unchanged.
 
-Revision 2026-11-20 (`ecb2d0849a`): an AI project's member role is Content creator instead of Read; its link's
+Revision 2026-11-20 (`ecb2d0849a`): an AI agent's member role is Content creator instead of Read; its link's
 Room manager access is lowered to Content creator for a User, and Read is refused with 403
-(`AiProjectRolesTests.cs:46-60`). The AI-project guest check of FS is now at `:285-291`.
+(`AiAgentRolesTests.cs::Share_UserAtRead_Returns403AndUserIsNotAdded`). The AI agent guest check is in `FileSharing.cs::SetAceObjectAsync`.
 
-Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`, 403 asserted by
-`AiProjectInvitationLinkTests.cs:44-63`) and offers Content creator only; the scenario "Joining an AI project
+Revision 2026-11-25: an AI agent has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`, 403 asserted by
+`AiAgentInvitationLinkTests.cs:44-63`) and offers Content creator only; the scenario "Joining an AI agent
 through its link" is removed.
 
 ## Inviting members to the portal by email
@@ -130,9 +130,9 @@ through its link" is removed.
 | Room manager role for User / Guest → 403, not added | RoomSharePermissionsTests.cs:218-237 | TEST-CONFIRMED [run: PASS] |
 | Room admin inviting a foreign guest → empty result — referenced from `room-role-permissions` | RoomSharePermissionsTests.cs:143-161 | TEST-CONFIRMED [run: PASS] |
 | Guest to an AI agent as Room manager / Content creator → 403 | FS:278-283; release notes v3.6 | CODE-ONLY |
-| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
+| Guest to an AI agent by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the agent accepts Content creator only | FT/03_Rooms/AiChat/AiAgentGuestInviteTests.cs:45-78 (message asserted); FS:285-291; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI agent); Viewer refused (403, not added): FT/03_Rooms/AiChat/AiAgentRolesTests.cs:46-60 | TEST-CONFIRMED [run: PASS] |
 | Invisible subjects and notification: subject the caller cannot see is dropped | VRC `SetRoomSecurity` wrappers filter (`CanUserViewAnotherUserAsync`); yaml `setRoomSecurity` | CODE-ONLY |
-| Group as subject | `FS::SetAceObjectAsync` (subject type resolved to Group, group members); `products/ASC.People/Tests/Tests/BaseTest.cs::InviteToRoom` helper "user or a group"; release notes v2.5; an AI project refuses a group with any access (403): `FT/03_Rooms/AiHub/AiProjectRolesTests.cs::Share_Group_Returns403AndGroupIsNotAdded` | CODE-ONLY (the AI project refusal: TEST-CONFIRMED, not run yet) |
+| Group as subject | `FS::SetAceObjectAsync` (subject type resolved to Group, group members); `products/ASC.People/Tests/Tests/BaseTest.cs::InviteToRoom` helper "user or a group"; release notes v2.5; an AI agent refuses a group with any access (403): `FT/03_Rooms/AiChat/AiAgentRolesTests.cs::Share_Group_Returns403AndGroupIsNotAdded` | CODE-ONLY (the AI agent refusal: TEST-CONFIRMED, not run yet) |
 | `notify` emails existing accounts that gained access, with `message` | FS:449-479 (`SendEmailRoomInviteExistingUserAsync`); yaml `RoomInvitationRequest.notify/message` | CODE-ONLY |
 
 ## Everyone system group as a share subject
@@ -152,9 +152,9 @@ through its link" is removed.
 | Guest invitations disabled → 403 for the whole request | VRC `SetRoomSecurity` (`newGuestsInvited` / `AllowInvitingGuests`); yaml `setRoomSecurity` 403 ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:99-123 | TEST-CONFIRMED [run: PASS] |
 | Malformed or overlong address → 400 | `common/ASC.Api.Core/Model/EmailInvitationDto.cs:59-61`; yaml `setRoomSecurity` 400 ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:125-146 | TEST-CONFIRMED [run: PASS] |
 | Address rejected during profile creation → `warning`, other entries applied | FS:322-335 | CODE-ONLY |
-| An email entry into an AI project → 403 "The role is not available for this user type" (the address resolves to no account; the project refuses the guest it would create) | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:61-79; FS:285-291 | TEST-CONFIRMED [run: PASS] |
+| An email entry into an AI agent → 403 "The role is not available for this user type" (the address resolves to no account; the agent refuses the guest it would create) | FT/03_Rooms/AiChat/AiAgentGuestInviteTests.cs:61-79; FS:285-291 | TEST-CONFIRMED [run: PASS] |
 
-The AI-project test above is the only integration test that sends an `email` entry to
+The AI agent test above is the only integration test that sends an `email` entry to
 `PUT /files/rooms/{id}/share`, and it asserts the refusal; the harness creates every member through
 `POST /people` or `POST /people/active`, so the creation path of an email entry is still code-only.
 
@@ -186,7 +186,7 @@ The AI-project test above is the only integration test that sends an `email` ent
 | Missing `linkType` → invitation link | RoomLinkCreateTests.cs:201-214 | TEST-CONFIRMED [run: PASS] |
 | Missing access → no link | RoomLinkCreateTests.cs:218-231 | TEST-CONFIRMED [run: PASS] |
 | Custom / Public / Collaboration / VDR lifecycle | RoomLinkCreateTests.cs:297-324 | TEST-CONFIRMED [run: PASS] |
-| AI project: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiHub/AiProjectInvitationLinkTests.cs:44-63; `FileSecurity.cs::AvailableRoomAccesses` (no `InvitationLink` entry for the AI project); FS:196-200 | TEST-CONFIRMED [run: PASS] |
+| AI agent: no invitation link, creating one with Room manager or Content creator → 403, no link created | FT/03_Rooms/AiChat/AiAgentInvitationLinkTests.cs:44-63; `FileSecurity.cs::AvailableRoomAccesses` (no `InvitationLink` entry for the AI agent); FS:196-200 | TEST-CONFIRMED [run: PASS] |
 | Form filling room: invitation link with FillForms / ContentCreator created (200), second one 403 "exceed 1", Read 403 "role not available" | live run 2026-10-04 (scratchpad live-roles/report.md, scenario 13); the test RoomLinkCreateTests.cs:387-404 sends access Read only, so its 403 is the role check, not a ban on invitation links | TEST-CONFIRMED [run: PASS] (Read half) / LIVE-RUN (FillForms half) |
 | Not the primary link | FT/03_Rooms/Links/RoomLinkPrimaryTests.cs:118-134 | TEST-CONFIRMED [run: PASS] |
 
@@ -203,7 +203,7 @@ The AI-project test above is the only integration test that sends an `email` ent
 | Expired / Invalid (expiration, foreign key, creator disabled or removed) | IS:272-290; IV:54-69, 191-218 ; unusable key: products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationLinkCheckTests.cs:105-113 | TEST-CONFIRMED [run: PASS] (unusable key → `Invalid`) / CODE-ONLY (expiration, creator disabled or removed) |
 | Paid role for User / Guest lowered to highest free role, `QuotaFailed` when none | IS:165-182 (`ProcessForAgent`, `TrySetHighFreeRole`), 336-349, 424-431 | CODE-ONLY |
 | Guest into an AI agent with a creator role → Viewer | IS:403-422 | CODE-ONLY |
-| Guest into an AI project through its link → `QuotaFailed`, not added | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:81-103; IS:165-171, 403-413 (`ProcessForAgent` returns false for a Guest and an AI project) | TEST-CONFIRMED [run: PASS] |
+| Guest into an AI agent through its link → `QuotaFailed`, not added | FT/03_Rooms/AiChat/AiAgentGuestInviteTests.cs:81-103; IS:165-171, 403-413 (`ProcessForAgent` returns false for a Guest and an AI agent) | TEST-CONFIRMED [run: PASS] |
 | Individual link: password set → `UserExisted`; disabled or gone → `Invalid` | IV:143-150 | CODE-ONLY |
 | Individual link visited too long ago → `Expired` | IV:151-160 | CODE-ONLY |
 | Key from the confirmation cookie | `web/ASC.Web.Api/Api/AuthenticationController.cs::CheckConfirm` | CODE-ONLY |
@@ -303,15 +303,15 @@ follows the server.
 - `POST /api/2.0/settings/sendjoininvite` (join request from the login page, trusted domains) — not an
   invitation by a portal member; outside the capability.
 - The AI-agent specific rules (v3.6) are kept only where they touch invitations (guest role in an agent), and
-  the AI rooms section of 4.1.0 likewise (Guests refused in an AI project, its link's Room manager access
-  lowered to Content creator for a User); what a project links and how its members read those rooms is in
+  the AI Chat section of 4.1.0 likewise (Guests refused in an AI agent, its link's Room manager access
+  lowered to Content creator for a User); what an agent links and how its members read those rooms is in
   `room-role-permissions`, the room type itself in `room-types`.
 
 ## Suspected defects
 
 None of the D-numbers of `openspec/deviations.md` names this spec; R3 (400 vs 403 for the Guest type) is kept under
 `user-type-permissions` and is still open as of 2026-11-04 (`PortalController.cs` is outside the 4.1.0
-range). No new defect: the invitation tests of the range (`InvitationSettingsTests`, the AI-project suites)
+range). No new defect: the invitation tests of the range (`InvitationSettingsTests`, the AI agent suites)
 are green by their remarks and carry no bug trait.
 
 ## Revision 2026-11-14 (09d4de0768..6fb6dfb17a)

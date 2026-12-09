@@ -132,6 +132,6 @@ public class DeletedThreadsCleanerService(
         tenantManager.SetCurrentTenant(tenant);
         await scope.ServiceProvider.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
 
-        await scope.ServiceProvider.GetRequiredService<AiProjectThreadsService>().DeleteMarkedAsync(thread);
+        await scope.ServiceProvider.GetRequiredService<AiAgentThreadsService>().DeleteMarkedAsync(thread);
     }
 }

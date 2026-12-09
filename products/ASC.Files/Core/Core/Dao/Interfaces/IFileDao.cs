@@ -250,7 +250,7 @@ public interface IFileDao<T>
         return deleted;
     }
 
-    IAsyncEnumerable<(T FileId, T ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy);
+    IAsyncEnumerable<(T FileId, T AgentId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy);
 
     /// <summary>
     ///     Checks whether or not file

@@ -174,7 +174,7 @@ public class BaseTest(
 
     /// <summary>
     /// Whether the portal gets an AI model profile before the test runs. The integration-test stack has neither an AI
-    /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
+    /// gateway nor the AI service, and without a profile the portal refuses to create an AI agent.
     /// </summary>
     protected virtual bool PlantsAiProfile => false;
 
@@ -327,17 +327,17 @@ public class BaseTest(
 
     protected async Task<FolderDto> CreateAiRoom(string roomTitle)
     {
-        return await CreateRoom(new CreateRoomRequestDto(roomTitle, roomType: RoomType.AiRoom));
+        return await CreateRoom(new CreateRoomRequestDto(roomTitle, roomType: RoomType.LegacyAiRoom));
     }
 
     /// <summary>
-    /// The id of the AI room's knowledge folder, found among its subfolders by <c>FolderType.Knowledge</c>.
+    /// The id of the AI room's knowledge folder, found among its subfolders by <c>FolderType.LegacyKnowledge</c>.
     /// </summary>
     protected async Task<int> GetKnowledgeFolderIdAsync(int aiRoomId)
     {
         var folders = (await _foldersApi.GetFoldersAsync(aiRoomId, TestContext.Current.CancellationToken)).Response;
 
-        return folders.OfType<FolderDto>().First(f => f.Type == FolderType.Knowledge).Id;
+        return folders.OfType<FolderDto>().First(f => f.Type == FolderType.LegacyKnowledge).Id;
     }
 
     /// <summary>

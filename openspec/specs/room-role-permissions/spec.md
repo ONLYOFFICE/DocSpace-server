@@ -22,8 +22,8 @@ matrices themselves are stated in the first scenario of each requirement.
 
 The system SHALL accept a member role only when the room type offers it, as the matrix scenario states: in
 short, a Custom room every role but Form Filler, a Public room only Room manager and Content creator, a
-Form filling room Room manager, Content creator and Form Filler, and of the AI rooms section (v4.1) an AI
-project Content creator only, never for a Guest. The Room Owner is the room's creator, not an
+Form filling room Room manager, Content creator and Form Filler, and of the AI Chat section (v4.1) an AI
+agent Content creator only, never for a Guest. The Room Owner is the room's creator, not an
 assignable role.
 
 #### Scenario: Role availability matrix by room type
@@ -38,9 +38,9 @@ assignable role.
 | Collaboration room | ✔ | ✔ | ✔ |   |   |   | ✔ |
 | Virtual Data Room  | ✔ | ✔ | ✔ | ✔ |   |   | ✔ |
 | Form filling room  | ✔ | ✔ |   | ✔ |   |   |   |
-| Instructions room  | ✔ | ✔ | ✔ |   |   |   | ✔ |
-| Knowledge room     | ✔ | ✔ |   |   |   |   | ✔ |
-| AI project room    |   | ✔ |   |   |   |   |   |
+| Skill set          | ✔ | ✔ | ✔ |   |   |   | ✔ |
+| Knowledge base     | ✔ | ✔ |   |   |   |   | ✔ |
+| AI agent           |   | ✔ |   |   |   |   |   |
 
 #### Scenario: Form Filler is refused in a Custom room
 
@@ -52,16 +52,16 @@ assignable role.
 - **WHEN** a member is invited to a Public room as Editor, Reviewer, Commentator or Viewer
 - **THEN** the system rejects the request (403)
 
-#### Scenario: Guest is never a member of an AI project
+#### Scenario: Guest is never a member of an AI agent
 
-- **WHEN** a Guest is invited to an AI project with `setRoomSecurity` by id or by email with any role
+- **WHEN** a Guest is invited to an AI agent with `setRoomSecurity` by id or by email with any role
 - **THEN** the invitation is rejected (403, "The role is not available for this user type"); the guest is not in the member list
 - **AND** a User invited by id with Content creator is a member with the Content creator role (see `invitations`)
 
-#### Scenario: AI project member reads the rooms linked to the project
+#### Scenario: AI agent member reads the rooms linked to the agent
 
-- **WHEN** a User holds the Content creator role in an AI project, through an own share (a group cannot be invited to a project), and an Instructions room is linked to the project
-- **THEN** the member lists the linked room and reads its files with the Viewer access, without the room being listed in their AI rooms section; a User outside the project gets 403
+- **WHEN** a User holds the Content creator role in an AI agent, through an own share (a group cannot be invited to an agent), and a skill set is linked to the agent
+- **THEN** the member lists the linked room and reads its files with the Viewer access, without the room being listed in their AI Chat section; a User outside the agent gets 403
 - **AND** the access ends when the room is unlinked or the member is removed, and a higher role the member holds in the room itself (Content creator through a group) is kept
 
 ### Requirement: Roles available to each user type

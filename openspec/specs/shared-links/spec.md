@@ -23,7 +23,7 @@ The system SHALL allow shared links on an entity according to the section or roo
 Public or Custom room and the entries of a Public room carry a primary link plus additional links; a Form
 filling room and its entries a primary link only; a Collaboration room and a Virtual Data Room accept no
 link to the room itself, their files and folders, like those of My documents and a Custom room, additional
-links; a room of the AI rooms section (v4.1) and its entries none.
+links; a room of the AI Chat section (v4.1) and its entries none.
 
 #### Scenario: Link availability matrix by location
 
@@ -38,11 +38,11 @@ links; a room of the AI rooms section (v4.1) and its entries none.
 | Collaboration room  | not allowed | up to 6 additional | up to 6 additional |
 | Virtual Data Room   | not allowed | up to 6 additional | up to 6 additional |
 | Custom room         | 1 primary + up to 5 additional | up to 6 additional | up to 6 additional |
-| AI rooms section (Instructions, Knowledge, AI project) | not allowed | not allowed | not allowed |
+| AI Chat section (skill sets, knowledge bases, AI agents) | not allowed | not allowed | not allowed |
 
-#### Scenario: Link to a room of the AI rooms section
+#### Scenario: Link to a room of the AI Chat section
 
-- **WHEN** an external link is requested on an Instructions, Knowledge or AI project room, or on a file or folder inside one
+- **WHEN** an external link is requested on a skill set, a knowledge base or an AI agent, or on a file or folder inside one
 - **THEN** the system rejects the request (403, "The role is not available for this user type"); the invitation link of such a room is covered by `invitations`
 
 #### Scenario: Link to a Collaboration room itself

@@ -535,7 +535,7 @@ internal class FileDao(
         var currentFolder = await folderDao.GetFolderAsync(file.FolderIdDisplay)
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
-        if (currentFolder is { FolderType: FolderType.Knowledge } &&
+        if (currentFolder is { FolderType: FolderType.LegacyKnowledge } &&
             file.ContentLength > vectorizationGlobalSettings.MaxContentLength)
         {
             throw FileSizeComment.GetFileSizeException(vectorizationGlobalSettings.MaxContentLength);
@@ -544,14 +544,14 @@ internal class FileDao(
         var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
         await DemandEncryptedInPrivateRoomAsync(file, roomId);
 
-        var inKnowledgeRoom = roomType == FolderType.KnowledgeRoom;
-        if (inKnowledgeRoom)
+        var inKnowledgeBase = roomType == FolderType.KnowledgeBase;
+        if (inKnowledgeBase)
         {
-            ValidateKnowledgeRoomFile(file);
+            ValidateKnowledgeBaseFile(file);
         }
 
         SkillFrontmatter skill = null;
-        if (roomType == FolderType.InstructionsRoom)
+        if (roomType == FolderType.SkillSet)
         {
             (skill, fileStream) = await ReadSkillAsync(file, fileStream, uploadSession);
         }
@@ -567,9 +567,9 @@ internal class FileDao(
         {
             quotaLockKey = $"room_{roomId}";
             currentRoom = await folderDao.GetFolderAsync(roomId);
-            // a room changes its type only when the agent migration turns an AI agent into a Knowledge room (ClaimAiAgentRoomAsync),
+            // a room changes its type only when the agent migration turns an AI agent into a knowledge base (ClaimLegacyAiAgentRoomAsync),
             // which takes no quota lock; an upload racing with that conversion may still be checked against the room quota settings
-            roomQuotaSettings = currentRoom.FolderType.IsAiHubRoom()
+            roomQuotaSettings = currentRoom.FolderType.IsAiChatRoom()
                 ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
         }
@@ -599,7 +599,7 @@ internal class FileDao(
                         if ((roomQuotaLimit * 2 < currentRoom.Counter + file.ContentLength) || roomQuotaLimit < currentRoom.Counter)
                         {
                             await filesMessageService.SendAsync(MessageAction.FileNotSavedDueToRoomQuota, file, MessageInitiator.DocsService, currentRoom.Title, file.Title);
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiAgent);
                         }
 
                         await quotaSocketManager.RoomQuotaExceededAsync(roomId);
@@ -686,7 +686,7 @@ internal class FileDao(
                             await filesDbContext.DisableCurrentVersionAsync(tenantId, file.Id);
                         }
 
-                        if ((isNew && currentFolder is { FolderType: FolderType.Knowledge }) || (inKnowledgeRoom && currentFolder.RootFolderType == FolderType.AiHub))
+                        if ((isNew && currentFolder is { FolderType: FolderType.LegacyKnowledge }) || (inKnowledgeBase && currentFolder.RootFolderType == FolderType.AiChat))
                         {
                             needVectorization = true;
                             file.VectorizationStatus = VectorizationStatus.InProgress;
@@ -748,7 +748,7 @@ internal class FileDao(
                             await filesDbContext.AddOrUpdateAsync(r => r.Files, toInsert);
                         }
 
-                        if (isNew && currentFolder.FolderType == FolderType.AiProjectRoom)
+                        if (isNew && currentFolder.FolderType == FolderType.AiAgent)
                         {
                             await filesDbContext.Attachments.AddAsync(new DbAttachment
                             {
@@ -954,7 +954,7 @@ internal class FileDao(
             q = ApplyAdditionalFileFilters(q, filesDbContext, parentId, parentType, AdditionalFilterOption.FormsWithFillingRole);
         }
 
-        if (parentType == FolderType.Knowledge)
+        if (parentType == FolderType.LegacyKnowledge)
         {
             q = q.Join(
                     filesDbContext.FileVectorization,
@@ -1014,7 +1014,7 @@ internal class FileDao(
         {
             var (roomId, _, roomType) = await daoFactory.GetFolderDao<int>().GetParentRoomInfoFromFileEntryAsync(file);
             await DemandEncryptedInPrivateRoomAsync(file, roomId);
-            if (roomType == FolderType.InstructionsRoom)
+            if (roomType == FolderType.SkillSet)
             {
                 (skill, fileStream) = await ReadSkillAsync(file, fileStream, null);
             }
@@ -1344,7 +1344,7 @@ internal class FileDao(
         return deletedIds;
     }
 
-    public async IAsyncEnumerable<(int FileId, int ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
+    public async IAsyncEnumerable<(int FileId, int AgentId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
     {
         if (attachmentIds.Count == 0)
         {
@@ -1357,7 +1357,7 @@ internal class FileDao(
 
         await foreach (var file in filesDbContext.ChatDraftFilesAsync(tenantId, attachmentIds, createdBy))
         {
-            yield return (file.Id, file.ProjectId, file.Size);
+            yield return (file.Id, file.AgentId, file.Size);
         }
     }
 
@@ -1377,7 +1377,7 @@ internal class FileDao(
 
     public async Task<string> GetAvailableTitleAsync(string requestTitle, int parentFolderId)
     {
-        bool? inAiProject = null;
+        bool? inAiAgent = null;
 
         return await global.GetAvailableTitleAsync(requestTitle, parentFolderId, IsTitleTakenAsync, FileEntryType.File);
 
@@ -1388,9 +1388,9 @@ internal class FileDao(
                 return false;
             }
 
-            inAiProject ??= await GetFolderTypeAsync(folderId) == FolderType.AiProjectRoom;
+            inAiAgent ??= await GetFolderTypeAsync(folderId) == FolderType.AiAgent;
 
-            return !inAiProject.Value;
+            return !inAiAgent.Value;
         }
     }
 
@@ -1460,15 +1460,15 @@ internal class FileDao(
         var toUser = await _userManager.GetUsersAsync(toFolder.RootCreateBy);
         var fromUser = await _userManager.GetUsersAsync(fromFolder.RootCreateBy);
 
-        var fromKnowledgeBase = fromFolder.FolderType is FolderType.Knowledge || fromRoomType == FolderType.KnowledgeRoom;
-        var toKnowledgeBase = toFolder.FolderType is FolderType.Knowledge || (toRoomType == FolderType.KnowledgeRoom && toFolder.RootFolderType == FolderType.AiHub);
+        var fromKnowledgeBase = fromFolder.FolderType is FolderType.LegacyKnowledge || fromRoomType == FolderType.KnowledgeBase;
+        var toKnowledgeBase = toFolder.FolderType is FolderType.LegacyKnowledge || (toRoomType == FolderType.KnowledgeBase && toFolder.RootFolderType == FolderType.AiChat);
         var sameKnowledgeBase = fromKnowledgeBase && toKnowledgeBase && fromRoomId == toRoomId;
 
         var needVectorization = toKnowledgeBase && !sameKnowledgeBase;
         var needDeleteVectors = fromKnowledgeBase && !toKnowledgeBase;
 
-        var toInstructions = toRoomType == FolderType.InstructionsRoom && toFolder.RootFolderType == FolderType.AiHub;
-        var needDeleteSkill = fromRoomType == FolderType.InstructionsRoom && !toInstructions;
+        var toInstructions = toRoomType == FolderType.SkillSet && toFolder.RootFolderType == FolderType.AiChat;
+        var needDeleteSkill = fromRoomType == FolderType.SkillSet && !toInstructions;
 
         SkillFrontmatter skill = null;
         if (toInstructions)
@@ -1479,7 +1479,7 @@ internal class FileDao(
         if (toRoomId != -1 && fromRoomId != toRoomId)
         {
             var toRoom = toFolder.IsRoom ? toFolder : await folderDao.GetFolderAsync(toRoomId);
-            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType.IsAiHubRoom()
+            TenantEntityQuotaSettings quotaSettings = toRoom.FolderType.IsAiChatRoom()
                    ? await _settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await _settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -1489,7 +1489,7 @@ internal class FileDao(
                 {
                     if (roomQuotaLimit - toRoom.Counter < fileContentLength)
                     {
-                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiProjectRoom);
+                        throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toRoom.FolderType is FolderType.AiAgent);
                     }
                 }
             }
@@ -2329,7 +2329,7 @@ internal class FileDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var except = await filesDbContext.AiProjectIdsAsync(tenantId).ToListAsync();
+        var except = await filesDbContext.AiAgentIdsAsync(tenantId).ToListAsync();
         except.AddRange(exceptFolderIds ?? []);
 
         if (except.Count == 0)
@@ -2366,7 +2366,7 @@ internal class FileDao(
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var except = await filesDbContext.AiProjectIdsAsync(tenantId).ToListAsync();
+        var except = await filesDbContext.AiAgentIdsAsync(tenantId).ToListAsync();
         var items = await filesDbContext.GetRoomsFilesReassignInfoAsync(tenantId, fromOwner, except).ToListAsync();
 
         foreach (var group in items.GroupBy(x => x.RoomOwnerId))
@@ -3578,7 +3578,7 @@ internal class FileDao(
                 Location.Room =>
                     query.Where(x => x.Tag == documentsTagType &&
                          filesDbContext.Folders
-                         .Where(f => f.TenantId == tenantId && (f.FolderType == FolderType.CustomRoom || f.FolderType == FolderType.EditingRoom || f.FolderType == FolderType.FillingFormsRoom || f.FolderType == FolderType.PublicRoom || f.FolderType == FolderType.VirtualDataRoom || f.FolderType == FolderType.InstructionsRoom || f.FolderType == FolderType.KnowledgeRoom))
+                         .Where(f => f.TenantId == tenantId && (f.FolderType == FolderType.CustomRoom || f.FolderType == FolderType.EditingRoom || f.FolderType == FolderType.FillingFormsRoom || f.FolderType == FolderType.PublicRoom || f.FolderType == FolderType.VirtualDataRoom || f.FolderType == FolderType.SkillSet || f.FolderType == FolderType.KnowledgeBase))
                          .Join(filesDbContext.Tree, f => new { f.Id, x.Entry.ParentId }, t => new { Id = t.ParentId, ParentId = t.FolderId }, (folder, tree) => new { folder, tree })
                          .Any()),
                 Location.Link => query.Where(x =>
@@ -3680,7 +3680,7 @@ internal class FileDao(
     {
         if (!SkillFrontmatter.IsSkillFile(title))
         {
-            throw new ArgumentException(FilesCommonResource.ErrorMessage_InstructionsRoomMarkdownOnly);
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_SkillSetMarkdownOnly);
         }
 
         var error = SkillFrontmatter.TryParse(head, out var skill);
@@ -3698,11 +3698,11 @@ internal class FileDao(
     {
         if (await filesDbContext.SkillsCountAsync(tenantId, roomId) >= Skill.MaxPerRoom)
         {
-            throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_InstructionsRoomSkillsLimit, Skill.MaxPerRoom));
+            throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_SkillSetSkillsLimit, Skill.MaxPerRoom));
         }
     }
 
-    private void ValidateKnowledgeRoomFile(File<int> file)
+    private void ValidateKnowledgeBaseFile(File<int> file)
     {
         if (!vectorizationGlobalSettings.IsSupportedContentExtraction(file.Title))
         {

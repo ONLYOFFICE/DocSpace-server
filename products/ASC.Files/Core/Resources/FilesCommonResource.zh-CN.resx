@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>在文件夹元数据中搜索</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>一个 AI 项目最多可关联 {0} 个指令房间</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>一个 AI 智能体最多可关联 {0} 个技能集</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>一个 AI 项目最多可关联 {0} 个知识房间</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>一个 AI 智能体最多可关联 {0} 个知识库</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>无法将这些房间关联到 AI 项目：{0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>无法将这些房间关联到 AI 智能体：{0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>指令房间中只能添加 Markdown (.md) 文件</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>技能集中只能添加 Markdown (.md) 文件</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>一个指令房间最多可包含 {0} 个技能</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>一个技能集最多可包含 {0} 个技能</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>技能描述必须为 1 到 1024 个字符，且不能包含 XML 标签</value>

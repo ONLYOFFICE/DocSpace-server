@@ -26,7 +26,7 @@ into the scenarios "VDR room management matrix", "VDR file management matrix", "
 no requirement or scenario renamed).
 
 Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): no VDR rule changed and no new VDR test
-appeared; the range touches `FileSecurity.cs` only for the AI rooms section (the role tables moved to
+appeared; the range touches `FileSecurity.cs` only for the AI Chat section (the role tables moved to
 `:159-263` / `:265-281`) and for the Form filling room PDF branch (`:1305-1318`, the owner exemption of bug
 84849, which applies to Form filling rooms only).
 Line references below were refreshed; the spec text is unchanged.

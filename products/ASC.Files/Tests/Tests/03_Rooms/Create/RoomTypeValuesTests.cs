@@ -100,7 +100,7 @@ public class RoomTypeValuesTests(
         // section is created by `POST api/2.0/ai/agents` instead.
         var info = (await _roomsApi.GetRoomInfoAsync(aiRoom.Id, TestContext.Current.CancellationToken)).Response;
         info.RootFolderType.Should().Be(FolderType.VirtualRooms);
-        info.RoomType.Should().Be(RoomType.AiRoom);
+        info.RoomType.Should().Be(RoomType.LegacyAiRoom);
 
         var active = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response;
         (active.Folders ?? []).OfType<FolderDto>().Should().Contain(f => f.Id == aiRoom.Id);

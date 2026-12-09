@@ -96,7 +96,7 @@ public class EditorToolsFactory(
         {
             return folder switch
             {
-                Folder<int> { IsAgent: true } agent => await TryCreateAgentTargetAsync(agent),
+                Folder<int> { IsLegacyAgent: true } agent => await TryCreateAgentTargetAsync(agent),
                 Folder<int> intFolder => await TryCreateFolderTargetAsync(intFolder),
                 Folder<string> stringFolder => await TryCreateFolderTargetAsync(stringFolder),
                 _ => null
@@ -115,7 +115,7 @@ public class EditorToolsFactory(
         }
 
         var resultStorage = await daoFactory.GetFolderDao<int>()
-            .GetFoldersAsync(agent.Id, FolderType.ChatOutputs)
+            .GetFoldersAsync(agent.Id, FolderType.LegacyChatOutputs)
             .FirstOrDefaultAsync();
 
         return resultStorage is null ? null : CreateTarget(resultStorage);

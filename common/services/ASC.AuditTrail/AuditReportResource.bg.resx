@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>Приложението е деактивирано: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Набори от умения и бази знания, свързани с ИИ агент {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Набори от умения и бази знания, отделени от ИИ агент {0}: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>ИИ моделът на ИИ агент {0} е променен на {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

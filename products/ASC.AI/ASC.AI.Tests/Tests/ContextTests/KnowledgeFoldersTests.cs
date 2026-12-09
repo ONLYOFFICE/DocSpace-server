@@ -34,11 +34,11 @@
 namespace ASC.AI.Tests.Tests.ContextTests;
 
 /// <summary>
-/// <c>GET /api/2.0/ai/context/get-knowledge-folders</c>: the Knowledge rooms the caller can connect to a chat.
+/// <c>GET /api/2.0/ai/context/get-knowledge-folders</c>: the knowledge bases the caller can connect to a chat.
 /// </summary>
 /// <remarks>
-/// Not ported: every TypeScript case that needs a Knowledge room (the documented shape, several rooms, rename, delete,
-/// archive, an invitation and its revocation, a link to a project). Creating a Knowledge room needs vectorization, which
+/// Not ported: every TypeScript case that needs a knowledge base (the documented shape, several rooms, rename, delete,
+/// archive, an invitation and its revocation, a link to an agent). Creating a knowledge base needs vectorization, which
 /// needs an embedding provider the stand cannot have (<c>IsVectorizationEnabledAsync</c> is false without the gateway;
 /// setting a provider verifies the key against the fixed OpenAI or OpenRouter address), so the room is refused with 403.
 /// What is left is the answer for a caller who has none.
@@ -55,15 +55,15 @@ public class KnowledgeFoldersTests(AspireAppFixture fixture) : BaseTest(fixture)
     {
         // Arrange: the other types are the positive control that the route answers while rooms exist.
         await FilesHttpClient.Authenticate(Owner);
-        await CreateAiProjectAsync();
-        await RoomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest Instructions", roomType: RoomType.InstructionsRoom), TestContext.Current.CancellationToken);
+        await CreateAiAgentAsync();
+        await RoomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest Instructions", roomType: RoomType.SkillSet), TestContext.Current.CancellationToken);
         await RoomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest Custom", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken);
 
         // Act
         var folders = await ReadAsync();
 
         // Assert
-        folders.SelectMany(folder => folder.Rooms ?? []).Should().BeEmpty("an Instructions room, a project and a custom room are not Knowledge rooms");
+        folders.SelectMany(folder => folder.Rooms ?? []).Should().BeEmpty("a skill set, an agent and a custom room are not knowledge bases");
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public class KnowledgeFoldersTests(AspireAppFixture fixture) : BaseTest(fixture)
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
-    public async Task Get_Member_GetsAnEmptyListWhenNoKnowledgeRoomIsTheirs(EmployeeType type)
+    public async Task Get_Member_GetsAnEmptyListWhenNoKnowledgeBaseIsTheirs(EmployeeType type)
     {
         var member = type == EmployeeType.Guest
             ? await InviteGuest(TestContext.Current.CancellationToken)

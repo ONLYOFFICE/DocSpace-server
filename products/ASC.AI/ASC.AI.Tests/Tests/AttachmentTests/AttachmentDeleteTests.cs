@@ -36,7 +36,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 /// <summary>
 /// <c>DELETE /api/2.0/ai/attachments/delete</c> and <c>delete-many</c>. The routes hand the caller's unlinked drafts to the
 /// background cleanup, which removes them at its next pass. An attachment is a reference to a stored file, not a copy of
-/// it, so removing the reference never touches a file outside an AI project; the routes report success for an id that
+/// it, so removing the reference never touches a file outside an AI agent; the routes report success for an id that
 /// does not exist, so a caller cannot tell "removed" from "never existed".
 /// </summary>
 [Trait("Category", "Attachments")]

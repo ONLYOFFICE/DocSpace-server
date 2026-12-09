@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // What the aiController tests share: the stand-ins for the modules the controller talks to
-// (the engine class, the storage, the chat-context aggregate, the project binding, the context
+// (the engine class, the storage, the chat-context aggregate, the agent binding, the context
 // folders, the tools prompt, the source attribution, the thread gate), a caller that runs a
 // handler inside the real request context, and generators to stand for the engine's streams.
 // The test files hand these to `vi.mock` from their factories, so the spies here are the ones
@@ -77,7 +77,7 @@ export const chat: { snapshot: Partial<ChatContextSnapshot> | undefined } = { sn
 
 export const primeChatContext = vi.fn();
 export const describeChatContextUsage = vi.fn();
-export const applyAiProjectChatContext = vi.fn();
+export const applyAiAgentChatContext = vi.fn();
 export const resolveContextFolders = vi.fn();
 export const resolveLocation = vi.fn();
 export const primeCustomServers = vi.fn();
@@ -103,7 +103,7 @@ export function resetHarness(): void {
     return false;
   });
   describeChatContextUsage.mockReset().mockReturnValue("chatContext=hit");
-  applyAiProjectChatContext.mockReset().mockResolvedValue(null);
+  applyAiAgentChatContext.mockReset().mockResolvedValue(null);
   resolveContextFolders.mockReset().mockResolvedValue([]);
   resolveLocation.mockReset().mockImplementation(async (id: string) => ({ id }));
   primeCustomServers.mockReset().mockResolvedValue(undefined);

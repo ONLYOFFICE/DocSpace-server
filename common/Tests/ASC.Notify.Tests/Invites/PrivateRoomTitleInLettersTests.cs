@@ -126,10 +126,10 @@ public class PrivateRoomTitleInLettersTests
         var room = scope.Services.GetRequiredService<SaasRoomInviteNotifyAction>();
         room.Init(scope.Culture.Name, null, scope.PortalUrl, EmployeeType.User);
 
-        var agent = scope.Services.GetRequiredService<SaasAgentInviteNotifyAction>();
+        var agent = scope.Services.GetRequiredService<SaasLegacyAgentInviteNotifyAction>();
         agent.Init(scope.Culture.Name, null, scope.PortalUrl, EmployeeType.User);
 
-        var existingAgent = scope.Services.GetRequiredService<SaasAgentInviteExistingUserNotifyAction>();
+        var existingAgent = scope.Services.GetRequiredService<SaasLegacyAgentInviteExistingUserNotifyAction>();
         existingAgent.Init(scope.Recipient, null, scope.PortalUrl);
 
         foreach (var tags in new[] { room.Tags, agent.Tags, existingAgent.Tags })
@@ -154,7 +154,7 @@ public class PrivateRoomTitleInLettersTests
         var room = scope.Services.GetRequiredService<UserRoleChangedNotifyAction>();
         room.Init(scope.Recipient, null, scope.PortalUrl, "Editing", "Editor");
 
-        var agent = scope.Services.GetRequiredService<UserAgentRoleChangedNotifyAction>();
+        var agent = scope.Services.GetRequiredService<UserLegacyAgentRoleChangedNotifyAction>();
         agent.Init(scope.Recipient, null, scope.PortalUrl, "Editing", "Editor");
 
         foreach (var tags in new[] { room.Tags, agent.Tags })

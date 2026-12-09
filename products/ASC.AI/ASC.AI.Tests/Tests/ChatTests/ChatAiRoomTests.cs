@@ -50,10 +50,10 @@ public class ChatAiRoomTests(AspireAppFixture fixture) : ChatPart3TestBase(fixtu
         var threadProvider = NewProvider();
         var threadProfile = await CreateProfileOnAsync(threadProvider);
 
-        var room = await CreateRoomOfTypeAsync(RoomType.AiRoom);
+        var room = await CreateRoomOfTypeAsync(RoomType.LegacyAiRoom);
         var roomId = room.Id.ToString();
 
-        room.RoomType.Should().Be(RoomType.AiRoom);
+        room.RoomType.Should().Be(RoomType.LegacyAiRoom);
         (room.ChatSettings?.Prompt).Should().BeNullOrEmpty("nothing was carried over: no instructions");
 
         // The room's scope is the portal-wide map, and Chat resolves to the portal's default model there.

@@ -35,18 +35,18 @@ namespace ASC.AI.Tests.Tests.ThreadFilesAccessTests;
 
 public abstract class ThreadFilesAccessTestBase(AspireAppFixture fixture) : ThreadFilesTestBase(fixture)
 {
-    protected sealed record Artifact(int ProjectId, User Author, ThreadFile File);
+    protected sealed record Artifact(int AgentId, User Author, ThreadFile File);
 
     protected async Task<Artifact> CreateArtifactAsync()
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
 
         await _aiClient.Authenticate(author);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var file = await UploadArtifactAsync(thread.Id, "report.txt");
         await _aiClient.Authenticate(Owner);
 
-        return new Artifact(projectId, author, file);
+        return new Artifact(agentId, author, file);
     }
 }

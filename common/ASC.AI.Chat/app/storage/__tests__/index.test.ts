@@ -49,7 +49,7 @@ import { HttpToolPrefsStorage } from "../toolPrefsStorage.js";
 import { HttpWebSearchStorage } from "../webSearchStorage.js";
 
 // GET api/2.0/files/rooms (FoldersController/VirtualRoomsController of products/ASC.Files) and
-// GET api/2.0/files/rooms/skills (AiHubService, products/ASC.Files), answered in the
+// GET api/2.0/files/rooms/skills (AiChatService, products/ASC.Files), answered in the
 // `{ response }` envelope of the Files API.
 const upstream = useUpstream();
 
@@ -90,7 +90,7 @@ describe("HttpStorageAdapter", () => {
     expect(upstream.seen).toEqual([]);
   });
 
-  it("lists the Instructions rooms that hold a skill as the context folders", async () => {
+  it("lists the skill sets that hold a skill as the context folders", async () => {
     upstream.use(
       http.get("*/api/2.0/files/rooms", () => rooms([{ id: 7, title: "Brand voice" }])),
       http.get("*/api/2.0/files/rooms/skills", () =>
@@ -102,7 +102,7 @@ describe("HttpStorageAdapter", () => {
     ]);
   });
 
-  it("lists the Knowledge rooms as the knowledge folders", async () => {
+  it("lists the knowledge bases as the knowledge folders", async () => {
     upstream.use(http.get("*/api/2.0/files/rooms", () => rooms([{ id: 9, title: "Docs" }])));
     await expect(storage.getKnowledgeFolders()).resolves.toEqual([
       { cloud: "docspace", rooms: [{ id: "9", name: "Docs" }] },

@@ -71,8 +71,8 @@ public class FileSecurity(
     public readonly FileShare DefaultArchiveShare = FileShare.Restrict;
     public readonly FileShare DefaultVirtualRoomsShare = FileShare.Restrict;
     public readonly FileShare DefaultRoomTemplatesShare = FileShare.Restrict;
-    public readonly FileShare DefaultAiAgentsShare = FileShare.Restrict;
-    public readonly FileShare DefaultAiHubShare = FileShare.Restrict;
+    public readonly FileShare DefaultLegacyAiAgentsShare = FileShare.Restrict;
+    public readonly FileShare DefaultAiChatShare = FileShare.Restrict;
     public readonly FileShare DefaultFormsShare = FileShare.Restrict;
     public readonly FileShare DefaultPrivateRoomsShare = FileShare.Restrict;
 
@@ -108,7 +108,7 @@ public class FileSecurity(
                 { SubjectType.PrimaryExternalLink, [FileShare.FillForms, FileShare.None] }
             }.ToFrozenDictionary()
         },
-        { FolderType.AiRoom, _defaultFileShareDictionary }
+        { FolderType.LegacyAiRoom, _defaultFileShareDictionary }
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<FolderType, FrozenDictionary<SubjectType, int>> _linkCountRoomSettingsAccesses =
@@ -155,7 +155,7 @@ public class FileSecurity(
             }.ToFrozenDictionary()
         },
         { FolderType.FillingFormsRoom, new Dictionary<SubjectType, int> { { SubjectType.PrimaryExternalLink, 1 } }.ToFrozenDictionary() },
-        { FolderType.AiRoom, new Dictionary<SubjectType, int> { { SubjectType.ExternalLink, 6 } }.ToFrozenDictionary() }
+        { FolderType.LegacyAiRoom, new Dictionary<SubjectType, int> { { SubjectType.ExternalLink, 6 } }.ToFrozenDictionary() }
     }.ToFrozenDictionary();
 
     public static readonly FrozenDictionary<FolderType, FrozenDictionary<SubjectType, HashSet<FileShare>>> AvailableRoomAccesses =
@@ -227,7 +227,7 @@ public class FileSecurity(
                 }.ToFrozenDictionary()
             },
             {
-                FolderType.AiRoom,
+                FolderType.LegacyAiRoom,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
                     { SubjectType.User, [FileShare.RoomManager, FileShare.ContentCreator, FileShare.Read, FileShare.None] },
@@ -236,7 +236,7 @@ public class FileSecurity(
                 }.ToFrozenDictionary()
             },
             {
-                FolderType.InstructionsRoom,
+                FolderType.SkillSet,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
                     { SubjectType.User, [FileShare.RoomManager, FileShare.ContentCreator, FileShare.Editing, FileShare.Read, FileShare.None] },
@@ -245,7 +245,7 @@ public class FileSecurity(
                 }.ToFrozenDictionary()
             },
             {
-                FolderType.KnowledgeRoom,
+                FolderType.KnowledgeBase,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
                     { SubjectType.User, [FileShare.RoomManager, FileShare.ContentCreator, FileShare.Read, FileShare.None] },
@@ -254,7 +254,7 @@ public class FileSecurity(
                 }.ToFrozenDictionary()
             },
             {
-                FolderType.AiProjectRoom,
+                FolderType.AiAgent,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
                     { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
@@ -535,7 +535,7 @@ public class FileSecurity(
             return await CanEditAsync(entry);
         }
 
-        if (folder.IsRoot || folder.FolderType == FolderType.Knowledge)
+        if (folder.IsRoot || folder.FolderType == FolderType.LegacyKnowledge)
         {
             return false;
         }
@@ -882,10 +882,10 @@ public class FileSecurity(
                 }
 
                 break;
-            case FolderType.AiAgents:
+            case FolderType.LegacyAiAgents:
                 defaultRecords = null;
 
-                if (entry is not Folder<T> || entry is Folder<T> f2 && f2.FolderType != FolderType.AiAgents)
+                if (entry is not Folder<T> || entry is Folder<T> f2 && f2.FolderType != FolderType.LegacyAiAgents)
                 {
                     break;
                 }
@@ -915,10 +915,10 @@ public class FileSecurity(
                 }
 
                 break;
-            case FolderType.AiHub:
+            case FolderType.AiChat:
                 defaultRecords = null;
 
-                if (entry is not Folder<T> || entry is Folder<T> f5 && f5.FolderType != FolderType.AiHub)
+                if (entry is not Folder<T> || entry is Folder<T> f5 && f5.FolderType != FolderType.AiChat)
                 {
                     break;
                 }
@@ -1155,10 +1155,10 @@ public class FileSecurity(
             FolderType.EditingRoom => FileShare.ContentCreator,
             FolderType.PublicRoom => FileShare.ContentCreator,
             FolderType.VirtualDataRoom => FileShare.ContentCreator,
-            FolderType.AiRoom => FileShare.ContentCreator,
-            FolderType.InstructionsRoom => FileShare.ContentCreator,
-            FolderType.KnowledgeRoom => FileShare.ContentCreator,
-            FolderType.AiProjectRoom => FileShare.ContentCreator,
+            FolderType.LegacyAiRoom => FileShare.ContentCreator,
+            FolderType.SkillSet => FileShare.ContentCreator,
+            FolderType.KnowledgeBase => FileShare.ContentCreator,
+            FolderType.AiAgent => FileShare.ContentCreator,
             _ => FileShare.None
         };
     }
@@ -1247,13 +1247,13 @@ public class FileSecurity(
         var folder = e as Folder<T>;
         var isRoom = folder is { IsRoom: true };
 
-        if ((e.RootFolderType == FolderType.AiHub || folder is { FolderType: FolderType.AiHub }) && !await aiAccessibility.IsAccessEnabledAsync())
+        if ((e.RootFolderType == FolderType.AiChat || folder is { FolderType: FolderType.AiChat }) && !await aiAccessibility.IsAccessEnabledAsync())
         {
             return false;
         }
 
-        if (e.RootFolderType == FolderType.AiHub &&
-            parentFolders.Exists(f => f.FolderType == FolderType.AiProjectRoom) &&
+        if (e.RootFolderType == FolderType.AiChat &&
+            parentFolders.Exists(f => f.FolderType == FolderType.AiAgent) &&
             (e.CreateBy != userId ||
              (action is not (FilesSecurityActions.Read or FilesSecurityActions.Download or FilesSecurityActions.Copy) &&
               (file == null || action != FilesSecurityActions.ReadHistory))))
@@ -1261,7 +1261,7 @@ public class FileSecurity(
             return false;
         }
 
-        if (action == FilesSecurityActions.HistoryExport && folder is { FolderType: FolderType.AiProjectRoom })
+        if (action == FilesSecurityActions.HistoryExport && folder is { FolderType: FolderType.AiAgent })
         {
             return false;
         }
@@ -1332,7 +1332,7 @@ public class FileSecurity(
             }
         }
 
-        if (folder is { FolderType: FolderType.AiRoom } &&
+        if (folder is { FolderType: FolderType.LegacyAiRoom } &&
             action is FilesSecurityActions.Create or
                 FilesSecurityActions.Copy or
                 FilesSecurityActions.CopyTo or
@@ -1344,7 +1344,7 @@ public class FileSecurity(
             return false;
         }
 
-        if (folder is { FolderType: FolderType.AiProjectRoom } &&
+        if (folder is { FolderType: FolderType.AiAgent } &&
             action is FilesSecurityActions.Create or
                 FilesSecurityActions.Copy or
                 FilesSecurityActions.CopyTo or
@@ -1356,7 +1356,7 @@ public class FileSecurity(
             return false;
         }
 
-        if (file != null && room is { FolderType: FolderType.InstructionsRoom } &&
+        if (file != null && room is { FolderType: FolderType.SkillSet } &&
             action is FilesSecurityActions.Lock or FilesSecurityActions.Duplicate)
         {
             return false;
@@ -1375,7 +1375,7 @@ public class FileSecurity(
             return false;
         }
 
-        if (action is FilesSecurityActions.UseChat && folder is not { FolderType: FolderType.AiRoom })
+        if (action is FilesSecurityActions.UseChat && folder is not { FolderType: FolderType.LegacyAiRoom })
         {
             return false;
         }
@@ -1432,7 +1432,7 @@ public class FileSecurity(
             return false;
         }
 
-        if (file != null && room is { FolderType: FolderType.AiRoom } && parentFolders.Any(x => x.FolderType == FolderType.Knowledge))
+        if (file != null && room is { FolderType: FolderType.LegacyAiRoom } && parentFolders.Any(x => x.FolderType == FolderType.LegacyKnowledge))
         {
             if (action is not
                 (FilesSecurityActions.Read or
@@ -1451,7 +1451,7 @@ public class FileSecurity(
             }
         }
 
-        if (file != null && room is { FolderType: FolderType.KnowledgeRoom })
+        if (file != null && room is { FolderType: FolderType.KnowledgeBase })
         {
             if (action is not
                 (FilesSecurityActions.Read or
@@ -1471,9 +1471,9 @@ public class FileSecurity(
         }
 
         if (folder != null &&
-            (folder.FolderType == FolderType.KnowledgeRoom || room is { FolderType: FolderType.KnowledgeRoom }) &&
+            (folder.FolderType == FolderType.KnowledgeBase || room is { FolderType: FolderType.KnowledgeBase }) &&
             (action is FilesSecurityActions.Create or FilesSecurityActions.CopyTo or FilesSecurityActions.MoveTo ||
-             (folder.FolderType == FolderType.KnowledgeRoom && action is FilesSecurityActions.Copy or FilesSecurityActions.Duplicate)) &&
+             (folder.FolderType == FolderType.KnowledgeBase && action is FilesSecurityActions.Copy or FilesSecurityActions.Duplicate)) &&
             !await aiAccessibility.IsVectorizationEnabledAsync())
         {
             return false;
@@ -1534,7 +1534,7 @@ public class FileSecurity(
                 return false;
             }
 
-            if (folder.FolderType == FolderType.Knowledge)
+            if (folder.FolderType == FolderType.LegacyKnowledge)
             {
                 if (action is not (FilesSecurityActions.Read or FilesSecurityActions.MoveTo
                     or FilesSecurityActions.CopyTo or FilesSecurityActions.Create or FilesSecurityActions.Download))
@@ -1549,7 +1549,7 @@ public class FileSecurity(
                 }
             }
 
-            if (folder.FolderType == FolderType.ChatOutputs
+            if (folder.FolderType == FolderType.LegacyChatOutputs
                 && action is FilesSecurityActions.Rename or FilesSecurityActions.Delete or FilesSecurityActions.Copy or FilesSecurityActions.Move or FilesSecurityActions.Duplicate)
             {
                 return false;
@@ -1651,12 +1651,12 @@ public class FileSecurity(
                         return action is FilesSecurityActions.Create or FilesSecurityActions.MoveTo;
                     }
 
-                    if (folder.FolderType == FolderType.AiAgents && !isUser)
+                    if (folder.FolderType == FolderType.LegacyAiAgents && !isUser)
                     {
                         return action is FilesSecurityActions.Create or FilesSecurityActions.MoveTo;
                     }
 
-                    if (folder.FolderType == FolderType.AiHub && !isUser)
+                    if (folder.FolderType == FolderType.AiChat && !isUser)
                     {
                         return action is FilesSecurityActions.Create;
                     }
@@ -1685,12 +1685,12 @@ public class FileSecurity(
                     return true;
                 }
 
-                if (folder.FolderType == FolderType.AiAgents)
+                if (folder.FolderType == FolderType.LegacyAiAgents)
                 {
                     return true;
                 }
 
-                if (folder.FolderType == FolderType.AiHub)
+                if (folder.FolderType == FolderType.AiChat)
                 {
                     return true;
                 }
@@ -1730,7 +1730,7 @@ public class FileSecurity(
         }
 
         var inPrivateRoom = isRoom ? folder is { SettingsPrivate: true } : room is { SettingsPrivate: true };
-        var inAiHubRoom = isRoom ? folder.FolderType.IsAiHubRoom() : room != null && room.FolderType.IsAiHubRoom();
+        var inAiChatRoom = isRoom ? folder.FolderType.IsAiChatRoom() : room != null && room.FolderType.IsAiChatRoom();
 
         // While the end-to-end encrypted rooms app is off, nothing of a private room is listed or served to anybody.
         if (inPrivateRoom && !await privateRoomsGate.IsEnabledAsync())
@@ -1844,8 +1844,8 @@ public class FileSecurity(
                 }
                 break;
             case FolderType.VirtualRooms:
-            case FolderType.AiAgents:
-            case FolderType.AiHub:
+            case FolderType.LegacyAiAgents:
+            case FolderType.AiChat:
             case FolderType.Forms:
             case FolderType.PrivateRooms:
                 // The administrator bypass below does not extend to end-to-end encrypted rooms.
@@ -1853,7 +1853,7 @@ public class FileSecurity(
                 // cannot read anything in one and must not be handed access to it by role alone. This
                 // skips the bypass rather than denying outright: an administrator who *was* invited
                 // falls through to the ordinary share-based checks and keeps their access.
-                if (isDocSpaceAdmin && !inPrivateRoom && !inAiHubRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && !inAiChatRoom && folder is not { FolderType: FolderType.LegacyKnowledge} && !parentFolders.Any(p => p.FolderType is FolderType.LegacyKnowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -2057,7 +2057,7 @@ public class FileSecurity(
                         return false;
                     }
 
-                    if (isDocSpaceAdmin && !inAiHubRoom)
+                    if (isDocSpaceAdmin && !inAiChatRoom)
                     {
                         return true;
                     }
@@ -2132,7 +2132,7 @@ public class FileSecurity(
 
                 // Archiving does not lift what protects an end-to-end encrypted room while it is active:
                 // only membership gives access to it, so the administrator bypass is skipped here too.
-                if (isDocSpaceAdmin && !inPrivateRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && folder is not { FolderType: FolderType.LegacyKnowledge} && !parentFolders.Any(p => p.FolderType is FolderType.LegacyKnowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -2192,7 +2192,7 @@ public class FileSecurity(
         if (ace == null)
         {
             var cachedRecords = GetCachedRecords<T>();
-            if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
+            if (((!isRoom && e.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat or FolderType.RoomTemplates or FolderType.Archive &&
                  cachedRecords.TryGetValue(GetCacheKey(e.ParentId, userId), out var value)) ||
                 cachedRecords.TryGetValue(GetCacheKey(e.ParentId, await externalShare.GetShareKeyLinkIdAsync()), out value)) &&
                 value != null)
@@ -2207,8 +2207,8 @@ public class FileSecurity(
                 {
                     ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, await shares.GetAsync());
 
-                    if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
-                        ace is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
+                    if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat or FolderType.RoomTemplates or FolderType.Archive &&
+                        ace is { SubjectType: SubjectType.User or SubjectType.AiAgent or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
                     {
                         var id = ace.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink ? ace.Subject : userId;
 
@@ -2226,8 +2226,8 @@ public class FileSecurity(
                 FolderType.Privacy => DefaultPrivacyShare,
                 FolderType.Archive => DefaultArchiveShare,
                 FolderType.RoomTemplates => DefaultRoomTemplatesShare,
-                FolderType.AiAgents => DefaultAiAgentsShare,
-                FolderType.AiHub => DefaultAiHubShare,
+                FolderType.LegacyAiAgents => DefaultLegacyAiAgentsShare,
+                FolderType.AiChat => DefaultAiChatShare,
                 FolderType.Forms => DefaultFormsShare,
                 FolderType.PrivateRooms => DefaultPrivateRoomsShare,
                 _ => DefaultCommonShare
@@ -2275,7 +2275,7 @@ public class FileSecurity(
             case FilesSecurityActions.Pin:
             case FilesSecurityActions.Mute:
             case FilesSecurityActions.CopyLink:
-                if (e is Folder<T> { FolderType: FolderType.Knowledge, Access: FileShare.Read or FileShare.None })
+                if (e is Folder<T> { FolderType: FolderType.LegacyKnowledge, Access: FileShare.Read or FileShare.None })
                 {
                     return false;
                 }
@@ -2406,7 +2406,7 @@ public class FileSecurity(
                         if (e.Access == FileShare.RoomManager ||
                             (e.Access == FileShare.ContentCreator && e.CreateBy == authContext.CurrentAccount.ID))
                         {
-                            if (file is { RootFolderType: FolderType.VirtualRooms or FolderType.AiHub })
+                            if (file is { RootFolderType: FolderType.VirtualRooms or FolderType.AiChat })
                             {
                                 return true;
                             }
@@ -2635,7 +2635,7 @@ public class FileSecurity(
                             return true;
                         }
 
-                        if (isDocSpaceAdmin && isRoom && !inAiHubRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
+                        if (isDocSpaceAdmin && isRoom && !inAiChatRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
                         {
                             return true;
                         }
@@ -2814,7 +2814,7 @@ public class FileSecurity(
         if (e.Access != FileShare.Restrict &&
             e.CreateBy == userId &&
             (e.FileEntryType == FileEntryType.File || folder.FolderType != FolderType.COMMON) &&
-            e.RootFolderType != FolderType.Archive && e.RootFolderType != FolderType.RoomTemplates && e.RootFolderType != FolderType.VirtualRooms && e.RootFolderType != FolderType.AiHub)
+            e.RootFolderType != FolderType.Archive && e.RootFolderType != FolderType.RoomTemplates && e.RootFolderType != FolderType.VirtualRooms && e.RootFolderType != FolderType.AiChat)
         {
             return true;
         }
@@ -2840,12 +2840,12 @@ public class FileSecurity(
         {
             return null;
         }
-        shares ??= await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub);
+        shares ??= await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiChat);
 
         if (entry.FileEntryType == FileEntryType.File)
         {
             ace = shares
-                .OrderBy(r => r.SubjectType == SubjectType.AiProject)
+                .OrderBy(r => r.SubjectType == SubjectType.AiAgent)
                 .ThenBy(r => r, new OrderedSubjectComparer<T>(orderedSubjects))
                 .ThenBy(r => r.Level)
                 .ThenByDescending(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType))
@@ -2854,18 +2854,18 @@ public class FileSecurity(
         else
         {
             ace = shares
-                .OrderBy(r => r.SubjectType == SubjectType.AiProject)
+                .OrderBy(r => r.SubjectType == SubjectType.AiAgent)
                 .ThenBy(r => r, new OrderedSubjectComparer<T>(orderedSubjects))
                 .ThenBy(r => r.Level)
                 .ThenBy(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType))
                 .FirstOrDefault();
         }
 
-        if (ace == null || entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub)
+        if (ace == null || entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat)
         {
             // share on parent folders
             var parentAce = shares.Where(r => (Equals(r.ParentId, entry.Id) || Equals(r.ParentId, entry.ParentId) || Equals(r.EntryId, entry.ParentId)) && r.EntryType == FileEntryType.Folder)
-                .OrderBy(r => r.SubjectType == SubjectType.AiProject)
+                .OrderBy(r => r.SubjectType == SubjectType.AiAgent)
                 .ThenBy(r => r, new OrderedSubjectComparer<T>(orderedSubjects))
                 .ThenBy(r => r.Level)
                 .ThenBy(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType))
@@ -2898,9 +2898,9 @@ public class FileSecurity(
         await securityDao.SetShareAsync(r);
     }
 
-    public async Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync<T>(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
+    public async Task<IEnumerable<FileShareRecord<T>>> GetSharesAsync<T>(FileEntry<T> entry, HashSet<Guid> subjects = null, bool includeAiAgentAccess = false)
     {
-        return await daoFactory.GetSecurityDao<T>().GetSharesAsync(entry, subjects, includeAiProjectAccess);
+        return await daoFactory.GetSecurityDao<T>().GetSharesAsync(entry, subjects, includeAiAgentAccess);
     }
 
     public IAsyncEnumerable<FileShareRecord<T>> GetPureSharesAsync<T>(FileEntry<T> entry, IEnumerable<Guid> subjects)
@@ -3072,9 +3072,9 @@ public class FileSecurity(
         return rooms;
     }
 
-    public async Task<List<FileEntry>> GetAiHubRootProjectsAsync()
+    public async Task<List<FileEntry>> GetAiChatRootAgentsAsync()
     {
-        const int projectsCount = 5;
+        const int agentsCount = 5;
 
         var userId = authContext.CurrentAccount.ID;
 
@@ -3083,21 +3083,21 @@ public class FileSecurity(
             .Select(t => (int)t.EntryId)
             .ToHashSetAsync();
 
-        var aiHubId = await globalFolder.GetFolderAiHubAsync(daoFactory);
+        var aiChatId = await globalFolder.GetFolderAiChatAsync(daoFactory);
 
-        var projects = await daoFactory.GetFolderDao<int>()
-            .GetAiHubRootProjectsAsync(pinnedIds, aiHubId, userId, projectsCount)
+        var agents = await daoFactory.GetFolderDao<int>()
+            .GetAiChatRootAgentsAsync(pinnedIds, aiChatId, userId, agentsCount)
             .ToListAsync();
 
-        foreach (var project in projects)
+        foreach (var agent in agents)
         {
-            project.Access = project.ShareRecord?.Share ?? FileShare.None;
-            project.Pinned = pinnedIds.Contains(project.Id);
-            project.IsFavorite = false;
-            project.Tags = [];
+            agent.Access = agent.ShareRecord?.Share ?? FileShare.None;
+            agent.Pinned = pinnedIds.Contains(agent.Id);
+            agent.IsFavorite = false;
+            agent.Tags = [];
         }
 
-        return [.. projects];
+        return [.. agents];
     }
 
     // FillingFormsRoom rooms physically live under VirtualRooms but are surfaced in the separate Forms
@@ -3150,8 +3150,8 @@ public class FileSecurity(
             SearchArea.Active => [await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)],
             SearchArea.Archive => [await globalFolder.GetFolderArchiveAsync(daoFactory)],
             SearchArea.Templates => [await globalFolder.GetFolderRoomTemplatesAsync(daoFactory)],
-            SearchArea.AiAgents => [await globalFolder.GetFolderAiAgentsAsync(daoFactory)],
-            SearchArea.AiHub => [await globalFolder.GetFolderAiHubAsync(daoFactory)],
+            SearchArea.AiAgents => [await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory)],
+            SearchArea.AiHub => [await globalFolder.GetFolderAiChatAsync(daoFactory)],
             SearchArea.Forms or SearchArea.PrivateRooms => [await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)],
             SearchArea.FormTemplates => [await globalFolder.GetFolderRoomTemplatesAsync(daoFactory)],
             _ => new[] { await globalFolder.GetFolderVirtualRoomsAsync(daoFactory), await globalFolder.GetFolderArchiveAsync(daoFactory) }
@@ -3169,7 +3169,7 @@ public class FileSecurity(
                 // holding a key, so an administrator who was never invited cannot read anything in one
                 // and has no business seeing it listed either.
                 .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
-                .Where(r => !r.FolderType.IsAiHubRoom() || r.CreateBy == currentUserId ||
+                .Where(r => !r.FolderType.IsAiChatRoom() || r.CreateBy == currentUserId ||
                             internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
                 .ToListAsync();
 
@@ -3271,19 +3271,19 @@ public class FileSecurity(
             SearchArea.Active => [await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)],
             SearchArea.Archive => [await globalFolder.GetFolderArchiveAsync(daoFactory)],
             SearchArea.Templates => [await globalFolder.GetFolderRoomTemplatesAsync(daoFactory)],
-            SearchArea.AiAgents => [await globalFolder.GetFolderAiAgentsAsync(daoFactory)],
-            SearchArea.AiHub => [await globalFolder.GetFolderAiHubAsync(daoFactory)],
+            SearchArea.AiAgents => [await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory)],
+            SearchArea.AiHub => [await globalFolder.GetFolderAiChatAsync(daoFactory)],
             SearchArea.Forms or SearchArea.PrivateRooms => [await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)],
             SearchArea.FormTemplates => [await globalFolder.GetFolderRoomTemplatesAsync(daoFactory)],
             _ => new[] { await globalFolder.GetFolderVirtualRoomsAsync(daoFactory), await globalFolder.GetFolderArchiveAsync(daoFactory) }
         };
 
-        var excludeAiProjectContent = withSubfolders && searchArea is SearchArea.Any or SearchArea.AiHub;
+        var excludeAiAgentContent = withSubfolders && searchArea is SearchArea.Any or SearchArea.AiHub;
 
         var rooms = storageFilter == StorageFilter.ThirdParty
             ? []
             : await folderDao.GetRoomsAsync(internalRecords.Keys, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, rootFoldersIds, groupId, privacyFilter, withAiFolder, metadataFilter,
-                    excludeAiProjectContent)
+                    excludeAiAgentContent)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Where(r => MatchesFormsSplit(r, searchArea))
                 .Where(r => Filter(r, internalRecords))
@@ -3301,7 +3301,7 @@ public class FileSecurity(
 
         if (withSubfolders && (filterTypes == null || !filterTypes.Contains(FilterType.FoldersOnly)))
         {
-            var filesParents = excludeAiProjectContent ? rooms.Where(r => r.FolderType != FolderType.AiProjectRoom) : rooms;
+            var filesParents = excludeAiAgentContent ? rooms.Where(r => r.FolderType != FolderType.AiAgent) : rooms;
             var files = await fileDao.GetFilesAsync(filesParents.Select(r => r.Id), FilterType.None, false, Guid.Empty, search, null, searchInContent).ToListAsync();
             var thirdPartyFiles = await thirdPartyFileDao.GetFilesAsync(thirdPartyRooms.Select(r => r.Id), FilterType.None, false, Guid.Empty, search, null, searchInContent)
                 .ToListAsync();
@@ -3341,9 +3341,9 @@ public class FileSecurity(
                         return true;
                     }
                 case SearchArea.Active when entry.RootFolderType == FolderType.VirtualRooms:
-                case SearchArea.Any when entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.AiAgents or FolderType.AiHub:
-                case SearchArea.AiAgents when entry.RootFolderType == FolderType.AiAgents:
-                case SearchArea.AiHub when entry.RootFolderType == FolderType.AiHub:
+                case SearchArea.Any when entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.LegacyAiAgents or FolderType.AiChat:
+                case SearchArea.AiAgents when entry.RootFolderType == FolderType.LegacyAiAgents:
+                case SearchArea.AiHub when entry.RootFolderType == FolderType.AiChat:
                 case SearchArea.Forms when entry.RootFolderType == FolderType.VirtualRooms:
                 case SearchArea.PrivateRooms when entry.RootFolderType == FolderType.VirtualRooms:
                     {
@@ -3688,24 +3688,24 @@ public class FileSecurity(
         return daoFactory.GetSecurityDao<int>().RemoveSecuritiesAsync(subject, owner, subjectType);
     }
 
-    public Task RemoveAiProjectMemberAsync(Guid userId, int projectId)
+    public Task RemoveAiAgentMemberAsync(Guid userId, int agentId)
     {
-        return daoFactory.GetSecurityDao<int>().RemoveAiProjectMemberAsync(userId, projectId);
+        return daoFactory.GetSecurityDao<int>().RemoveAiAgentMemberAsync(userId, agentId);
     }
 
-    public Task RemoveFromAiProjectsAsync(Guid userId)
+    public Task RemoveFromAiAgentsAsync(Guid userId)
     {
-        return daoFactory.GetSecurityDao<int>().RemoveFromAiProjectsAsync(userId);
+        return daoFactory.GetSecurityDao<int>().RemoveFromAiAgentsAsync(userId);
     }
 
-    public Task MarkAiProjectThreadsDeletedAsync(Guid userId)
+    public Task MarkAiAgentThreadsDeletedAsync(Guid userId)
     {
-        return daoFactory.GetSecurityDao<int>().MarkAiProjectThreadsDeletedAsync(userId);
+        return daoFactory.GetSecurityDao<int>().MarkAiAgentThreadsDeletedAsync(userId);
     }
 
-    public Task MarkOwnedAiProjectThreadsDeletedAsync(Guid userId)
+    public Task MarkOwnedAiAgentThreadsDeletedAsync(Guid userId)
     {
-        return daoFactory.GetSecurityDao<int>().MarkOwnedAiProjectThreadsDeletedAsync(userId);
+        return daoFactory.GetSecurityDao<int>().MarkOwnedAiAgentThreadsDeletedAsync(userId);
     }
 
     public async Task<List<Guid>> GetUserSubjectsAsync(Guid userId, bool includeAvailableLinks = false)
@@ -3749,7 +3749,7 @@ public class FileSecurity(
         {
             return null;
         }
-        return await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiHub);
+        return await GetSharesAsync(entry, orderedSubjects.Select(s => s.Subject).ToHashSet(), entry.RootFolderType == FolderType.AiChat);
     }
 
     public async IAsyncEnumerable<FileShareRecord<string>> GetUserRecordsAsync()

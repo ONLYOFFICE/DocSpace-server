@@ -49,8 +49,8 @@ vi.mock("../chatContextSnapshot.js", () => ({
   reportChatContextMiss: vi.fn(),
 }));
 
-// Folder 12 is an AI project, any other folder is not.
-const resolveAiProjectEntityId = vi.fn(async (id: string | undefined) =>
+// Folder 12 is an AI agent, any other folder is not.
+const resolveAiAgentEntityId = vi.fn(async (id: string | undefined) =>
   id === "12" ? id : undefined,
 );
 vi.mock("../docspaceFilesApi.js", () => {
@@ -59,7 +59,7 @@ vi.mock("../docspaceFilesApi.js", () => {
       super(`DocSpace API ${status}`);
     }
   }
-  return { DocspaceApiHttpError, resolveAiProjectEntityId };
+  return { DocspaceApiHttpError, resolveAiAgentEntityId };
 });
 
 const setRoundThreadId = vi.fn();
@@ -80,8 +80,8 @@ beforeEach(() => {
     .mockResolvedValue({ items: [thread], cursor: null });
 });
 
-describe("the project of a thread", () => {
-  it("is stored with a thread started in an AI project", async () => {
+describe("the agent of a thread", () => {
+  it("is stored with a thread started in an AI agent", async () => {
     await storage.create("Chat", undefined, "12");
     expect(aiService.post).toHaveBeenCalledWith("/threads", {
       title: "Chat",
@@ -106,7 +106,7 @@ describe("the project of a thread", () => {
     expect(setRoundThreadId).toHaveBeenCalledExactlyOnceWith("t-1");
   });
 
-  it("is none for a folder that is not an AI project", async () => {
+  it("is none for a folder that is not an AI agent", async () => {
     await storage.create("Chat", undefined, "30");
     expect(aiService.post).toHaveBeenCalledWith("/threads", {
       title: "Chat",
@@ -118,29 +118,27 @@ describe("the project of a thread", () => {
     expect(aiService.get).toHaveBeenCalledWith("/threads", { query: { count: 20 } });
   });
 
-  it("narrows the list to the threads of that project", async () => {
+  it("narrows the list to the threads of that agent", async () => {
     await storage.readAll("12", 20);
     expect(aiService.get).toHaveBeenCalledWith("/threads", {
       query: { count: 20, entityId: "12" },
     });
   });
 
-  it("lists the threads of no project without a scope", async () => {
+  it("lists the threads of no agent without a scope", async () => {
     await storage.readAll(undefined, 20);
     expect(aiService.get).toHaveBeenCalledWith("/threads", { query: { count: 20 } });
   });
 
   // A room the caller cannot open lists the same threads as no room at all.
-  it("lists the threads of no project for a folder the caller cannot open", async () => {
-    resolveAiProjectEntityId.mockRejectedValueOnce(
-      new DocspaceApiHttpError(403, "Forbidden", "url"),
-    );
+  it("lists the threads of no agent for a folder the caller cannot open", async () => {
+    resolveAiAgentEntityId.mockRejectedValueOnce(new DocspaceApiHttpError(403, "Forbidden", "url"));
     await storage.readAll("40", 20);
     expect(aiService.get).toHaveBeenCalledWith("/threads", { query: { count: 20 } });
   });
 
   it("fails the list when the folder cannot be read for another reason", async () => {
-    resolveAiProjectEntityId.mockRejectedValueOnce(
+    resolveAiAgentEntityId.mockRejectedValueOnce(
       new DocspaceApiHttpError(503, "Unavailable", "url"),
     );
     await expect(storage.readAll("40", 20)).rejects.toMatchObject({ status: 503 });
@@ -148,9 +146,7 @@ describe("the project of a thread", () => {
   });
 
   it("refuses a thread in a folder the caller cannot open", async () => {
-    resolveAiProjectEntityId.mockRejectedValueOnce(
-      new DocspaceApiHttpError(403, "Forbidden", "url"),
-    );
+    resolveAiAgentEntityId.mockRejectedValueOnce(new DocspaceApiHttpError(403, "Forbidden", "url"));
     await expect(storage.create("Chat", undefined, "40")).rejects.toMatchObject({ status: 403 });
     expect(aiService.post).not.toHaveBeenCalled();
   });

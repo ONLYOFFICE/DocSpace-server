@@ -136,15 +136,15 @@ public class VectorizationTask : DistributedTaskProgress
             var parents = await folderDao.GetParentFoldersAsync(file.ParentId).ToListAsync();
             if (!parents.Exists(x => x.FolderType.IsKnowledgeStorage()))
             {
-                throw new InvalidOperationException("File is not in a knowledge folder or a knowledge room");
+                throw new InvalidOperationException("File is not in a knowledge folder or a knowledge base");
             }
 
             // The chunks are scoped by the room that owns the knowledge base: the AI agent for its
-            // knowledge folder, or the knowledge room itself.
-            var agent = parents.FirstOrDefault(x => x.FolderType is FolderType.AiRoom or FolderType.KnowledgeRoom);
+            // knowledge folder, or the knowledge base itself.
+            var agent = parents.FirstOrDefault(x => x.FolderType is FolderType.LegacyAiRoom or FolderType.KnowledgeBase);
             if (agent == null)
             {
-                throw new InvalidOperationException("File is not in an ai room or a knowledge room");
+                throw new InvalidOperationException("File is not in an ai room or a knowledge base");
             }
 
             await collection.EnsureCollectionExistsAsync(CancellationToken);
@@ -286,7 +286,7 @@ public class VectorizationTask : DistributedTaskProgress
 
         async Task UpdateRoomAsync(Folder<int> room)
         {
-            if (room == null || !AiHubRoomsInfoProvider.CarriesVectorizationStatus(room))
+            if (room == null || !AiChatRoomsInfoProvider.CarriesVectorizationStatus(room))
             {
                 return;
             }

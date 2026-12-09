@@ -628,20 +628,20 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Kërko në meta të dhënat e dosjes</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Një projekt IA mund të lidhë jo më shumë se {0} dhoma udhëzimesh</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Një agjent IA mund të lidhë jo më shumë se {0} grupe aftësish</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Një projekt IA mund të lidhë jo më shumë se {0} dhoma njohurish</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Një agjent IA mund të lidhë jo më shumë se {0} baza njohurish</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Këto dhoma nuk mund të lidhen me projektin e IA-së: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Këto dhoma nuk mund të lidhen me agjentin IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Në një dhomë udhëzimesh mund të shtohen vetëm skedarë Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Në një grup aftësish mund të shtohen vetëm skedarë Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Një dhomë udhëzimesh mund të përmbajë jo më shumë se {0} aftësi</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Një grup aftësish mund të përmbajë jo më shumë se {0} aftësi</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Përshkrimi i aftësisë duhet të ketë nga 1 deri në 1024 karaktere dhe nuk duhet të përmbajë etiketa XML</value>

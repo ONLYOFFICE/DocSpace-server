@@ -228,7 +228,7 @@ public class NotifyClient(
                 continue;
             }
 
-            if (file.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub && await roomsNotificationSettingsHelper.CheckMuteForRoomAsync(roomId, recipientId))
+            if (file.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat && await roomsNotificationSettingsHelper.CheckMuteForRoomAsync(roomId, recipientId))
             {
                 continue;
             }
@@ -354,7 +354,7 @@ public class NotifyClient(
                 continue;
             }
             
-            var action = folder.FolderType == FolderType.AiRoom ? serviceProvider.GetService<AgentRemovedNotifyAction>()  : serviceProvider.GetService<RoomRemovedNotifyAction>();
+            var action = folder.FolderType == FolderType.LegacyAiRoom ? serviceProvider.GetService<LegacyAgentRemovedNotifyAction>()  : serviceProvider.GetService<RoomRemovedNotifyAction>();
             action.Init(NotifyConstants.GetRoomTitle(folder), roomUrl);
             
             await client.SendNoticeToAsync(
@@ -397,7 +397,7 @@ public class NotifyClient(
 
         var client = notifyContext.RegisterClient(serviceProvider, notifySource);
         
-        var action = room.FolderType == FolderType.AiRoom ? serviceProvider.GetService<InvitedToAgentNotifyAction>() : serviceProvider.GetService<InvitedToRoomNotifyAction>();
+        var action = room.FolderType == FolderType.LegacyAiRoom ? serviceProvider.GetService<InvitedToLegacyAgentNotifyAction>() : serviceProvider.GetService<InvitedToRoomNotifyAction>();
         action.Init(room);
         
         await client.SendNoticeAsync(action, room.UniqID, new DirectRecipient(user.Id.ToString(), user.ToString()), ConfigurationConstants.NotifyPushSenderSysName);
@@ -410,10 +410,10 @@ public class NotifyClient(
         }
 
         var client = notifyContext.RegisterClient(serviceProvider, notifySource);
-        var isAgent = room.FolderType == FolderType.AiRoom;
-        var accessString = FileShareExtensions.GetAccessString(currentRole, isAgent: isAgent);
+        var isLegacyAgent = room.FolderType == FolderType.LegacyAiRoom;
+        var accessString = FileShareExtensions.GetAccessString(currentRole, isLegacyAgent: isLegacyAgent);
 
-        var action = isAgent ? serviceProvider.GetService<AgentUpdateAccessForUserNotifyAction>() : serviceProvider.GetService<RoomUpdateAccessForUserNotifyAction>();
+        var action = isLegacyAgent ? serviceProvider.GetService<LegacyAgentUpdateAccessForUserNotifyAction>() : serviceProvider.GetService<RoomUpdateAccessForUserNotifyAction>();
         action.Init(room, currentRole, accessString);
         
         await client.SendNoticeAsync(

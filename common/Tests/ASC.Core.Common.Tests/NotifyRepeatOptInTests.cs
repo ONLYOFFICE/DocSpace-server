@@ -181,7 +181,7 @@ public class NotifyRepeatOptInTests
 
     [Theory]
     [InlineData(typeof(ASC.Files.Core.Services.NotifyService.RoomUpdateAccessForUserNotifyAction))]
-    [InlineData(typeof(ASC.Files.Core.Services.NotifyService.AgentUpdateAccessForUserNotifyAction))]
+    [InlineData(typeof(ASC.Files.Core.Services.NotifyService.LegacyAgentUpdateAccessForUserNotifyAction))]
     public void RoomRoleLetter_FillsTheAccessLevelItKeysOn(Type actionType)
     {
         var action = (ASC.Files.Core.Services.NotifyService.RoomUpdateAccessForUserNotifyAction)RuntimeHelpers.GetUninitializedObject(actionType);

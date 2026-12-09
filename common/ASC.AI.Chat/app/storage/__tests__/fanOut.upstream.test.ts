@@ -44,7 +44,7 @@ import { HttpAttachmentsStorage } from "../attachmentsStorage.js";
 import { resolveContextFolders } from "../contextFolders.js";
 import { aiServiceBaseUrl, proxyBaseUrl } from "../httpClient.js";
 import { UPSTREAM_CONCURRENCY } from "../pooled.js";
-import { copyManyIntoProject } from "../projectAttachments.js";
+import { copyManyIntoAgent } from "../agentAttachments.js";
 import { HttpPromptsStorage } from "../promptsStorage.js";
 
 // The calls one request makes in a loop are a few in flight at a time (ts-ai-style.md,
@@ -137,17 +137,17 @@ describe("the calls of one request, a few at a time", () => {
     expect(calls.most).toBe(UPSTREAM_CONCURRENCY);
   });
 
-  it("reads the files to copy into a project, each once", async () => {
+  it("reads the files to copy into an agent, each once", async () => {
     const calls = meter();
     // FilesController.GetFileInfo: `GET api/2.0/files/file/{id}`; a file that already lies in
-    // the project is attached where it is.
+    // the agent is attached where it is.
     upstream.use(
       http.get(`${FILES}/file/:id`, ({ params }) =>
         calls.hold(() => HttpResponse.json(fileDto({ id: Number(params["id"]), folderId: 7 }))),
       ),
     );
 
-    const attached = await inRequest(() => copyManyIntoProject("7", [...ids(12), "1", "2"]));
+    const attached = await inRequest(() => copyManyIntoAgent("7", [...ids(12), "1", "2"]));
 
     expect(attached).toEqual([...ids(12), "1", "2"]);
     expect(calls.total).toBe(12);

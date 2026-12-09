@@ -37,8 +37,8 @@ import { asyncHandler } from "./_helpers.js";
 import { asString } from "../narrow.js";
 
 // The widget's `context` engine: the rooms a host offers as chat context and
-// the skills inside them. The client connects the Instructions room the user
-// is in when the chat opens; the picker lists every other Instructions room
+// the skills inside them. The client connects the skill set the user
+// is in when the chat opens; the picker lists every other skill set
 // the caller can read. All three reads are backed by the DocSpace Files API
 // (see `storage/roomSkills.ts`).
 const engine = new ContextEngine({ storage });

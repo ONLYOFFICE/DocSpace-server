@@ -41,7 +41,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 /// folder's advertised <c>security.Create</c> matches what an upload to it really does.
 /// </summary>
 /// <remarks>
-/// The TypeScript suite called the room an "agent"; it is an AI room now (<see cref="RoomType.AiRoom"/>), which still
+/// The TypeScript suite called the room an "agent"; it is an AI room now (<see cref="RoomType.LegacyAiRoom"/>), which still
 /// carries the built-in Knowledge and Chat outputs folders.
 /// </remarks>
 [Trait("Category", "Attachments")]
@@ -60,7 +60,7 @@ public class AttachmentDestinationTests(AspireAppFixture fixture) : AttachmentTe
 
     public static TheoryData<string, bool> Destinations { get; } = new()
     {
-        { "the AI room root", false },
+        { "the AI Chat root", false },
         { "the room's Chat outputs", true },
         { "My Documents", true }
     };
@@ -86,8 +86,8 @@ public class AttachmentDestinationTests(AspireAppFixture fixture) : AttachmentTe
         var roomId = await CreateAiRoomAsync();
         var folderId = label switch
         {
-            "the AI room root" => roomId,
-            "the room's Chat outputs" => await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs),
+            "the AI Chat root" => roomId,
+            "the room's Chat outputs" => await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs),
             _ => await MyDocumentsOfAsync(Owner)
         };
 
@@ -115,7 +115,7 @@ public class AttachmentDestinationTests(AspireAppFixture fixture) : AttachmentTe
         var created = await StatusOfAsync(async () =>
             await FilesApi.CreateFileAsync(roomId, new CreateFileRequest("autotest.docx"), TestContext.Current.CancellationToken));
         created.Should().Be(403, "creating a file in the AI room");
-        (await ListFilesAsync(Owner, roomId)).Should().BeEmpty("the AI room root stays empty");
+        (await ListFilesAsync(Owner, roomId)).Should().BeEmpty("the AI Chat root stays empty");
 
         var customRoomId = await CreateCustomRoomAsync("Autotest Root Control Room");
         var (status, _) = await UploadDeviceFileAsync(Owner, customRoomId.ToString(), "autotest-control.txt", System.Text.Encoding.UTF8.GetBytes(DeviceText), "text/plain");
@@ -132,7 +132,7 @@ public class AttachmentDestinationTests(AspireAppFixture fixture) : AttachmentTe
         // (On a portal with vectorization switched off every create in Knowledge is refused anyway; the listing check
         // below is what keeps the test about the folder.)
         var roomId = await CreateAiRoomAsync();
-        var knowledgeId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.Knowledge);
+        var knowledgeId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyKnowledge);
         const string folderTitle = "Autotest Knowledge Subfolder";
 
         var created = await OutcomeAsync(() => FoldersApi.CreateFolderWithHttpInfoAsync(
@@ -154,8 +154,8 @@ public class AttachmentDestinationTests(AspireAppFixture fixture) : AttachmentTe
         // The writable place inside an AI room that does not change what the room knows. The file is real — the bytes come
         // back — and it carries no vectorization status, the field only Knowledge files get.
         var roomId = await CreateAiRoomAsync();
-        var knowledgeId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.Knowledge);
-        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs);
+        var knowledgeId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyKnowledge);
+        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs);
         var fileName = $"autotest-device-{Suffix()}.txt";
         var content = System.Text.Encoding.UTF8.GetBytes(DeviceText);
 

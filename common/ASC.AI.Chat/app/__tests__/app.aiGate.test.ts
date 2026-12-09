@@ -67,8 +67,8 @@ const NOT_GATED_FIRST: Readonly<Record<string, string>> = {
   aiProfilesGetById: "ProfileAccessGuestTests",
   aiProfilesListModels: "ProfileAccessGuestTests",
   aiProfilesTestConnection: "ProfileAccessGuestTests",
-  // Reads of Instructions and Knowledge rooms straight from the Files API, which refuses the AI
-  // rooms section while AI is off (openspec ai-agents "Portal AI switch"); no AI-service gate.
+  // Reads of skill sets and knowledge bases straight from the Files API, which refuses the AI
+  // Chat section while AI is off (openspec ai-agents "Portal AI switch"); no AI-service gate.
   aiContextGetContextFolders: "Files API, openspec ai-agents Portal AI switch",
   aiContextGetKnowledgeFolders: "Files API, openspec ai-agents Portal AI switch",
   aiContextGetRoomSkills: "Files API, openspec ai-agents Portal AI switch",

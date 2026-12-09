@@ -40,16 +40,16 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     private sealed record MemberThread(User Member, Guid ThreadId, ThreadFile Artifact, ThreadFile Attachment);
 
     [Fact]
-    public async Task StartRemove_Member_DeletesTheMemberThreadAndFreesTheProjectSpace()
+    public async Task StartRemove_Member_DeletesTheMemberThreadAndFreesTheAgentSpace()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await TerminateAsync(thread.Member);
         var job = await RemoveDataAsync(thread.Member);
 
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
 
         job.Status.Should().Be(DistributedTaskStatus.Completed);
         job.Error.Should().BeNullOrEmpty();
@@ -59,35 +59,35 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task StartRemove_Member_TheProjectOwnerIsRefusedTheMemberArtifact()
+    public async Task StartRemove_Member_TheAgentOwnerIsRefusedTheMemberArtifact()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await TerminateAsync(thread.Member);
         await RemoveDataAsync(thread.Member);
 
         var readAfterJob = await ReadFileAsAsync(Owner, thread.Artifact.Id);
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
 
         readAfterJob.Should().BeOneOf(403, 404);
         state.ArtifactStatus.Should().Be(404);
     }
 
     [Fact]
-    public async Task DeleteMember_DeletesTheMemberThreadAndFreesTheProjectSpace()
+    public async Task DeleteMember_DeletesTheMemberThreadAndFreesTheAgentSpace()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await TerminateAsync(thread.Member);
         await PeopleHttpClient.Authenticate(Owner);
         await ProfilesApi.DeleteMemberAsync(thread.Member.Id.ToString(), TestContext.Current.CancellationToken);
         var job = await WaitForJobAsync(() => UserDataApi.GetRemoveProgressAsync(thread.Member.Id, TestContext.Current.CancellationToken));
 
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
 
         job.Status.Should().Be(DistributedTaskStatus.Completed);
         state.ArtifactStatus.Should().Be(404);
@@ -96,25 +96,25 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task StartRemove_ProjectOwner_PassesTheProjectToTheCallerAndKeepsTheMemberThread()
+    public async Task StartRemove_AgentOwner_PassesTheAgentToTheCallerAndKeepsTheMemberThread()
     {
-        var projectOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
-        var projectId = await CreateProjectAsAsync(projectOwner);
-        var member = await InviteToProjectAsync(projectId, projectOwner);
-        var memberThread = await CreateThreadAsync(projectId, member);
-        var spaceWithMember = await UsedSpaceAsAsync(projectOwner, projectId);
-        var ownerThread = await CreateThreadAsync(projectId, projectOwner);
+        var agentOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
+        var agentId = await CreateAgentAsAsync(agentOwner);
+        var member = await InviteToAgentAsync(agentId, agentOwner);
+        var memberThread = await CreateThreadAsync(agentId, member);
+        var spaceWithMember = await UsedSpaceAsAsync(agentOwner, agentId);
+        var ownerThread = await CreateThreadAsync(agentId, agentOwner);
 
-        await TerminateAsync(projectOwner);
-        var job = await RemoveDataAsync(projectOwner);
+        await TerminateAsync(agentOwner);
+        var job = await RemoveDataAsync(agentOwner);
 
-        var state = await WaitForCleanupAsync(projectId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceWithMember);
-        var project = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
+        var state = await WaitForCleanupAsync(agentId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceWithMember);
+        var agent = (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response;
         var memberRead = await ThreadStatusAsync(member, memberThread.ThreadId);
-        var memberArtifacts = await ListArtifactsAsAsync(member, projectId, memberThread.ThreadId);
+        var memberArtifacts = await ListArtifactsAsAsync(member, agentId, memberThread.ThreadId);
 
         job.Status.Should().Be(DistributedTaskStatus.Completed);
-        project.CreatedBy.Id.Should().Be(Owner.Id);
+        agent.CreatedBy.Id.Should().Be(Owner.Id);
         state.ArtifactStatus.Should().Be(404);
         state.AttachmentStatus.Should().Be(404);
         state.UsedSpace.Should().Be(spaceWithMember);
@@ -125,15 +125,15 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     [Fact]
     public async Task StartReassign_WithTheProfileDeleted_TheRecipientIsRefusedTheMemberArtifact()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await TerminateAsync(thread.Member);
         var job = await ReassignDataAsync(thread.Member, Owner, deleteProfile: true);
 
         var readAfterJob = await ReadFileAsAsync(Owner, thread.Artifact.Id);
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
 
         job.Status.Should().Be(DistributedTaskStatus.Completed);
         readAfterJob.Should().BeOneOf(403, 404);
@@ -143,10 +143,10 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task StartReassign_KeepingTheProfile_TheMemberKeepsTheThreadAndTheProjectOwnerIsRefused()
+    public async Task StartReassign_KeepingTheProfile_TheMemberKeepsTheThreadAndTheAgentOwnerIsRefused()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await TerminateAsync(thread.Member);
         var job = await ReassignDataAsync(thread.Member, Owner, deleteProfile: false);
@@ -163,45 +163,45 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task StartReassign_KeepingTheProfile_FromTheProjectOwner_DeletesTheFormerOwnerThread()
+    public async Task StartReassign_KeepingTheProfile_FromTheAgentOwner_DeletesTheFormerOwnerThread()
     {
-        var projectOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
+        var agentOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
         var recipient = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
-        var projectId = await CreateProjectAsAsync(projectOwner);
-        var spaceBefore = await UsedSpaceAsAsync(projectOwner, projectId);
-        var ownerThread = await CreateThreadAsync(projectId, projectOwner);
+        var agentId = await CreateAgentAsAsync(agentOwner);
+        var spaceBefore = await UsedSpaceAsAsync(agentOwner, agentId);
+        var ownerThread = await CreateThreadAsync(agentId, agentOwner);
 
-        await TerminateAsync(projectOwner);
-        var job = await ReassignDataAsync(projectOwner, recipient, deleteProfile: false);
+        await TerminateAsync(agentOwner);
+        var job = await ReassignDataAsync(agentOwner, recipient, deleteProfile: false);
 
         await FilesHttpClient.Authenticate(recipient);
-        var state = await WaitForCleanupAsync(projectId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceBefore);
-        var project = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
+        var state = await WaitForCleanupAsync(agentId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceBefore);
+        var agent = (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response;
         await FilesHttpClient.Authenticate(Owner);
 
         job.Status.Should().Be(DistributedTaskStatus.Completed);
-        project.CreatedBy.Id.Should().Be(recipient.Id);
+        agent.CreatedBy.Id.Should().Be(recipient.Id);
         state.ArtifactStatus.Should().Be(404);
         state.AttachmentStatus.Should().Be(404);
         state.UsedSpace.Should().Be(spaceBefore);
     }
 
     [Fact]
-    public async Task StartReassign_KeepingTheProfile_FromTheProjectOwner_KeepsTheMemberThread()
+    public async Task StartReassign_KeepingTheProfile_FromTheAgentOwner_KeepsTheMemberThread()
     {
-        var projectOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
-        var projectId = await CreateProjectAsAsync(projectOwner);
-        var member = await InviteToProjectAsync(projectId, projectOwner);
-        var memberThread = await CreateThreadAsync(projectId, member);
-        var spaceWithMember = await UsedSpaceAsAsync(projectOwner, projectId);
-        var ownerThread = await CreateThreadAsync(projectId, projectOwner);
+        var agentOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
+        var agentId = await CreateAgentAsAsync(agentOwner);
+        var member = await InviteToAgentAsync(agentId, agentOwner);
+        var memberThread = await CreateThreadAsync(agentId, member);
+        var spaceWithMember = await UsedSpaceAsAsync(agentOwner, agentId);
+        var ownerThread = await CreateThreadAsync(agentId, agentOwner);
 
-        await TerminateAsync(projectOwner);
-        await ReassignDataAsync(projectOwner, Owner, deleteProfile: false);
+        await TerminateAsync(agentOwner);
+        await ReassignDataAsync(agentOwner, Owner, deleteProfile: false);
 
-        var state = await WaitForCleanupAsync(projectId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceWithMember);
+        var state = await WaitForCleanupAsync(agentId, ownerThread.Artifact.Id, ownerThread.Attachment.Id, spaceWithMember);
         var memberRead = await ThreadStatusAsync(member, memberThread.ThreadId);
-        var memberArtifacts = await ListArtifactsAsAsync(member, projectId, memberThread.ThreadId);
+        var memberArtifacts = await ListArtifactsAsAsync(member, agentId, memberThread.ThreadId);
 
         state.ArtifactStatus.Should().Be(404);
         state.UsedSpace.Should().Be(spaceWithMember);
@@ -210,24 +210,24 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task StartReassign_KeepingTheProfile_FromTheProjectOwner_KeepsTheFormerOwnerThreadInAnotherProject()
+    public async Task StartReassign_KeepingTheProfile_FromTheAgentOwner_KeepsTheFormerOwnerThreadInAnotherAgent()
     {
         var formerOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
-        var ownedProjectId = await CreateProjectAsAsync(formerOwner);
-        var spaceBefore = await UsedSpaceAsAsync(formerOwner, ownedProjectId);
-        var ownedThread = await CreateThreadAsync(ownedProjectId, formerOwner);
-        var otherProjectId = await CreateProjectAsync();
-        await InviteToProjectAsync(otherProjectId, Owner, formerOwner);
-        var otherThread = await CreateThreadAsync(otherProjectId, formerOwner);
+        var ownedAgentId = await CreateAgentAsAsync(formerOwner);
+        var spaceBefore = await UsedSpaceAsAsync(formerOwner, ownedAgentId);
+        var ownedThread = await CreateThreadAsync(ownedAgentId, formerOwner);
+        var otherAgentId = await CreateAgentAsync();
+        await InviteToAgentAsync(otherAgentId, Owner, formerOwner);
+        var otherThread = await CreateThreadAsync(otherAgentId, formerOwner);
 
         await TerminateAsync(formerOwner);
         await ReassignDataAsync(formerOwner, Owner, deleteProfile: false);
 
-        var state = await WaitForCleanupAsync(ownedProjectId, ownedThread.Artifact.Id, ownedThread.Attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(ownedAgentId, ownedThread.Artifact.Id, ownedThread.Attachment.Id, spaceBefore);
         await ActivateAsync(formerOwner);
         var otherRead = await ThreadStatusAsync(formerOwner, otherThread.ThreadId);
         var otherArtifact = await ReadFileAsAsync(formerOwner, otherThread.Artifact.Id);
-        var otherArtifacts = await ListArtifactsAsAsync(formerOwner, otherProjectId, otherThread.ThreadId);
+        var otherArtifacts = await ListArtifactsAsAsync(formerOwner, otherAgentId, otherThread.ThreadId);
 
         state.ArtifactStatus.Should().Be(404);
         state.AttachmentStatus.Should().Be(404);
@@ -236,22 +236,22 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
         otherArtifacts.Files.Should().ContainSingle().Which.Id.Should().Be(otherThread.Artifact.Id);
     }
 
-    private async Task<int> CreateProjectAsAsync(User projectOwner)
+    private async Task<int> CreateAgentAsAsync(User agentOwner)
     {
-        await FilesHttpClient.Authenticate(projectOwner);
-        var projectId = await CreateAiProjectAsync();
+        await FilesHttpClient.Authenticate(agentOwner);
+        var agentId = await CreateAiAgentAsync();
         await FilesHttpClient.Authenticate(Owner);
 
-        return projectId;
+        return agentId;
     }
 
-    private async Task<User> InviteToProjectAsync(int projectId, User inviter, User? member = null)
+    private async Task<User> InviteToAgentAsync(int agentId, User inviter, User? member = null)
     {
         member ??= await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(inviter);
         await RoomsApi.SetRoomSecurityAsync(
-            projectId,
+            agentId,
             new RoomInvitationRequest([new RoomInvitation(member.Id, FileShare.ContentCreator)], notify: false),
             TestContext.Current.CancellationToken);
         await FilesHttpClient.Authenticate(Owner);
@@ -259,14 +259,14 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
         return member;
     }
 
-    private async Task<MemberThread> CreateThreadAsync(int projectId, User author)
+    private async Task<MemberThread> CreateThreadAsync(int agentId, User author)
     {
         await _aiClient.Authenticate(author);
         await FilesHttpClient.Authenticate(author);
 
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var artifact = await UploadArtifactAsync(thread.Id, "report.txt");
-        var attachment = await SendAsync(projectId, thread.Id, "notes.txt");
+        var attachment = await SendAsync(agentId, thread.Id, "notes.txt");
 
         await _aiClient.Authenticate(Owner);
         await FilesHttpClient.Authenticate(Owner);
@@ -274,10 +274,10 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
         return new MemberThread(author, thread.Id, artifact, attachment);
     }
 
-    private async Task<long> UsedSpaceAsAsync(User reader, int projectId)
+    private async Task<long> UsedSpaceAsAsync(User reader, int agentId)
     {
         await FilesHttpClient.Authenticate(reader);
-        var space = await UsedSpaceAsync(projectId);
+        var space = await UsedSpaceAsync(agentId);
         await FilesHttpClient.Authenticate(Owner);
 
         return space;
@@ -301,10 +301,10 @@ public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase
         return response.StatusCode;
     }
 
-    private async Task<ThreadFilesPage> ListArtifactsAsAsync(User author, int projectId, Guid threadId)
+    private async Task<ThreadFilesPage> ListArtifactsAsAsync(User author, int agentId, Guid threadId)
     {
         await FilesHttpClient.Authenticate(author);
-        var page = await ListArtifactsAsync(projectId, threadId);
+        var page = await ListArtifactsAsync(agentId, threadId);
         await FilesHttpClient.Authenticate(Owner);
 
         return page;

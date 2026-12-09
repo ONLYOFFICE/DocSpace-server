@@ -90,13 +90,13 @@ public class FilesMessageService(
 
     public async Task SendAsync<T>(MessageAction action, FileEntry<T> entry, Guid userId, FileShare currentRole, FileShare? oldRole = null, bool useRoomFormat = false, params string[] description)
     {
-        var isAgent = entry is IFolder { FolderType: FolderType.AiRoom };
+        var isLegacyAgent = entry is IFolder { FolderType: FolderType.LegacyAiRoom };
 
-        var desc = description.Append(FileShareExtensions.GetAccessString(currentRole, useRoomFormat, isAgent));
+        var desc = description.Append(FileShareExtensions.GetAccessString(currentRole, useRoomFormat, isLegacyAgent));
 
         if (oldRole.HasValue)
         {
-            desc = desc.Append(FileShareExtensions.GetAccessString(oldRole.Value, useRoomFormat, isAgent));
+            desc = desc.Append(FileShareExtensions.GetAccessString(oldRole.Value, useRoomFormat, isLegacyAgent));
         }
 
         await SendAsync(action, entry, null, userId, currentRole, desc.ToArray());
@@ -259,8 +259,8 @@ public class FilesMessageService(
         eventDescriptionFrom.ParentTitle = null;
         eventDescriptionFrom.ParentType = 0;
 
-        var toReferences = IsInAiProject(to, toParents) ? null : GetReferences(toParents);
-        var fromReferences = IsInAiProject(from, fromParents) ? null : GetReferences(fromParents);
+        var toReferences = IsInAiAgent(to, toParents) ? null : GetReferences(toParents);
+        var fromReferences = IsInAiAgent(from, fromParents) ? null : GetReferences(fromParents);
 
         toReferences?.Add(new FilesAuditReference { EntryId = target.Id, EntryType = (byte)target.FileEntryType });
 
@@ -401,7 +401,7 @@ public class FilesMessageService(
             return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), null);
         }
 
-        var references = room is { FolderType: FolderType.AiProjectRoom }
+        var references = room is { FolderType: FolderType.AiAgent }
             ? null
             : parents.Where(x => !x.IsRoot).Select(x =>
                 new FilesAuditReference
@@ -466,8 +466,8 @@ public class FilesMessageService(
             RoomId = roomId,
             RoomTitle = roomTitle,
             CreateBy = createBy,
-            IsAgent = roomType == FolderType.AiRoom,
-            IsAiChat = roomType?.IsAiChatRoom() == true ? true : null
+            IsLegacyAgent = roomType == FolderType.LegacyAiRoom,
+            IsAiChat = roomType?.IsAiChatOrLegacyAgentRoom() == true ? true : null
         };
 
         switch (action)
@@ -525,9 +525,9 @@ public class FilesMessageService(
         return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { SettingsPrivate: true };
     }
 
-    private static bool IsInAiProject(Folder<int> folder, List<Folder<int>> parents)
+    private static bool IsInAiAgent(Folder<int> folder, List<Folder<int>> parents)
     {
-        return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { FolderType: FolderType.AiProjectRoom };
+        return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { FolderType: FolderType.AiAgent };
     }
 
     private static Folder<T> FindRoom<T>(Folder<T> folder, List<Folder<T>> parents)

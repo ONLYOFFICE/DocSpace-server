@@ -40,10 +40,10 @@ public class ThreadAttachmentTitlesTests(AspireAppFixture fixture) : ThreadFiles
     [Fact]
     public async Task Upload_TheSameTitleTwice_KeepsTheTitleOnBothFiles()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
-        var first = await UploadAsync(projectId, "notes.txt");
-        var second = await UploadAsync(projectId, "notes.txt");
+        var first = await UploadAsync(agentId, "notes.txt");
+        var second = await UploadAsync(agentId, "notes.txt");
 
         second.Id.Should().NotBe(first.Id);
         first.Title.Should().Be("notes.txt");
@@ -53,12 +53,12 @@ public class ThreadAttachmentTitlesTests(AspireAppFixture fixture) : ThreadFiles
     [Fact]
     public async Task Bind_FilesOfOneTitleWithTwoMessages_NumbersTheSecondInTheThread()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var first = await SendAsync(projectId, thread.Id, "notes.txt");
-        var second = await SendAsync(projectId, thread.Id, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var first = await SendAsync(agentId, thread.Id, "notes.txt");
+        var second = await SendAsync(agentId, thread.Id, "notes.txt");
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         page.Files.Should().HaveCount(2);
         page.Files.Single(f => f.Id == first.Id).Title.Should().Be("notes.txt");
@@ -68,17 +68,17 @@ public class ThreadAttachmentTitlesTests(AspireAppFixture fixture) : ThreadFiles
     [Fact]
     public async Task Bind_FilesOfOneTitleWithOneMessage_NumbersTheSecondInTheThread()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var first = await UploadAsync(projectId, "notes.txt");
-        var second = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var first = await UploadAsync(agentId, "notes.txt");
+        var second = await UploadAsync(agentId, "notes.txt");
         var firstAttachment = await AttachAsync(first.Id);
         var secondAttachment = await AttachAsync(second.Id);
         var message = await CreateMessageInternalAsync(thread.Id);
 
         using var response = await BindAsync(message.Id, firstAttachment.Id, secondAttachment.Id);
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         page.Files.Select(f => f.Title).Should().BeEquivalentTo(["notes.txt", "notes (1).txt"]);
@@ -87,13 +87,13 @@ public class ThreadAttachmentTitlesTests(AspireAppFixture fixture) : ThreadFiles
     [Fact]
     public async Task Bind_ATitleOfAnotherThread_KeepsTheTitle()
     {
-        var projectId = await CreateProjectAsync();
-        var firstThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var secondThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        await SendAsync(projectId, firstThread.Id, "notes.txt");
-        var second = await SendAsync(projectId, secondThread.Id, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var firstThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var secondThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        await SendAsync(agentId, firstThread.Id, "notes.txt");
+        var second = await SendAsync(agentId, secondThread.Id, "notes.txt");
 
-        var page = await ListAttachmentsAsync(projectId, secondThread.Id);
+        var page = await ListAttachmentsAsync(agentId, secondThread.Id);
 
         var file = page.Files.Should().ContainSingle().Subject;
 

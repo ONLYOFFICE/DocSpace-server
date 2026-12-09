@@ -185,7 +185,7 @@ public class ChatContextService(
         var canCreateTask = FileSecurity.CanCreateAsync(folder);
 
         string? prompt = null;
-        if (folder.IsAgent)
+        if (folder.IsLegacyAgent)
         {
             var chatSettings = folder.ChatSettings ?? await DaoFactory.GetFolderDao<int>().GetChatSettingsAsync(folder.Id);
             prompt = chatSettings?.Prompt;
@@ -196,7 +196,7 @@ public class ChatContextService(
             Id = folder.Id,
             Title = folder.Title,
             FolderType = (int)folder.FolderType,
-            IsAgent = folder.IsAgent,
+            IsLegacyAgent = folder.IsLegacyAgent,
             Prompt = prompt,
             CanCreate = await canCreateTask
         };

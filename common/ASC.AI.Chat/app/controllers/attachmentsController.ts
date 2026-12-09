@@ -134,8 +134,8 @@ function parseFileInput(raw: unknown): ParseResult<FileInput> {
 // @onlyoffice/ai-chat sends it. A saved file is an existing DocSpace entry
 // (`input.path` is its id), so a save without a folder is the ordinary case
 // for a chat opened outside the file tree, not an error. The folder decides
-// one thing: when it is an AI project, a file of the portal is attached as
-// its copy in the project room (see storage/projectAttachments.ts). A folder
+// one thing: when it is an AI agent, a file of the portal is attached as
+// its copy in the agent room (see storage/agentAttachments.ts). A folder
 // that cannot be read attaches the file itself and fails nothing.
 export const attachmentsController = {
   saveFile: asyncHandler(async (req, res) => {
@@ -173,7 +173,7 @@ export const attachmentsController = {
       return;
     }
     // Every file named is resolved by the backend, and in a chat of an AI
-    // project copied into its room through this process's memory, so the
+    // agent copied into its room through this process's memory, so the
     // batch is bounded.
     if (list.length > MAX_ATTACHMENTS_PER_REQUEST) {
       res.status(400).json({

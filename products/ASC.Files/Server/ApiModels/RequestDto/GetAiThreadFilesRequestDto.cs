@@ -40,7 +40,7 @@ public class GetAiThreadFilesRequestDto
 {
     /// <summary>
     /// ID of the AI agent the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`
-    /// set to `AiHub`, which lists the AI agents together with the other AI rooms.
+    /// set to `AiHub`, which lists the AI agents together with the skill sets and knowledge bases.
     /// </summary>
     /// <example>18432</example>
     [FromRoute(Name = "id")]

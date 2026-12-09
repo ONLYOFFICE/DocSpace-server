@@ -597,7 +597,7 @@ describe("the example ids", () => {
       attachment: "55555555-5555-5555-5555-555555555555",
       attachmentSecond: "66666666-6666-6666-6666-666666666666",
       room: "1234",
-      project: "1240",
+      agent: "1240",
     });
     expect(new Set(Object.values(EXAMPLE_IDS)).size).toBe(9);
   });

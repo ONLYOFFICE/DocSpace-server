@@ -34,71 +34,71 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>PUT files/rooms/{id}</c> on an AI project: what the owner may change, what the project refuses, and who may not
-/// touch it. A quota on update and a User outside the project are in the Files suite (<c>AiHubRoomSettingsTests</c>,
-/// <c>AiProjectRoomTests</c>).
+/// <c>PUT files/rooms/{id}</c> on an AI agent: what the owner may change, what the agent refuses, and who may not
+/// touch it. A quota on update and a User outside the agent are in the Files suite (<c>AiChatRoomSettingsTests</c>,
+/// <c>AiAgentTests</c>).
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
 public class AgentUpdateTests(AspireAppFixture fixture) : AgentTestBase(fixture)
 {
     [Fact]
-    public async Task Update_OwnerRenamesAndRetagsTheProject_TheModelStays()
+    public async Task Update_OwnerRenamesAndRetagsTheAgent_TheModelStays()
     {
         // Arrange
         var (_, model) = await NewChatModelAsync();
-        var projectId = await CreateProjectOnAsync(model);
+        var agentId = await CreateAgentOnAsync(model);
 
         // Act
         var updated = (await RoomsApi.UpdateRoomAsync(
-            projectId,
+            agentId,
             new UpdateRoomRequest("Renamed Agent", tags: ["new"]),
             TestContext.Current.CancellationToken)).Response;
 
         // Assert
         updated.Title.Should().Be("Renamed Agent");
         updated.Tags.Should().Equal("new");
-        (await ProjectModelAsync(projectId)).Should().Be(model.Id, "changing the name and tags leaves the model as it was");
+        (await AgentModelAsync(agentId)).Should().Be(model.Id, "changing the name and tags leaves the model as it was");
     }
 
     [Theory]
     [InlineData("a prompt in chatSettings")]
     [InlineData("indexing")]
-    public async Task Update_WithASettingAProjectDoesNotTake_Returns400AndTheProjectIsUnchanged(string setting)
+    public async Task Update_WithASettingAnAgentDoesNotTake_Returns400AndTheAgentIsUnchanged(string setting)
     {
         // Arrange
-        var projectId = await CreateTitledProjectAsync("Original Agent");
+        var agentId = await CreateTitledAgentAsync("Original Agent");
         var request = setting == "indexing"
             ? new UpdateRoomRequest("Changed Agent", indexing: true)
             : new UpdateRoomRequest("Changed Agent", chatSettings: new ChatSettings(prompt: "Answer in English only"));
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await RoomsApi.UpdateRoomAsync(projectId, request, TestContext.Current.CancellationToken));
+            async () => await RoomsApi.UpdateRoomAsync(agentId, request, TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        (await RoomInfoAsOwnerAsync(projectId)).Title.Should().Be("Original Agent");
+        (await RoomInfoAsOwnerAsync(agentId)).Title.Should().Be("Original Agent");
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Update_ByAMemberOrARoomAdminOutsideTheProject_Returns403AndTheNameStays(bool member)
+    public async Task Update_ByAMemberOrARoomAdminOutsideTheAgent_Returns403AndTheNameStays(bool member)
     {
         // Arrange
-        var projectId = await CreateTitledProjectAsync("Original Agent");
+        var agentId = await CreateTitledAgentAsync("Original Agent");
         var caller = member
-            ? await InviteToProjectAsync(projectId, EmployeeType.User)
+            ? await InviteToAgentAsync(agentId, EmployeeType.User)
             : await NewMemberAsync(EmployeeType.RoomAdmin);
         await ActAsync(caller);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await RoomsApi.UpdateRoomAsync(projectId, new UpdateRoomRequest("Hacked Agent"), TestContext.Current.CancellationToken));
+            async () => await RoomsApi.UpdateRoomAsync(agentId, new UpdateRoomRequest("Hacked Agent"), TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
-        (await RoomInfoAsOwnerAsync(projectId)).Title.Should().Be("Original Agent");
+        (await RoomInfoAsOwnerAsync(agentId)).Title.Should().Be("Original Agent");
     }
 }

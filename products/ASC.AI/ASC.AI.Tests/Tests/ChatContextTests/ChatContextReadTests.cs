@@ -88,7 +88,7 @@ public class ChatContextReadTests(AspireAppFixture fixture) : BaseTest(fixture)
         entity!.EntityId.Should().Be(roomId.ToString());
         entity.Folder.Should().NotBeNull();
         entity.Folder!.Id.Should().Be(roomId);
-        entity.Folder.IsAgent.Should().BeTrue();
+        entity.Folder.IsLegacyAgent.Should().BeTrue();
         entity.Folder.Title.Should().Be("agent-room");
         entity.Assignments.Should().BeEquivalentTo(await ReadAllAssignmentsInternalAsync(roomId.ToString()));
         entity.McpServers.Should().BeEquivalentTo(await ReadAllMcpServersInternalAsync(roomId.ToString()));

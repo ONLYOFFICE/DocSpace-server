@@ -37,169 +37,169 @@ namespace ASC.Files.Core.EF;
 public partial class FilesDbContext
 {
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiAgentRoomIdsAsync(int tenantId, IEnumerable<int> parentIds)
+    public IAsyncEnumerable<int> LegacyAiAgentRoomIdsAsync(int tenantId, IEnumerable<int> parentIds)
     {
-        return AiAgentMigrationQueries.AiAgentRoomIdsAsync(this, tenantId, parentIds);
+        return AiAgentMigrationQueries.LegacyAiAgentRoomIdsAsync(this, tenantId, parentIds);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFolder> AiAgentChildFoldersAsync(int tenantId, int roomId)
+    public IAsyncEnumerable<DbFolder> LegacyAiAgentChildFoldersAsync(int tenantId, int roomId)
     {
-        return AiAgentMigrationQueries.AiAgentChildFoldersAsync(this, tenantId, roomId);
+        return AiAgentMigrationQueries.LegacyAiAgentChildFoldersAsync(this, tenantId, roomId);
     }
 
     [PreCompileQuery]
-    public Task<DbFolder> AiAgentKnowledgeFolderAsync(int tenantId, int roomId)
+    public Task<DbFolder> LegacyAiAgentKnowledgeFolderAsync(int tenantId, int roomId)
     {
-        return AiAgentMigrationQueries.AiAgentKnowledgeFolderAsync(this, tenantId, roomId);
+        return AiAgentMigrationQueries.LegacyAiAgentKnowledgeFolderAsync(this, tenantId, roomId);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiAgentKnowledgeFileIdsAsync(int tenantId, int folderId)
+    public IAsyncEnumerable<int> LegacyAiAgentKnowledgeFileIdsAsync(int tenantId, int folderId)
     {
-        return AiAgentMigrationQueries.AiAgentKnowledgeFileIdsAsync(this, tenantId, folderId);
+        return AiAgentMigrationQueries.LegacyAiAgentKnowledgeFileIdsAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiAgentNestedFileIdsAsync(int tenantId, int folderId)
+    public IAsyncEnumerable<int> LegacyAiAgentNestedFileIdsAsync(int tenantId, int folderId)
     {
-        return AiAgentMigrationQueries.AiAgentNestedFileIdsAsync(this, tenantId, folderId);
+        return AiAgentMigrationQueries.LegacyAiAgentNestedFileIdsAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
-    public Task<int> TouchAiAgentSubtreeFilesAsync(int tenantId, int folderId, DateTime modifiedOn)
+    public Task<int> TouchLegacyAiAgentSubtreeFilesAsync(int tenantId, int folderId, DateTime modifiedOn)
     {
-        return AiAgentMigrationQueries.TouchAiAgentSubtreeFilesAsync(this, tenantId, folderId, modifiedOn);
+        return AiAgentMigrationQueries.TouchLegacyAiAgentSubtreeFilesAsync(this, tenantId, folderId, modifiedOn);
     }
 
     [PreCompileQuery]
-    public Task<int> TouchAiAgentSubtreeFoldersAsync(int tenantId, int folderId, DateTime modifiedOn)
+    public Task<int> TouchLegacyAiAgentSubtreeFoldersAsync(int tenantId, int folderId, DateTime modifiedOn)
     {
-        return AiAgentMigrationQueries.TouchAiAgentSubtreeFoldersAsync(this, tenantId, folderId, modifiedOn);
+        return AiAgentMigrationQueries.TouchLegacyAiAgentSubtreeFoldersAsync(this, tenantId, folderId, modifiedOn);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiAgentSubtreeFolderIdsAsync(int tenantId, int folderId)
+    public IAsyncEnumerable<int> LegacyAiAgentSubtreeFolderIdsAsync(int tenantId, int folderId)
     {
-        return AiAgentMigrationQueries.AiAgentSubtreeFolderIdsAsync(this, tenantId, folderId);
+        return AiAgentMigrationQueries.LegacyAiAgentSubtreeFolderIdsAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<int> AiAgentSubtreeFileIdsAsync(int tenantId, int folderId)
+    public IAsyncEnumerable<int> LegacyAiAgentSubtreeFileIdsAsync(int tenantId, int folderId)
     {
-        return AiAgentMigrationQueries.AiAgentSubtreeFileIdsAsync(this, tenantId, folderId);
+        return AiAgentMigrationQueries.LegacyAiAgentSubtreeFileIdsAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
-    public Task<int> ClaimAiAgentRoomAsync(int tenantId, int roomId, string title, Guid modifiedBy, DateTime modifiedOn)
+    public Task<int> ClaimLegacyAiAgentRoomAsync(int tenantId, int roomId, string title, Guid modifiedBy, DateTime modifiedOn)
     {
-        return AiAgentMigrationQueries.ClaimAiAgentRoomAsync(this, tenantId, roomId, title, modifiedBy, modifiedOn);
+        return AiAgentMigrationQueries.ClaimLegacyAiAgentRoomAsync(this, tenantId, roomId, title, modifiedBy, modifiedOn);
     }
 
-    public Task<int> ResetAiAgentRoomSettingsAsync(int tenantId, int roomId)
+    public Task<int> ResetLegacyAiAgentRoomSettingsAsync(int tenantId, int roomId)
     {
-        return AiAgentMigrationQueries.ResetAiAgentRoomSettingsAsync(this, tenantId, roomId);
-    }
-
-    [PreCompileQuery]
-    public Task<int> DeleteAiAgentKnowledgeFolderAsync(int tenantId, int folderId)
-    {
-        return AiAgentMigrationQueries.DeleteAiAgentKnowledgeFolderAsync(this, tenantId, folderId);
+        return AiAgentMigrationQueries.ResetLegacyAiAgentRoomSettingsAsync(this, tenantId, roomId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentKnowledgeFilesAsync(int tenantId, IEnumerable<int> fileIds, int knowledgeFolderId, int roomId, DateTime modifiedOn)
+    public Task<int> DeleteLegacyAiAgentKnowledgeFolderAsync(int tenantId, int folderId)
     {
-        return AiAgentMigrationQueries.MoveAiAgentKnowledgeFilesAsync(this, tenantId, fileIds, knowledgeFolderId, roomId, modifiedOn);
+        return AiAgentMigrationQueries.DeleteLegacyAiAgentKnowledgeFolderAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentThreadsAsync(int tenantId, int roomId, int projectId)
+    public Task<int> MoveLegacyAiAgentKnowledgeFilesAsync(int tenantId, IEnumerable<int> fileIds, int knowledgeFolderId, int roomId, DateTime modifiedOn)
     {
-        return AiAgentMigrationQueries.MoveAiAgentThreadsAsync(this, tenantId, roomId, projectId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentKnowledgeFilesAsync(this, tenantId, fileIds, knowledgeFolderId, roomId, modifiedOn);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentAssignmentsAsync(int tenantId, int roomId, int projectId)
+    public Task<int> MoveLegacyAiAgentThreadsAsync(int tenantId, int roomId, int agentId)
     {
-        return AiAgentMigrationQueries.MoveAiAgentAssignmentsAsync(this, tenantId, roomId, projectId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentThreadsAsync(this, tenantId, roomId, agentId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentToolPrefsAsync(int tenantId, int roomId, int projectId)
+    public Task<int> MoveLegacyAiAgentAssignmentsAsync(int tenantId, int roomId, int agentId)
     {
-        return AiAgentMigrationQueries.MoveAiAgentToolPrefsAsync(this, tenantId, roomId, projectId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentAssignmentsAsync(this, tenantId, roomId, agentId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentMcpServersAsync(int tenantId, int roomId, int projectId)
+    public Task<int> MoveLegacyAiAgentToolPrefsAsync(int tenantId, int roomId, int agentId)
     {
-        return AiAgentMigrationQueries.MoveAiAgentMcpServersAsync(this, tenantId, roomId, projectId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentToolPrefsAsync(this, tenantId, roomId, agentId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentPreferencesAsync(int tenantId, int roomId, int projectId)
+    public Task<int> MoveLegacyAiAgentMcpServersAsync(int tenantId, int roomId, int agentId)
     {
-        return AiAgentMigrationQueries.MoveAiAgentPreferencesAsync(this, tenantId, roomId, projectId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentMcpServersAsync(this, tenantId, roomId, agentId);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesSecurity> AiAgentMemberSharesAsync(int tenantId, int roomId)
+    public Task<int> MoveLegacyAiAgentPreferencesAsync(int tenantId, int roomId, int agentId)
     {
-        return AiAgentMigrationQueries.AiAgentMemberSharesAsync(this, tenantId, roomId);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentPreferencesAsync(this, tenantId, roomId, agentId);
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteAiAgentRoomSharesAsync(int tenantId, int roomId)
+    public IAsyncEnumerable<DbFilesSecurity> LegacyAiAgentMemberSharesAsync(int tenantId, int roomId)
     {
-        return AiAgentMigrationQueries.DeleteAiAgentRoomSharesAsync(this, tenantId, roomId);
+        return AiAgentMigrationQueries.LegacyAiAgentMemberSharesAsync(this, tenantId, roomId);
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteAiAgentFileSharesAsync(int tenantId, IEnumerable<int> fileIds)
+    public Task<int> DeleteLegacyAiAgentRoomSharesAsync(int tenantId, int roomId)
     {
-        return AiAgentMigrationQueries.DeleteAiAgentFileSharesAsync(this, tenantId, fileIds);
+        return AiAgentMigrationQueries.DeleteLegacyAiAgentRoomSharesAsync(this, tenantId, roomId);
     }
 
     [PreCompileQuery]
-    public Task<int> MoveAiAgentTagLinksAsync(int tenantId, string roomId, string projectId, IEnumerable<TagType> tagTypes)
+    public Task<int> DeleteLegacyAiAgentFileSharesAsync(int tenantId, IEnumerable<int> fileIds)
     {
-        return AiAgentMigrationQueries.MoveAiAgentTagLinksAsync(this, tenantId, roomId, projectId, tagTypes);
+        return AiAgentMigrationQueries.DeleteLegacyAiAgentFileSharesAsync(this, tenantId, fileIds);
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteAiAgentTagLinksAsync(int tenantId, string roomId, IEnumerable<TagType> tagTypes)
+    public Task<int> MoveLegacyAiAgentTagLinksAsync(int tenantId, string roomId, string agentId, IEnumerable<TagType> tagTypes)
     {
-        return AiAgentMigrationQueries.DeleteAiAgentTagLinksAsync(this, tenantId, roomId, tagTypes);
+        return AiAgentMigrationQueries.MoveLegacyAiAgentTagLinksAsync(this, tenantId, roomId, agentId, tagTypes);
+    }
+
+    [PreCompileQuery]
+    public Task<int> DeleteLegacyAiAgentTagLinksAsync(int tenantId, string roomId, IEnumerable<TagType> tagTypes)
+    {
+        return AiAgentMigrationQueries.DeleteLegacyAiAgentTagLinksAsync(this, tenantId, roomId, tagTypes);
     }
 }
 
 static file class AiAgentMigrationQueries
 {
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> AiAgentRoomIdsAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> LegacyAiAgentRoomIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> parentIds) =>
                 ctx.Folders
-                    .Where(f => f.TenantId == tenantId && parentIds.Contains(f.ParentId) && f.FolderType == FolderType.AiRoom)
+                    .Where(f => f.TenantId == tenantId && parentIds.Contains(f.ParentId) && f.FolderType == FolderType.LegacyAiRoom)
                     .Select(f => f.Id));
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<DbFolder>> AiAgentChildFoldersAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<DbFolder>> LegacyAiAgentChildFoldersAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId) =>
                 ctx.Folders
                     .AsNoTracking()
                     .Where(f => f.TenantId == tenantId && f.ParentId == roomId));
 
-    public static readonly Func<FilesDbContext, int, int, Task<DbFolder>> AiAgentKnowledgeFolderAsync =
+    public static readonly Func<FilesDbContext, int, int, Task<DbFolder>> LegacyAiAgentKnowledgeFolderAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId) =>
                 ctx.Folders
                     .AsNoTracking()
-                    .Where(f => f.TenantId == tenantId && f.ParentId == roomId && f.FolderType == FolderType.Knowledge)
+                    .Where(f => f.TenantId == tenantId && f.ParentId == roomId && f.FolderType == FolderType.LegacyKnowledge)
                     .OrderBy(f => f.Id)
                     .FirstOrDefault());
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiAgentKnowledgeFileIdsAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> LegacyAiAgentKnowledgeFileIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Files
@@ -207,7 +207,7 @@ static file class AiAgentMigrationQueries
                     .Select(f => f.Id)
                     .Distinct());
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiAgentNestedFileIdsAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> LegacyAiAgentNestedFileIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Files
@@ -217,27 +217,27 @@ static file class AiAgentMigrationQueries
                     .Distinct());
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, DateTime, Task<int>> TouchAiAgentSubtreeFilesAsync =
+    public static readonly Func<FilesDbContext, int, int, DateTime, Task<int>> TouchLegacyAiAgentSubtreeFilesAsync =
         (FilesDbContext ctx, int tenantId, int folderId, DateTime modifiedOn) =>
             ctx.Files
                 .Where(f => f.TenantId == tenantId && (f.CurrentVersion || f.Version == 1) && ctx.Tree.Any(t => t.ParentId == folderId && t.FolderId == f.ParentId))
                 .ExecuteUpdateAsync(f => f.SetProperty(p => p.ModifiedOn, modifiedOn));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, DateTime, Task<int>> TouchAiAgentSubtreeFoldersAsync =
+    public static readonly Func<FilesDbContext, int, int, DateTime, Task<int>> TouchLegacyAiAgentSubtreeFoldersAsync =
         (FilesDbContext ctx, int tenantId, int folderId, DateTime modifiedOn) =>
             ctx.Folders
                 .Where(f => f.TenantId == tenantId && f.Id != folderId && ctx.Tree.Any(t => t.ParentId == folderId && t.FolderId == f.Id))
                 .ExecuteUpdateAsync(f => f.SetProperty(p => p.ModifiedOn, modifiedOn));
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiAgentSubtreeFolderIdsAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> LegacyAiAgentSubtreeFolderIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Folders
                     .Where(f => f.TenantId == tenantId && f.Id != folderId && ctx.Tree.Any(t => t.ParentId == folderId && t.FolderId == f.Id))
                     .Select(f => f.Id));
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> AiAgentSubtreeFileIdsAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> LegacyAiAgentSubtreeFileIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Files
@@ -248,17 +248,17 @@ static file class AiAgentMigrationQueries
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     // The type in the predicate makes the statement the claim of the conversion: it changes no row once
     // the room is no longer an agent, whoever converted it.
-    public static readonly Func<FilesDbContext, int, int, string, Guid, DateTime, Task<int>> ClaimAiAgentRoomAsync =
+    public static readonly Func<FilesDbContext, int, int, string, Guid, DateTime, Task<int>> ClaimLegacyAiAgentRoomAsync =
         (FilesDbContext ctx, int tenantId, int roomId, string title, Guid modifiedBy, DateTime modifiedOn) =>
             ctx.Folders
-                .Where(f => f.TenantId == tenantId && f.Id == roomId && f.FolderType == FolderType.AiRoom)
+                .Where(f => f.TenantId == tenantId && f.Id == roomId && f.FolderType == FolderType.LegacyAiRoom)
                 .ExecuteUpdateAsync(f => f
-                    .SetProperty(p => p.FolderType, FolderType.KnowledgeRoom)
+                    .SetProperty(p => p.FolderType, FolderType.KnowledgeBase)
                     .SetProperty(p => p.Title, p => title ?? p.Title)
                     .SetProperty(p => p.ModifiedBy, modifiedBy)
                     .SetProperty(p => p.ModifiedOn, modifiedOn));
 
-    public static readonly Func<FilesDbContext, int, int, Task<int>> ResetAiAgentRoomSettingsAsync =
+    public static readonly Func<FilesDbContext, int, int, Task<int>> ResetLegacyAiAgentRoomSettingsAsync =
         (FilesDbContext ctx, int tenantId, int roomId) =>
             ctx.RoomSettings
                 .Where(s => s.TenantId == tenantId && s.RoomId == roomId)
@@ -271,14 +271,14 @@ static file class AiAgentMigrationQueries
                     .SetProperty(p => p.Lifetime, (DbRoomDataLifetime)null)
                     .SetProperty(p => p.Watermark, (DbRoomWatermark)null));
 
-    public static readonly Func<FilesDbContext, int, int, Task<int>> DeleteAiAgentKnowledgeFolderAsync =
+    public static readonly Func<FilesDbContext, int, int, Task<int>> DeleteLegacyAiAgentKnowledgeFolderAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Folders
-                    .Where(f => f.TenantId == tenantId && f.Id == folderId && f.FolderType == FolderType.Knowledge)
+                    .Where(f => f.TenantId == tenantId && f.Id == folderId && f.FolderType == FolderType.LegacyKnowledge)
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, int, DateTime, Task<int>> MoveAiAgentKnowledgeFilesAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, int, DateTime, Task<int>> MoveLegacyAiAgentKnowledgeFilesAsync =
         (FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, int knowledgeFolderId, int roomId, DateTime modifiedOn) =>
             ctx.Files
                 .Where(f => f.TenantId == tenantId && fileIds.Contains(f.Id) && f.ParentId == knowledgeFolderId)
@@ -287,41 +287,41 @@ static file class AiAgentMigrationQueries
                     .SetProperty(p => p.ModifiedOn, p => p.CurrentVersion || p.Version == 1 ? modifiedOn : p.ModifiedOn));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveAiAgentThreadsAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int projectId) =>
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveLegacyAiAgentThreadsAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int agentId) =>
             ctx.Threads
                 .Where(x => x.TenantId == tenantId && x.EntryId == roomId)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, projectId));
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, agentId));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveAiAgentAssignmentsAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int projectId) =>
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveLegacyAiAgentAssignmentsAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int agentId) =>
             ctx.Assignments
                 .Where(x => x.TenantId == tenantId && x.EntryId == roomId)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, projectId));
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, agentId));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveAiAgentToolPrefsAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int projectId) =>
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveLegacyAiAgentToolPrefsAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int agentId) =>
             ctx.ToolPrefs
                 .Where(x => x.TenantId == tenantId && x.EntryId == roomId)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, projectId));
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, agentId));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveAiAgentMcpServersAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int projectId) =>
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveLegacyAiAgentMcpServersAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int agentId) =>
             ctx.McpServers
                 .Where(x => x.TenantId == tenantId && x.EntryId == roomId)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, projectId));
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, agentId));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveAiAgentPreferencesAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int projectId) =>
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> MoveLegacyAiAgentPreferencesAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int agentId) =>
             ctx.Preferences
                 .Where(x => x.TenantId == tenantId && x.EntryId == roomId)
-                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, projectId));
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.EntryId, agentId));
 
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<DbFilesSecurity>> AiAgentMemberSharesAsync =
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<DbFilesSecurity>> LegacyAiAgentMemberSharesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId) =>
                 ctx.Security
@@ -329,7 +329,7 @@ static file class AiAgentMigrationQueries
                     .Where(s => s.TenantId == tenantId && s.EntryType == FileEntryType.Folder && s.InternalEntryId == roomId)
                     .Where(s => s.SubjectType == SubjectType.User || s.SubjectType == SubjectType.Group));
 
-    public static readonly Func<FilesDbContext, int, int, Task<int>> DeleteAiAgentRoomSharesAsync =
+    public static readonly Func<FilesDbContext, int, int, Task<int>> DeleteLegacyAiAgentRoomSharesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId) =>
                 ctx.Security
@@ -338,7 +338,7 @@ static file class AiAgentMigrationQueries
                                   && (s.Share == FileShare.RoomManager || s.Share == FileShare.ContentCreator)))
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteAiAgentFileSharesAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteLegacyAiAgentFileSharesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds) =>
                 ctx.Security
@@ -346,14 +346,14 @@ static file class AiAgentMigrationQueries
                     .ExecuteDelete());
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, string, string, IEnumerable<TagType>, Task<int>> MoveAiAgentTagLinksAsync =
-        (FilesDbContext ctx, int tenantId, string roomId, string projectId, IEnumerable<TagType> tagTypes) =>
+    public static readonly Func<FilesDbContext, int, string, string, IEnumerable<TagType>, Task<int>> MoveLegacyAiAgentTagLinksAsync =
+        (FilesDbContext ctx, int tenantId, string roomId, string agentId, IEnumerable<TagType> tagTypes) =>
             ctx.TagLink
                 .Where(l => l.TenantId == tenantId && l.EntryType == FileEntryType.Folder && l.EntryId == roomId)
                 .Where(l => ctx.Tag.Any(t => t.TenantId == tenantId && t.Id == l.TagId && tagTypes.Contains(t.Type)))
-                .ExecuteUpdateAsync(l => l.SetProperty(p => p.EntryId, projectId));
+                .ExecuteUpdateAsync(l => l.SetProperty(p => p.EntryId, agentId));
 
-    public static readonly Func<FilesDbContext, int, string, IEnumerable<TagType>, Task<int>> DeleteAiAgentTagLinksAsync =
+    public static readonly Func<FilesDbContext, int, string, IEnumerable<TagType>, Task<int>> DeleteLegacyAiAgentTagLinksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, string roomId, IEnumerable<TagType> tagTypes) =>
                 ctx.TagLink

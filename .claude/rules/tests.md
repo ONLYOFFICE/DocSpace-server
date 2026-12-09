@@ -312,8 +312,8 @@ that table fails in Arrange and the test is simply wrong. For `SubjectType.User`
 | FillingFormsRoom | RoomManager, ContentCreator, FillForms |
 | EditingRoom | RoomManager, ContentCreator, Editing, Read |
 | VirtualDataRoom | RoomManager, ContentCreator, Editing, Read, FillForms |
-| AiRoom | RoomManager, ContentCreator, Read |
-| AiProjectRoom | ContentCreator only — no RoomManager, no Read; never a Guest; no `SubjectType.Group` and no invitation link at all (403) |
+| LegacyAiRoom | RoomManager, ContentCreator, Read |
+| AiAgent | ContentCreator only — no RoomManager, no Read; never a Guest; no `SubjectType.Group` and no invitation link at all (403) |
 
 Plus one rule that is not in that table: **`RoomManager` can only be granted to a
 `RoomAdmin`** — the API rejects it for a `User` or a `Guest`.

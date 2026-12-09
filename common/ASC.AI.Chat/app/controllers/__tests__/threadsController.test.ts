@@ -69,8 +69,8 @@ vi.mock("../../requestContext.js", () => ({
   getSourceMeta: vi.fn(),
   markForwardHeadersToProvider,
 }));
-const readAiProjectChatContext = vi.fn();
-vi.mock("../../storage/aiProjectChatContext.js", () => ({ readAiProjectChatContext }));
+const readAiAgentChatContext = vi.fn();
+vi.mock("../../storage/aiAgentChatContext.js", () => ({ readAiAgentChatContext }));
 
 const { threadsController } = await import("../threadsController.js");
 const { handlerSettled } = await import("../_helpers.js");
@@ -98,7 +98,7 @@ beforeEach(() => {
   engine.create.mockReset().mockResolvedValue({ threadId: "t1" });
   markForwardHeadersToProvider.mockReset();
   readById.mockReset().mockResolvedValue(profile);
-  readAiProjectChatContext.mockReset().mockResolvedValue(undefined);
+  readAiAgentChatContext.mockReset().mockResolvedValue(undefined);
 });
 
 describe("threadsController.touch", () => {
@@ -116,25 +116,25 @@ describe("threadsController.touch", () => {
   });
 });
 
-describe("threadsController.openOrCreate in an AI project", () => {
+describe("threadsController.openOrCreate in an AI agent", () => {
   const body = { profile: { id: "p1" }, entityId: "12", firstMessage: FIRST };
 
   it("refuses to create a thread for a caller who may not chat in it", async () => {
-    readAiProjectChatContext.mockResolvedValue({ canChat: false });
+    readAiAgentChatContext.mockResolvedValue({ canChat: false });
     const outcome = await run("openOrCreate", body);
     expect(outcome.status).toBe(403);
     expect(engine.openOrCreate).not.toHaveBeenCalled();
   });
 
-  it("refuses to create a thread while the project's model is unavailable", async () => {
-    readAiProjectChatContext.mockResolvedValue({ canChat: true, profileAvailable: false });
+  it("refuses to create a thread while the agent's model is unavailable", async () => {
+    readAiAgentChatContext.mockResolvedValue({ canChat: true, profileAvailable: false });
     const outcome = await run("openOrCreate", body);
     expect(outcome.status).toBe(409);
     expect(engine.openOrCreate).not.toHaveBeenCalled();
   });
 
   it("creates one for a caller who may chat", async () => {
-    readAiProjectChatContext.mockResolvedValue({
+    readAiAgentChatContext.mockResolvedValue({
       canChat: true,
       profileAvailable: true,
       effectiveProfileId: "p1",
@@ -143,13 +143,13 @@ describe("threadsController.openOrCreate in an AI project", () => {
   });
 
   it("opens an existing thread without the creation gate", async () => {
-    readAiProjectChatContext.mockResolvedValue({ canChat: false });
+    readAiAgentChatContext.mockResolvedValue({ canChat: false });
     const outcome = await run("openOrCreate", { ...body, threadId: "t1" });
     expect(outcome.body).toEqual({ thread: { id: "t1" } });
-    expect(readAiProjectChatContext).not.toHaveBeenCalled();
+    expect(readAiAgentChatContext).not.toHaveBeenCalled();
   });
 
-  it("creates one outside a project as before", async () => {
+  it("creates one outside an agent as before", async () => {
     expect(
       (await run("openOrCreate", { profile: { id: "p1" }, firstMessage: FIRST })).body,
     ).toEqual({
@@ -170,33 +170,31 @@ describe("threadsController.openOrCreate creating from the first message (Bug 82
   });
 });
 
-describe("a thread in an AI project runs on the project's model (Bug 82915)", () => {
-  const project = { canChat: true, profileAvailable: true, effectiveProfileId: "p-project" };
-  const projectProfile = { id: "p-project", name: "Project model" };
+describe("a thread in an AI agent runs on the agent's model (Bug 82915)", () => {
+  const agent = { canChat: true, profileAvailable: true, effectiveProfileId: "p-agent" };
+  const agentProfile = { id: "p-agent", name: "Agent model" };
 
   beforeEach(() => {
-    readAiProjectChatContext.mockResolvedValue(project);
-    readById.mockImplementation(async (id: string) =>
-      id === "p-project" ? projectProfile : profile,
-    );
+    readAiAgentChatContext.mockResolvedValue(agent);
+    readById.mockImplementation(async (id: string) => (id === "p-agent" ? agentProfile : profile));
   });
 
-  it("threads/create stores the project's model instead of the profileId sent", async () => {
+  it("threads/create stores the agent's model instead of the profileId sent", async () => {
     await run("create", { title: "T", profileId: "p1", entityId: "12" });
     expect(engine.create).toHaveBeenCalledWith({
       title: "T",
-      profileId: "p-project",
+      profileId: "p-agent",
       entityId: "12",
     });
   });
 
-  it("threads/create keeps the caller's profile outside a project", async () => {
-    readAiProjectChatContext.mockResolvedValue(undefined);
+  it("threads/create keeps the caller's profile outside an agent", async () => {
+    readAiAgentChatContext.mockResolvedValue(undefined);
     await run("create", { title: "T", profileId: "p1" });
     expect(engine.create).toHaveBeenCalledWith({ title: "T", profileId: "p1" });
   });
 
-  it("open-or-create creates the thread and its title on the project's model", async () => {
+  it("open-or-create creates the thread and its title on the agent's model", async () => {
     await run("openOrCreate", {
       profile: { id: "p1" },
       profileId: "p1",
@@ -204,7 +202,7 @@ describe("a thread in an AI project runs on the project's model (Bug 82915)", ()
       firstMessage: FIRST,
     });
     expect(engine.openOrCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ profile: projectProfile, profileId: "p-project" }),
+      expect.objectContaining({ profile: agentProfile, profileId: "p-agent" }),
     );
   });
 });
@@ -218,18 +216,18 @@ describe("threadsController.openOrCreate without a usable first message (Bug 828
     expect(engine.openOrCreate).not.toHaveBeenCalled();
   });
 
-  it("stores the project's model on the empty thread inside an AI project", async () => {
-    readAiProjectChatContext.mockResolvedValue({
+  it("stores the agent's model on the empty thread inside an AI agent", async () => {
+    readAiAgentChatContext.mockResolvedValue({
       canChat: true,
       profileAvailable: true,
-      effectiveProfileId: "p-project",
+      effectiveProfileId: "p-agent",
     });
     readById.mockImplementation(async (id: string) => ({ id, name: id }));
     await run("openOrCreate", { profile: { id: "p1" }, profileId: "p1", entityId: "12" });
     expect(engine.create).toHaveBeenCalledWith({
       title: "New chat",
       entityId: "12",
-      profileId: "p-project",
+      profileId: "p-agent",
     });
   });
 

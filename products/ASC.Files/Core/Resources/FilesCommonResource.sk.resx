@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Hľadať v metadátach priečinka</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Projekt AI môže prepojiť najviac {0} miestností s pokynmi</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Agent AI môže prepojiť najviac {0} sád zručností</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Projekt AI môže prepojiť najviac {0} znalostných miestností</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Agent AI môže prepojiť najviac {0} znalostných báz</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Tieto miestnosti nie je možné prepojiť s projektom AI: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Tieto miestnosti nie je možné prepojiť s agentom AI: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Do miestnosti s pokynmi je možné pridávať iba súbory Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Do sady zručností je možné pridávať iba súbory Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Miestnosť s pokynmi môže obsahovať najviac {0} zručností</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Sada zručností môže obsahovať najviac {0} zručností</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Popis zručnosti musí mať 1 až 1024 znakov a nesmie obsahovať značky XML</value>

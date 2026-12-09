@@ -248,24 +248,24 @@ public class WebhookEntryContextTests(
     }
 
     /// <summary>
-    /// The REST API shows the used space of an AI project only to who may edit the project, since the files in it
-    /// belong to the members who added them; the agent.* payload carried it to every member who reads the project.
+    /// The REST API shows the used space of an AI agent only to who may edit the agent, since the files in it
+    /// belong to the members who added them; the agent.* payload carried it to every member who reads the agent.
     /// The pinned SDK enum has no agent.* bits, so catch-all subscriptions stand in for agent.updated.
     /// </summary>
     [Fact]
-    public async Task AgentUpdated_UsedSpaceOfAnAiProject_GoesOnlyToWhoMayEditIt()
+    public async Task AgentUpdated_UsedSpaceOfAnAiAgent_GoesOnlyToWhoMayEditIt()
     {
-        // Arrange: a project of the owner with a Content creator, both subscribed to every event
+        // Arrange: an agent of the owner with a Content creator, both subscribed to every event
         var cancellationToken = TestContext.Current.CancellationToken;
         await PlantAiProfileAsync();
         var member = await InviteContact(EmployeeType.User);
 
         await _filesClient.Authenticate(Owner);
-        var projectId = (await _roomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto(title: $"project-{Guid.NewGuid():N}", roomType: RoomType.AiProjectRoom), cancellationToken)).Response.Id;
+        var agentId = (await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto(title: $"agent-{Guid.NewGuid():N}", roomType: RoomType.AiAgent), cancellationToken)).Response.Id;
 
         await _roomsApi.SetRoomSecurityAsync(
-            projectId,
+            agentId,
             new RoomInvitationRequest(invitations: [new RoomInvitation(member.Id, DocSpace.API.SDK.Model.FileShare.ContentCreator)], notify: false),
             cancellationToken);
 
@@ -273,19 +273,19 @@ public class WebhookEntryContextTests(
         var memberSubscription = await CreateSubscriptionAsync(CreateReceiver(), creator: member);
 
         // Act
-        var title = $"project-{Guid.NewGuid():N}";
+        var title = $"agent-{Guid.NewGuid():N}";
 
         await _filesClient.Authenticate(Owner);
-        await _roomsApi.UpdateRoomAsync(projectId, new UpdateRoomRequest(title: title), cancellationToken);
+        await _roomsApi.UpdateRoomAsync(agentId, new UpdateRoomRequest(title: title), cancellationToken);
 
         // Assert
         var ownerPayload = await WaitForEventPayloadAsync<RoomPayload>(ownerSubscription.Id, "agent.updated", p => p.Title == title);
         var memberPayload = await WaitForEventPayloadAsync<RoomPayload>(memberSubscription.Id, "agent.updated", p => p.Title == title);
 
-        ownerPayload.Should().NotBeNull("the owner may read the project");
-        ownerPayload!.Model.UsedSpace.Should().NotBeNull("the owner may edit the project");
-        memberPayload.Should().NotBeNull("a Content creator reads the project");
-        memberPayload!.Model.UsedSpace.Should().BeNull("a Content creator may not edit the project");
+        ownerPayload.Should().NotBeNull("the owner may read the agent");
+        ownerPayload!.Model.UsedSpace.Should().NotBeNull("the owner may edit the agent");
+        memberPayload.Should().NotBeNull("a Content creator reads the agent");
+        memberPayload!.Model.UsedSpace.Should().BeNull("a Content creator may not edit the agent");
     }
 
     /// <summary>A custom room of the owner with a quota of its own; room quotas are turned on for it.</summary>

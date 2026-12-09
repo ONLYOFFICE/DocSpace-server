@@ -122,7 +122,7 @@ public class MigrationContext : DbContext
     public DbSet<DbFilesMetadataField> MetadataFields { get; set; }
     public DbSet<DbFilesMetadataLink> MetadataLinks { get; set; }
     public DbSet<DbFilesMetadataValue> MetadataValues { get; set; }
-    public DbSet<DbFilesAiProjectRoom> AiProjectRooms { get; set; }
+    public DbSet<DbFilesAiAgentSource> AiAgentSources { get; set; }
     public DbSet<DbFilesSkill> Skills { get; set; }
 
 
@@ -224,7 +224,7 @@ public class MigrationContext : DbContext
                 .AddDbFilesMetadataField()
                 .AddDbFilesMetadataLink()
                 .AddDbFilesMetadataValue()
-                .AddDbFilesAiProjectRoom()
+                .AddDbFilesAiAgentSource()
                 .AddDbFilesSkill()
                 .AddInstanceRegistration()
                 .AddAuditEvent()

@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Buscar en metadatos de la carpeta</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Un proyecto de IA puede vincular como máximo {0} salas de instrucciones</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Un agente de IA puede vincular como máximo {0} conjuntos de habilidades</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Un proyecto de IA puede vincular como máximo {0} salas de conocimiento</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Un agente de IA puede vincular como máximo {0} bases de conocimientos</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Estas salas no se pueden vincular al proyecto de IA: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Estas salas no se pueden vincular al agente de IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Solo se pueden añadir archivos Markdown (.md) a una sala de instrucciones</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Solo se pueden añadir archivos Markdown (.md) a un conjunto de habilidades</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Una sala de instrucciones puede contener como máximo {0} habilidades</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Un conjunto de habilidades puede contener como máximo {0} habilidades</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>La descripción de la habilidad debe tener entre 1 y 1024 caracteres y no puede contener etiquetas XML</value>

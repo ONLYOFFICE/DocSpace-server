@@ -95,7 +95,7 @@ public class OperationController(
     /// Starts a background job that copies files and folders into `destFolderId`. With `content` true, the call copies
     /// the content of each listed folder, not the folder. Requires the right to create content in the destination and
     /// to copy every listed item. Other callers get 403. In a room, room managers and content creators can create
-    /// content. A room that forbids downloads denies copying to the Read role. Into an AI project, the right to chat
+    /// content. A room that forbids downloads denies copying to the Read role. Into an AI agent, the right to chat
     /// there is enough, and only files can be copied. Each copy is stored there as a new file, whatever
     /// `conflictResolveType` says. A listed folder returns 403 there. A file that is neither a picture nor a document
     /// with readable text returns 415. The call queues work. Repeat `GET
@@ -125,9 +125,9 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The copy operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it, cannot copy one of the listed items, the destination is a listed folder or lies inside one, a folder is listed for an AI project, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI agent, cannot chat in it, cannot copy one of the listed items, the destination is a listed folder or lies inside one, a folder is listed for an AI agent, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
-    [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, one a knowledge folder cannot index, or, for an AI project, is neither a picture nor a document with readable text")]
+    [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, one a knowledge folder cannot index, or, for an AI agent, is neither a picture nor a document with readable text")]
     [HttpPut("copy")]
     public async IAsyncEnumerable<FileOperationDto> CopyBatchItems(BatchRequestDto inDto)
     {
@@ -354,7 +354,7 @@ public class OperationController(
     /// `conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds to each listed file a new
     /// version of itself. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the
     /// move operations of the caller, including the new one. An empty selection queues nothing and returns the
-    /// existing operations. A room can move only between the Rooms section and the archive. Moving into an AI project
+    /// existing operations. A room can move only between the Rooms section and the archive. Moving into an AI agent
     /// returns 403. To archive a room, use
     /// `PUT api/2.0/files/rooms/{id}/archive`. To find name clashes first, use `GET api/2.0/files/fileops/move`. To
     /// check that the destination accepts the files, use `GET api/2.0/files/fileops/checkdestfolder`. To keep the
@@ -381,7 +381,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The move operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
     [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI agent, a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, or one a knowledge folder cannot index")]
     [HttpPut("move")]
@@ -447,7 +447,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "Whether the destination accepts all of the listed files, some of them or none, and which ones it accepts", typeof(CheckDestFolderDto))]
     [SwaggerResponse(400, "`destFolderId` is not given")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder, or the destination is the Rooms, Forms or AI agents section root, which holds rooms only")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder, or the destination is the Rooms, Forms, Private rooms, AI Chat or legacy AI agents section root, which holds rooms only")]
     [SwaggerResponse(404, "The destination folder does not exist")]
     [HttpGet("checkdestfolder")]
     public async Task<CheckDestFolderDto> CheckMoveOrCopyDestFolder([ModelBinder(BinderType = typeof(BatchModelBinder))] BatchRequestDto inDto)
@@ -505,8 +505,8 @@ public class OperationController(
     /// The call ignores `conflictResolveType`, encrypted files, and ids that do not exist. It checks only the listed
     /// folders the caller can read. To check that the destination accepts the files, use
     /// `GET api/2.0/files/fileops/checkdestfolder`. The call also returns 403 if the destination is an archived room,
-    /// a listed folder, or inside one. A file or a plain folder sent to the Rooms, Forms, or AI agents root also
-    /// returns 403. A plain folder sent to a knowledge folder or the archive also returns 403. A room sent anywhere
+    /// a listed folder, or inside one. The section roots of Rooms, Forms, Private rooms, AI Chat, and legacy AI
+    /// agents hold only rooms. A file or a plain folder sent to one of them also returns 403. A plain folder sent to a knowledge folder or the archive also returns 403. A room sent anywhere
     /// except the Rooms root or the archive also returns 403. If the destination does not exist, the call
     /// returns 404. Without `destFolderId`, the call returns 400.
     /// </remarks>
@@ -516,7 +516,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The listed items that already have a same-named entry in the destination folder", typeof(IAsyncEnumerable<FileEntryBaseDto>))]
     [SwaggerResponse(400, "`destFolderId` is not given")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is offered to the Rooms, Forms or AI agents section root, or a room is offered anywhere but the Rooms root or the archive")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is offered to the Rooms, Forms, Private rooms, AI Chat or legacy AI agents section root, or a room is offered anywhere but the Rooms root or the archive")]
     [SwaggerResponse(404, "The destination folder does not exist")]
     [HttpGet("move")]
     public async IAsyncEnumerable<FileEntryBaseDto> CheckMoveOrCopyBatchItems([ModelBinder(BinderType = typeof(BatchModelBinder))] BatchRequestDto inDto)

@@ -47,20 +47,20 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
     private sealed record RemovalState(AiAttachment? Draft, int FileStatus, long UsedSpace);
 
     [Fact]
-    public async Task Delete_DraftOfAFileInAProject_RemovesTheFileAndFreesTheProjectSpace()
+    public async Task Delete_DraftOfAFileInAnAgent_RemovesTheFileAndFreesTheAgentSpace()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
         await ActAsAsync(member);
 
-        var spaceBefore = await ProjectSpaceAsync(projectId);
-        var file = await UploadAsync(projectId, "notes.txt");
-        var spaceWithFile = await ProjectSpaceAsync(projectId);
+        var spaceBefore = await AgentSpaceAsync(agentId);
+        var file = await UploadAsync(agentId, "notes.txt");
+        var spaceWithFile = await AgentSpaceAsync(agentId);
         var draft = await AttachStoredFileAsync(file.Id);
 
         (await _aiAttachments.AiAttachmentsDeleteAsync(draft.Id, TestContext.Current.CancellationToken)).Success.Should().BeTrue();
 
-        var state = await WaitForRemovalAsync(projectId, draft.Id, file.Id, 404, spaceBefore);
+        var state = await WaitForRemovalAsync(agentId, draft.Id, file.Id, 404, spaceBefore);
 
         spaceWithFile.Should().BeGreaterThan(spaceBefore);
         state.Draft.Should().BeNull();
@@ -69,14 +69,14 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
     }
 
     [Fact]
-    public async Task SaveFilesMany_DeletedDraftOfAProjectFileAttachedAgain_Answers404AndStoresNothing()
+    public async Task SaveFilesMany_DeletedDraftOfAnAgentFileAttachedAgain_Answers404AndStoresNothing()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
         await ActAsAsync(member);
 
-        var spaceBefore = await ProjectSpaceAsync(projectId);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var spaceBefore = await AgentSpaceAsync(agentId);
+        var file = await UploadAsync(agentId, "notes.txt");
         var other = await UploadAsync(await MyDocumentsIdAsync(), "other.txt");
         var draft = await AttachStoredFileAsync(file.Id);
 
@@ -91,7 +91,7 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
             TestContext.Current.CancellationToken));
 
         var otherDrafts = await CountDraftsAsync(member.Id, other.Id);
-        var state = await WaitForRemovalAsync(projectId, draft.Id, file.Id, 404, spaceBefore);
+        var state = await WaitForRemovalAsync(agentId, draft.Id, file.Id, 404, spaceBefore);
 
         exception.ErrorCode.Should().Be(404);
         otherDrafts.Should().Be(0);
@@ -101,20 +101,20 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
     }
 
     [Fact]
-    public async Task Cleanup_AbandonedDraftOfAFileInAProject_RemovesTheFileAndFreesTheProjectSpace()
+    public async Task Cleanup_AbandonedDraftOfAFileInAnAgent_RemovesTheFileAndFreesTheAgentSpace()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
         await ActAsAsync(member);
 
-        var spaceBefore = await ProjectSpaceAsync(projectId);
-        var file = await UploadAsync(projectId, "notes.txt");
-        var spaceWithFile = await ProjectSpaceAsync(projectId);
+        var spaceBefore = await AgentSpaceAsync(agentId);
+        var file = await UploadAsync(agentId, "notes.txt");
+        var spaceWithFile = await AgentSpaceAsync(agentId);
         var draft = await AttachStoredFileAsync(file.Id);
 
         await AgeDraftAsync(draft.Id, _pastLifetime);
 
-        var state = await WaitForRemovalAsync(projectId, draft.Id, file.Id, 404, spaceBefore);
+        var state = await WaitForRemovalAsync(agentId, draft.Id, file.Id, 404, spaceBefore);
 
         spaceWithFile.Should().BeGreaterThan(spaceBefore);
         state.Draft.Should().BeNull();
@@ -141,15 +141,15 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
     [Fact]
     public async Task Cleanup_SentAttachmentOlderThanTheLifetime_StaysWithItsThread()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
         await ActAsAsync(member);
 
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var message = await CreateMessageInternalAsync(thread.Id);
-        var sent = await UploadAsync(projectId, "sent.txt");
+        var sent = await UploadAsync(agentId, "sent.txt");
         var sentDraft = await AttachStoredFileAsync(sent.Id);
-        var control = await AttachStoredFileAsync((await UploadAsync(projectId, "control.txt")).Id);
+        var control = await AttachStoredFileAsync((await UploadAsync(agentId, "control.txt")).Id);
 
         (await _aiAttachments.AiAttachmentsLinkToMessageAsync(
             new AiAttachmentsLinkToMessageRequest([sentDraft.Id], message.Id.ToString(), thread.Id.ToString()),
@@ -159,7 +159,7 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
         await AgeDraftAsync(control.Id, _pastLifetime);
 
         var controlGone = await WaitForDraftGoneAsync(control.Id);
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         controlGone.Should().BeTrue("the aged control draft shows that a cleanup pass ran");
         page.Files.Should().ContainSingle().Which.Id.Should().Be(sent.Id);
@@ -196,13 +196,13 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
         await _aiChatClient.Authenticate(user);
     }
 
-    private async Task<long> ProjectSpaceAsync(int projectId)
+    private async Task<long> AgentSpaceAsync(int agentId)
     {
         await FilesHttpClient.Authenticate(Owner);
 
         try
         {
-            return await UsedSpaceAsync(projectId);
+            return await UsedSpaceAsync(agentId);
         }
         finally
         {
@@ -258,7 +258,7 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
         }
     }
 
-    private async Task<RemovalState> WaitForRemovalAsync(int projectId, string draftId, int fileId, int expectedFileStatus, long expectedSpace)
+    private async Task<RemovalState> WaitForRemovalAsync(int agentId, string draftId, int fileId, int expectedFileStatus, long expectedSpace)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
 
@@ -267,7 +267,7 @@ public class UnsentAttachmentCleanupTests(AspireAppFixture fixture) : ThreadFile
             var state = new RemovalState(
                 await ReadDraftAsync(draftId),
                 await StatusOfAsync(() => FilesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)),
-                await ProjectSpaceAsync(projectId));
+                await AgentSpaceAsync(agentId));
 
             if ((state.Draft is null && state.FileStatus == expectedFileStatus && state.UsedSpace == expectedSpace) || DateTime.UtcNow >= deadline)
             {

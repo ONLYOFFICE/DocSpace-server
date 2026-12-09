@@ -142,9 +142,9 @@ public class ToolService(
     {
         var folderTask = ResolveFolderAsync(context.FolderId);
         var formTask = ResolveFormAsync(context.FormId);
-        var knowledgeRoomsTask = ResolveKnowledgeRoomsAsync(context.KnowledgeRoomIds);
+        var knowledgeBasesTask = ResolveKnowledgeBasesAsync(context.KnowledgeBaseIds);
 
-        await Task.WhenAll(folderTask, formTask, knowledgeRoomsTask);
+        await Task.WhenAll(folderTask, formTask, knowledgeBasesTask);
 
         // Form-data tools run only inside a launched analysis, kept per attachment to isolate conversations.
         var analyze = Guid.TryParse(context.AttachmentId, out var attachmentId)
@@ -154,7 +154,7 @@ public class ToolService(
         {
             Folder = await folderTask,
             Form = await formTask,
-            KnowledgeRooms = await knowledgeRoomsTask,
+            KnowledgeBases = await knowledgeBasesTask,
             Analyze = analyze,
             FormSubAgent = context.FormSubAgent
         };
@@ -181,7 +181,7 @@ public class ToolService(
         }
     }
 
-    private async Task<IReadOnlyList<Folder<int>>> ResolveKnowledgeRoomsAsync(HashSet<int> roomIds)
+    private async Task<IReadOnlyList<Folder<int>>> ResolveKnowledgeBasesAsync(HashSet<int> roomIds)
     {
         if (roomIds.Count == 0)
         {
@@ -190,7 +190,7 @@ public class ToolService(
 
         return await daoFactory.GetFolderDao<int>()
             .GetFoldersAsync(roomIds)
-            .Where(room => room.FolderType == FolderType.KnowledgeRoom)
+            .Where(room => room.FolderType == FolderType.KnowledgeBase)
             .ToListAsync();
     }
 

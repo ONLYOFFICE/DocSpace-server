@@ -54,7 +54,7 @@ import {
   setRoundSignal,
 } from "../requestContext.js";
 import { primeChatContext, describeChatContextUsage } from "../storage/chatContext.js";
-import { applyAiProjectChatContext } from "../storage/aiProjectChatContext.js";
+import { applyAiAgentChatContext } from "../storage/aiAgentChatContext.js";
 import {
   buildContextFoldersLines,
   buildLocationLines,
@@ -192,19 +192,19 @@ function appendActionPrompt<T>(body: T, fragment: string): T {
 
 // The two ids a chat request may carry, as the client sends them:
 //
-// - `entityId` is present only inside an AI project and is the project id
-//   (`applyAiProjectChatContext` binds the round to the project from it);
+// - `entityId` is present only inside an AI agent and is the agent id
+//   (`applyAiAgentChatContext` binds the round to the agent from it);
 //   everywhere else it is absent. Threads and the per-user AI data are
 //   global, so it scopes nothing else.
 // - `contextEntityId` is the folder or room the user is in (the Files
-//   section). Inside a project the client sends none and
-//   `applyAiProjectChatContext` sets it to the picked folder context or to
+//   section). Inside an agent the client sends none and
+//   `applyAiAgentChatContext` sets it to the picked folder context or to
 //   My documents.
 //
 // The engine itself resolves `contextEntityId ?? entityId` as the id it
 // hands the tools adapters and the attachments storage (the folder a
-// generated image is uploaded into), so a project round without a folder
-// context would otherwise run its tools against the project id.
+// generated image is uploaded into), so an agent round without a folder
+// context would otherwise run its tools against the agent id.
 function stringField(body: unknown, key: string): string | undefined {
   if (!isObject(body)) {
     return undefined;
@@ -312,8 +312,8 @@ function toolsScopeOf(body: unknown): string | undefined {
 }
 
 // The entry the round is attributed to for usage accounting: where the user
-// chats. Inside an AI project that is the project itself - never the folder
-// `applyAiProjectChatContext` set as the round's `contextEntityId` (the
+// chats. Inside an AI agent that is the agent itself - never the folder
+// `applyAiAgentChatContext` set as the round's `contextEntityId` (the
 // picked folder, else My documents), which only scopes the file tools.
 // Elsewhere it is the folder or room the user is in; only a round with no
 // location falls back to a context folder picked in the composer.
@@ -459,8 +459,8 @@ async function withContextPrompt<T>(body: T): Promise<T> {
   // they are in (`contextEntityId`). And what they selected as the chat's
   // context: the folders and rooms of `actionArgs.folderContexts`, read here
   // under the caller's credentials so the names and rights are the server's.
-  // The project id (`entityId`) is never a location - inside a project
-  // `applyAiProjectChatContext` supplies `contextEntityId`.
+  // The agent id (`entityId`) is never a location - inside an agent
+  // `applyAiAgentChatContext` supplies `contextEntityId`.
   // The location is read as the context folders are, for its name.
   const contextFolders = await resolveContextFolders(contextFolderIdsOfBody(body));
   const entityId = stringField(body, "contextEntityId");
@@ -471,7 +471,7 @@ async function withContextPrompt<T>(body: T): Promise<T> {
   return appendActionPrompt(body, buildContextFragment(location, contextFolders));
 }
 
-// Attribute the round to the DocSpace entry it runs for — the project the
+// Attribute the round to the DocSpace entry it runs for — the agent the
 // chat runs in, or else the folder or room the user works in (see
 // `sourceScopeOf`). The resolved source lands
 // on the request context; the engine reads it through its `resolveSource`
@@ -569,7 +569,7 @@ const engine = new AIEngine({
     // The caller's sandbox as tools of the chat's own model, on an installation that names
     // one (`ai.sandbox`).
     sandboxTools,
-    // `create_skill`, in a round whose folder is an Instructions room the caller may create
+    // `create_skill`, in a round whose folder is a skill set the caller may create
     // files in.
     skillTools,
   ),
@@ -861,7 +861,7 @@ async function unknownProfileIdError(profileId: string | undefined): Promise<str
 
 // What a round that stores its user message checks before the stream opens,
 // for `send-with-stream` and its OpenAI-framed twin alike. Answers `false`
-// when it has already responded with the refusal. Runs after the AI-project
+// when it has already responded with the refusal. Runs after the AI-agent
 // binding, so the profile checked is the one the round will use.
 async function preflightStreamRound(body: SendStreamInput, res: Response): Promise<boolean> {
   // Reject an empty prompt before opening the stream: a user message with
@@ -1015,10 +1015,10 @@ export const aiController = {
         return;
       }
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;
@@ -1137,10 +1137,10 @@ export const aiController = {
     if (!(await primeRound(req.body, res))) {
       return;
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;
@@ -1184,10 +1184,10 @@ export const aiController = {
     if (!(await primeRound(req.body, res))) {
       return;
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;
@@ -1232,10 +1232,10 @@ export const aiController = {
         return;
       }
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;
@@ -1283,10 +1283,10 @@ export const aiController = {
         return;
       }
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;
@@ -1334,10 +1334,10 @@ export const aiController = {
         return;
       }
     }
-    // A round inside an AI project runs on the project's model and linked
-    // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
+    // A round inside an AI agent runs on the agent's model and linked
+    // rooms, whatever the composer sent (see storage/aiAgentChatContext.ts).
     {
-      const refusal = await applyAiProjectChatContext(req.body);
+      const refusal = await applyAiAgentChatContext(req.body);
       if (refusal) {
         res.status(refusal.status).json(refusal.body);
         return;

@@ -36,7 +36,7 @@ import { http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstrea
 import logger from "../../log.js";
 import { refreshContextRoomSkills } from "../contextRoomSkills.js";
 
-// GET api/2.0/files/rooms/skills: products/ASC.Files/Server/Api/AiHubController.cs GetRoomsSkills,
+// GET api/2.0/files/rooms/skills: products/ASC.Files/Server/Api/AiChatController.cs GetRoomsSkills,
 // answering `AiSkillsDto` (ApiModels/ResponseDto/AiSkillsDto.cs) in the Files API envelope.
 const upstream = useUpstream();
 

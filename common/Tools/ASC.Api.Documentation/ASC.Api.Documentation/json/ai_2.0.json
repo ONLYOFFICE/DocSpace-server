@@ -273,14 +273,14 @@
           "AI / Agents"
         ],
         "summary": "Create an ai agent",
-        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created\r\nthen. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the\r\ntariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the\r\nstorage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A\r\n`quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
+        "description": "Creates a legacy AI agent in the legacy AI agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created\r\nthen. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the\r\ntariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the\r\nstorage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A\r\n`quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
         "operationId": "createAgent",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "description": "Request to create a new AI agent room.",
-                "$ref": "#/components/schemas/CreateAgentRequestDto"
+                "$ref": "#/components/schemas/CreateLegacyAgentRequestDto"
               }
             }
           }
@@ -1098,7 +1098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NewItemsAgentNewItemsArrayWrapper"
+                  "$ref": "#/components/schemas/NewItemsLegacyAgentNewItemsArrayWrapper"
                 }
               }
             }
@@ -2019,31 +2019,6 @@
   },
   "components": {
     "schemas": {
-      "AgentNewItemsDto": {
-        "required": [
-          "agent",
-          "items"
-        ],
-        "type": "object",
-        "properties": {
-          "agent": {
-            "description": "The agent file entry.",
-            "$ref": "#/components/schemas/FileEntryBaseDto"
-          },
-          "items": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "description": "What every file and folder in an answer has in common; the concrete shape is a file or a folder, told apart by the\r\nentry type.",
-              "$ref": "#/components/schemas/FileEntryBaseDto"
-            },
-            "description": "The list of file entry items."
-          }
-        },
-        "description": "The agent new item's information."
-      },
       "AiSettingsDto": {
         "required": [
           "embeddingModel"
@@ -2156,7 +2131,7 @@
         "type": "object",
         "properties": {
           "model": {
-            "description": "The chat model chosen for the project itself. Null when the project has no model of its own and chats with the\r\nportal's default one, and also when the model chosen for it is no longer available, so that the project chats\r\nwith the default one as well. While the list of available models cannot be read, a model of its own is reported\r\nwith a null `name`, whether it is still available or not.",
+            "description": "The chat model chosen for the agent itself. Null when the agent has no model of its own and chats with the\r\nportal's default one, and also when the model chosen for it is no longer available, so that the agent chats\r\nwith the default one as well. While the list of available models cannot be read, a model of its own is reported\r\nwith a null `name`, whether it is still available or not.",
             "$ref": "#/components/schemas/AiSummaryModelDto"
           },
           "skillSets": {
@@ -2173,10 +2148,10 @@
               "array"
             ],
             "items": {
-              "description": "A room linked to an AI project.",
+              "description": "A room linked to an AI agent.",
               "$ref": "#/components/schemas/AiSummaryRoomDto"
             },
-            "description": "The Instructions rooms linked to the project, all of them, sorted by title and then by ID. Empty when no\r\nInstructions room is linked."
+            "description": "The skill sets linked to the agent, all of them, sorted by title and then by ID. Empty when no\r\nSkill set is linked."
           },
           "knowledgeBases": {
             "examples": [
@@ -2192,13 +2167,13 @@
               "array"
             ],
             "items": {
-              "description": "A room linked to an AI project.",
+              "description": "A room linked to an AI agent.",
               "$ref": "#/components/schemas/AiSummaryRoomDto"
             },
-            "description": "The Knowledge rooms linked to the project, all of them, sorted by title and then by ID. Empty when no Knowledge\r\nroom is linked."
+            "description": "The knowledge bases linked to the agent, all of them, sorted by title and then by ID. Empty when no knowledge\r\nbase is linked."
           }
         },
-        "description": "What an AI project works with: its own chat model and the rooms linked to it."
+        "description": "What an AI agent works with: its own chat model and the rooms linked to it."
       },
       "AiSummaryModelDto": {
         "type": "object",
@@ -2208,7 +2183,7 @@
               "0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10"
             ],
             "type": "string",
-            "description": "ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the project.",
+            "description": "ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the agent.",
             "format": "uuid"
           },
           "name": {
@@ -2222,7 +2197,7 @@
             "description": "The display name of the model. Null when the list of available models could not be read, because of an error\r\nor no answer within the wait; the profile ID is reported all the same."
           }
         },
-        "description": "The chat model chosen for an AI project."
+        "description": "The chat model chosen for an AI agent."
       },
       "AiSummaryRoomDto": {
         "type": "object",
@@ -2246,7 +2221,7 @@
             "description": "Title of the room."
           }
         },
-        "description": "A room linked to an AI project."
+        "description": "A room linked to an AI agent."
       },
       "AiUserSettingsDto": {
         "type": "object",
@@ -2394,7 +2369,7 @@
         },
         "description": "The chat configuration of an AI room."
       },
-      "CreateAgentRequestDto": {
+      "CreateLegacyAgentRequestDto": {
         "required": [
           "title"
         ],
@@ -3450,7 +3425,7 @@
                     "type": "integer",
                     "format": "int32"
                   },
-                  "AiProject": {
+                  "AiAgent": {
                     "type": "integer",
                     "format": "int32"
                   }
@@ -3658,7 +3633,7 @@
                       "type": "string"
                     }
                   },
-                  "AiProject": {
+                  "AiAgent": {
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -4399,7 +4374,7 @@
                   5
                 ],
                 "type": "integer",
-                "description": "How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI project, whose\r\nfiles no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI\r\nrooms sections, for which the number is not collected.",
+                "description": "How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI agent, whose\r\nfiles no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI\r\nrooms sections, for which the number is not collected.",
                 "format": "int32"
               },
               "foldersCount": {
@@ -4407,7 +4382,7 @@
                   7
                 ],
                 "type": "integer",
-                "description": "How many subfolders lie directly in the folder. For an AI room the two service subfolders it always holds are\r\nsubtracted, so the number matches what a listing of it shows. Always 0 for an AI project, whose thread folders\r\nno listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI rooms\r\nsections.",
+                "description": "How many subfolders lie directly in the folder. For an AI room the two service subfolders it always holds are\r\nsubtracted, so the number matches what a listing of it shows. Always 0 for an AI agent, whose thread folders\r\nno listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI rooms\r\nsections.",
                 "format": "int32"
               },
               "isShareable": {
@@ -4538,7 +4513,7 @@
                   "null",
                   "integer"
                 ],
-                "description": "How much the files of the room take, in bytes, as of the last time the counter was recomputed. The counter is\r\nrefreshed when a file operation finishes, so a read right after an upload or a deletion can still report the\r\nprevious figure. Null for a folder that is not a room, and for an AI project the caller may not edit: the files\r\nof a project belong to the members who added them, so only who manages the project sees their total.",
+                "description": "How much the files of the room take, in bytes, as of the last time the counter was recomputed. The counter is\r\nrefreshed when a file operation finishes, so a read right after an upload or a deletion can still report the\r\nprevious figure. Null for a folder that is not a room, and for an AI agent the caller may not edit: the files\r\nof an agent belong to the members who added them, so only who manages the agent sees their total.",
                 "format": "int64"
               },
               "passwordProtected": {
@@ -4609,11 +4584,15 @@
                   "null",
                   "integer"
                 ],
-                "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
+                "description": "How many AI agents use the room as a source. Every agent the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no agent uses the room. Filled in for a knowledge base\r\nand a skill set only: null for every other room type, an AI agent included, and for a folder that\r\nis not a room.",
                 "format": "int32"
               },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a knowledge base's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a knowledge\r\nbase that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
+              },
               "aiSummary": {
-                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "description": "The chat model and the linked skill sets and knowledge bases of an AI agent. Filled in for an AI agent\r\nonly: null for every other room type and for a folder that is not a room.",
                 "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
@@ -4652,21 +4631,21 @@
               "FormFillingFolderInProgress",
               "VirtualDataRoom",
               "RoomTemplates",
-              "AiRoom",
-              "Knowledge",
-              "ChatOutputs",
-              "AiAgents",
+              "LegacyAiRoom",
+              "LegacyKnowledge",
+              "LegacyChatOutputs",
+              "LegacyAiAgents",
               "DefaultTemplates",
               "Forms",
               "Ai",
-              "InstructionsRoom",
-              "KnowledgeRoom",
-              "AiProjectRoom",
-              "AiHub",
+              "SkillSet",
+              "KnowledgeBase",
+              "AiAgent",
+              "AiChat",
               "PrivateRooms"
             ],
             "type": "string",
-            "description": "[DEFAULT - Default, COMMON - Coomon, BUNCH - Bunch, TRASH - Trash, USER - User, SHARE - Share, Projects - Projects, Favorites - Favourites, Recent - Recent, Templates - Templates, Privacy - Privacy, VirtualRooms - Virtual rooms, FillingFormsRoom - Filling forms room, EditingRoom - Editing room, CustomRoom - Custom room, Archive - Archive, ThirdpartyBackup - Thirdparty backup, PublicRoom - Public room, ReadyFormFolder - Ready form folder, InProcessFormFolder - In process form folder, FormFillingFolderDone - Form filling folder done, FormFillingFolderInProgress - Form filling folder in progress, VirtualDataRoom - Virtual Data Room, RoomTemplates - Room templates folder, AiRoom - AI Room, Knowledge - Knowledge, ChatOutputs - Chat outputs, AiAgents - AI Agents, DefaultTemplates - Default Templates, Forms - Forms, Ai - Ai, InstructionsRoom - Instructions room, KnowledgeRoom - Knowledge room, AiProjectRoom - AI project room, AiHub - AI rooms, PrivateRooms - Private rooms]"
+            "description": "[DEFAULT - Default, COMMON - Coomon, BUNCH - Bunch, TRASH - Trash, USER - User, SHARE - Share, Projects - Projects, Favorites - Favourites, Recent - Recent, Templates - Templates, Privacy - Privacy, VirtualRooms - Virtual rooms, FillingFormsRoom - Filling forms room, EditingRoom - Editing room, CustomRoom - Custom room, Archive - Archive, ThirdpartyBackup - Thirdparty backup, PublicRoom - Public room, ReadyFormFolder - Ready form folder, InProcessFormFolder - In process form folder, FormFillingFolderDone - Form filling folder done, FormFillingFolderInProgress - Form filling folder in progress, VirtualDataRoom - Virtual Data Room, RoomTemplates - Room templates folder, LegacyAiRoom - Legacy AI agent, LegacyKnowledge - Legacy AI agent knowledge, LegacyChatOutputs - Legacy AI agent chat outputs, LegacyAiAgents - Legacy AI agents, DefaultTemplates - Default Templates, Forms - Forms, Ai - Ai, SkillSet - Skill set, KnowledgeBase - Knowledge base, AiAgent - AI agent, AiChat - AI Chat, PrivateRooms - Private rooms]"
           },
           {
             "examples": [
@@ -4711,7 +4690,7 @@
               42
             ],
             "type": "integer",
-            "description": "[0 - Default, 1 - Coomon, 2 - Bunch, 3 - Trash, 5 - User, 6 - Share, 8 - Projects, 10 - Favourites, 11 - Recent, 12 - Templates, 13 - Privacy, 14 - Virtual rooms, 15 - Filling forms room, 16 - Editing room, 19 - Custom room, 20 - Archive, 21 - Thirdparty backup, 22 - Public room, 25 - Ready form folder, 26 - In process form folder, 27 - Form filling folder done, 28 - Form filling folder in progress, 29 - Virtual Data Room, 30 - Room templates folder, 31 - AI Room, 32 - Knowledge, 33 - Chat outputs, 34 - AI Agents, 35 - Default Templates, 36 - Forms, 37 - Ai, 38 - Instructions room, 39 - Knowledge room, 40 - AI project room, 41 - AI rooms, 42 - Private rooms]",
+            "description": "[0 - Default, 1 - Coomon, 2 - Bunch, 3 - Trash, 5 - User, 6 - Share, 8 - Projects, 10 - Favourites, 11 - Recent, 12 - Templates, 13 - Privacy, 14 - Virtual rooms, 15 - Filling forms room, 16 - Editing room, 19 - Custom room, 20 - Archive, 21 - Thirdparty backup, 22 - Public room, 25 - Ready form folder, 26 - In process form folder, 27 - Form filling folder done, 28 - Form filling folder in progress, 29 - Virtual Data Room, 30 - Room templates folder, 31 - Legacy AI agent, 32 - Legacy AI agent knowledge, 33 - Legacy AI agent chat outputs, 34 - Legacy AI agents, 35 - Default Templates, 36 - Forms, 37 - Ai, 38 - Skill set, 39 - Knowledge base, 40 - AI agent, 41 - AI Chat, 42 - Private rooms]",
             "x-enum-varnames": [
               "DEFAULT",
               "COMMON",
@@ -4737,17 +4716,17 @@
               "FormFillingFolderInProgress",
               "VirtualDataRoom",
               "RoomTemplates",
-              "AiRoom",
-              "Knowledge",
-              "ChatOutputs",
-              "AiAgents",
+              "LegacyAiRoom",
+              "LegacyKnowledge",
+              "LegacyChatOutputs",
+              "LegacyAiAgents",
               "DefaultTemplates",
               "Forms",
               "Ai",
-              "InstructionsRoom",
-              "KnowledgeRoom",
-              "AiProjectRoom",
-              "AiHub",
+              "SkillSet",
+              "KnowledgeBase",
+              "AiAgent",
+              "AiChat",
               "PrivateRooms"
             ]
           }
@@ -4867,6 +4846,31 @@
           }
         },
         "description": "A pixel size measured on the image itself."
+      },
+      "LegacyAgentNewItemsDto": {
+        "required": [
+          "agent",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "agent": {
+            "description": "The agent file entry.",
+            "$ref": "#/components/schemas/FileEntryBaseDto"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "What every file and folder in an answer has in common; the concrete shape is a file or a folder, told apart by the\r\nentry type.",
+              "$ref": "#/components/schemas/FileEntryBaseDto"
+            },
+            "description": "The list of file entry items."
+          }
+        },
+        "description": "The agent new item's information."
       },
       "LogoCoverDto": {
         "required": [
@@ -5069,15 +5073,40 @@
         },
         "description": "Where a text search met the metadata of a file, a folder or a room: one string value that holds the searched text,\r\nwith the field it belongs to."
       },
-      "NewItemsAgentNewItemsArrayWrapper": {
+      "NewItemsDtoLegacyAgentNewItemsDto": {
+        "required": [
+          "date",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "description": "The day the grouped entries were last changed, written with the offset of the portal time zone. The time part\r\nis the moment of the newest entry of the group.",
+            "$ref": "#/components/schemas/ApiDateTime"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "The agent new item's information.",
+              "$ref": "#/components/schemas/LegacyAgentNewItemsDto"
+            },
+            "description": "What changed on that day, the most recent first. Folders are left out of it, so an entry here is always a file\r\nor a room that holds them."
+          }
+        },
+        "description": "One day of the entries the caller has not opened yet, the groups running from the most recent day backwards."
+      },
+      "NewItemsLegacyAgentNewItemsArrayWrapper": {
         "type": "object",
         "properties": {
           "response": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NewItemsDtoAgentNewItemsDto"
+              "$ref": "#/components/schemas/NewItemsDtoLegacyAgentNewItemsDto"
             },
-            "description": "The list of NewItemsDtoAgentNewItemsDto objects returned by the operation."
+            "description": "The list of NewItemsDtoLegacyAgentNewItemsDto objects returned by the operation."
           },
           "count": {
             "type": "integer",
@@ -5117,32 +5146,7 @@
             "format": "int32"
           }
         },
-        "description": "The successful API response containing the list of NewItemsDtoAgentNewItemsDto objects."
-      },
-      "NewItemsDtoAgentNewItemsDto": {
-        "required": [
-          "date",
-          "items"
-        ],
-        "type": "object",
-        "properties": {
-          "date": {
-            "description": "The day the grouped entries were last changed, written with the offset of the portal time zone. The time part\r\nis the moment of the newest entry of the group.",
-            "$ref": "#/components/schemas/ApiDateTime"
-          },
-          "items": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "description": "The agent new item's information.",
-              "$ref": "#/components/schemas/AgentNewItemsDto"
-            },
-            "description": "What changed on that day, the most recent first. Folders are left out of it, so an entry here is always a file\r\nor a room that holds them."
-          }
-        },
-        "description": "One day of the entries the caller has not opened yet, the groups running from the most recent day backwards."
+        "description": "The successful API response containing the list of NewItemsDtoLegacyAgentNewItemsDto objects."
       },
       "QuotaFilter": {
         "oneOf": [
@@ -5266,13 +5270,13 @@
               "CustomRoom",
               "PublicRoom",
               "VirtualDataRoom",
-              "AiRoom",
-              "InstructionsRoom",
-              "KnowledgeRoom",
-              "AiProjectRoom"
+              "LegacyAiRoom",
+              "SkillSet",
+              "KnowledgeBase",
+              "AiAgent"
             ],
             "type": "string",
-            "description": "[FillingFormsRoom - Form filling room, EditingRoom - Collaboration room, CustomRoom - Custom room, PublicRoom - Public room, VirtualDataRoom - Virtual data room, AiRoom - AI Room, InstructionsRoom - Instructions room, KnowledgeRoom - Knowledge room, AiProjectRoom - AI project room]"
+            "description": "[FillingFormsRoom - Form filling room, EditingRoom - Collaboration room, CustomRoom - Custom room, PublicRoom - Public room, VirtualDataRoom - Virtual data room, LegacyAiRoom - Legacy AI agent, SkillSet - Skill set, KnowledgeBase - Knowledge base, AiAgent - AI agent]"
           },
           {
             "examples": [
@@ -5290,17 +5294,17 @@
               12
             ],
             "type": "integer",
-            "description": "[1 - Form filling room, 2 - Collaboration room, 5 - Custom room, 6 - Public room, 8 - Virtual data room, 9 - AI Room, 10 - Instructions room, 11 - Knowledge room, 12 - AI project room]",
+            "description": "[1 - Form filling room, 2 - Collaboration room, 5 - Custom room, 6 - Public room, 8 - Virtual data room, 9 - Legacy AI agent, 10 - Skill set, 11 - Knowledge base, 12 - AI agent]",
             "x-enum-varnames": [
               "FillingFormsRoom",
               "EditingRoom",
               "CustomRoom",
               "PublicRoom",
               "VirtualDataRoom",
-              "AiRoom",
-              "InstructionsRoom",
-              "KnowledgeRoom",
-              "AiProjectRoom"
+              "LegacyAiRoom",
+              "SkillSet",
+              "KnowledgeBase",
+              "AiAgent"
             ]
           }
         ],
@@ -5893,7 +5897,7 @@
                     "type": "integer",
                     "format": "int32"
                   },
-                  "AiProject": {
+                  "AiAgent": {
                     "type": "integer",
                     "format": "int32"
                   }
@@ -6101,7 +6105,7 @@
                       "type": "string"
                     }
                   },
-                  "AiProject": {
+                  "AiAgent": {
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -6204,7 +6208,7 @@
                   5
                 ],
                 "type": "integer",
-                "description": "How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI project, whose\r\nfiles no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI\r\nrooms sections, for which the number is not collected.",
+                "description": "How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI agent, whose\r\nfiles no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI\r\nrooms sections, for which the number is not collected.",
                 "format": "int32"
               },
               "foldersCount": {
@@ -6212,7 +6216,7 @@
                   7
                 ],
                 "type": "integer",
-                "description": "How many subfolders lie directly in the folder. For an AI room the two service subfolders it always holds are\r\nsubtracted, so the number matches what a listing of it shows. Always 0 for an AI project, whose thread folders\r\nno listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI rooms\r\nsections.",
+                "description": "How many subfolders lie directly in the folder. For an AI room the two service subfolders it always holds are\r\nsubtracted, so the number matches what a listing of it shows. Always 0 for an AI agent, whose thread folders\r\nno listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI rooms\r\nsections.",
                 "format": "int32"
               },
               "isShareable": {
@@ -6343,7 +6347,7 @@
                   "null",
                   "integer"
                 ],
-                "description": "How much the files of the room take, in bytes, as of the last time the counter was recomputed. The counter is\r\nrefreshed when a file operation finishes, so a read right after an upload or a deletion can still report the\r\nprevious figure. Null for a folder that is not a room, and for an AI project the caller may not edit: the files\r\nof a project belong to the members who added them, so only who manages the project sees their total.",
+                "description": "How much the files of the room take, in bytes, as of the last time the counter was recomputed. The counter is\r\nrefreshed when a file operation finishes, so a read right after an upload or a deletion can still report the\r\nprevious figure. Null for a folder that is not a room, and for an AI agent the caller may not edit: the files\r\nof an agent belong to the members who added them, so only who manages the agent sees their total.",
                 "format": "int64"
               },
               "passwordProtected": {
@@ -6414,11 +6418,15 @@
                   "null",
                   "integer"
                 ],
-                "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
+                "description": "How many AI agents use the room as a source. Every agent the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no agent uses the room. Filled in for a knowledge base\r\nand a skill set only: null for every other room type, an AI agent included, and for a folder that\r\nis not a room.",
                 "format": "int32"
               },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a knowledge base's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a knowledge\r\nbase that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
+              },
               "aiSummary": {
-                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "description": "The chat model and the linked skill sets and knowledge bases of an AI agent. Filled in for an AI agent\r\nonly: null for every other room type and for a folder that is not a room.",
                 "$ref": "#/components/schemas/AiSummaryDto"
               }
             }

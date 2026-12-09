@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Пошук у метаданих папки</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>До ШІ-проєкту можна прив'язати не більше {0} кімнат з інструкціями</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>До агента AI можна прив'язати не більше {0} наборів навичок</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>До ШІ-проєкту можна прив'язати не більше {0} кімнат знань</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>До агента AI можна прив'язати не більше {0} баз знань</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Ці кімнати не можна прив'язати до ШІ-проєкту: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Ці кімнати не можна прив'язати до агента AI: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>До кімнати з інструкціями можна додавати лише файли Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>До набору навичок можна додавати лише файли Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>У кімнаті з інструкціями може бути не більше {0} навичок</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>У наборі навичок може бути не більше {0} навичок</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Опис навички має містити від 1 до 1024 символів і не повинен містити XML-тегів</value>

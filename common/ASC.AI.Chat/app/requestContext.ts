@@ -243,7 +243,7 @@ export function getCustomServerNames(): string[] {
   return als.getStore()?.customServerNames ?? [];
 }
 
-// The knowledge rooms the round searches (see RequestContext.knowledgeRoomIds).
+// The knowledge bases the round searches (see RequestContext.knowledgeRoomIds).
 // Taken off `actionArgs.knowledgeRooms` when the request comes in, read when
 // the tool context for `tools/list` and `tools/call` is built.
 export function setKnowledgeRoomIds(roomIds: number[]): void {
@@ -279,17 +279,17 @@ export function getPluginScope(): PluginInstallScope | "unknown" | undefined {
   return als.getStore()?.pluginScope;
 }
 
-// The round is bound to an AI project (see RequestContext.aiProjectRound). Set by
-// `applyAiProjectChatContext`, which every route that runs a round or resumes one calls first.
-export function markAiProjectRound(): void {
+// The round is bound to an AI agent (see RequestContext.aiAgentRound). Set by
+// `applyAiAgentChatContext`, which every route that runs a round or resumes one calls first.
+export function markAiAgentRound(): void {
   const store = als.getStore();
   if (store) {
-    store.aiProjectRound = true;
+    store.aiAgentRound = true;
   }
 }
 
-export function isAiProjectRound(): boolean {
-  return als.getStore()?.aiProjectRound === true;
+export function isAiAgentRound(): boolean {
+  return als.getStore()?.aiAgentRound === true;
 }
 
 // The entry the current round is attributed to (see RequestContext.sourceMeta).

@@ -282,7 +282,7 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
   AiContextRoomRef: {
     replaceDescription: {
       replacing: "One room a round runs with as context",
-      text: "One Instructions room a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use.",
+      text: "One skill set a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use.",
     },
     properties: {
       cloud: "The account the room belongs to; `docspace` for a room of this portal.",
@@ -296,7 +296,7 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
   AiKnowledgeRoomRef: {
     replaceDescription: {
       replacing: "One knowledge base a round searches",
-      text: "One Knowledge room a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`.",
+      text: "One knowledge base a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`.",
     },
     properties: {
       cloud: "The account the room belongs to; `docspace` for a room of this portal.",
@@ -320,7 +320,7 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
   AiRoomSkill: {
     replaceDescription: {
       replacing: "A skill configured inside a room",
-      text: "A skill of an Instructions room: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`.",
+      text: "A skill of a skill set: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`.",
     },
     properties: {
       id: "The skill's ID, as `GET api/2.0/ai/context/get-room-skill` takes it.",

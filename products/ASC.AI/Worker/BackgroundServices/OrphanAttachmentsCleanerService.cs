@@ -176,7 +176,7 @@ public class OrphanAttachmentsCleanerService(
         tenantManager.SetCurrentTenant(tenant);
         await scope.ServiceProvider.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
 
-        return await scope.ServiceProvider.GetRequiredService<AiProjectThreadsService>().DeleteChatDraftsAsync(ids);
+        return await scope.ServiceProvider.GetRequiredService<AiAgentThreadsService>().DeleteChatDraftsAsync(ids);
     }
 
     private sealed class Totals

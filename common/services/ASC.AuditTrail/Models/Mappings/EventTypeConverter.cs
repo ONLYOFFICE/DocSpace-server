@@ -193,7 +193,7 @@ public class EventTypeConverter(
 
     /// <summary>
     /// The location of an event of a room or an entry in it, from the description stored with the event. An event of
-    /// AI Chat is marked by <c>IsAiChat</c>; one written before that mark existed has only <c>IsAgent</c>.
+    /// AI Chat is marked by <c>IsAiChat</c>; one written before that mark existed has only <c>IsLegacyAgent</c>.
     /// </summary>
     internal static string GetEntryContext(int action, EventDescription<JsonElement> notificationInfo)
     {
@@ -202,7 +202,7 @@ public class EventTypeConverter(
             (int)MessageAction.AgentRenamed or (int)MessageAction.SkillSetRenamed or (int)MessageAction.KnowledgeBaseRenamed =>
                 $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomOldTitle}",
             (int)MessageAction.RoomRenamed => $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomOldTitle}",
-            _ when notificationInfo.IsAiChat == true || notificationInfo.IsAgent == true =>
+            _ when notificationInfo.IsAiChat == true || notificationInfo.IsLegacyAgent == true =>
                 $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomTitle}",
             _ when !string.IsNullOrEmpty(notificationInfo.RoomTitle) => $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomTitle}",
             _ => notificationInfo.RootFolderTitle

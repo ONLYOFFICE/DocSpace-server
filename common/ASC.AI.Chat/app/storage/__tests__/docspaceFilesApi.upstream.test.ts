@@ -54,7 +54,7 @@ import {
   getFolderInfoCached,
   getMyDocumentsFolderId,
   primeSourceMeta,
-  resolveAiProjectEntityId,
+  resolveAiAgentEntityId,
   safeResolveSource,
 } from "../docspaceFilesApi.js";
 import { proxyBaseUrl } from "../httpClient.js";
@@ -841,9 +841,9 @@ describe("canTakeUpload", () => {
     ["the Rooms root by its type", { folderType: 14 }, false],
     ["the Archive", { folderType: 20 }, false],
     ["the room templates", { folderType: 30 }, false],
-    ["the AI agents root", { folderType: 34 }, false],
+    ["the legacy AI agents root", { folderType: 34 }, false],
     ["the Forms root", { folderType: 36 }, false],
-    ["the AI rooms root", { folderType: 41 }, false],
+    ["the AI Chat root", { folderType: 41 }, false],
     ["the private rooms root", { folderType: 42 }, false],
     ["a folder without the Create right", { canCreate: false }, false],
     ["a folder with the Create right", { canCreate: true }, true],
@@ -1096,18 +1096,18 @@ describe("getMyDocumentsFolderId", () => {
   });
 });
 
-describe("resolveAiProjectEntityId", () => {
+describe("resolveAiAgentEntityId", () => {
   it.each([undefined, "", "abc", "12a", "-1", "1.5", "sbox-1"])(
     "answers undefined without a read for %j",
     async (id) => {
-      await expect(resolveAiProjectEntityId(id)).resolves.toBeUndefined();
+      await expect(resolveAiAgentEntityId(id)).resolves.toBeUndefined();
       expect(upstream.seen).toHaveLength(0);
     },
   );
 
   it.each([
-    ["a room type of an AI project", { roomType: 12 }, "37"],
-    ["a folder type of an AI project", { type: 40, roomType: undefined }, "37"],
+    ["a room type of an AI agent", { roomType: 12 }, "37"],
+    ["a folder type of an AI agent", { type: 40, roomType: undefined }, "37"],
     ["another room type", { roomType: 5 }, undefined],
     ["no type at all", { roomType: undefined }, undefined],
     ["the room type as a string", { roomType: "12" }, undefined],
@@ -1116,25 +1116,25 @@ describe("resolveAiProjectEntityId", () => {
       http.get(`${FILES}/folder/37`, () => HttpResponse.json(folderDto({ id: 37, ...overrides }))),
     );
 
-    await expect(resolveAiProjectEntityId("37")).resolves.toBe(expected);
+    await expect(resolveAiAgentEntityId("37")).resolves.toBe(expected);
   });
 
   it("answers undefined for a folder that is gone", async () => {
     upstream.use(http.get(`${FILES}/folder/37`, () => HttpResponse.json({}, { status: 404 })));
 
-    await expect(resolveAiProjectEntityId("37")).resolves.toBeUndefined();
+    await expect(resolveAiAgentEntityId("37")).resolves.toBeUndefined();
   });
 
   it.each([403, 500])("rejects a %i", async (status) => {
     upstream.use(http.get(`${FILES}/folder/37`, () => HttpResponse.json({}, { status })));
 
-    expect(await failure(resolveAiProjectEntityId("37"))).toMatchObject({ status });
+    expect(await failure(resolveAiAgentEntityId("37"))).toMatchObject({ status });
   });
 
-  it("serves a project of the snapshot without a read", async () => {
+  it("serves an agent of the snapshot without a read", async () => {
     const snapshot = snapshotWithFolders({ id: "37", folder: { folderType: 40 } });
 
-    await expect(inRequest(() => resolveAiProjectEntityId("37"), { snapshot })).resolves.toBe("37");
+    await expect(inRequest(() => resolveAiAgentEntityId("37"), { snapshot })).resolves.toBe("37");
     expect(upstream.seen).toHaveLength(0);
   });
 });

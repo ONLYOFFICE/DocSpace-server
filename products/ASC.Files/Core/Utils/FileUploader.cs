@@ -160,10 +160,10 @@ public partial class FileUploader(
             throw new DirectoryNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
-        var attachToProject = chunked && folder.FolderType == FolderType.AiProjectRoom;
+        var attachToAgent = chunked && folder.FolderType == FolderType.AiAgent;
 
         if (DocSpaceHelper.IsRoomsSectionRoot(folder.FolderType) ||
-            !(attachToProject ? await fileSecurity.CanUseAiAsync(folder) : await fileSecurity.CanCreateAsync(folder)))
+            !(attachToAgent ? await fileSecurity.CanUseAiAsync(folder) : await fileSecurity.CanCreateAsync(folder)))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -174,7 +174,7 @@ public partial class FileUploader(
 
             if (!string.IsNullOrEmpty(subFolderTitle))
             {
-                if (folder.FolderType is FolderType.Knowledge or FolderType.KnowledgeRoom or FolderType.InstructionsRoom or FolderType.AiProjectRoom)
+                if (folder.FolderType is FolderType.LegacyKnowledge or FolderType.KnowledgeBase or FolderType.SkillSet or FolderType.AiAgent)
                 {
                     throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
                 }
@@ -300,7 +300,7 @@ public partial class FileUploader(
             }
         }
 
-        if (folder is { FolderType: FolderType.Knowledge } || roomType == FolderType.KnowledgeRoom)
+        if (folder is { FolderType: FolderType.LegacyKnowledge } || roomType == FolderType.KnowledgeBase)
         {
             if (!vectorizationGlobalSettings.IsSupportedContentExtraction(fileName))
             {
@@ -313,7 +313,7 @@ public partial class FileUploader(
             }
         }
 
-        if (folder is { FolderType: FolderType.AiProjectRoom } &&
+        if (folder is { FolderType: FolderType.AiAgent } &&
             FileUtility.GetFileTypeByFileName(fileName) != FileType.Image &&
             !vectorizationGlobalSettings.IsSupportedContentExtraction(fileName))
         {

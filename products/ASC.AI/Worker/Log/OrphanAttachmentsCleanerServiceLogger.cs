@@ -35,7 +35,7 @@ namespace ASC.AI.Worker.Log;
 
 internal static partial class OrphanAttachmentsCleanerServiceLogger
 {
-    [LoggerMessage(LogLevel.Information, "Deleted {Count} orphan attachments and {FilesCount} of their files in AI projects, cutoff {CutoffDate}")]
+    [LoggerMessage(LogLevel.Information, "Deleted {Count} orphan attachments and {FilesCount} of their files in AI agents, cutoff {CutoffDate}")]
     public static partial void InformationDeletedOrphanAttachments(this ILogger logger, int count, int filesCount, DateTime cutoffDate);
 
     [LoggerMessage(LogLevel.Error, "Failed to delete orphan attachments of tenant {TenantId}")]

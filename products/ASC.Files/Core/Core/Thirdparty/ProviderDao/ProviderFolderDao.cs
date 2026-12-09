@@ -113,7 +113,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false)
+        MetadataFilter metadataFilter = null, bool excludeAiAgentContent = false)
     {
         var result = AsyncEnumerable.Empty<Folder<string>>();
 
@@ -141,7 +141,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         return result.Distinct();
     }
 
-    public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
+    public IAsyncEnumerable<Folder<string>> GetAiChatRootAgentsAsync(IEnumerable<string> pinnedIds, int aiChatRootId, Guid userId, int count)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -209,7 +209,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             SearchArea.Active => q.Where(a => a.FolderType == FolderType.VirtualRooms),
             SearchArea.Archive => q.Where(a => a.FolderType == FolderType.Archive),
             SearchArea.Templates => q.Where(a => a.FolderType == FolderType.RoomTemplates),
-            SearchArea.AiAgents => q.Where(a => a.FolderType == FolderType.AiAgents),
+            SearchArea.AiAgents => q.Where(a => a.FolderType == FolderType.LegacyAiAgents),
             SearchArea.AiHub => q.Where(a => false),
             SearchArea.Forms => q.Where(a => a.FolderType == FolderType.Forms),
             SearchArea.FormTemplates => q.Where(a => false),
@@ -342,7 +342,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         throw new NotSupportedException();
     }
 
-    public Task<AiAgentConversion> ConvertAiAgentAsync(string roomId)
+    public Task<AiAgentConversion> ConvertLegacyAiAgentAsync(string roomId)
     {
         throw new NotSupportedException();
     }
@@ -662,7 +662,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             SearchArea.Active => q.Where(a => a.FolderType == FolderType.VirtualRooms),
             SearchArea.Archive => q.Where(a => a.FolderType == FolderType.Archive),
             SearchArea.Templates => q.Where(a => a.FolderType == FolderType.RoomTemplates),
-            SearchArea.AiAgents => q.Where(a => a.FolderType == FolderType.AiAgents),
+            SearchArea.AiAgents => q.Where(a => a.FolderType == FolderType.LegacyAiAgents),
             SearchArea.AiHub => q.Where(a => false),
             SearchArea.Forms => q.Where(a => a.FolderType == FolderType.Forms),
             // Provider-based rooms are always public rooms, so no form filling room templates can exist there
@@ -826,7 +826,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             FolderType.Archive => IdConverter.Convert<T>(await globalFolderHelper.FolderArchiveAsync),
             FolderType.Templates => IdConverter.Convert<T>(await globalFolderHelper.FolderRoomTemplatesAsync),
             FolderType.DefaultTemplates => IdConverter.Convert<T>(await globalFolderHelper.FolderDefaultTemplatesAsync),
-            FolderType.AiAgents => IdConverter.Convert<T>(await globalFolderHelper.FolderAiAgentsAsync),
+            FolderType.LegacyAiAgents => IdConverter.Convert<T>(await globalFolderHelper.FolderLegacyAiAgentsAsync),
             _ => folder.FolderIdDisplay
         };
 

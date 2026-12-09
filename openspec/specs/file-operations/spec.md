@@ -58,7 +58,7 @@ gallery, template or file of the format, 502 if the gallery fails (bug 78009).
 
 #### Scenario: Refused folders and over-long title
 
-- **WHEN** a file is created in the Archive, Trash, Rooms, AI Agents or Forms root, or in a folder id that does not exist
+- **WHEN** a file is created in the Archive, Trash, Rooms, legacy AI agents or Forms root, or in a folder id that does not exist
 - **THEN** the system rejects the request (403)
 - **AND** a title of 166 characters plus `.docx` is rejected (400)
 
@@ -155,7 +155,7 @@ omitted SHALL create another file with a numeric suffix.
 `createFolder` SHALL create a folder with the given title under the given parent and return it with `parentId`
 equal to the parent and a positive id. A title of 166 characters SHALL be rejected (400); an empty title SHALL
 be rejected (400, bug 81507). Folders SHALL NOT be created in a section root, in the Knowledge folder of an AI
-room, nor in an Instructions, Knowledge or AI project room (403); a parent that does not exist is refused.
+room, nor in a skill set, a knowledge base or an AI agent (403); a parent that does not exist is refused.
 
 #### Scenario: Folder in a room and in My documents
 
@@ -171,8 +171,8 @@ room, nor in an Instructions, Knowledge or AI project room (403); a parent that 
 
 #### Scenario: Refused parents and title length
 
-- **WHEN** a folder is created in a section root (Archive, Trash, Rooms, AI Agents, Forms), in the Knowledge folder of an AI room, in an Instructions room, or with a 166-character title
-- **THEN** the system answers 403 for the roots, the Knowledge folder (which stays empty) and the Instructions room, and 400 for the title
+- **WHEN** a folder is created in a section root (Archive, Trash, Rooms, legacy AI agents, Forms), in the Knowledge folder of a legacy AI agent, in a skill set, or with a 166-character title
+- **THEN** the system answers 403 for the roots, the Knowledge folder (which stays empty) and the skill set, and 400 for the title
 
 ### Requirement: Renaming a file
 
@@ -287,7 +287,7 @@ a session is in `private-rooms`.
 
 #### Scenario: Refused before the session exists
 
-- **WHEN** the declared size is above the portal limit for chunked uploads, or — in a Knowledge folder or a Knowledge room — above the vectorisation limit or in a format that cannot be extracted
+- **WHEN** the declared size is above the portal limit for chunked uploads, or — in a Knowledge folder or a knowledge base — above the vectorisation limit or in a format that cannot be extracted
 - **THEN** the session is refused (402 / 403) and nothing is reserved
 - **AND** a room the caller only reads, a folder the caller cannot open and a section root answer 403 on both routes, an unknown folder 404, a negative `fileSize` 400, and no file appears
 
@@ -575,7 +575,7 @@ may not move as a whole SHALL be refused as a whole.
 
 #### Scenario: Refused destinations and sources
 
-- **WHEN** a file or folder is moved into the Forms root or the AI Agents root, a User moves the Owner's file, a Content creator moves a file out of the room, or a User moves a room into their My documents
+- **WHEN** a file or folder is moved into the Forms root or the legacy AI agents root, a User moves the Owner's file, a Content creator moves a file out of the room, or a User moves a room into their My documents
 - **THEN** the system rejects each request (403; "Access denied" for the room, bug 65580)
 
 #### Scenario: Folder into its own subtree
@@ -638,7 +638,7 @@ a whole (403).
 
 #### Scenario: Locked, editing and unsupported
 
-- **WHEN** a User copies a file the Owner locked, a file the Owner is editing, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of an AI room
+- **WHEN** a User copies a file the Owner locked, a file the Owner is editing, or the Owner copies a file whose extension is not vectorisable into the Knowledge folder of a legacy AI agent
 - **THEN** the system rejects each request (403)
 
 #### Scenario: PDF form into a Form filling room
@@ -713,7 +713,7 @@ required, the destination MUST be named, and nothing is changed.
 
 #### Scenario: Errors
 
-- **WHEN** the check names an archived room, folder 999999999, no `destFolderId`, file id 999999999 as the only source, or the Rooms, Forms or AI Agents root as destination
+- **WHEN** the check names an archived room, folder 999999999, no `destFolderId`, file id 999999999 as the only source, or the Rooms, Forms or legacy AI agents root as destination
 - **THEN** the system answers 403, 404 (bug 81881), 400 (bug 81882), 200 with an empty list, and 403 for the roots, which the copy itself refuses too
 
 #### Scenario: Caller's rights
@@ -748,7 +748,7 @@ forms. An unwritable or unknown destination, a section root and a missing `destF
 
 #### Scenario: Errors
 
-- **WHEN** the check names an archived room, a room the User or Guest cannot write to, a room the User only reads, folder 999999999, no `destFolderId`, or the Rooms, Forms or AI Agents root
+- **WHEN** the check names an archived room, a room the User or Guest cannot write to, a room the User only reads, folder 999999999, no `destFolderId`, or the Rooms, Forms or legacy AI agents root
 - **THEN** the system answers 403 (bug 82103), 403 (bug 82104), 403, 404 (bug 82158), 400 (bug 82159) and 403 for the roots
 - **AND** a file the caller cannot read is neither named nor refused: the answer carries no entry and no title of it
 
@@ -1036,7 +1036,7 @@ error before anything is queued. The call needs the rights that deleting the fil
 
 `lockFile` (`PUT api/2.0/files/file/{fileId}/lock`, `lockFile` true/false) SHALL set or clear the lock and
 answer the file with `locked` true, or without the flag when unlocked. Locking works in My documents (v3.7)
-and in a room, except an Instructions room: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
+and in a room, except a skill set: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
 It is idempotent and affects only the named file. Another account's lock can only be released by someone
 with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
 `room-role-permissions`.

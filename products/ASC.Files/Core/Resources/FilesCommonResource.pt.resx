@@ -628,20 +628,20 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Pesquisar nos metadados da pasta</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Um projeto de IA pode associar no máximo {0} salas de instruções</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Um agente de IA pode associar no máximo {0} conjuntos de competências</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Um projeto de IA pode associar no máximo {0} salas de conhecimento</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Um agente de IA pode associar no máximo {0} bases de conhecimento</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Estas salas não podem ser associadas ao projeto de IA: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Estas salas não podem ser associadas ao agente de IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Apenas ficheiros Markdown (.md) podem ser adicionados a uma sala de instruções</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Apenas ficheiros Markdown (.md) podem ser adicionados a um conjunto de competências</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Uma sala de instruções pode conter no máximo {0} competências</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Um conjunto de competências pode conter no máximo {0} competências</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>A descrição da competência deve ter entre 1 e 1024 caracteres e não pode conter etiquetas XML</value>

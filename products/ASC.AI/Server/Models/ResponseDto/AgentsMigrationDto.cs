@@ -35,7 +35,7 @@
 namespace ASC.AI.Models.ResponseDto;
 
 /// <summary>
-/// The result of one conversion run of the AI agents of a portal into AI projects.
+/// The result of one conversion run of the AI agents of a portal into AI agents.
 /// </summary>
 public class AgentsMigrationDto
 {

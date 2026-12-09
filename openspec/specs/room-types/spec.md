@@ -3,7 +3,7 @@
 ## Purpose
 
 Defines the room types a portal offers — Custom, Collaboration, Public, Virtual Data Room,
-Form filling, AI room and, since v4.1, the Instructions, Knowledge and AI project rooms of the AI rooms
+Form filling, legacy AI agent and, since v4.1, the skill sets, knowledge bases and AI agents of the AI Chat
 section — and what each type adds beyond the access matrix: the parameters a room is created
 and updated with (title, tags, logo, cover, colour, quota, indexing, file lifetime, deny download, watermark,
 the private flag, third-party storage backing), the Virtual Data Room features (manual order with reorder and
@@ -11,7 +11,7 @@ index export, file lifetime, deny download, watermark), room templates, room gro
 archiving, deletion, ownership transfer, the per-room storage quota and the placement of Form filling rooms in
 the Forms section. Member roles, who may hold them and what they allow are specified in
 `room-role-permissions`, `vdr-room-roles` and `form-filling-room-roles`; links and their rules in
-`shared-links`. What an AI project links, its skills and its model are AI chat features (`ai-agents`
+`shared-links`. What an AI agent links, its skills and its model are AI chat features (`ai-agents`
 territory) and are not covered here. This specification does not restate those rules and refers to them
 where a room type depends on them.
 
@@ -27,17 +27,17 @@ where the tests assert them.
 ### Requirement: Room types offered by the API
 
 The system SHALL expose the room type as the required `roomType` field of `createRoom`: Form filling room
-(1), Collaboration room (2), Custom room (5), Public room (6), Virtual Data Room (8), AI room (9),
-Instructions room (10), Knowledge room (11) and AI project room (12). "Private" is not a type but the
+(1), Collaboration room (2), Custom room (5), Public room (6), Virtual Data Room (8), legacy AI agent (9),
+skill set (10), knowledge base (11) and AI agent (12). "Private" is not a type but the
 `private` flag of a room. `roomType` MUST be one of the listed values and cannot be changed after the room
 exists (`updateRoom` has no `roomType` property).
 
 #### Scenario: Section and primary link per type
 
 - **WHEN** a room of each type is created
-- **THEN** a Form filling room and a Public room get a primary external link on creation, while a Collaboration, Custom, Virtual Data and AI room do not
-- **AND** a Form filling room lives in the Forms section (`searchArea=Forms`, the Forms root), an Instructions, Knowledge or AI project room in the AI rooms section (`searchArea=AiHub`, the AI rooms root, see "Rooms of the AI rooms section") and the other types in the Rooms section (`searchArea=Active`, the Virtual Rooms root) — an AI room created by `createRoom` too: it lands under the Virtual Rooms root, and an agent of the AI Agents section is created by `POST api/2.0/ai/agents` instead (see `ai-agents`)
-- **AND** an AI room and a room of the AI rooms section have no external link, and a request to create one answers 403
+- **THEN** a Form filling room and a Public room get a primary external link on creation, while a Collaboration, Custom, Virtual Data room and a legacy AI agent do not
+- **AND** a Form filling room lives in the Forms section (`searchArea=Forms`, the Forms root), a skill set, a knowledge base or an AI agent in the AI Chat section (`searchArea=AiHub`, the AI Chat root, see "Rooms of the AI Chat section") and the other types in the Rooms section (`searchArea=Active`, the Virtual Rooms root) — a legacy AI agent created by `createRoom` too: it lands under the Virtual Rooms root, and an agent of the legacy AI agents section is created by `POST api/2.0/ai/agents` instead (see `ai-agents`)
+- **AND** a legacy AI agent and a room of the AI Chat section have no external link, and a request to create one answers 403
 
 #### Scenario: Every type is created with its own value
 
@@ -50,9 +50,9 @@ exists (`updateRoom` has no `roomType` property).
 - **THEN** the system rejects the request (400) and creates nothing
 - **AND** an `updateRoom` body that carries `roomType` is rejected (400) and the type stays
 
-#### Scenario: AI room carries chat settings, other types refuse them
+#### Scenario: Legacy AI agent carries chat settings, other types refuse them
 
-- **WHEN** an AI room (`roomType` 9) is created and later updated with `chatSettings`
+- **WHEN** a legacy AI agent (`roomType` 9) is created and later updated with `chatSettings`
 - **THEN** the room carries chat settings from creation and the update changes them
 - **AND** sending `chatSettings` to `updateRoom` of a Custom room is rejected (400) and the room keeps no chat settings
 
@@ -306,42 +306,42 @@ answer 404 for id 0, -1 or a missing room.
 - **WHEN** `indexing` is turned on after the room was created and the export is started
 - **THEN** polling `getRoomIndexExport` ends with `isCompleted` true, no `error` and a `resultFileId`
 
-### Requirement: Rooms of the AI rooms section
+### Requirement: Rooms of the AI Chat section
 
-Instructions rooms (`roomType` 10), Knowledge rooms (11) and AI projects (12) SHALL be created with
-`createRoom` under the AI rooms root and listed with `getRoomsFolder` `searchArea=AiHub` only, filterable by
+skill sets (`roomType` 10), knowledge bases (11) and AI agents (12) SHALL be created with
+`createRoom` under the AI Chat root and listed with `getRoomsFolder` `searchArea=AiHub` only, filterable by
 `type`. They take a title, colour, cover, tags, logo and a quota; any other room setting is refused (400). They are never archived, have no templates and are deleted outright with
 `deleteRoom`. While AI is off on the portal every access to them answers 403.
 
-#### Scenario: Created under the AI rooms root
+#### Scenario: Created under the AI Chat root
 
-- **WHEN** the Owner creates an Instructions room or an AI project with a title, colour and tags
-- **THEN** the room reports the AI rooms root as `rootFolderType`, the root's id as `parentId`, the given type, colour and tags, and is listed under `searchArea=AiHub` (filtered by `type=12` for projects) and not under `Active`
+- **WHEN** the Owner creates a skill set or an AI agent with a title, colour and tags
+- **THEN** the room reports the AI Chat root as `rootFolderType`, the root's id as `parentId`, the given type, colour and tags, and is listed under `searchArea=AiHub` (filtered by `type=12` for agents) and not under `Active`
 - **AND** a User gets 403 and a missing title 400
 
 #### Scenario: Settings that do not apply are refused
 
-- **WHEN** an AI project is created or updated with `denyDownload`, or an Instructions room with `indexing` or `denyDownload`
+- **WHEN** an AI agent is created or updated with `denyDownload`, or a skill set with `indexing` or `denyDownload`
 - **THEN** the system rejects the request (400) and no room is created, while a title and `color` are applied
 
-#### Scenario: Quota and count of the AI rooms
+#### Scenario: Quota and count of the rooms of AI Chat
 
-- **WHEN** an Instructions room, a Knowledge room or an AI project is created, given a `quota` or listed in `getRoomInfo`
+- **WHEN** a skill set, a knowledge base or an AI agent is created, given a `quota` or listed in `getRoomInfo`
 - **THEN** its quota follows the AI agent quota settings (`quotas`), and it counts toward the `aiagent` limit of the plan, not the `room` one
 
 #### Scenario: Never archived, no templates
 
-- **WHEN** `archiveRoom` or `createRoomTemplate` is called on an Instructions room or an AI project, or a folder is created in the AI rooms root
+- **WHEN** `archiveRoom` or `createRoomTemplate` is called on a skill set or an AI agent, or a folder is created in the AI Chat root
 - **THEN** the system rejects each request (403)
 
 #### Scenario: Deleted outright
 
-- **WHEN** the Owner deletes an Instructions room or an AI project
+- **WHEN** the Owner deletes a skill set or an AI agent
 - **THEN** the operation finishes, `getRoomInfo` answers 404 and the room is gone from the section; a User who is not a member gets 403 on reading, updating or deleting it
 
 #### Scenario: Refused while AI is off
 
-- **WHEN** AI is turned off on the portal and a room of the section is created, read, updated or deleted, the section is listed, a file is uploaded into or read from an Instructions room
+- **WHEN** AI is turned off on the portal and a room of the section is created, read, updated or deleted, the section is listed, a file is uploaded into or read from a skill set
 - **THEN** the system answers 403; after AI is turned on again the room and its files are readable
 
 ### Requirement: Form filling rooms live in the Forms section
@@ -384,7 +384,7 @@ templates and the room groups holding them SHALL all be accounted to the Forms s
 The system SHALL turn a folder of a connected third-party account into a room with `createRoomThirdParty`
 (v2.5). The path parameter is the folder id of the connected account, not a room id; one connected account
 backs one room only. The release notes restrict this to Public rooms; the API SHALL accept every room type
-except the AI room. Only the account that connected the storage may make a room of it, and deleting such a
+except the legacy AI agent. Only the account that connected the storage may make a room of it, and deleting such a
 room disconnects the account behind it.
 
 #### Scenario: Connected folder becomes the room
@@ -614,7 +614,7 @@ to their creator. A room may be in several groups and two groups may share a nam
 The copy keeps the original name with a numeric suffix so nothing is overwritten; a folder is copied with its
 content, and a room with its settings but without its members. The caller needs the rights that creating an
 item in that folder needs — inside a room, Room manager or Content creator; an empty selection queues nothing.
-Files of an Instructions room SHALL carry `security.Duplicate` false (v4.1);
+Files of a skill set SHALL carry `security.Duplicate` false (v4.1);
 #### Scenario: Room duplicated
 
 - **WHEN** a room is duplicated
@@ -645,7 +645,7 @@ Files of an Instructions room SHALL carry `security.Duplicate` false (v4.1);
 
 `pinRoom`/`unpinRoom` SHALL pin a room to the top of the calling account's room list and return the room with
 the `pinned` flag. Pinning is personal, idempotent and limited to 10 pinned rooms per account (v2.6), with
-separate limits of 10 for AI rooms (agents) and for the rooms of the AI rooms section. Pinned rooms SHALL stay above unpinned ones whatever the sort, filter or
+separate limits of 10 for legacy AI agents and for the rooms of the AI Chat section. Pinned rooms SHALL stay above unpinned ones whatever the sort, filter or
 page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the room may pin it.
 
 #### Scenario: Pin limit of ten
@@ -664,11 +664,11 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 - **WHEN** a Custom, Collaboration, Public, Virtual Data and Form filling room are pinned and unpinned
 - **THEN** each answers 200 with the `pinned` flag, and the Form filling room is pinned within the Forms section
 
-#### Scenario: AI rooms have their own limit
+#### Scenario: Legacy AI agents have their own limit
 
-- **WHEN** ten Custom rooms are pinned and an AI room is pinned
-- **THEN** the AI room is pinned on top
-- **AND** with ten AI rooms pinned an eleventh AI room answers 403
+- **WHEN** ten Custom rooms are pinned and a legacy AI agent is pinned
+- **THEN** the legacy AI agent is pinned on top
+- **AND** with ten legacy AI agents pinned an eleventh one answers 403
 
 #### Scenario: Pinned rooms stay on top
 
@@ -789,7 +789,7 @@ list and is specified in `room-role-permissions` (the Owner cannot leave).
 
 - **WHEN** a room is handed over to another account
 - **THEN** the previous owner keeps the room as its Room manager
-- **AND** the previous owner of an AI project, which offers no Room manager, keeps it as a Content creator
+- **AND** the previous owner of an AI agent, which offers no Room manager, keeps it as a Content creator
 - **AND** an item already owned by the target is returned untouched
 
 ### Requirement: Per-room storage quota
@@ -806,9 +806,9 @@ feature off both calls answer 403. The calls need edit rights on each room. `get
 - **THEN** the first answer reports the rooms with `quotaLimit` 2 GB and `isCustomQuota:true`, the second with `quotaLimit` 1 GB (the default) and `isCustomQuota:false`; two rooms are handled in one call
 - **AND** `0` is accepted and stored as the limit, and an empty room list returns an empty array
 
-#### Scenario: A room of the AI rooms section
+#### Scenario: A room of the AI Chat section
 
-- **WHEN** `updateRoomsQuota` or `resetRoomQuota` lists an Instructions room, a Knowledge room or an AI project
+- **WHEN** `updateRoomsQuota` or `resetRoomQuota` lists a skill set, a knowledge base or an AI agent
 - **THEN** the AI agent quota feature and default apply instead of the room ones (`quotas`)
 
 #### Scenario: Quota given on creation

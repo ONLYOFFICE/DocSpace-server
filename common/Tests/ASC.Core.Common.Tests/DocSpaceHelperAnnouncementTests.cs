@@ -36,9 +36,9 @@ namespace ASC.Core.Common.Tests;
 public class DocSpaceHelperAnnouncementTests
 {
     [Fact]
-    public void AnnouncesEntriesToMembers_AiProject_IsFalse()
+    public void AnnouncesEntriesToMembers_AiAgent_IsFalse()
     {
-        DocSpaceHelper.AnnouncesEntriesToMembers(FolderType.AiProjectRoom).Should().BeFalse();
+        DocSpaceHelper.AnnouncesEntriesToMembers(FolderType.AiAgent).Should().BeFalse();
     }
 
     [Theory]
@@ -47,18 +47,18 @@ public class DocSpaceHelperAnnouncementTests
     [InlineData(FolderType.EditingRoom)]
     [InlineData(FolderType.VirtualDataRoom)]
     [InlineData(FolderType.FillingFormsRoom)]
-    [InlineData(FolderType.AiRoom)]
-    [InlineData(FolderType.InstructionsRoom)]
-    [InlineData(FolderType.KnowledgeRoom)]
+    [InlineData(FolderType.LegacyAiRoom)]
+    [InlineData(FolderType.SkillSet)]
+    [InlineData(FolderType.KnowledgeBase)]
     public void AnnouncesEntriesToMembers_OtherRoom_IsTrue(FolderType roomType)
     {
         DocSpaceHelper.AnnouncesEntriesToMembers(roomType).Should().BeTrue();
     }
 
     [Fact]
-    public void ReportsActivityInDigest_AiProject_IsFalse()
+    public void ReportsActivityInDigest_AiAgent_IsFalse()
     {
-        DocSpaceHelper.ReportsActivityInDigest(FolderType.AiProjectRoom).Should().BeFalse();
+        DocSpaceHelper.ReportsActivityInDigest(FolderType.AiAgent).Should().BeFalse();
     }
 
     [Theory]
@@ -67,9 +67,9 @@ public class DocSpaceHelperAnnouncementTests
     [InlineData(FolderType.EditingRoom)]
     [InlineData(FolderType.VirtualDataRoom)]
     [InlineData(FolderType.FillingFormsRoom)]
-    [InlineData(FolderType.AiRoom)]
-    [InlineData(FolderType.InstructionsRoom)]
-    [InlineData(FolderType.KnowledgeRoom)]
+    [InlineData(FolderType.LegacyAiRoom)]
+    [InlineData(FolderType.SkillSet)]
+    [InlineData(FolderType.KnowledgeBase)]
     [InlineData(null)]
     public void ReportsActivityInDigest_OtherRoom_IsTrue(FolderType? roomType)
     {

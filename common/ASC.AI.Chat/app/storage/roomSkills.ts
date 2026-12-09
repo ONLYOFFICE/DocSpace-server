@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The skills of a DocSpace room: the Markdown files in the root of an
-// Instructions room (`RoomType.InstructionsRoom`). The .NET side checks each
+// skill set (`RoomType.SkillSet`). The .NET side checks each
 // file's YAML frontmatter (`name`, `description`) when it is saved, refuses a
 // file without a valid one, and keeps the pair in its skills catalog; this
 // module reads that catalog through the Files API
@@ -70,11 +70,11 @@ import { pooled } from "./pooled.js";
 // The body readers moved to the clients' module; kept importable from here for their readers.
 export { readBodyCapped } from "./httpClient.js";
 
-/** `RoomType.InstructionsRoom` on the C# side — the rooms whose Markdown files are skills. */
-const INSTRUCTIONS_ROOM_TYPE = 10;
+/** `RoomType.SkillSet` on the C# side — the rooms whose Markdown files are skills. */
+const SKILL_SET_ROOM_TYPE = 10;
 
-/** `RoomType.KnowledgeRoom` on the C# side — the rooms whose files are a searchable knowledge base. */
-const KNOWLEDGE_ROOM_TYPE = 11;
+/** `RoomType.KnowledgeBase` on the C# side — the rooms whose files are a searchable knowledge base. */
+const KNOWLEDGE_BASE_ROOM_TYPE = 11;
 
 /** Page size of the rooms listing (`ApiContext.MaxCount`). */
 const PAGE_SIZE = 100;
@@ -82,12 +82,12 @@ const PAGE_SIZE = 100;
 /** Pages read at most — a runaway `total` must not turn into an endless loop. */
 const MAX_PAGES = 10;
 
-/** Rooms per catalog read: `roomIds` takes 1 to 20 ids (`AiHubService.MaxRoomsPerType`). */
+/** Rooms per catalog read: `roomIds` takes 1 to 20 ids (`AiChatService.MaxRoomsPerType`). */
 const SKILLS_BATCH_SIZE = 20;
 
 /**
  * Requests to the Files API in flight for one listing: the pages of the rooms, then the catalog
- * reads. A portal with a thousand Instructions rooms takes 9 more pages and 50 catalog reads,
+ * reads. A portal with a thousand skill sets takes 9 more pages and 50 catalog reads,
  * which went out all at once with the caller's session.
  */
 const FILES_API_CONCURRENCY = 4;
@@ -171,10 +171,10 @@ export function parseSkillsCatalog(raw: unknown): CatalogRoom[] {
 }
 
 /**
- * The skills of the given Instructions rooms, by room id —
+ * The skills of the given skill sets, by room id —
  * `GET api/2.0/files/rooms/skills?roomIds=…` (one `roomIds` item per room),
  * 20 rooms a call. A room that does not
- * exist, is not an Instructions room under the AI rooms root, or that the
+ * exist, is not a skill set under the AI Chat root, or that the
  * caller cannot read is absent from the map.
  */
 export async function getRoomsSkills(roomIds: string[]): Promise<Map<string, RoomSkill[]>> {
@@ -213,20 +213,20 @@ function parseRoomsPage(response: unknown): { rooms: ContextFolder["rooms"]; tot
   return { rooms, total: getNumber(response, "total") ?? rooms.length };
 }
 
-/** The search area of the root that keeps the Instructions and Knowledge rooms. */
-const AI_HUB_SEARCH_AREA = "AiHub";
+/** The search area of the root that keeps the skill sets and knowledge bases. */
+const AI_CHAT_SEARCH_AREA = "AiHub";
 
 /**
  * The rooms of one type the caller can read — `GET api/2.0/files/rooms?type=…`,
- * paged. Instructions and Knowledge rooms are kept under their own root (the
- * "AI rooms" section, `searchArea=AiHub`), never in Rooms, so the listing
+ * paged. Skill sets and knowledge bases are kept under their own root (the
+ * "AI Chat" section, `searchArea=AiHub`), never in Rooms, so the listing
  * asks for that search area.
  */
 async function listRoomsOfType(roomType: number): Promise<ContextFolder["rooms"]> {
   const readPage = (page: number): Promise<unknown> =>
     filesApiGet("rooms", {
       type: roomType,
-      searchArea: AI_HUB_SEARCH_AREA,
+      searchArea: AI_CHAT_SEARCH_AREA,
       count: PAGE_SIZE,
       startIndex: page * PAGE_SIZE,
     });
@@ -245,18 +245,18 @@ async function listRoomsOfType(roomType: number): Promise<ContextFolder["rooms"]
 }
 
 /**
- * The Instructions rooms the caller can read that hold at least one skill
+ * The skill sets the caller can read that hold at least one skill
  * file, as one cloud entry — `GET api/2.0/files/rooms?type=10`, paged, then
  * the skills of those rooms, 20 rooms a call (`getRoomsSkills`). The server
  * already leaves out rooms the caller may not see. Empty when there is none,
  * so the widget shows no picker at all.
  */
 export async function getContextFolders(): Promise<ContextFolder[]> {
-  const rooms = await listRoomsOfType(INSTRUCTIONS_ROOM_TYPE);
+  const rooms = await listRoomsOfType(SKILL_SET_ROOM_TYPE);
   if (rooms.length === 0) {
     return [];
   }
-  // An Instructions room with no skill in it connects nothing, so such a
+  // A skill set with no skill in it connects nothing, so such a
   // room is not offered either.
   const skills = await getRoomsSkills(rooms.map((room) => room.id));
   const offered = rooms.filter((room) => (skills.get(room.id)?.length ?? 0) > 0);
@@ -264,13 +264,13 @@ export async function getContextFolders(): Promise<ContextFolder[]> {
 }
 
 /**
- * The Knowledge rooms the caller can read, as one cloud entry — `GET
+ * The knowledge bases the caller can read, as one cloud entry — `GET
  * api/2.0/files/rooms?type=11`, paged. The composer offers them as the
  * chat's knowledge base; the connected one scopes the .NET knowledge search
  * tool. Empty when there is none, so the widget shows no knowledge row.
  */
 export async function getKnowledgeFolders(): Promise<ContextFolder[]> {
-  const rooms = await listRoomsOfType(KNOWLEDGE_ROOM_TYPE);
+  const rooms = await listRoomsOfType(KNOWLEDGE_BASE_ROOM_TYPE);
   return rooms.length > 0 ? [{ cloud: CONTEXT_CLOUD, rooms }] : [];
 }
 
@@ -354,8 +354,8 @@ export function downloadHeaders(): Record<string, string> {
 }
 
 /**
- * The skills of one Instructions room, from the catalog. Throws
- * `DocspaceApiHttpError` 404 when the room is not an Instructions room the
+ * The skills of one skill set, from the catalog. Throws
+ * `DocspaceApiHttpError` 404 when the room is not a skill set the
  * caller can read (the catalog leaves such a room out).
  */
 export async function getRoomSkills(roomId: string): Promise<RoomSkill[]> {
@@ -372,7 +372,7 @@ export async function getRoomSkills(roomId: string): Promise<RoomSkill[]> {
 
 /**
  * The whole file of one skill — the widget reads it as text either way.
- * The id must name a skill of this Instructions room: a file id from
+ * The id must name a skill of this skill set: a file id from
  * elsewhere is answered as not found, whatever the caller may read.
  */
 export async function getRoomSkill(roomId: string, skillId: string): Promise<string> {

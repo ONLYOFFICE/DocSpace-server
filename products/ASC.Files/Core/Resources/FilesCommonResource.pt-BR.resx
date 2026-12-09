@@ -628,20 +628,20 @@
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Pesquisar nos metadados da pasta</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Um projeto de IA pode vincular no máximo {0} salas de instruções</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Um agente de IA pode vincular no máximo {0} conjuntos de habilidades</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Um projeto de IA pode vincular no máximo {0} salas de conhecimento</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Um agente de IA pode vincular no máximo {0} bases de conhecimento</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Estas salas não podem ser vinculadas ao projeto de IA: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Estas salas não podem ser vinculadas ao agente de IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Somente arquivos Markdown (.md) podem ser adicionados a uma sala de instruções</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Somente arquivos Markdown (.md) podem ser adicionados a um conjunto de habilidades</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Uma sala de instruções pode conter no máximo {0} habilidades</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Um conjunto de habilidades pode conter no máximo {0} habilidades</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>A descrição da habilidade deve ter de 1 a 1024 caracteres e não pode conter tags XML</value>

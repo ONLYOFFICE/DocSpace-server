@@ -68,10 +68,10 @@ export class HttpStorageAdapter implements StorageAdapter {
   public formAnalysis = new HttpFormAnalysisStorage();
   public byokKeys = new HttpByokKeysStorage();
 
-  // Rooms and skills for the chat's context: the Instructions rooms the
+  // Rooms and skills for the chat's context: the skill sets the
   // caller can read (one cloud entry — DocSpace is a single cloud, so
   // `cloud` is not consulted), the Markdown files of such a room, and the
-  // Knowledge rooms the chat may search.
+  // knowledge bases the chat may search.
   async getContextFolders(): Promise<ContextFolder[]> {
     return getContextFolders();
   }

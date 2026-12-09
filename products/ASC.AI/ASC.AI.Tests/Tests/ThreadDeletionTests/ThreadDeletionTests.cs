@@ -40,17 +40,17 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     private static readonly TimeSpan _beyondRetryWindow = TimeSpan.FromDays(40);
 
     [Fact]
-    public async Task Delete_ProjectThread_LeavesTheListAndTheSearchAtOnce()
+    public async Task Delete_AgentThread_LeavesTheListAndTheSearchAtOnce()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var title = $"autotest-deleted-{Guid.NewGuid():N}";
-        var thread = await CreateThreadInternalAsync(title, entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(title, entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "report.txt");
 
         using var deleted = await DeleteThreadAsync(thread.Id);
 
-        var listed = await ReadAllThreadsInternalAsync(projectId.ToString());
-        var found = await ReadThreadsPageInternalAsync(DefaultPageCount, projectId.ToString(), query: title);
+        var listed = await ReadAllThreadsInternalAsync(agentId.ToString());
+        var found = await ReadThreadsPageInternalAsync(DefaultPageCount, agentId.ToString(), query: title);
         using var read = await _ai.GetAsync($"{ThreadsPath}/{thread.Id}", TestContext.Current.CancellationToken);
 
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -60,10 +60,10 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task Delete_ProjectThread_ClosesItsMessagesAndFilesAtOnce()
+    public async Task Delete_AgentThread_ClosesItsMessagesAndFilesAtOnce()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var message = await CreateMessageInternalAsync(thread.Id);
         await UploadArtifactAsync(thread.Id, "report.txt");
 
@@ -76,8 +76,8 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
             new { contents = BuildMessageContents() },
             TestContext.Current.CancellationToken);
         using var uploaded = await PostArtifactAsync(thread.Id, "late.txt");
-        var artifacts = await ArtifactsStatusAsync(projectId, thread.Id);
-        var attachments = await AttachmentsStatusAsync(projectId, thread.Id);
+        var artifacts = await ArtifactsStatusAsync(agentId, thread.Id);
+        var attachments = await AttachmentsStatusAsync(agentId, thread.Id);
 
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
         renamed.StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -89,18 +89,18 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task Delete_ProjectThread_CleanerDeletesItsFilesAndFreesTheProjectSpace()
+    public async Task Delete_AgentThread_CleanerDeletesItsFilesAndFreesTheAgentSpace()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var artifact = await UploadArtifactAsync(thread.Id, "report.txt");
-        var attachment = await SendAsync(projectId, thread.Id, "notes.txt");
-        var spaceWithFiles = await UsedSpaceAsync(projectId);
+        var attachment = await SendAsync(agentId, thread.Id, "notes.txt");
+        var spaceWithFiles = await UsedSpaceAsync(agentId);
 
         using var deleted = await DeleteThreadAsync(thread.Id);
 
-        var state = await WaitForCleanupAsync(projectId, artifact.Id, attachment.Id, spaceBefore);
+        var state = await WaitForCleanupAsync(agentId, artifact.Id, attachment.Id, spaceBefore);
 
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
         spaceWithFiles.Should().BeGreaterThan(spaceBefore);
@@ -110,20 +110,20 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task Delete_ProjectThread_KeepsTheOtherThreadsOfTheProject()
+    public async Task Delete_AgentThread_KeepsTheOtherThreadsOfTheAgent()
     {
-        var projectId = await CreateProjectAsync();
-        var kept = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var kept = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var keptArtifact = await UploadArtifactAsync(kept.Id, "kept.txt");
-        var spaceAfterKept = await UsedSpaceAsync(projectId);
-        var doomed = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var spaceAfterKept = await UsedSpaceAsync(agentId);
+        var doomed = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var doomedArtifact = await UploadArtifactAsync(doomed.Id, "doomed.txt");
-        var doomedAttachment = await SendAsync(projectId, doomed.Id, "doomed-notes.txt");
+        var doomedAttachment = await SendAsync(agentId, doomed.Id, "doomed-notes.txt");
 
         using var deleted = await DeleteThreadAsync(doomed.Id);
 
-        var state = await WaitForCleanupAsync(projectId, doomedArtifact.Id, doomedAttachment.Id, spaceAfterKept);
-        var keptPage = await ListArtifactsAsync(projectId, kept.Id);
+        var state = await WaitForCleanupAsync(agentId, doomedArtifact.Id, doomedAttachment.Id, spaceAfterKept);
+        var keptPage = await ListArtifactsAsync(agentId, kept.Id);
         var keptThread = await ReadThreadInternalAsync(kept.Id);
 
         deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -134,15 +134,15 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     }
 
     [Fact]
-    public async Task DeleteProject_WithADeletedThread_Finishes()
+    public async Task DeleteAgent_WithADeletedThread_Finishes()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "report.txt");
         using var deleted = await DeleteThreadAsync(thread.Id);
 
         var deletion = (await RoomsApi.DeleteRoomAsync(
-            projectId,
+            agentId,
             new DeleteRoomRequest(deleteAfter: false),
             TestContext.Current.CancellationToken)).Response;
         var statuses = await WaitForOperationAsync(deletion.Id);
@@ -154,10 +154,10 @@ public class ThreadDeletionTests(AspireAppFixture fixture) : ThreadFilesTestBase
     [Fact]
     public async Task Cleaner_ThreadDeletedBeyondTheRetryWindow_IsLeftAlone()
     {
-        var projectId = await CreateProjectAsync();
-        var stale = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var stale = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var staleArtifact = await UploadArtifactAsync(stale.Id, "stale.txt");
-        var control = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var control = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         await MarkThreadDeletedAsync(stale.Id, _beyondRetryWindow);
         using var deleted = await DeleteThreadAsync(control.Id);

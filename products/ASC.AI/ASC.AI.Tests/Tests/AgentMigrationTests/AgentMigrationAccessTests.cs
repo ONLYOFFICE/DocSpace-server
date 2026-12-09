@@ -35,8 +35,8 @@
 namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 
 /// <summary>
-/// Requirements "Members of a converted agent" and "Access to the Knowledge room of a converted agent", and the
-/// scenario "Pinned agent": who is a member of the project, who keeps a role in the room and who loses it.
+/// Requirements "Members of a converted legacy agent" and "Access to the knowledge base of a converted legacy agent", and the
+/// scenario "Pinned legacy agent": who is a member of the agent, who keeps a role in the room and who loses it.
 /// </summary>
 /// <remarks>
 /// A role is given to the lowest account that can hold it: Room manager to a Room admin, the other roles to a User.
@@ -48,24 +48,24 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
     private const int FileEntryTypeFile = 2;
 
     [Fact]
-    public async Task Convert_ManagerCreatorAndViewer_CarriesTheRolesToTheProject()
+    public async Task Convert_ManagerCreatorAndViewer_CarriesTheRolesToTheAgent()
     {
         // Arrange
         var title = NewTitle("Team agent");
-        var agent = await CreateAgentAsync(title);
-        var manager = await InviteToAgentAsync(agent.Id, EmployeeType.RoomAdmin, FileShare.RoomManager);
-        var creator = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.ContentCreator);
-        var viewer = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.Read);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var manager = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.RoomAdmin, FileShare.RoomManager);
+        var creator = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.ContentCreator);
+        var viewer = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.Read);
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var shares = await RoomSharesAsync((await ProjectOfAsync(title)).Id);
+        var shares = await RoomSharesAsync((await AgentOfAsync(title)).Id);
 
-        AccessOf(shares, manager.Id).Should().Be(FileShare.ContentCreator, "a project has no Room manager role");
+        AccessOf(shares, manager.Id).Should().Be(FileShare.ContentCreator, "an agent has no Room manager role");
         AccessOf(shares, creator.Id).Should().Be(FileShare.ContentCreator);
-        AccessOf(shares, viewer.Id).Should().Be(FileShare.ContentCreator, "a Viewer of the agent becomes a Content creator of the project");
+        AccessOf(shares, viewer.Id).Should().Be(FileShare.ContentCreator, "a Viewer of the legacy agent becomes a Content creator of the agent");
     }
 
     [Fact]
@@ -73,38 +73,38 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
     {
         // Arrange - the member with a role of their own is a Room admin: nobody below may be a Room manager
         var title = NewTitle("Group agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
         var plain = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
         var manager = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
         var groupId = await CreateGroupAsync(plain.Id, manager.Id);
 
-        await ShareRoomAsync(agent.Id, groupId, FileShare.Read);
-        await ShareRoomAsync(agent.Id, manager.Id, FileShare.RoomManager);
+        await ShareRoomAsync(legacyAgent.Id, groupId, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, manager.Id, FileShare.RoomManager);
 
-        (await RoomSharesAsync(agent.Id)).Should().Contain(share => share.SharedToGroup != null && share.SharedToGroup.Id == groupId, "the group is a member of the agent");
+        (await RoomSharesAsync(legacyAgent.Id)).Should().Contain(share => share.SharedToGroup != null && share.SharedToGroup.Id == groupId, "the group is a member of the agent");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var shares = await RoomSharesAsync((await ProjectOfAsync(title)).Id);
+        var shares = await RoomSharesAsync((await AgentOfAsync(title)).Id);
 
-        shares.Should().NotContain(share => share.SharedToGroup != null, "a project has users only");
+        shares.Should().NotContain(share => share.SharedToGroup != null, "an agent has users only");
         AccessOf(shares, plain.Id).Should().Be(FileShare.ContentCreator);
-        AccessOf(shares, manager.Id).Should().Be(FileShare.ContentCreator, "a Room manager of the agent is a Content creator of the project");
+        AccessOf(shares, manager.Id).Should().Be(FileShare.ContentCreator, "a Room manager of the legacy agent is a Content creator of the agent");
     }
 
     [Fact]
-    public async Task Convert_UserJoiningTheGroupLater_IsNoMemberOfTheProject()
+    public async Task Convert_UserJoiningTheGroupLater_IsNoMemberOfTheAgent()
     {
         // Arrange
         var title = NewTitle("Group agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
         var early = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
         var late = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
         var groupId = await CreateGroupAsync(early.Id);
 
-        await ShareRoomAsync(agent.Id, groupId, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, groupId, FileShare.Read);
         await ConvertAgentsAsync();
 
         // Act
@@ -112,53 +112,53 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
         await GroupApi.AddMembersToAsync(groupId, new MembersRequest([late.Id]), TestContext.Current.CancellationToken);
 
         // Assert - the member the group had at the conversion is there, the later one is not
-        var shares = await RoomSharesAsync((await ProjectOfAsync(title)).Id);
+        var shares = await RoomSharesAsync((await AgentOfAsync(title)).Id);
 
         Lists(shares, early.Id).Should().BeTrue();
         Lists(shares, late.Id).Should().BeFalse("the members of the group are fixed at the moment of the conversion");
     }
 
     [Fact]
-    public async Task Convert_GuestViewerOfTheAgent_IsNotCarriedToTheProject()
+    public async Task Convert_GuestViewerOfTheLegacyAgent_IsNotCarriedToTheAgent()
     {
         // Arrange
         var title = NewTitle("Guest agent");
-        var agent = await CreateAgentAsync(title);
-        var viewer = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.Read);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var viewer = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.Read);
         var guest = await InviteGuest(TestContext.Current.CancellationToken);
 
-        await ShareRoomAsync(agent.Id, guest.Id, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, guest.Id, FileShare.Read);
 
-        Lists(await RoomSharesAsync(agent.Id), guest.Id).Should().BeTrue("the Guest is a Viewer of the agent");
+        Lists(await RoomSharesAsync(legacyAgent.Id), guest.Id).Should().BeTrue("the Guest is a Viewer of the agent");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert - the User with the same role is carried, so the Guest is left out as a Guest
-        var shares = await RoomSharesAsync((await ProjectOfAsync(title)).Id);
+        var shares = await RoomSharesAsync((await AgentOfAsync(title)).Id);
 
         Lists(shares, viewer.Id).Should().BeTrue();
         Lists(shares, guest.Id).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Convert_ManagersAndContentCreators_KeepTheirRoleInTheKnowledgeRoomAndViewersLoseIt()
+    public async Task Convert_ManagersAndContentCreators_KeepTheirRoleInTheKnowledgeBaseAndViewersLoseIt()
     {
         // Arrange
         var title = NewTitle("Room agent");
-        var agent = await CreateAgentAsync(title);
-        await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
 
-        var manager = await InviteToAgentAsync(agent.Id, EmployeeType.RoomAdmin, FileShare.RoomManager);
-        var creator = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.ContentCreator);
-        var viewer = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.Read);
+        var manager = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.RoomAdmin, FileShare.RoomManager);
+        var creator = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.ContentCreator);
+        var viewer = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.Read);
 
         // A group can be invited to an agent as a Viewer only: the API refuses a group as a Content creator
         // ("The role is not available for this user type", FileSharing), so no test builds a group that keeps the room.
         var viewersGroup = await CreateGroupAsync((await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken)).Id);
-        await ShareRoomAsync(agent.Id, viewersGroup, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, viewersGroup, FileShare.Read);
 
-        var before = await RoomSharesAsync(agent.Id);
+        var before = await RoomSharesAsync(legacyAgent.Id);
         Lists(before, viewer.Id).Should().BeTrue("the Viewer is a member of the agent");
         GroupIdsOf(before).Should().Equal(viewersGroup);
 
@@ -166,43 +166,43 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
         await ConvertAgentsAsync();
 
         // Assert
-        var shares = await RoomSharesAsync(agent.Id);
+        var shares = await RoomSharesAsync(legacyAgent.Id);
 
         AccessOf(shares, manager.Id).Should().Be(FileShare.RoomManager);
         AccessOf(shares, creator.Id).Should().Be(FileShare.ContentCreator);
-        Lists(shares, viewer.Id).Should().BeFalse("a Viewer reads the room through the project only");
-        GroupIdsOf(shares).Should().BeEmpty("a group invited as a Viewer reads the room through the project only");
+        Lists(shares, viewer.Id).Should().BeFalse("a Viewer reads the room through the agent only");
+        GroupIdsOf(shares).Should().BeEmpty("a group invited as a Viewer reads the room through the agent only");
     }
 
     [Fact]
-    public async Task Convert_ViewerOfTheAgent_ReadsTheKnowledgeThroughTheProject()
+    public async Task Convert_ViewerOfTheLegacyAgent_ReadsTheKnowledgeThroughTheAgent()
     {
         // Arrange
         var title = NewTitle("Room agent");
-        var agent = await CreateAgentAsync(title);
-        var file = await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
-        var viewer = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.Read);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var file = await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
+        var viewer = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.Read);
 
-        Lists(await RoomSharesAsync(agent.Id), viewer.Id).Should().BeTrue("the Viewer is listed in the agent");
+        Lists(await RoomSharesAsync(legacyAgent.Id), viewer.Id).Should().BeTrue("the Viewer is listed in the agent");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
         (await FileReadStatusAsync(file.Id, viewer)).Should().Be(200);
-        Lists(await RoomSharesAsync(agent.Id), viewer.Id).Should().BeFalse("the Viewer holds no role in the Knowledge room");
+        Lists(await RoomSharesAsync(legacyAgent.Id), viewer.Id).Should().BeFalse("the Viewer holds no role in the knowledge base");
     }
 
     [Fact]
-    public async Task Convert_GuestViewerOfTheAgent_Gets403ForAKnowledgeFile()
+    public async Task Convert_GuestViewerOfTheLegacyAgent_Gets403ForAKnowledgeFile()
     {
         // Arrange
         var title = NewTitle("Room agent");
-        var agent = await CreateAgentAsync(title);
-        var file = await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var file = await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
         var guest = await InviteGuest(TestContext.Current.CancellationToken);
 
-        await ShareRoomAsync(agent.Id, guest.Id, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, guest.Id, FileShare.Read);
 
         // The Guest reads the file while it is knowledge of the agent: the 403 below is the conversion.
         (await FileReadStatusAsync(file.Id, guest)).Should().Be(200);
@@ -220,8 +220,8 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
         // Arrange - a file in a Knowledge folder takes no new link, so the link is made while the file lies in
         // Chat outputs and travels with it into Knowledge
         var title = NewTitle("Link agent");
-        var agent = await CreateAgentAsync(title);
-        var file = await AddOutputsFileAsync(agent.Id, "autotest-linked.txt");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var file = await AddOutputsFileAsync(legacyAgent.Id, "autotest-linked.txt");
 
         await FilesHttpClient.Authenticate(Owner);
         await FilesApi.SetFileExternalLinkAsync(
@@ -232,44 +232,44 @@ public class AgentMigrationAccessTests(AspireAppFixture fixture) : AgentMigratio
         var links = (await FilesApi.GetFileLinksAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
         links.Should().NotBeEmpty("the file has an external link");
 
-        await MoveToKnowledgeAsync(agent.Id, file);
+        await MoveToKnowledgeAsync(legacyAgent.Id, file);
         (await StoredSharesOfFileAsync(file.Id)).Should().BeGreaterThan(0, "the link is stored for the knowledge file");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert - read from the database, so that the assertion does not depend on who may list the links of a
-        // file in a Knowledge room
+        // file in a knowledge base
         (await StoredSharesOfFileAsync(file.Id)).Should().Be(0);
-        (await RoomInfoAsync(agent.Id)).RoomType.Should().Be(RoomType.KnowledgeRoom);
+        (await RoomInfoAsync(legacyAgent.Id)).RoomType.Should().Be(RoomType.KnowledgeBase);
     }
 
     [Fact]
-    public async Task Convert_AgentPinnedByAMember_PinsTheProjectForThatMember()
+    public async Task Convert_LegacyAgentPinnedByAMember_PinsTheAgentForThatMember()
     {
         // Arrange
-        var title = NewTitle("Pinned agent");
-        var agent = await CreateAgentAsync(title);
-        var member = await InviteToAgentAsync(agent.Id, EmployeeType.User, FileShare.Read);
+        var title = NewTitle("Pinned legacy agent");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var member = await InviteToLegacyAgentAsync(legacyAgent.Id, EmployeeType.User, FileShare.Read);
 
         await FilesHttpClient.Authenticate(member);
-        await RoomsApi.PinRoomAsync(agent.Id, TestContext.Current.CancellationToken);
+        await RoomsApi.PinRoomAsync(legacyAgent.Id, TestContext.Current.CancellationToken);
 
-        (await RoomInfoAsync(agent.Id, member)).Pinned.Should().BeTrue("the member pinned the agent");
+        (await RoomInfoAsync(legacyAgent.Id, member)).Pinned.Should().BeTrue("the member pinned the agent");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert - a pin belongs to the user who set it
-        (await ProjectOfAsync(title, member)).Pinned.Should().BeTrue();
-        (await ProjectOfAsync(title)).Pinned.Should().BeFalse();
+        (await AgentOfAsync(title, member)).Pinned.Should().BeTrue();
+        (await AgentOfAsync(title)).Pinned.Should().BeFalse();
     }
 
-    private async Task<User> InviteToAgentAsync(int agentId, EmployeeType type, FileShare access)
+    private async Task<User> InviteToLegacyAgentAsync(int legacyAgentId, EmployeeType type, FileShare access)
     {
         var member = await InviteContact(type, TestContext.Current.CancellationToken);
 
-        await ShareRoomAsync(agentId, member.Id, access);
+        await ShareRoomAsync(legacyAgentId, member.Id, access);
 
         return member;
     }

@@ -43,13 +43,13 @@ public class DefaultFolderRulesTests(
     : BaseTest(fixture)
 {
     [Theory]
-    [InlineData(FolderType.AiAgents)]
+    [InlineData(FolderType.LegacyAiAgents)]
     [InlineData(FolderType.USER)]
     [InlineData(FolderType.SHARE)]
     [InlineData(FolderType.Recent)]
     [InlineData(FolderType.Forms)]
     [InlineData(FolderType.PrivateRooms)]
-    [InlineData(FolderType.AiHub)]
+    [InlineData(FolderType.AiChat)]
     [InlineData(FolderType.DEFAULT)]
     public async Task SaveDefaultFolder_SectionOnTheAllowedList_IsSavedAndReported(FolderType folderType)
     {

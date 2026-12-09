@@ -53,7 +53,7 @@ import * as h from "./aiController.harness.js";
 import { ndjsonFrames, schemaViolations, sseFrames } from "../../__tests__/helpers/frames.js";
 
 // The boundary of the controller: the engine class, the storage, the chat-context aggregate,
-// the AI-project binding, the Files reads of the context folders and of the source, the custom
+// the AI-agent binding, the Files reads of the context folders and of the source, the custom
 // MCP servers, the tools prompt of the AI service and the thread gate. The request context,
 // the HTTP client, the narrowing helpers, the stored-profile check and the telemetry are real.
 vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
@@ -70,8 +70,8 @@ vi.mock("../../storage/chatContext.js", async () => {
     describeChatContextUsage: h.describeChatContextUsage,
   };
 });
-vi.mock("../../storage/aiProjectChatContext.js", async () => ({
-  applyAiProjectChatContext: (await import("./aiController.harness.js")).applyAiProjectChatContext,
+vi.mock("../../storage/aiAgentChatContext.js", async () => ({
+  applyAiAgentChatContext: (await import("./aiController.harness.js")).applyAiAgentChatContext,
 }));
 vi.mock("../../storage/contextFolders.js", async (original) => {
   const h = await import("./aiController.harness.js");
@@ -245,7 +245,7 @@ describe("the prologue of every round", () => {
       entityId: "7",
       contextEntityId: "8",
     });
-    expect(h.applyAiProjectChatContext).toHaveBeenCalledTimes(1);
+    expect(h.applyAiAgentChatContext).toHaveBeenCalledTimes(1);
     expect(h.primeCustomServers).toHaveBeenCalledTimes(1);
   });
 
@@ -279,17 +279,17 @@ describe("the prologue of every round", () => {
   );
 
   it.each([...ROUNDS, "send"] as const)(
-    "%s answers the refusal of an AI project and goes no further",
+    "%s answers the refusal of an AI agent and goes no further",
     async (name) => {
-      h.applyAiProjectChatContext.mockResolvedValue({
+      h.applyAiAgentChatContext.mockResolvedValue({
         status: 403,
-        body: { error: "You cannot chat in this AI project" },
+        body: { error: "You cannot chat in this AI agent" },
       });
 
       const reply = await h.call(aiController[name], VALID[name]);
 
       expect(reply.status).toBe(403);
-      expect(reply.body).toEqual({ error: "You cannot chat in this AI project" });
+      expect(reply.body).toEqual({ error: "You cannot chat in this AI agent" });
       expect(responseViolations(OPERATION[name], 403, reply.body)).toEqual([]);
       expect(h.primeCustomServers).not.toHaveBeenCalled();
       expect(h.engine[name]).not.toHaveBeenCalled();
@@ -297,13 +297,13 @@ describe("the prologue of every round", () => {
   );
 
   it.each([...ROUNDS, "send"] as const)(
-    "%s answers 409 with the code when the project's model is gone",
+    "%s answers 409 with the code when the agent's model is gone",
     async (name) => {
       const refusal = {
-        error: "The model of this AI project is not available",
+        error: "The model of this AI agent is not available",
         code: "projectModelUnavailable",
       };
-      h.applyAiProjectChatContext.mockResolvedValue({ status: 409, body: refusal });
+      h.applyAiAgentChatContext.mockResolvedValue({ status: 409, body: refusal });
 
       const reply = await h.call(aiController[name], VALID[name]);
 
@@ -326,7 +326,7 @@ describe("the prologue of every round", () => {
       expect(reply.status).toBe(403);
       expect(reply.body).toEqual({ error: "Forbidden" });
       expect(responseViolations(OPERATION[name], 403, reply.body)).toEqual([]);
-      expect(h.applyAiProjectChatContext).not.toHaveBeenCalled();
+      expect(h.applyAiAgentChatContext).not.toHaveBeenCalled();
     },
   );
 
@@ -408,7 +408,7 @@ describe("the abort signal handed to the engine", () => {
   });
 });
 
-describe("the knowledge rooms of a round", () => {
+describe("the knowledge bases of a round", () => {
   const roomsOf = async (actionArgs: unknown): Promise<number[]> => {
     let rooms: number[] = [];
     h.engine.send.mockImplementation(async () => {
@@ -517,15 +517,15 @@ describe("the source a round is attributed to", () => {
       { actionArgs: { folderContexts: [{ id: 31 }, { id: 32 }] } },
       "31",
     ],
-    ["the project, over the location", { contextEntityId: "8", entityId: "7" }, "7"],
-    ["the project", { entityId: "7" }, "7"],
-    ["the location, without a project", { contextEntityId: "8" }, "8"],
+    ["the agent, over the location", { contextEntityId: "8", entityId: "7" }, "7"],
+    ["the agent", { entityId: "7" }, "7"],
+    ["the location, without an agent", { contextEntityId: "8" }, "8"],
     [
       "the location, over a context folder",
       { contextEntityId: "8", actionArgs: { folderContexts: [{ id: 31 }] } },
       "8",
     ],
-    ["an empty location falls to the project", { contextEntityId: "", entityId: "7" }, "7"],
+    ["an empty location falls to the agent", { contextEntityId: "", entityId: "7" }, "7"],
     ["nothing", {}, undefined],
   ])("is %s", async (_what, ids, scope) => {
     await h.call(aiController.sendWithStream, { threadId: "t1", userMessage: text("hi"), ...ids });
@@ -920,7 +920,7 @@ describe("the prompt of a streaming round", () => {
     });
   });
 
-  it("asks the tools fragment for the location, else the project", async () => {
+  it("asks the tools fragment for the location, else the agent", async () => {
     await stream({ contextEntityId: "8", entityId: "7" });
     await stream({ entityId: "7" });
 

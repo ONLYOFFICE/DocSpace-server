@@ -39,20 +39,20 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
 {
     public enum Stranger
     {
-        ProjectMember,
-        ProjectOwner,
+        AgentMember,
+        AgentOwner,
         PortalAdmin
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task Read_SomeoneElsesArtifact_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await FilesApi.GetFileInfoAsync(
             artifact.File.Id,
             cancellationToken: TestContext.Current.CancellationToken));
@@ -61,14 +61,14 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task Download_SomeoneElsesArtifact_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await FilesApi.GetPresignedFileUriAsync(
             artifact.File.Id,
             TestContext.Current.CancellationToken));
@@ -77,14 +77,14 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task VersionInfo_SomeoneElsesArtifact_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await FilesApi.GetFileVersionInfoAsync(
             artifact.File.Id,
             TestContext.Current.CancellationToken));
@@ -93,14 +93,14 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task Copy_SomeoneElsesArtifact_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var myDocumentsId = await MyDocumentsIdAsync();
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.CopyBatchItemsAsync(
             BuildBatch(myDocumentsId, fileIds: [artifact.File.Id]),
@@ -110,14 +110,14 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task DownloadAsArchive_SomeoneElsesArtifact_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.BulkDownloadAsync(
             new DownloadRequestDto(fileIds: [new(artifact.File.Id)], folderIds: [], fileConvertIds: []) { ReturnSingleOperation = true },
             TestContext.Current.CancellationToken));
@@ -126,14 +126,14 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task Read_SomeoneElsesThreadFolder_Returns403(Stranger stranger)
     {
         var artifact = await CreateArtifactAsync();
 
-        await AuthenticateAsync(stranger, artifact.ProjectId);
+        await AuthenticateAsync(stranger, artifact.AgentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await FoldersApi.GetFolderInfoAsync(
             artifact.File.FolderId,
             TestContext.Current.CancellationToken));
@@ -142,18 +142,18 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
     }
 
     [Theory]
-    [InlineData(Stranger.ProjectMember)]
-    [InlineData(Stranger.ProjectOwner)]
+    [InlineData(Stranger.AgentMember)]
+    [InlineData(Stranger.AgentOwner)]
     [InlineData(Stranger.PortalAdmin)]
     public async Task Read_SomeoneElsesUnsentAttachment_Returns403(Stranger stranger)
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
 
         await FilesHttpClient.Authenticate(author);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
 
-        await AuthenticateAsync(stranger, projectId);
+        await AuthenticateAsync(stranger, agentId);
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await FilesApi.GetFileInfoAsync(
             file.Id,
             cancellationToken: TestContext.Current.CancellationToken));
@@ -161,12 +161,12 @@ public class ThreadFilesStrangerAccessTests(AspireAppFixture fixture) : ThreadFi
         exception.ErrorCode.Should().Be(403);
     }
 
-    private async Task AuthenticateAsync(Stranger stranger, int projectId)
+    private async Task AuthenticateAsync(Stranger stranger, int agentId)
     {
         var user = stranger switch
         {
-            Stranger.ProjectMember => await InviteMemberAsync(projectId),
-            Stranger.ProjectOwner => Owner,
+            Stranger.AgentMember => await InviteMemberAsync(agentId),
+            Stranger.AgentOwner => Owner,
             Stranger.PortalAdmin => await InviteContact(EmployeeType.DocSpaceAdmin, TestContext.Current.CancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(stranger))
         };

@@ -138,7 +138,7 @@ public class ChatGlobalEntryTests(AspireAppFixture fixture) : ChatPart2TestBase(
 
     /// <summary>
     /// A chat started from the portal interface, with no entity at all, is listed when the same user opens the chat
-    /// panel in an unrelated room and in a folder — by design (Bug 82855: outside an AI project there is one shared
+    /// panel in an unrelated room and in a folder — by design (Bug 82855: outside an AI agent there is one shared
     /// list per user).
     /// </summary>
     [Fact]

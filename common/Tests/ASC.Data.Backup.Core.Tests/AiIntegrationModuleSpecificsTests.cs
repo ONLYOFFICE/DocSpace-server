@@ -39,8 +39,8 @@ public class AiIntegrationModuleSpecificsTests
 {
     private const int OldTenantId = 1;
     private const int NewTenantId = 7;
-    private const int OldProjectId = 2749;
-    private const int NewProjectId = 2774;
+    private const int OldAgentId = 2749;
+    private const int NewAgentId = 2774;
     private const int OldArtifactsFolderId = 2750;
     private const int NewArtifactsFolderId = 2775;
     private const int OldAttachmentsFolderId = 2751;
@@ -50,7 +50,7 @@ public class AiIntegrationModuleSpecificsTests
     private static readonly string _newAuthor = Guid.NewGuid().ToString();
 
     [Fact]
-    public async Task TryPrepareRow_Threads_RemapsProjectAndThreadFolders()
+    public async Task TryPrepareRow_Threads_RemapsAgentAndThreadFolders()
     {
         var specifics = CreateSpecifics();
 
@@ -63,7 +63,7 @@ public class AiIntegrationModuleSpecificsTests
         prepared.Should().BeTrue();
         preparedRow.Should().NotBeNull();
         Convert.ToInt32(preparedRow!["tenant_id"]).Should().Be(NewTenantId);
-        Convert.ToInt32(preparedRow["entry_id"]).Should().Be(NewProjectId);
+        Convert.ToInt32(preparedRow["entry_id"]).Should().Be(NewAgentId);
         Convert.ToInt32(preparedRow["artifacts_folder_id"]).Should().Be(NewArtifactsFolderId);
         Convert.ToInt32(preparedRow["attachments_folder_id"]).Should().Be(NewAttachmentsFolderId);
         preparedRow["created_by"].Should().Be(_newAuthor);
@@ -82,7 +82,7 @@ public class AiIntegrationModuleSpecificsTests
 
         prepared.Should().BeTrue();
         preparedRow.Should().NotBeNull();
-        Convert.ToInt32(preparedRow!["entry_id"]).Should().Be(NewProjectId);
+        Convert.ToInt32(preparedRow!["entry_id"]).Should().Be(NewAgentId);
         preparedRow["artifacts_folder_id"].Should().BeNull();
         preparedRow["attachments_folder_id"].Should().BeNull();
     }
@@ -96,7 +96,7 @@ public class AiIntegrationModuleSpecificsTests
 
         prepared.Should().BeTrue();
         preparedRow.Should().NotBeNull();
-        Convert.ToInt32(preparedRow!["entry_id"]).Should().Be(NewProjectId);
+        Convert.ToInt32(preparedRow!["entry_id"]).Should().Be(NewAgentId);
         preparedRow.Should().NotContainKey("artifacts_folder_id");
         preparedRow.Should().NotContainKey("attachments_folder_id");
     }
@@ -112,7 +112,7 @@ public class AiIntegrationModuleSpecificsTests
     {
         var columnMapper = new ColumnMapper();
         columnMapper.SetMapping("tenants_tenants", "id", OldTenantId, NewTenantId);
-        columnMapper.SetMapping("files_folder", "id", OldProjectId, NewProjectId);
+        columnMapper.SetMapping("files_folder", "id", OldAgentId, NewAgentId);
         columnMapper.SetMapping("files_folder", "id", OldArtifactsFolderId, NewArtifactsFolderId);
         columnMapper.SetMapping("files_folder", "id", OldAttachmentsFolderId, NewAttachmentsFolderId);
         columnMapper.SetMapping("core_user", "id", _oldAuthor, _newAuthor);
@@ -128,7 +128,7 @@ public class AiIntegrationModuleSpecificsTests
         row.SetValue("tenant_id", OldTenantId);
         row.SetValue("title", "Quarterly report");
         row.SetValue("profile_id", null);
-        row.SetValue("entry_id", OldProjectId);
+        row.SetValue("entry_id", OldAgentId);
         row.SetValue("created_by", _oldAuthor);
 
         return row;

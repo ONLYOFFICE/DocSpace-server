@@ -228,7 +228,7 @@ function asThreadId(value: unknown): string | undefined {
 }
 
 /**
- * Saves a result file. A conversation of an AI project keeps its results in
+ * Saves a result file. A conversation of an AI agent keeps its results in
  * its folder of artifacts; any other conversation has none, and the file
  * goes into the folder the run named, as it did before.
  */

@@ -133,7 +133,7 @@ public class TextToDocxThreadExportTests(AspireAppFixture fixture) : TextToDocxP
 
         await FilesHttpClient.Authenticate(Owner);
         var room = (await FoldersApi.GetFolderByFolderIdAsync(roomId, cancellationToken: TestContext.Current.CancellationToken)).Response;
-        var chatOutputs = room.Folders.OfType<FolderDto>().FirstOrDefault(folder => folder.Type == FolderType.ChatOutputs);
+        var chatOutputs = room.Folders.OfType<FolderDto>().FirstOrDefault(folder => folder.Type == FolderType.LegacyChatOutputs);
         chatOutputs.Should().NotBeNull("the agent's Chat outputs folder");
 
         var exported = await WaitForExportedFileAsync(chatOutputs!.Id, $"{title}.docx");

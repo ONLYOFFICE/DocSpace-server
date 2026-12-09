@@ -42,7 +42,7 @@ public class ThreadStorageService(
     TenantManager tenantManager,
     ThreadsStorage storage,
     ProfileStorageService profileStorageService,
-    AiProjectThreadsService projectThreadsService,
+    AiAgentThreadsService agentThreadsService,
     IDistributedLockProvider distributedLockProvider,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
@@ -161,7 +161,7 @@ public class ThreadStorageService(
 
         AssertOwner(thread);
 
-        await projectThreadsService.DeleteAsync(thread);
+        await agentThreadsService.DeleteAsync(thread);
     }
 
     internal async Task<Thread?> ReadByIdVerifiedAsync(Guid id)

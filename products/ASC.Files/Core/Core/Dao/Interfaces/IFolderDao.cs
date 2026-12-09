@@ -69,9 +69,9 @@ public interface IFolderDao<T>
 
     IAsyncEnumerable<Folder<T>> GetRoomsAsync(IEnumerable<T> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders,
         bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false);
+        MetadataFilter metadataFilter = null, bool excludeAiAgentContent = false);
 
-    IAsyncEnumerable<Folder<T>> GetAiHubRootProjectsAsync(IEnumerable<T> pinnedIds, int aiHubRootId, Guid userId, int count);
+    IAsyncEnumerable<Folder<T>> GetAiChatRootAgentsAsync(IEnumerable<T> pinnedIds, int aiChatRootId, Guid userId, int count);
 
     IAsyncEnumerable<Folder<T>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null);
@@ -155,11 +155,12 @@ public interface IFolderDao<T>
     Task<T> SaveThreadFolderAsync(Folder<T> folder, Guid threadId, ThreadFolderKind kind);
 
     /// <summary>
-    /// Converts an AI agent into an AI project in one transaction: the room becomes a Knowledge room, linked to the
-    /// project when it holds knowledge files, and a new project takes the agent's threads, model, members and marks. Returns null when the room is not
-    /// an AI agent, which is how a repeated call sees an agent that is already converted.
+    /// Converts a legacy AI agent into an AI agent in one transaction: the room becomes a knowledge base, linked to
+    /// the new agent when it holds knowledge files, and the new agent takes the legacy agent's threads, model, members
+    /// and marks. Returns null when the room is not a legacy AI agent, which is how a repeated call sees a legacy
+    /// agent that is already converted.
     /// </summary>
-    Task<AiAgentConversion> ConvertAiAgentAsync(T roomId);
+    Task<AiAgentConversion> ConvertLegacyAiAgentAsync(T roomId);
 
     /// <summary>
     ///     delete folder
@@ -463,15 +464,15 @@ public interface IFolderDao<T>
     /// </summary>
     /// <param name="createIfNotExists"></param>
     /// <returns></returns>
-    Task<T> GetFolderIDAiAgentsAsync(bool createIfNotExists);
+    Task<T> GetFolderIDLegacyAiAgentsAsync(bool createIfNotExists);
 
     /// <summary>
-    /// Returns id folder "AiHub"
+    /// Returns id folder "AiChat"
     /// Only in TMFolderDao
     /// </summary>
     /// <param name="createIfNotExists"></param>
     /// <returns></returns>
-    Task<T> GetFolderIDAiHubAsync(bool createIfNotExists);
+    Task<T> GetFolderIDAiChatAsync(bool createIfNotExists);
 
     /// <summary>
     /// Returns id folder "Forms"

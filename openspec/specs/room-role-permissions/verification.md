@@ -30,20 +30,20 @@ split into the scenarios "Room manager invites a foreign guest", "Copying does n
 "Non-member administrators restore an archived room"; no requirement or scenario renamed).
 
 Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the role sets of the three room types of
-the AI rooms section were added to "Roles available in each room type" (`FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`,
+the AI Chat section were added to "Roles available in each room type" (`FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`,
 `AvailableRoomAccesses`; the table moved from `:158-235` to `:159-263`, `AvailableUserAccesses` from
-`:237-252` to `:265-281`) with the scenarios "Guest is never a member of an AI project" and "AI project
-member reads the rooms linked to the project"; the lines of `FileSharing.cs` after 272 moved by +8 (the
-AI-project guest check at `:275-281`). Nothing in the range changed a right of the existing room types.
+`:237-252` to `:265-281`) with the scenarios "Guest is never a member of an AI agent" and "AI agent
+member reads the rooms linked to the agent"; the lines of `FileSharing.cs` after 272 moved by +8 (the
+AI agent guest check at `:275-281`). Nothing in the range changed a right of the existing room types.
 
-Revision 2026-11-20 (`ecb2d0849a`): the member role of an AI project is Content creator instead of Viewer
-(`FileSecurity.cs::AvailableRoomAccesses`, `AvailableRoomAccesses`); Viewer is refused with 403 (`AiProjectRolesTests.cs:46-60`).
-The AI project row of the role matrix, the requirement text and the User line of "Guest is never a member of an
-AI project" follow; the AI-project guest check of `FileSharing.cs` is in `FileSharing.cs::SetAceObjectAsync`.
+Revision 2026-11-20 (`ecb2d0849a`): the member role of an AI agent is Content creator instead of Viewer
+(`FileSecurity.cs::AvailableRoomAccesses`, `AvailableRoomAccesses`); Viewer is refused with 403 (`AiAgentRolesTests.cs::Share_UserAtRead_Returns403AndUserIsNotAdded`).
+The AI agent row of the role matrix, the requirement text and the User line of "Guest is never a member of an
+AI agent" follow; the AI agent guest check of `FileSharing.cs` is in `FileSharing.cs::SetAceObjectAsync`.
 
-Revision 2026-11-25: an AI project offers Content creator only — Room manager is refused with 403
-(`AiProjectRolesTests.cs:97-111`) — and has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`); the AI project row of
-the role matrix and "Guest is never a member of an AI project" follow.
+Revision 2026-11-25: an AI agent offers Content creator only — Room manager is refused with 403
+(`AiAgentRolesTests.cs:97-111`) — and has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`); the AI agent row of
+the role matrix and "Guest is never a member of an AI agent" follow.
 
 Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions and documented codes of the room endpoints and changed no right of a role. The new yaml texts of `archiveRoom` and `unarchiveRoom` contradict the tested server (R11); the removed documented 500s (third-party ids beyond 32 bits, logo sizes) touch no row. The share fixes of the range change who sees the share flag of files and folders, not a room's member list.
 
@@ -60,9 +60,9 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions
 | Form filling room: Reviewer, Commentator → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs::AvailableRoomAccesses` | TEST-CONFIRMED [run: PASS] |
 | Custom room: every role but Form Filler accepted | every Permissions suite invites with the full access set (`RoomReadPermissionsTests.cs:129-147`; `RoomDeletePermissionsTests.cs:186-231`); `RoomShareSetTests.cs:87-105`; `RoomShareReadTests.cs:79-90, 127-142` | TEST-CONFIRMED [run: PASS] |
 | Custom room: Form Filler → 403 | `RoomShareRefusedRolesTests.cs:58`; `FileSecurity.cs::AvailableRoomAccesses` (no `FillForms` in the Custom set) | TEST-CONFIRMED [run: PASS] |
-| Instructions room: Room manager, Content creator, Editor, Viewer; Knowledge room: Room manager, Content creator, Viewer | Instructions room: `03_Rooms/AiHub/AiHubRoomRolesTests.cs:53` (the four roles stored; Reviewer, Commentator, Form Filler 403 and member absent; the invitee is a Room admin). Knowledge room: `FileSecurity.cs::AvailableRoomAccesses` only — creating one needs vectorization (`FileStorageService.CheckKnowledgeRoomCreationAsync`), which the integration-test stand has off (403 on create) | TEST-CONFIRMED [run: PASS] (Instructions) / CODE-ONLY (Knowledge: stand has vectorization off) |
-| AI project: Content creator only, Viewer and Room manager refused (403, message asserted, not added); a Guest refused by id and by email (403, message asserted), not added; a User joins with Content creator by id | `03_Rooms/AiHub/AiProjectRolesTests.cs:46-111` (Viewer 403, Content creator by id, Room manager 403); `AiProjectGuestInviteTests.cs:45-78`; `FileSecurity.cs::AvailableRoomAccesses`; `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
-| AI project member reads the linked rooms (listing 200 with Viewer access, file 200; a project has no group members; outsider 403; ends on unlink or removal; a Content creator role of the room itself is kept; the linked room is not listed in the member's section) | `03_Rooms/AiHub/AiProjectMemberAccessTests.cs:44-174`; the virtual `SubjectType.AiProject` record `FileSecurity.cs::GetCurrentShareAsync, GetSharesAsync` and `products/ASC.Files/Core/Core/Dao/TeamlabDao/SecurityDao.cs` (`GetSharesAsync` with `includeAiProjectAccess`) | TEST-CONFIRMED [run: PASS] |
+| skill set: Room manager, Content creator, Editor, Viewer; knowledge base: Room manager, Content creator, Viewer | skill set: `03_Rooms/AiChat/AiChatRoomRolesTests.cs:53` (the four roles stored; Reviewer, Commentator, Form Filler 403 and member absent; the invitee is a Room admin). knowledge base: `FileSecurity.cs::AvailableRoomAccesses` only — creating one needs vectorization (`FileStorageService.CheckKnowledgeBaseCreationAsync`), which the integration-test stand has off (403 on create) | TEST-CONFIRMED [run: PASS] (Instructions) / CODE-ONLY (Knowledge: stand has vectorization off) |
+| AI agent: Content creator only, Viewer and Room manager refused (403, message asserted, not added); a Guest refused by id and by email (403, message asserted), not added; a User joins with Content creator by id | `03_Rooms/AiChat/AiAgentRolesTests.cs:46-111` (Viewer 403, Content creator by id, Room manager 403); `AiAgentGuestInviteTests.cs:45-78`; `FileSecurity.cs::AvailableRoomAccesses`; `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
+| AI agent member reads the linked rooms (listing 200 with Viewer access, file 200; an agent has no group members; outsider 403; ends on unlink or removal; a Content creator role of the room itself is kept; the linked room is not listed in the member's section) | `03_Rooms/AiChat/AiAgentMemberAccessTests.cs` (every test); the virtual `SubjectType.AiAgent` record `FileSecurity.cs::GetCurrentShareAsync, GetSharesAsync` and `products/ASC.Files/Core/Core/Dao/TeamlabDao/SecurityDao.cs` (`GetSharesAsync` with `includeAiAgentAccess`) | TEST-CONFIRMED [run: PASS] |
 | Room Owner is the creator, not assignable | `03_Rooms/Sharing/RoomShareUserTypeRolesTests.cs:88` (room created by a Room admin, a second Room admin invited as Room manager: the creator is the only `isOwner` entry and `createdBy`, the manager holds Room manager); `FileShare` has no owner value; ownership is transferred through `setRoomSecurity`'s owner-change path (`room-types`, "Room ownership transfer") | TEST-CONFIRMED [run: PASS] |
 | **Roles available to each user type** | | |
 | Room manager refused for a User / Guest by the Owner → 403, member absent | `RoomSharePermissionsTests.cs:248-270`; `RoomShareAccessLevelTests.cs:59` | TEST-CONFIRMED [run: PASS] |
@@ -131,7 +131,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): the range rewrote the descriptions
 | Delete an archived room: Owner | `03_Rooms/Deletion/RoomDeleteTests.cs:115` | TEST-CONFIRMED [run: PASS] |
 | Download, print, clipboard, comments in an archived room | derived from the read right | MATRIX-ONLY |
 
-Counts (recounted 2026-11-11): 72 rows — TEST-CONFIRMED 62 (two of them partly CODE-ONLY: the Knowledge room
+Counts (recounted 2026-11-11): 72 rows — TEST-CONFIRMED 62 (two of them partly CODE-ONLY: the knowledge base
 roles, the Reviewer row's Form Filler case), CODE-ONLY 3 (save as oform: document server; provider version history:
 third-party storage; the User / Guest owner row: cross-reference to `room-types`), LIVE-CONFIRMED 5, MATRIX-ONLY 2
 (the editor-side "view comments / copy to clipboard / print" rows, active and archived — not observable through
@@ -141,7 +141,7 @@ the API). Spec: 7 requirements, 44 scenarios (42 before revision 2026-11-11; bef
 Revision 2026-11-11: the CODE-ONLY rows reachable on the integration-test stand were covered by new tests (all
 passed, run of 2026-11-11, one class at a time): `03_Rooms/Sharing/RoomShareRefusedRolesTests.cs`,
 `RoomShareUserTypeRolesTests.cs`, `RoomShareLeaveTests.cs`, `03_Rooms/Permissions/RoomArchiveRoomManagerTests.cs`,
-`03_Rooms/Archive/ArchivedRoomRolesTests.cs`, `03_Rooms/AiHub/AiHubRoomRolesTests.cs`,
+`03_Rooms/Archive/ArchivedRoomRolesTests.cs`, `03_Rooms/AiChat/AiChatRoomRolesTests.cs`,
 `04_Security/RoomRoleFileSecurityFlagsTests.cs`, `06_Operations/Move/FileMoveWithinRoomTests.cs` and a new theory in
 `04_Security/VdrDenyDownloadRolesTests.cs`. Two spec corrections, both behaviour that looks intended: the fill right
 on a PDF form belongs to the Form Filler alone, the editing roles edit the form (requirement "Working with file

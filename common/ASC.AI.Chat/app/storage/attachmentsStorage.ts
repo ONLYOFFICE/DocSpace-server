@@ -43,7 +43,7 @@ import {
   getFolderInfo,
   getMyDocumentsFolderId,
   canTakeUpload,
-  resolveAiProjectEntityId,
+  resolveAiAgentEntityId,
 } from "./docspaceFilesApi.js";
 import { getForwardedHeaders, getAnalyzeEntryIds } from "../requestContext.js";
 import { getMaxImageSize } from "../../config/index.js";
@@ -53,7 +53,7 @@ import type { JsonObject } from "../narrow.js";
 import { getOnlyofficeFileType } from "./onlyofficeFileType.js";
 import logger from "../log.js";
 import { uploadThreadArtifact } from "./threadFiles.js";
-import { copyManyIntoProject } from "./projectAttachments.js";
+import { copyManyIntoAgent } from "./agentAttachments.js";
 import type { AttachmentsStorage, Attachment } from "@onlyoffice/ai-chat/core";
 import { clientFault } from "../httpErrors.js";
 import { listAnswer, mapped, namesNoEntity, UpstreamShapeError } from "./upstreamShape.js";
@@ -310,14 +310,14 @@ async function fetchImageAsDataUrl(url: string): Promise<string | null> {
 // URL the model can fetch or a `data:image/*;base64,…` payload. C# returns a
 // DocSpace pre-signed URL — fine for previews, useless for the LLM. Inline
 // the bytes here so `Attachment.base64` is always a real data URL.
-// The AI project a save is made in, read from the folder the client is in.
+// The AI agent a save is made in, read from the folder the client is in.
 // That folder is only where the client happens to be: one it may not open
-// (403) is no project of the caller's, and when the Files API cannot say
+// (403) is no agent of the caller's, and when the Files API cannot say
 // (5xx, a timeout) the file is attached where it lies, as a file that cannot
 // be copied is. The save itself never depended on the folder.
-async function projectOf(entityId: string | undefined): Promise<string | undefined> {
+async function agentOf(entityId: string | undefined): Promise<string | undefined> {
   try {
-    return await resolveAiProjectEntityId(entityId);
+    return await resolveAiAgentEntityId(entityId);
   } catch (err) {
     logger.warn(
       `HttpAttachmentsStorage.createMany: folder ${entityId ?? "-"} not read, ` +
@@ -485,17 +485,17 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
       sourceIds.push(input.path ?? "");
     });
 
-    // In a chat of an AI project a file of the portal is attached as its
-    // copy in the project room, which the Files service then keeps with the
-    // conversation (see projectAttachments.ts). Anywhere else, and for a file
+    // In a chat of an AI agent a file of the portal is attached as its
+    // copy in the agent room, which the Files service then keeps with the
+    // conversation (see agentAttachments.ts). Anywhere else, and for a file
     // that cannot be copied, the file itself is attached. A file named twice
     // is copied once, and the copies are made a few at a time: each holds
     // its file in memory.
-    const projectId = await projectOf(
+    const agentId = await agentOf(
       inputs.find((input, i) => !result[i] && input.entityId)?.entityId,
     );
     const entryIds =
-      projectId === undefined ? sourceIds : await copyManyIntoProject(projectId, sourceIds);
+      agentId === undefined ? sourceIds : await copyManyIntoAgent(agentId, sourceIds);
 
     if (entryIds.length === 0) {
       // No DocSpace-entry inputs — everything was handled above.
@@ -593,8 +593,8 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
   //
   // `input.entityId` is the folder the engine resolved for the round —
   // `contextEntityId ?? entityId` of the request, i.e. the folder the user is
-  // in (or picked as the folder context), the project's folder context inside
-  // an AI project, or nothing at all for a chat opened outside the file tree.
+  // in (or picked as the folder context), the agent's folder context inside
+  // an AI agent, or nothing at all for a chat opened outside the file tree.
   private async uploadToolImage(input: Omit<Attachment, "id" | "createdAt">): Promise<Attachment> {
     if (!input.base64) {
       // Logged here, not only thrown: the throw is OUTSIDE the try below, so
@@ -633,7 +633,7 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
     // usable answer may have stored a file nobody can name.
     let creating: string | undefined;
     try {
-      // A conversation of an AI project keeps what its replies produce in
+      // A conversation of an AI agent keeps what its replies produce in
       // its own folder of artifacts; any other conversation has none, and
       // the image goes to the round's folder as before.
       creating = input.threadId ? `the artifacts of thread ${input.threadId}` : undefined;

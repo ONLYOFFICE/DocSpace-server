@@ -34,8 +34,8 @@
 namespace ASC.AI.Tests.Tests.SkillTests;
 
 /// <summary>
-/// The skills contract of a chat round (skills.spec.ts, "catalogue + read_skill contract"): the connected Instructions
-/// rooms' skills are indexed in the prompt, the model gets a <c>read_skill</c> tool, and a call of it returns the whole
+/// The skills contract of a chat round (skills.spec.ts, "catalogue + read_skill contract"): the connected skill
+/// sets' skills are indexed in the prompt, the model gets a <c>read_skill</c> tool, and a call of it returns the whole
 /// skill file. The room owner's baseline of skills.permission.spec.ts is the first test.
 /// </summary>
 [Trait("Category", "Chat")]
@@ -47,7 +47,7 @@ public class SkillChatTests(AspireAppFixture fixture) : SkillTestBase(fixture)
     {
         using var provider = new StubModelProvider();
         var profile = await CreateProfileOnAsync(provider);
-        var skillRoom = await CreateInstructionsRoomAsync();
+        var skillRoom = await CreateSkillSetAsync();
         var qa = await UploadQaSkillAsync(skillRoom);
         var (roomId, threadId) = await CreateChatAsync(profile.Id);
         provider.Enqueue(ReadSkillScript(qa, Canary));
@@ -76,7 +76,7 @@ public class SkillChatTests(AspireAppFixture fixture) : SkillTestBase(fixture)
         // is the model's choice; what the server owns is that the body leaves only through the tool.
         using var provider = new StubModelProvider();
         var profile = await CreateProfileOnAsync(provider);
-        var skillRoom = await CreateInstructionsRoomAsync();
+        var skillRoom = await CreateSkillSetAsync();
         await UploadQaSkillAsync(skillRoom);
         var (roomId, threadId) = await CreateChatAsync(profile.Id);
         provider.Enqueue(StubModelProvider.Text("It is 4."));
@@ -94,7 +94,7 @@ public class SkillChatTests(AspireAppFixture fixture) : SkillTestBase(fixture)
     {
         using var provider = new StubModelProvider();
         var profile = await CreateProfileOnAsync(provider);
-        var skillRoom = await CreateInstructionsRoomAsync();
+        var skillRoom = await CreateSkillSetAsync();
         var qa = await UploadQaSkillAsync(skillRoom);
         var weather = await UploadWeatherSkillAsync(skillRoom);
         var (roomId, threadId) = await CreateChatAsync(profile.Id);

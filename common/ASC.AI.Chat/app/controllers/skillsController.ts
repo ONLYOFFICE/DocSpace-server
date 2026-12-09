@@ -45,12 +45,12 @@ import { createSkill, MAX_TITLE_LENGTH } from "../skills/createSkill.js";
 import type { CreateSkillInput } from "../skills/createSkill.js";
 import { badRequest } from "../httpErrors.js";
 
-// Skills live in Instructions rooms, which are internal folders: a
+// Skills live in skill sets, which are internal folders: a
 // positive integer id.
 function asDestId(body: Parameters<typeof getEntityId>[0]): string {
   const destId = getEntityId(body, "destId");
   if (destId === undefined || !/^[1-9]\d*$/.test(destId)) {
-    badRequest("destId must be the integer id of an Instructions room");
+    badRequest("destId must be the integer id of a skill set");
   }
   return destId;
 }

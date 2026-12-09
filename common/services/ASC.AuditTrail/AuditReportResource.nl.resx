@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>App uitgeschakeld: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Vaardighedensets en kennisbanken gekoppeld aan AI-agent {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Vaardighedensets en kennisbanken ontkoppeld van AI-agent {0}: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>AI-model van AI-agent {0} gewijzigd in {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

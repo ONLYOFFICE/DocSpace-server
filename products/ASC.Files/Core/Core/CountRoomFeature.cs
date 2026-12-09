@@ -110,7 +110,7 @@ public class CountAIAgentCheckerStatistic(IServiceProvider serviceProvider) : IT
         var folderDao = serviceProvider.GetService<IFolderDao<int>>();
         var globalFolder = serviceProvider.GetService<GlobalFolder>();
 
-        var parentId = await globalFolder.GetFolderAiHubAsync(daoFactory);
+        var parentId = await globalFolder.GetFolderAiChatAsync(daoFactory);
         if (parentId == 0)
         {
             return 0;

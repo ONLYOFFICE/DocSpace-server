@@ -628,20 +628,20 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Căutare în metadatele folderului</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Un proiect AI poate asocia cel mult {0} camere de instrucțiuni</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Un agent IA poate asocia cel mult {0} seturi de abilități</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Un proiect AI poate asocia cel mult {0} camere de cunoștințe</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Un agent IA poate asocia cel mult {0} baze de cunoștințe</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Aceste camere nu pot fi asociate proiectului AI: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Aceste camere nu pot fi asociate agentului IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Într-o cameră de instrucțiuni pot fi adăugate doar fișiere Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Într-un set de abilități pot fi adăugate doar fișiere Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>O cameră de instrucțiuni poate conține cel mult {0} abilități</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Un set de abilități poate conține cel mult {0} abilități</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Descrierea abilității trebuie să aibă între 1 și 1024 de caractere și nu poate conține etichete XML</value>

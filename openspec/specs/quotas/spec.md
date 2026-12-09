@@ -210,8 +210,8 @@ SHALL be refused (403, see `room-types`).
 
 - **WHEN** the owner or a DocSpace admin calls `saveAiAgentQuotaSettings` with the same two bodies
 - **THEN** the answers mirror the room case
-- **AND** the AI agents of the quotas are the rooms of the AI rooms section: AI projects, Knowledge rooms and Instructions rooms (v4.1); an old AI agent room (`AiRoom`) follows the room settings
-- **AND** `updateRoomsQuota`, `resetRoomQuota` and the `quota` of a room created or updated check and apply the AI agent settings for a room of the AI rooms section and the room settings for any other room
+- **AND** the AI agents of the quotas are the rooms of the AI Chat section: AI agents, knowledge bases and skill sets (v4.1); a legacy AI agent (`LegacyAiRoom`) follows the room settings
+- **AND** `updateRoomsQuota`, `resetRoomQuota` and the `quota` of a room created or updated check and apply the AI agent settings for a room of the AI Chat section and the room settings for any other room
 - **AND** `aiAgentsUpdateQuota` and `aiAgentsResetQuota` relay the room quota calls for AI agents through the AI service
 
 #### Scenario: Other roles are refused
@@ -252,7 +252,7 @@ the `statistic` feature (402); a hosted portal SHALL be refused (415). The chang
 
 `getFilesUsedSpace` SHALL report, for the whole portal, the space in bytes taken by each root section with
 its localized title: `myDocumentsUsedSpace`, `trashUsedSpace`, `roomsUsedSpace` and `archiveUsedSpace`
-always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace` (AI rooms), the room templates and the
+always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace` (AI Chat), the room templates and the
 default templates. It SHALL require the portal-settings right (403; 401 for anonymous). The counters are incremental
 and can lag the operation by a moment.
 
@@ -393,8 +393,8 @@ spending limit (`billing`, "Spending limits on the AI services").
 
 #### Scenario: Which actions count against which limit
 
-- **WHEN** a room is created, created from a template or as a third-party room, copied or restored from the archive; an AI project, a Knowledge room or an Instructions room is created; an account is invited or promoted to DocSpace admin or Room admin, re-enabled in such a role, provisioned by SSO/LDAP in one, or the invitation link of a paid role is read or created; a User or a Guest is invited
-- **THEN** the room actions are checked against `room`, the rooms of the AI rooms section against `aiagent` (v4.1: the AI agents of the limit are those rooms, and the refusal reads "The total number of AI agents, knowledge bases and skill sets should not exceed <limit>"), the paid-role actions against `manager` and the User or Guest invitation against `users`
+- **WHEN** a room is created, created from a template or as a third-party room, copied or restored from the archive; an AI agent, a knowledge base or a skill set is created; an account is invited or promoted to DocSpace admin or Room admin, re-enabled in such a role, provisioned by SSO/LDAP in one, or the invitation link of a paid role is read or created; a User or a Guest is invited
+- **THEN** the room actions are checked against `room`, the rooms of the AI Chat section against `aiagent` (v4.1: the AI agents of the limit are those rooms, and the refusal reads "The total number of AI agents, knowledge bases and skill sets should not exceed <limit>"), the paid-role actions against `manager` and the User or Guest invitation against `users`
 
 #### Scenario: Invitation link of a paid role when the paid limit is reached
 

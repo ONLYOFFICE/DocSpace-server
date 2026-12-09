@@ -34,65 +34,65 @@
 namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
-/// What a change of the links between AI projects and rooms pushes to clients: the update of each room whose number
-/// of projects changed, to whoever watches the AI rooms section and may read the room, and to no DocSpace admin who
-/// may not. A Knowledge room needs
-/// vectorization, which the test environment does not have, so the rooms here are Instructions rooms.
+/// What a change of the links between AI agents and rooms pushes to clients: the update of each room whose number
+/// of agents changed, to whoever watches the AI Chat section and may read the room, and to no DocSpace admin who
+/// may not. A knowledge base needs
+/// vectorization, which the test environment does not have, so the rooms here are skill sets.
 /// </summary>
 [Trait("Category", "Socket")]
-[Trait("Feature", "AiHub")]
+[Trait("Feature", "AiChat")]
 public class SocketAiRoomLinkEventsTests(AspireAppFixture fixture) : SocketTestBase(fixture)
 {
     protected override bool PlantsAiProfile => true;
 
     [Fact]
-    public async Task LinkSources_ByARoomAdminOwningTheProject_ReachesTheOwnerWatchingTheSection()
+    public async Task LinkSources_ByARoomAdminOwningTheAgent_ReachesTheOwnerWatchingTheSection()
     {
         await _filesClient.Authenticate(Owner);
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet);
         var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
         await InviteToRoom(roomId, roomAdmin, FileShare.RoomManager);
-        await using var socket = await ConnectAndWatch(Owner, await GetAiHubIdAsync());
+        await using var socket = await ConnectAndWatch(Owner, await GetAiChatIdAsync());
 
         await _filesClient.Authenticate(roomAdmin);
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
-        await LinkAsync(projectId, roomId);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent);
+        await LinkAsync(agentId, roomId);
 
         await WaitForModified(socket, "update", "folder", roomId);
     }
 
     [Fact]
-    public async Task UnlinkSources_ByARoomAdminOwningTheProject_ReachesTheOwnerWatchingTheSection()
+    public async Task UnlinkSources_ByARoomAdminOwningTheAgent_ReachesTheOwnerWatchingTheSection()
     {
         await _filesClient.Authenticate(Owner);
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet);
         var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
         await InviteToRoom(roomId, roomAdmin, FileShare.RoomManager);
-        await using var socket = await ConnectAndWatch(Owner, await GetAiHubIdAsync());
+        await using var socket = await ConnectAndWatch(Owner, await GetAiChatIdAsync());
 
         await _filesClient.Authenticate(roomAdmin);
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
-        await LinkAsync(projectId, roomId);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent);
+        await LinkAsync(agentId, roomId);
         await WaitForModified(socket, "update", "folder", roomId);
 
-        await _roomsAiApi.UnlinkProjectSourcesAsync(projectId, new UnlinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        await _roomsAiApi.UnlinkAgentSourcesAsync(agentId, new UnlinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
 
         await WaitForUpdates(socket, roomId, 2);
     }
 
     [Fact]
-    public async Task DeleteProject_WithTwoRooms_ReachesTheOwnerForEachRoom()
+    public async Task DeleteAgent_WithTwoRooms_ReachesTheOwnerForEachRoom()
     {
         await _filesClient.Authenticate(Owner);
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
-        var firstRoomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
-        var secondRoomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
-        await using var socket = await ConnectAndWatch(Owner, await GetAiHubIdAsync());
-        await LinkAsync(projectId, firstRoomId, secondRoomId);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent);
+        var firstRoomId = await CreateHubRoomAsync(RoomType.SkillSet);
+        var secondRoomId = await CreateHubRoomAsync(RoomType.SkillSet);
+        await using var socket = await ConnectAndWatch(Owner, await GetAiChatIdAsync());
+        await LinkAsync(agentId, firstRoomId, secondRoomId);
         await WaitForModified(socket, "update", "folder", firstRoomId);
         await WaitForModified(socket, "update", "folder", secondRoomId);
 
-        await _roomsApi.DeleteRoomAsync(projectId, new DeleteRoomRequest(false), TestContext.Current.CancellationToken);
+        await _roomsApi.DeleteRoomAsync(agentId, new DeleteRoomRequest(false), TestContext.Current.CancellationToken);
         await WaitLongOperation();
 
         await WaitForUpdates(socket, firstRoomId, 2);
@@ -103,37 +103,37 @@ public class SocketAiRoomLinkEventsTests(AspireAppFixture fixture) : SocketTestB
     public async Task LinkSources_RoomAlreadyLinked_SendsNoSecondEvent()
     {
         await _filesClient.Authenticate(Owner);
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
-        var laterRoomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet);
+        var laterRoomId = await CreateHubRoomAsync(RoomType.SkillSet);
         var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
         await InviteToRoom(roomId, roomAdmin, FileShare.RoomManager);
         await InviteToRoom(laterRoomId, roomAdmin, FileShare.RoomManager);
-        await using var socket = await ConnectAndWatch(Owner, await GetAiHubIdAsync());
+        await using var socket = await ConnectAndWatch(Owner, await GetAiChatIdAsync());
         await _filesClient.Authenticate(roomAdmin);
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
-        await LinkAsync(projectId, roomId);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent);
+        await LinkAsync(agentId, roomId);
         await WaitForModified(socket, "update", "folder", roomId);
 
-        await LinkAsync(projectId, roomId);
-        await LinkAsync(projectId, laterRoomId);
+        await LinkAsync(agentId, roomId);
+        await LinkAsync(agentId, laterRoomId);
         await WaitForModified(socket, "update", "folder", laterRoomId);
 
         var second = () => socket.WaitForCountAsync(ModifyFolder, Modified("update", "folder", roomId), 2, _noDeliveryWindow, TestContext.Current.CancellationToken);
-        await second.Should().ThrowAsync<TimeoutException>("the repeated link changed the number of projects of no room");
+        await second.Should().ThrowAsync<TimeoutException>("the repeated link changed the number of agents of no room");
     }
 
     [Fact]
     public async Task LinkSources_DocSpaceAdminOutsideTheRoom_ReceivesNoEvent()
     {
         await _filesClient.Authenticate(Owner);
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom);
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent);
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
-        var aiHubId = await GetAiHubIdAsync();
-        await using var ownerSocket = await ConnectAndWatch(Owner, aiHubId);
-        await using var adminSocket = await ConnectAndWatch(admin, aiHubId);
+        var aiChatId = await GetAiChatIdAsync();
+        await using var ownerSocket = await ConnectAndWatch(Owner, aiChatId);
+        await using var adminSocket = await ConnectAndWatch(admin, aiChatId);
 
-        await LinkAsync(projectId, roomId);
+        await LinkAsync(agentId, roomId);
         await WaitForModified(ownerSocket, "update", "folder", roomId);
 
         var adminEvent = () => adminSocket.WaitForAsync(ModifyFolder, Modified("update", "folder", roomId), _noDeliveryWindow, TestContext.Current.CancellationToken);
@@ -150,15 +150,15 @@ public class SocketAiRoomLinkEventsTests(AspireAppFixture fixture) : SocketTestB
         return (await CreateRoom(new CreateRoomRequestDto($"Autotest Socket {Guid.NewGuid():N}", roomType: roomType))).Id;
     }
 
-    private async Task<int> GetAiHubIdAsync()
+    private async Task<int> GetAiChatIdAsync()
     {
         var section = await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.AiHub, cancellationToken: TestContext.Current.CancellationToken);
 
         return section.Response.Current.Id;
     }
 
-    private Task LinkAsync(int projectId, params int[] roomIds)
+    private Task LinkAsync(int agentId, params int[] roomIds)
     {
-        return _roomsAiApi.LinkProjectSourcesAsync(projectId, new LinkAiProjectSourcesRequest([.. roomIds]), TestContext.Current.CancellationToken);
+        return _roomsAiApi.LinkAgentSourcesAsync(agentId, new LinkAiAgentSourcesRequest([.. roomIds]), TestContext.Current.CancellationToken);
     }
 }

@@ -34,52 +34,52 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>DELETE files/rooms/{id}</c> on an AI project: a project is deleted outright (never archived), by its owner, and
-/// by nobody else. The owner deleting and a User outside the project are in the Files suite (<c>AiProjectRoomTests</c>).
+/// <c>DELETE files/rooms/{id}</c> on an AI agent: an agent is deleted outright (never archived), by its owner, and
+/// by nobody else. The owner deleting and a User outside the agent are in the Files suite (<c>AiAgentTests</c>).
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
 public class AgentDeleteTests(AspireAppFixture fixture) : AgentTestBase(fixture)
 {
     [Fact]
-    public async Task Delete_RoomAdminDeletesTheirOwnProject_ItIsGoneOutright()
+    public async Task Delete_RoomAdminDeletesTheirOwnAgent_ItIsGoneOutright()
     {
         // Arrange
-        await CreateProjectAsync();
+        await CreateAgentAsync();
         var admin = await NewMemberAsync(EmployeeType.RoomAdmin);
         await ActAsync(admin);
-        var projectId = await AgentsTests.AiProjects.CreateAsync(RoomsApi);
+        var agentId = await AgentsTests.AiAgents.CreateAsync(RoomsApi);
 
         // Act
-        var deletion = (await RoomsApi.DeleteRoomAsync(projectId, new DeleteRoomRequest(deleteAfter: false), TestContext.Current.CancellationToken)).Response;
+        var deletion = (await RoomsApi.DeleteRoomAsync(agentId, new DeleteRoomRequest(deleteAfter: false), TestContext.Current.CancellationToken)).Response;
         var statuses = await WaitForOperationAsync(deletion.Id);
 
         // Assert
         statuses.Should().OnlyContain(status => status.Finished && string.IsNullOrEmpty(status.Error));
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken));
+            async () => await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken));
         exception.ErrorCode.Should().Be(404);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Delete_ByAMemberOrARoomAdminOutsideTheProject_Returns403AndTheProjectStays(bool member)
+    public async Task Delete_ByAMemberOrARoomAdminOutsideTheAgent_Returns403AndTheAgentStays(bool member)
     {
         // Arrange
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var caller = member
-            ? await InviteToProjectAsync(projectId, EmployeeType.User)
+            ? await InviteToAgentAsync(agentId, EmployeeType.User)
             : await NewMemberAsync(EmployeeType.RoomAdmin);
         await ActAsync(caller);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await RoomsApi.DeleteRoomAsync(projectId, new DeleteRoomRequest(deleteAfter: false), TestContext.Current.CancellationToken));
+            async () => await RoomsApi.DeleteRoomAsync(agentId, new DeleteRoomRequest(deleteAfter: false), TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
         await ActAsync(Owner);
-        (await ListedAgentIdsAsync()).Should().Contain(projectId);
+        (await ListedAgentIdsAsync()).Should().Contain(agentId);
     }
 }

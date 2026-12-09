@@ -45,10 +45,10 @@ const { getFolderInfo } = await import("../../storage/docspaceFilesApi.js");
 const { uploadFile } = await import("../../storage/docspaceFileTransfer.js");
 const { buildSkillTemplate, createSkill, MAX_TITLE_LENGTH } = await import("../createSkill.js");
 
-const INSTRUCTIONS_ROOM = { folderType: 38, roomType: 10, canCreate: true };
+const SKILL_SET = { folderType: 38, roomType: 10, canCreate: true };
 
 beforeEach(() => {
-  vi.mocked(getFolderInfo).mockReset().mockResolvedValue(INSTRUCTIONS_ROOM);
+  vi.mocked(getFolderInfo).mockReset().mockResolvedValue(SKILL_SET);
   vi.mocked(uploadFile).mockReset().mockResolvedValue({ id: "77", title: "Sales report.md" });
 });
 
@@ -89,7 +89,7 @@ describe("createSkill", () => {
     ["a missing folder", undefined, 404],
     ["a room of another type", { folderType: 19, roomType: 5, canCreate: true }, 400],
     ["a plain folder", { folderType: 1, canCreate: true }, 400],
-    ["a room the caller cannot create in", { ...INSTRUCTIONS_ROOM, canCreate: false }, 403],
+    ["a room the caller cannot create in", { ...SKILL_SET, canCreate: false }, 403],
   ])("writes nothing into %s", async (_case, info, status) => {
     vi.mocked(getFolderInfo).mockResolvedValue(info);
     await expect(createSkill({ destId: "12", title: "Sales report" })).rejects.toMatchObject({

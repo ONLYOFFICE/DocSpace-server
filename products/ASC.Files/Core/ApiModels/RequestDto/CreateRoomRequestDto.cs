@@ -53,17 +53,17 @@ public enum RoomType
     [Description("Virtual data room")]
     VirtualDataRoom = 8,
 
-    [Description("AI Room")]
-    AiRoom = 9,
+    [Description("Legacy AI agent")]
+    LegacyAiRoom = 9,
 
-    [Description("Instructions room")]
-    InstructionsRoom = 10,
+    [Description("Skill set")]
+    SkillSet = 10,
 
-    [Description("Knowledge room")]
-    KnowledgeRoom = 11,
+    [Description("Knowledge base")]
+    KnowledgeBase = 11,
 
-    [Description("AI project room")]
-    AiProjectRoom = 12
+    [Description("AI agent")]
+    AiAgent = 12
 }
 
 public static class RoomTypeExtensions
@@ -82,10 +82,10 @@ public static class RoomTypeExtensions
             RoomType.CustomRoom => FilterType.CustomRooms,
             RoomType.PublicRoom => FilterType.PublicRooms,
             RoomType.VirtualDataRoom => FilterType.VirtualDataRooms,
-            RoomType.AiRoom => FilterType.AiRooms,
-            RoomType.InstructionsRoom => FilterType.InstructionsRooms,
-            RoomType.KnowledgeRoom => FilterType.KnowledgeRooms,
-            RoomType.AiProjectRoom => FilterType.AiProjectRooms,
+            RoomType.LegacyAiRoom => FilterType.LegacyAiRooms,
+            RoomType.SkillSet => FilterType.SkillSets,
+            RoomType.KnowledgeBase => FilterType.KnowledgeBases,
+            RoomType.AiAgent => FilterType.AiAgents,
             _ => FilterType.CustomRooms
         }).ToHashSet();
     }

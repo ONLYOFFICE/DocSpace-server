@@ -147,7 +147,7 @@ function toolsOf(config: ChatSandboxConfig): TMCPItem[] {
     tool(
       SANDBOX_SAVE_TOOL,
       "Save a file of the sandbox as a new file of the workspace, so that the user gets it: " +
-        "among the artifacts of a conversation of an AI project, else into the current folder " +
+        "among the artifacts of a conversation of an AI agent, else into the current folder " +
         "when the user may create there, else into My documents. A file of the same name is " +
         "not replaced. Returns the new file's id and where it was saved.",
       {
@@ -312,7 +312,7 @@ async function saveFile(
     throw err;
   }
   if (bytes.length === 0) {
-    // The artifacts of a project conversation refuse an empty file with the status that also
+    // The artifacts of an agent conversation refuse an empty file with the status that also
     // says "this conversation takes none", and the file would land in a folder instead.
     return `${target} is empty. No file was saved.`;
   }

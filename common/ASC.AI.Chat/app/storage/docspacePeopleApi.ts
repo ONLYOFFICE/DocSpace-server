@@ -178,7 +178,7 @@ export async function pluginInstallScope(): Promise<PluginInstaller> {
 }
 
 /**
- * Whether the caller may create agents and the other AI rooms: the portal
+ * Whether the caller may create agents, skill sets and knowledge bases: the portal
  * owner, DocSpace admins and room admins may, Users and Guests may not.
  */
 export async function mayCreateAiRooms(): Promise<boolean> {

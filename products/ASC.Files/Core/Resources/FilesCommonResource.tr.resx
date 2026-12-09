@@ -628,20 +628,20 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Klasör meta verilerinde ara</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Bir yapay zeka projesine en fazla {0} talimat odası bağlanabilir</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Bir AI ajanına en fazla {0} beceri seti bağlanabilir</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Bir yapay zeka projesine en fazla {0} bilgi odası bağlanabilir</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Bir AI ajanına en fazla {0} bilgi tabanı bağlanabilir</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Bu odalar yapay zeka projesine bağlanamaz: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Bu odalar AI ajanına bağlanamaz: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Bir talimat odasına yalnızca Markdown (.md) dosyaları eklenebilir</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Bir beceri setine yalnızca Markdown (.md) dosyaları eklenebilir</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Bir talimat odası en fazla {0} beceri içerebilir</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Bir beceri seti en fazla {0} beceri içerebilir</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Beceri açıklaması 1 ile 1024 karakter arasında olmalı ve XML etiketleri içermemelidir</value>

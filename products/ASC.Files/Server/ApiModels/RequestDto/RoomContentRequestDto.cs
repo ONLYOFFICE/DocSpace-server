@@ -130,7 +130,7 @@ public class RoomContentRequestDto
     public RoomPrivacyFilter? PrivacyFilter { get; set; }
 
     /// <summary>
-    /// Keeps only the rooms that provide skills to the AI chat: Instructions rooms, whose Markdown files are read
+    /// Keeps only the rooms that provide skills to the AI chat: skill sets, whose Markdown files are read
     /// with `GET api/2.0/files/rooms/{id}/ai`. Omitting it returns rooms of every type.
     /// </summary>
     /// <example>true</example>

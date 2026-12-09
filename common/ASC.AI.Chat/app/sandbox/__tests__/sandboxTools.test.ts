@@ -144,7 +144,7 @@ beforeEach(() => {
   upstream.use(
     http.get(SELF, () => HttpResponse.json(selfDto({ id: USER }))),
     // The portal as a save meets it unless a test says otherwise: a room the caller may create
-    // in, a conversation of no AI project (400), an upload that is taken under its title.
+    // in, a conversation of no AI agent (400), an upload that is taken under its title.
     http.get(FOLDER, () => HttpResponse.json(folderDto())),
     http.post(ARTIFACTS, () => docspaceError(400)),
     http.post(INSERT, async ({ request, params }) => {

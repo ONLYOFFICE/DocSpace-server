@@ -117,7 +117,7 @@ export function withGeneratedFileUrl(value: unknown): unknown {
 // `ToolContext` on the C# side — `{ folderId, formId, attachmentId, knowledgeRoomId, knowledgeRoomIds }`.
 // `entityId` is the opaque widget scope token; for room-bound chat it carries the room id.
 // `attachmentId` keys the per-attachment analyze intent that gates the form-data tools.
-// `knowledgeRoomIds` are the knowledge rooms the composer connected; `knowledgeRoomId` is the
+// `knowledgeRoomIds` are the knowledge bases the composer connected; `knowledgeRoomId` is the
 // first of them (0 = none), what an older .NET side reads.
 type ToolContextDto = {
   folderId: number;

@@ -45,7 +45,7 @@ public class FolderDto<T> : FileEntryDto<T>
     public T ParentId { get; set; }
 
     /// <summary>
-    /// How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI project, whose
+    /// How many files lie directly in the folder, without counting the subfolders. Always 0 for an AI agent, whose
     /// files no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI
     /// rooms sections, for which the number is not collected.
     /// </summary>
@@ -54,7 +54,7 @@ public class FolderDto<T> : FileEntryDto<T>
 
     /// <summary>
     /// How many subfolders lie directly in the folder. For an AI room the two service subfolders it always holds are
-    /// subtracted, so the number matches what a listing of it shows. Always 0 for an AI project, whose thread folders
+    /// subtracted, so the number matches what a listing of it shows. Always 0 for an AI agent, whose thread folders
     /// no listing shows, and for the roots of the `Rooms`, room templates, default templates, AI agents and AI rooms
     /// sections.
     /// </summary>
@@ -186,8 +186,8 @@ public class FolderDto<T> : FileEntryDto<T>
     /// <summary>
     /// How much the files of the room take, in bytes, as of the last time the counter was recomputed. The counter is
     /// refreshed when a file operation finishes, so a read right after an upload or a deletion can still report the
-    /// previous figure. Null for a folder that is not a room, and for an AI project the caller may not edit: the files
-    /// of a project belong to the members who added them, so only who manages the project sees their total.
+    /// previous figure. Null for a folder that is not a room, and for an AI agent the caller may not edit: the files
+    /// of an agent belong to the members who added them, so only who manages the agent sees their total.
     /// </summary>
     /// <example>524288000</example>
     public long? UsedSpace { get; set; }
@@ -251,27 +251,28 @@ public class FolderDto<T> : FileEntryDto<T>
     public int? OriginalFormId { get; set; }
 
     /// <summary>
-    /// How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the
+    /// How many AI agents use the room as a source. Every agent the room is linked to is counted, the ones the
     /// caller may not read included, so the number can be higher than the list of `GET
-    /// api/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge
-    /// and an Instructions room only: null for every other room type, an AI project included, and for a folder that
+    /// api/2.0/files/rooms/{id}/projects` is long. 0 means that no agent uses the room. Filled in for a knowledge base
+    /// and a skill set only: null for every other room type, an AI agent included, and for a folder that
     /// is not a room.
     /// </summary>
     /// <example>2</example>
-    public int? LinkedProjectsCount { get; set; }
+    [JsonPropertyName("linkedProjectsCount")]
+    public int? LinkedAgentsCount { get; set; }
 
     /// <summary>
-    /// How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when
+    /// How far the indexing of a knowledge base's files for AI search has got, taken over all of them: `Failed` when
     /// the indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise
     /// `Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`
-    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge
-    /// room that holds no file queued for indexing, for every other room type and for a folder that is not a room.
+    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a knowledge
+    /// base that holds no file queued for indexing, for every other room type and for a folder that is not a room.
     /// </summary>
     /// <example>2</example>
     public VectorizationStatus? VectorizationStatus { get; set; }
 
     /// <summary>
-    /// The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project
+    /// The chat model and the linked skill sets and knowledge bases of an AI agent. Filled in for an AI agent
     /// only: null for every other room type and for a folder that is not a room.
     /// </summary>
     public AiSummaryDto AiSummary { get; set; }
@@ -305,7 +306,7 @@ public class FolderDtoHelper(
     BuiltinFormsDatabaseClient builtinFormsDatabaseClient,
     IFusionCache fusionCache,
     MetadataTemplatesCache metadataTemplatesCache,
-    AiHubRoomsInfoProvider aiHubRoomsInfoProvider,
+    AiChatRoomsInfoProvider aiChatRoomsInfoProvider,
     ShareLinkKeyDao shareLinkKeyDao,
     ILogger<FileEntryDtoHelper> logger)
     : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
@@ -318,7 +319,7 @@ public class FolderDtoHelper(
         List<FileShareRecord<string>> currentUserRecords = null,
         string order = null,
         IFolder contextFolder = null,
-        IReadOnlyDictionary<int, int> linkedProjectsCounts = null,
+        IReadOnlyDictionary<int, int> linkedAgentsCounts = null,
         IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null,
         IReadOnlyDictionary<int, VectorizationStatus> vectorizationStatuses = null)
     {
@@ -340,22 +341,22 @@ public class FolderDtoHelper(
             result.Logo = await roomLogoManager.GetLogoAsync(folder);
             result.RoomType = DocSpaceHelper.MapToRoomType(folder.FolderType);
 
-            if (folder is Folder<int> internalRoom && AiHubRoomsInfoProvider.CarriesLinkedProjectsCount(internalRoom))
+            if (folder is Folder<int> internalRoom && AiChatRoomsInfoProvider.CarriesLinkedAgentsCount(internalRoom))
             {
-                linkedProjectsCounts ??= await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync([internalRoom]);
-                result.LinkedProjectsCount = linkedProjectsCounts.GetValueOrDefault(internalRoom.Id);
+                linkedAgentsCounts ??= await aiChatRoomsInfoProvider.GetLinkedAgentsCountsAsync([internalRoom]);
+                result.LinkedAgentsCount = linkedAgentsCounts.GetValueOrDefault(internalRoom.Id);
             }
 
-            if (folder is Folder<int> knowledgeRoom && AiHubRoomsInfoProvider.CarriesVectorizationStatus(knowledgeRoom))
+            if (folder is Folder<int> knowledgeBase && AiChatRoomsInfoProvider.CarriesVectorizationStatus(knowledgeBase))
             {
-                vectorizationStatuses ??= await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeRoom]);
-                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeRoom.Id, out var status) ? status : null;
+                vectorizationStatuses ??= await aiChatRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeBase]);
+                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeBase.Id, out var status) ? status : null;
             }
 
-            if (folder is Folder<int> { FolderType: FolderType.AiProjectRoom } project)
+            if (folder is Folder<int> { FolderType: FolderType.AiAgent } agent)
             {
-                aiSummaries ??= await aiHubRoomsInfoProvider.GetSummariesAsync([project]);
-                result.AiSummary = aiSummaries.GetValueOrDefault(project.Id);
+                aiSummaries ??= await aiChatRoomsInfoProvider.GetSummariesAsync([agent]);
+                result.AiSummary = aiSummaries.GetValueOrDefault(agent.Id);
             }
 
             if (folder.ProviderEntry)
@@ -388,8 +389,8 @@ public class FolderDtoHelper(
                                 !currentUserRecords.Exists(c => c.EntryId.Equals(folder.Id.ToString()) && c.SubjectType == SubjectType.Group);
             }
 
-            result.UsedSpace = folder.FolderType != FolderType.AiProjectRoom ||
-                               (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.EditRoom, out var canEditProject) && canEditProject)
+            result.UsedSpace = folder.FolderType != FolderType.AiAgent ||
+                               (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.EditRoom, out var canEditAgent) && canEditAgent)
                 ? folder.Counter
                 : null;
 
@@ -399,7 +400,7 @@ public class FolderDtoHelper(
                      (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.Create, out var canCreate) && canCreate) ||
                      folder.Access == FileShare.Editing))
             {
-                TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
+                TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiChatRoom()
                 ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                 : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
 
@@ -464,12 +465,12 @@ public class FolderDtoHelper(
         result.Lifetime = folder.SettingsLifetime.MapToDto();
         result.AvailableShareRights = (await _fileSecurity.GetAccesses(folder)).ToDictionary(r => r.Key, r => r.Value.Select(v => v.ToStringFast()));
 
-        if (folder.FolderType is FolderType.Knowledge or FolderType.ChatOutputs)
+        if (folder.FolderType is FolderType.LegacyKnowledge or FolderType.LegacyChatOutputs)
         {
             result.Type = folder.FolderType;
         }
 
-        if (folder.IsAgent && folder.ChatSettings == null)
+        if (folder.IsLegacyAgent && folder.ChatSettings == null)
         {
             folder.ChatSettings = await _daoFactory.GetFolderDao<T>().GetChatSettingsAsync(folder.Id);
         }
@@ -549,7 +550,7 @@ public class FolderDtoHelper(
             }
         }
 
-        if (folder.FolderType == FolderType.AiRoom)
+        if (folder.FolderType == FolderType.LegacyAiRoom)
         {
             result.FoldersCount -= 2;
         }
@@ -619,7 +620,7 @@ public class FolderDtoHelper(
     {
         var newBadges = folder.NewForMe;
 
-        if (folder.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.DefaultTemplates)
+        if (folder.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat or FolderType.RoomTemplates or FolderType.DefaultTemplates)
         {
             var isEnabledBadges = await badgesSettingsHelper.GetEnabledForCurrentUserAsync();
 
@@ -630,7 +631,7 @@ public class FolderDtoHelper(
         }
 
         var result = await GetAsync<FolderDto<T>, T>(folder);
-        if (folder.FolderType is not (FolderType.VirtualRooms or FolderType.RoomTemplates or FolderType.DefaultTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.AiProjectRoom))
+        if (folder.FolderType is not (FolderType.VirtualRooms or FolderType.RoomTemplates or FolderType.DefaultTemplates or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.AiAgent))
         {
             result.FilesCount = folder.FilesCount;
             result.FoldersCount = folder.FoldersCount;

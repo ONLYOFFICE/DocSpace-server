@@ -300,7 +300,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         {
             var pattern = activityInfo.IsSharedForMe
                 ? WebstudioNotifyPatternResource.ActionFileUploadedInSharedForMe
-                : activityInfo.IsAgent && activityInfo.IsKnowledge
+                : activityInfo.IsLegacyAgent && activityInfo.IsKnowledge
                     ? WebstudioNotifyPatternResource.ActionFileUploadedToAgentKnowledge
                     : WebstudioNotifyPatternResource.ActionFileUploaded;
 
@@ -316,7 +316,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         }
         else if (action == MessageAction.RoomCreateUser)
         {
-            var pattern = activityInfo.IsAgent
+            var pattern = activityInfo.IsLegacyAgent
                 ? WebstudioNotifyPatternResource.ActionUserAddedToAgent
                 : WebstudioNotifyPatternResource.ActionUserAddedToRoom;
 
@@ -324,7 +324,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         }
         else if (action == MessageAction.RoomRemoveUser)
         {
-            var pattern = activityInfo.IsAgent
+            var pattern = activityInfo.IsLegacyAgent
                 ? WebstudioNotifyPatternResource.ActionUserRemovedFromAgent
                 : WebstudioNotifyPatternResource.ActionUserRemovedFromRoom;
 
@@ -332,7 +332,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         }
         else if (action == MessageAction.RoomUpdateAccessForUser)
         {
-            var pattern = activityInfo.IsAgent
+            var pattern = activityInfo.IsLegacyAgent
                 ? WebstudioNotifyPatternResource.ActionAgentUpdateAccessForUser
                 : WebstudioNotifyPatternResource.ActionRoomUpdateAccessForUser;
 
@@ -406,7 +406,7 @@ public class ActivityInfo
     public string RoomOldTitle { get; set; }
     public List<Guid> TargetUsers { get; set; }
     public string UserRole { get; set; }
-    public bool IsAgent { get; set; }
+    public bool IsLegacyAgent { get; set; }
     public bool IsKnowledge { get; set; }
     public bool IsSharedForMe { get; set; }
 }

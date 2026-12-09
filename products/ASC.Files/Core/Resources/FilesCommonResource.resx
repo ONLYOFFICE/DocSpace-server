@@ -288,11 +288,11 @@
   <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
     <value>The template gallery is temporarily unavailable. Try again later.</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Only Markdown files (.md) can be added to an instructions room</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Only Markdown files (.md) can be added to a skill set</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>An instructions room can contain at most {0} skills</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>A skill set can contain at most {0} skills</value>
   </data>
   <data name="ErrorMessage_InvalidFolderId" xml:space="preserve">
     <value>Invalid folder ID</value>
@@ -680,13 +680,13 @@ Highest compatibility with docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>An AI agent's instruction cannot be longer than {0} characters</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>An AI project can link no more than {0} Instructions rooms</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>An AI agent can link no more than {0} skill sets</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>An AI project can link no more than {0} Knowledge rooms</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>An AI agent can link no more than {0} knowledge bases</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>These rooms cannot be linked to the AI project: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>These rooms cannot be linked to the AI agent: {0}</value>
   </data>
 </root>

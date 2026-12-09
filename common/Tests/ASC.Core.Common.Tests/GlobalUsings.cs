@@ -131,13 +131,13 @@ global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 global using static ASC.Core.Common.Tests.PaymentStubs;
 
+global using AiAgentLinkedRoom = ASC.Files.Core.EF.AiAgentLinkedRoom;
 global using AiAgentMigrationTitle = ASC.Files.Core.Core.AI.AiAgentMigrationTitle;
 global using AiAgentsMigrationPlan = ASC.Core.Common.AI.AiAgentsMigrationPlan;
 global using AiAgentsMigrationPortalOutcome = ASC.Core.Common.AI.AiAgentsMigrationPortalOutcome;
 global using AiAgentsMigrationService = ASC.AI.Worker.BackgroundServices.AiAgentsMigrationService;
-global using AiHubRoomsInfoProvider = ASC.Files.Core.Core.AI.AiHubRoomsInfoProvider;
+global using AiChatRoomsInfoProvider = ASC.Files.Core.Core.AI.AiChatRoomsInfoProvider;
 global using AiProfile = ASC.AI.Integration.Profiles.Profile;
-global using AiProjectLinkedRoom = ASC.Files.Core.EF.AiProjectLinkedRoom;
 global using AiRoomVectorizationStatus = ASC.Files.Core.EF.AiRoomVectorizationStatus;
 global using BoxAPIException = Box.V2.Exceptions.BoxAPIException;
 global using BoxError = Box.V2.BoxError;

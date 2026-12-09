@@ -39,7 +39,7 @@ import { getCompaction } from "../../../config/index.js";
 import type { FakeAIEngine } from "./aiController.harness.js";
 
 // The boundary of the controller: the engine class, the storage, the chat-context aggregate,
-// the AI-project binding, the Files reads of the context folders and of the source, the custom
+// the AI-agent binding, the Files reads of the context folders and of the source, the custom
 // MCP servers, the tools prompt of the AI service and the thread gate. The request context,
 // the HTTP client, the narrowing helpers, the stored-profile check and the telemetry are real.
 vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
@@ -58,8 +58,8 @@ vi.mock("../../storage/chatContext.js", async () => {
     describeChatContextUsage: h.describeChatContextUsage,
   };
 });
-vi.mock("../../storage/aiProjectChatContext.js", async () => ({
-  applyAiProjectChatContext: (await import("./aiController.harness.js")).applyAiProjectChatContext,
+vi.mock("../../storage/aiAgentChatContext.js", async () => ({
+  applyAiAgentChatContext: (await import("./aiController.harness.js")).applyAiAgentChatContext,
 }));
 vi.mock("../../storage/contextFolders.js", async (original) => {
   const h = await import("./aiController.harness.js");

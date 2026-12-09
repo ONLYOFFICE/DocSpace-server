@@ -628,20 +628,20 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Meklēt mapes metadatos</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>MI projektam var piesaistīt ne vairāk kā {0} instrukciju telpas</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>MI aģentam var piesaistīt ne vairāk kā {0} prasmju kopas</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>MI projektam var piesaistīt ne vairāk kā {0} zināšanu telpas</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>MI aģentam var piesaistīt ne vairāk kā {0} zināšanu bāzes</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Šīs telpas nevar piesaistīt MI projektam: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Šīs telpas nevar piesaistīt MI aģentam: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Instrukciju telpai var pievienot tikai Markdown (.md) failus</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Prasmju kopai var pievienot tikai Markdown (.md) failus</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Instrukciju telpā var būt ne vairāk kā {0} prasmes</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Prasmju kopā var būt ne vairāk kā {0} prasmes</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Prasmes aprakstam jābūt no 1 līdz 1024 rakstzīmēm, un tajā nedrīkst būt XML tagu</value>

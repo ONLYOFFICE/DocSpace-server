@@ -173,9 +173,9 @@ public class StudioNotifyService(
 
     // asked before the invitation link is built: refused for a repeat, which builds no link and spends no invitation;
     // the caller completes the answer once the letter is sent and disposes it, which releases it after a failure
-    public async Task<NotifyAcceptance> TryAcceptEmailRoomInviteAsync(string email, string roomUniqId, EmployeeType inviteType, bool isAgent)
+    public async Task<NotifyAcceptance> TryAcceptEmailRoomInviteAsync(string email, string roomUniqId, EmployeeType inviteType, bool isLegacyAgent)
     {
-        INotifyAction action = isAgent ? serviceProvider.GetService<SaasAgentInviteNotifyAction>() : serviceProvider.GetService<SaasRoomInviteNotifyAction>();
+        INotifyAction action = isLegacyAgent ? serviceProvider.GetService<SaasLegacyAgentInviteNotifyAction>() : serviceProvider.GetService<SaasRoomInviteNotifyAction>();
 
         return await studioNotifyServiceHelper.TryAcceptAsync(action, roomUniqId, AddressRecipient(email), EMailSenderName, inviteType.ToStringFast(), tenantManager.GetCurrentTenant().Alias);
     }
@@ -186,18 +186,18 @@ public class StudioNotifyService(
         string roomTitle,
         string confirmationUrl,
         EmployeeType inviteType,
-        bool isAgent,
+        bool isLegacyAgent,
         string culture = null,
         bool limitation = false,
         NotifyAcceptance acceptance = null)
     {
-        var saasAgentInviteNotifyAction = serviceProvider.GetService<SaasAgentInviteNotifyAction>();
+        var saasAgentInviteNotifyAction = serviceProvider.GetService<SaasLegacyAgentInviteNotifyAction>();
         saasAgentInviteNotifyAction.Init(culture, roomTitle, confirmationUrl, inviteType);
 
         var saasRoomInviteNotifyAction = serviceProvider.GetService<SaasRoomInviteNotifyAction>();
         saasRoomInviteNotifyAction.Init(culture, roomTitle, confirmationUrl, inviteType);
 
-        await studioNotifyServiceHelper.SendNoticeToAsync(isAgent ? saasAgentInviteNotifyAction : saasRoomInviteNotifyAction, roomUniqId, await studioNotifyHelper.RecipientFromEmailAsync(email, false), [EMailSenderName]);
+        await studioNotifyServiceHelper.SendNoticeToAsync(isLegacyAgent ? saasAgentInviteNotifyAction : saasRoomInviteNotifyAction, roomUniqId, await studioNotifyHelper.RecipientFromEmailAsync(email, false), [EMailSenderName]);
 
         // the letter has left: what fails from here on must not take its acceptance back
         acceptance?.Complete();
@@ -208,15 +208,15 @@ public class StudioNotifyService(
         }
     }
 
-    public async Task SendEmailRoomInviteExistingUserAsync(UserInfo user, string roomUniqId, string roomTitle, string roomUrl, bool isAgent)
+    public async Task SendEmailRoomInviteExistingUserAsync(UserInfo user, string roomUniqId, string roomTitle, string roomUrl, bool isLegacyAgent)
     {
-        var saasAgentInviteExistingUserNotifyAction = serviceProvider.GetService<SaasAgentInviteExistingUserNotifyAction>();
+        var saasAgentInviteExistingUserNotifyAction = serviceProvider.GetService<SaasLegacyAgentInviteExistingUserNotifyAction>();
         saasAgentInviteExistingUserNotifyAction.Init(user, roomTitle, roomUrl);
 
         var saasRoomInviteExistingUserNotifyAction = serviceProvider.GetService<SaasRoomInviteExistingUserNotifyAction>();
         saasRoomInviteExistingUserNotifyAction.Init(user, roomTitle, roomUrl);
 
-        await studioNotifyServiceHelper.SendNoticeToAsync(isAgent ? saasAgentInviteExistingUserNotifyAction : saasRoomInviteExistingUserNotifyAction, roomUniqId, [user], [EMailSenderName]);
+        await studioNotifyServiceHelper.SendNoticeToAsync(isLegacyAgent ? saasAgentInviteExistingUserNotifyAction : saasRoomInviteExistingUserNotifyAction, roomUniqId, [user], [EMailSenderName]);
     }
 
     // asked before the invitation link is built: refused for a repeat, which builds no link and spends no invitation;
@@ -563,17 +563,17 @@ public class StudioNotifyService(
     }
 
     // accessLevel is the role as the server names it, not its localized text: it tells repeated letters apart
-    public async Task SendMsgUserRoleChangedAsync(UserInfo u, string roomUniqId, string roomTitle, string roomUrl, string accessLevel, string userRole, bool isAgent = false)
+    public async Task SendMsgUserRoleChangedAsync(UserInfo u, string roomUniqId, string roomTitle, string roomUrl, string accessLevel, string userRole, bool isLegacyAgent = false)
     {
         try
         {
-            var userAgentRoleChangedNotifyAction = serviceProvider.GetService<UserAgentRoleChangedNotifyAction>();
+            var userAgentRoleChangedNotifyAction = serviceProvider.GetService<UserLegacyAgentRoleChangedNotifyAction>();
             userAgentRoleChangedNotifyAction.Init(u, roomTitle, roomUrl, accessLevel, userRole);
 
             var userRoleChangedNotifyAction = serviceProvider.GetService<UserRoleChangedNotifyAction>();
             userRoleChangedNotifyAction.Init(u, roomTitle, roomUrl, accessLevel, userRole);
 
-            await studioNotifyServiceHelper.SendNoticeToAsync(isAgent ? userAgentRoleChangedNotifyAction : userRoleChangedNotifyAction, roomUniqId, [u], [EMailSenderName]);
+            await studioNotifyServiceHelper.SendNoticeToAsync(isLegacyAgent ? userAgentRoleChangedNotifyAction : userRoleChangedNotifyAction, roomUniqId, [u], [EMailSenderName]);
         }
         catch (Exception error)
         {

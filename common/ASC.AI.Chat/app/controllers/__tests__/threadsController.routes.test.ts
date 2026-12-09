@@ -74,8 +74,8 @@ vi.mock("../../storage/docspaceFilesApi.js", async (original) => ({
   assertEntityAccessible,
   primeSourceMeta,
 }));
-const readAiProjectChatContext = vi.fn<(entityId?: string) => Promise<unknown>>();
-vi.mock("../../storage/aiProjectChatContext.js", () => ({ readAiProjectChatContext }));
+const readAiAgentChatContext = vi.fn<(entityId?: string) => Promise<unknown>>();
+vi.mock("../../storage/aiAgentChatContext.js", () => ({ readAiAgentChatContext }));
 
 const { threadsController } = await import("../threadsController.js");
 // After the mocks: these modules load the library, whose engine classes are replaced above.
@@ -108,13 +108,13 @@ const storedMessageJson = { ...userMessage, id: "m1", createdAt: "2026-01-01T00:
 beforeEach(() => {
   mockReset(engine);
   mockReset(assignments);
-  for (const spy of [readThread, readMessage, readProfile, readAiProjectChatContext]) {
+  for (const spy of [readThread, readMessage, readProfile, readAiAgentChatContext]) {
     spy.mockReset();
   }
   assertEntityAccessible.mockReset().mockResolvedValue(undefined);
   primeSourceMeta.mockReset().mockResolvedValue(undefined);
   readProfile.mockResolvedValue(profile);
-  readAiProjectChatContext.mockResolvedValue(undefined);
+  readAiAgentChatContext.mockResolvedValue(undefined);
 });
 
 // A profile id as the AI service issues it.
@@ -138,7 +138,7 @@ describe("threadsController.create", () => {
     expect(reply.status).toBe(200);
     expect(reply.body).toEqual(thread);
     expect(assertEntityAccessible).toHaveBeenCalledWith("12");
-    expect(readAiProjectChatContext).toHaveBeenCalledWith("12");
+    expect(readAiAgentChatContext).toHaveBeenCalledWith("12");
     expect(readProfile).toHaveBeenCalledWith(profile.id);
     expect(assignments.tryResolveForAction).not.toHaveBeenCalled();
     expect(engine.create).toHaveBeenCalledWith(body);
@@ -158,13 +158,13 @@ describe("threadsController.create", () => {
     expect(published("aiThreadsCreate", reply)).toEqual([]);
   });
 
-  it("answers 403 to a caller who may not chat in the AI project", async () => {
-    readAiProjectChatContext.mockResolvedValue({ canChat: false });
+  it("answers 403 to a caller who may not chat in the AI agent", async () => {
+    readAiAgentChatContext.mockResolvedValue({ canChat: false });
 
     const reply = await invoke(threadsController.create, { body });
 
     expect(reply.status).toBe(403);
-    expect(reply.body).toEqual({ error: "You cannot chat in this AI project" });
+    expect(reply.body).toEqual({ error: "You cannot chat in this AI agent" });
     expect(engine.create).not.toHaveBeenCalled();
     expect(published("aiThreadsCreate", reply)).toEqual([]);
   });
@@ -172,19 +172,19 @@ describe("threadsController.create", () => {
   it.each([
     ["no available model", { canChat: true, profileAvailable: false, effectiveProfileId: "p" }],
     ["no effective profile", { canChat: true, profileAvailable: true }],
-  ])("answers 409 for an AI project with %s", async (_what, project) => {
-    readAiProjectChatContext.mockResolvedValue(project);
+  ])("answers 409 for an AI agent with %s", async (_what, agent) => {
+    readAiAgentChatContext.mockResolvedValue(agent);
 
     const reply = await invoke(threadsController.create, { body });
 
     expect(reply.status).toBe(409);
-    expect(reply.body).toEqual({ error: "The model of this AI project is not available" });
+    expect(reply.body).toEqual({ error: "The model of this AI agent is not available" });
     expect(engine.create).not.toHaveBeenCalled();
     expect(published("aiThreadsCreate", reply)).toEqual([]);
   });
 
-  it("creates the thread in an AI project whose model is available, without reading the profile", async () => {
-    readAiProjectChatContext.mockResolvedValue({
+  it("creates the thread in an AI agent whose model is available, without reading the profile", async () => {
+    readAiAgentChatContext.mockResolvedValue({
       canChat: true,
       profileAvailable: true,
       effectiveProfileId: profile.id,
@@ -285,22 +285,22 @@ describe("threadsController.openOrCreate", () => {
     expect(assertEntityAccessible).toHaveBeenCalledWith("12");
     expect(primeSourceMeta).toHaveBeenCalledWith("12");
     expect(engine.openOrCreate).toHaveBeenCalledWith({ ...body, threadId: "t1", profile });
-    expect(readAiProjectChatContext).not.toHaveBeenCalled();
+    expect(readAiAgentChatContext).not.toHaveBeenCalled();
     expect(published("aiThreadsOpenOrCreate", reply)).toEqual([]);
   });
 
   it("gates the creation of a new thread like threads/create", async () => {
-    readAiProjectChatContext.mockResolvedValue({ canChat: false });
+    readAiAgentChatContext.mockResolvedValue({ canChat: false });
 
     const reply = await invoke(threadsController.openOrCreate, { body });
 
     expect(reply.status).toBe(403);
-    expect(readAiProjectChatContext).toHaveBeenCalledWith("12");
+    expect(readAiAgentChatContext).toHaveBeenCalledWith("12");
     expect(engine.openOrCreate).not.toHaveBeenCalled();
     expect(published("aiThreadsOpenOrCreate", reply)).toEqual([]);
   });
 
-  it("checks the stored profile's id when it creates outside a project", async () => {
+  it("checks the stored profile's id when it creates outside an agent", async () => {
     engine.openOrCreate.mockResolvedValue({ threadId: "t2", title: "", priorMessages: [] });
 
     const reply = await invoke(threadsController.openOrCreate, {

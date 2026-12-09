@@ -362,19 +362,19 @@ describe.skipIf(!hasCsharpSources())(
 
     // Folder and room kinds are numbers Node compares with constants of its own.
     it.each([
-      ["app/storage/docspaceFilesApi.ts", "AI_PROJECT_FOLDER_TYPE", "FolderType", "AiProjectRoom"],
+      ["app/storage/docspaceFilesApi.ts", "AI_AGENT_FOLDER_TYPE", "FolderType", "AiAgent"],
       [
         "app/storage/docspaceFilesApi.ts",
         "FOLDER_TYPE_FORM_ROOM",
         "FolderType",
         "FillingFormsRoom",
       ],
-      ["app/skills/generateSkill.ts", "INSTRUCTIONS_FOLDER_TYPE", "FolderType", "InstructionsRoom"],
-      ["app/storage/docspaceFilesApi.ts", "AI_PROJECT_ROOM_TYPE", "RoomType", "AiProjectRoom"],
+      ["app/skills/generateSkill.ts", "SKILL_SET_FOLDER_TYPE", "FolderType", "SkillSet"],
+      ["app/storage/docspaceFilesApi.ts", "AI_AGENT_ROOM_TYPE", "RoomType", "AiAgent"],
       ["app/storage/docspaceFilesApi.ts", "ROOM_TYPE_FORM_ROOM", "RoomType", "FillingFormsRoom"],
-      ["app/storage/roomSkills.ts", "INSTRUCTIONS_ROOM_TYPE", "RoomType", "InstructionsRoom"],
-      ["app/skills/generateSkill.ts", "INSTRUCTIONS_ROOM_TYPE", "RoomType", "InstructionsRoom"],
-      ["app/storage/roomSkills.ts", "KNOWLEDGE_ROOM_TYPE", "RoomType", "KnowledgeRoom"],
+      ["app/storage/roomSkills.ts", "SKILL_SET_ROOM_TYPE", "RoomType", "SkillSet"],
+      ["app/skills/generateSkill.ts", "SKILL_SET_ROOM_TYPE", "RoomType", "SkillSet"],
+      ["app/storage/roomSkills.ts", "KNOWLEDGE_BASE_ROOM_TYPE", "RoomType", "KnowledgeBase"],
     ])("%s: %s is %s.%s", (file, constant, enumName, member) => {
       const value = constantOf(file, constant);
       const cs = readEnum(ENUM_FILES[enumName] ?? "", enumName);

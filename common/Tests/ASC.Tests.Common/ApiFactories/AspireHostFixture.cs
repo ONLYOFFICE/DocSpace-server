@@ -603,7 +603,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c> and returns its id: the
-    /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI project.
+    /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI agent.
     /// Call it before anything asks whether the portal has a profile, since that answer is cached.
     /// </summary>
     public async Task<Guid> PlantAiProfileAsync(int tenantId, CancellationToken cancellationToken = default)

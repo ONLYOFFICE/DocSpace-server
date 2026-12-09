@@ -37,7 +37,7 @@ namespace ASC.Core.Common.Tests;
 /// How the audit trail and the entry history take the actions of the rooms of AI Chat: the AI agent, skill set and
 /// knowledge base actions are shown in the AI Chat location with their own action type, their created actions are
 /// saved at once, and the created, renamed and copied actions of a skill set and a knowledge base are in the history of
-/// the room. A Knowledge room cannot be created on the test stand, so its actions are pinned here only.
+/// the room. A knowledge base cannot be created on the test stand, so its actions are pinned here only.
 /// </summary>
 public class AiChatAuditTrailTests
 {
@@ -46,9 +46,9 @@ public class AiChatAuditTrailTests
         { ASC.MessagingSystem.Core.MessageAction.AgentCreated, ASC.AuditTrail.Types.ActionType.Create },
         { ASC.MessagingSystem.Core.MessageAction.AgentRenamed, ASC.AuditTrail.Types.ActionType.Update },
         { ASC.MessagingSystem.Core.MessageAction.AgentDeleted, ASC.AuditTrail.Types.ActionType.Delete },
-        { ASC.MessagingSystem.Core.MessageAction.RoomsLinkedToAiProject, ASC.AuditTrail.Types.ActionType.Update },
-        { ASC.MessagingSystem.Core.MessageAction.RoomsUnlinkedFromAiProject, ASC.AuditTrail.Types.ActionType.Update },
-        { ASC.MessagingSystem.Core.MessageAction.AiProjectProfileAssigned, ASC.AuditTrail.Types.ActionType.Update },
+        { ASC.MessagingSystem.Core.MessageAction.RoomsLinkedToAiAgent, ASC.AuditTrail.Types.ActionType.Update },
+        { ASC.MessagingSystem.Core.MessageAction.RoomsUnlinkedFromAiAgent, ASC.AuditTrail.Types.ActionType.Update },
+        { ASC.MessagingSystem.Core.MessageAction.AiAgentModelChanged, ASC.AuditTrail.Types.ActionType.Update },
         { ASC.MessagingSystem.Core.MessageAction.SkillSetCreated, ASC.AuditTrail.Types.ActionType.Create },
         { ASC.MessagingSystem.Core.MessageAction.SkillSetRenamed, ASC.AuditTrail.Types.ActionType.Update },
         { ASC.MessagingSystem.Core.MessageAction.SkillSetCopied, ASC.AuditTrail.Types.ActionType.Copy },

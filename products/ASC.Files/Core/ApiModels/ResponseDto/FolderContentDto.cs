@@ -114,16 +114,16 @@ public class FolderContentDtoHelper(
     AuthContext authContext,
     BreadCrumbsManager breadCrumbsManager,
     AiAccessibility accessibility,
-    AiHubRoomsInfoProvider aiHubRoomsInfoProvider,
+    AiChatRoomsInfoProvider aiChatRoomsInfoProvider,
     IDaoFactory daoFactory,
     FolderContentDtoHelperSettings settings)
 {
 
-    public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool aiHubRootProjects = false)
+    public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool aiChatRootAgents = false)
     {
         var types = filterType.HasValue ? new[] { filterType.Value } : null;
 
-        var folderContentWrapper = await ToFolderContentWrapperAsync(folderId, userIdOrGroupId ?? Guid.Empty, sharedBy ?? Guid.Empty,types, roomId, searchInContent ?? false, withSubFolders ?? false, excludeSubject ?? false, applyFilterOption ?? ApplyFilterOption.All, text, extension, searchArea ?? SearchArea.Active, formsItemDto, location, sortByFilter, sortOrder, startIndex, limit, folderType, metadataFilter, aiHubRootProjects);
+        var folderContentWrapper = await ToFolderContentWrapperAsync(folderId, userIdOrGroupId ?? Guid.Empty, sharedBy ?? Guid.Empty,types, roomId, searchInContent ?? false, withSubFolders ?? false, excludeSubject ?? false, applyFilterOption ?? ApplyFilterOption.All, text, extension, searchArea ?? SearchArea.Active, formsItemDto, location, sortByFilter, sortOrder, startIndex, limit, folderType, metadataFilter, aiChatRootAgents);
 
         return folderContentWrapper.NotFoundIfNull();
     }
@@ -151,12 +151,12 @@ public class FolderContentDtoHelper(
 
         List<FileShareRecord<string>> currentUsersRecords = null;
         if (folderItems.FolderInfo is { FolderType: FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.DefaultTemplates } ||
-            folderItems.FolderInfo is { FolderType: FolderType.AiHub } && folderItems.Entries.Count > 0)
+            folderItems.FolderInfo is { FolderType: FolderType.AiChat } && folderItems.Entries.Count > 0)
         {
             currentUsersRecords = await fileSecurity.GetUserRecordsAsync().ToListAsync();
         }
 
-        if (folderItems.FolderInfo is { FolderType: FolderType.AiAgents })
+        if (folderItems.FolderInfo is { FolderType: FolderType.LegacyAiAgents })
         {
             await SetAgentsChatSettingsAsync(folderItems);
         }
@@ -164,9 +164,9 @@ public class FolderContentDtoHelper(
         var aiStatus = await accessibility.GetStatusAsync();
 
         var pageFolders = folderItems.Entries.Append(folderItems.FolderInfo);
-        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(pageFolders);
-        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(pageFolders);
-        var vectorizationStatuses = await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
+        var linkedAgentsCounts = await aiChatRoomsInfoProvider.GetLinkedAgentsCountsAsync(pageFolders);
+        var aiSummaries = await aiChatRoomsInfoProvider.GetSummariesAsync(pageFolders);
+        var vectorizationStatuses = await aiChatRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
 
         await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
 
@@ -232,7 +232,7 @@ public class FolderContentDtoHelper(
         result.New = isEnableBadges.Result ? folderItems.New : 0;
         result.Current = (FolderDto<T>)currentTask.Result;
 
-        if (folderItems.ParentRoom is { FolderType: FolderType.AiRoom })
+        if (folderItems.ParentRoom is { FolderType: FolderType.LegacyAiRoom })
         {
             result.Current.RootRoomType = DocSpaceHelper.MapToRoomType(folderItems.ParentRoom.FolderType);
         }
@@ -294,7 +294,7 @@ public class FolderContentDtoHelper(
         {
             return folderEntry switch
             {
-                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries, vectorizationStatuses),
+                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedAgentsCounts, aiSummaries, vectorizationStatuses),
                 Folder<string> fol2 => await folderWrapperHelper.GetAsync(fol2, currentUsersRecords, entriesOrder, contextFolder),
                 _ => null,
             };
@@ -303,7 +303,7 @@ public class FolderContentDtoHelper(
 
     private async Task SetAgentsChatSettingsAsync<T>(DataWrapper<T> folderItems)
     {
-        var agentFolders = folderItems.Entries.OfType<Folder<int>>().Where(f => f.IsAgent).ToList();
+        var agentFolders = folderItems.Entries.OfType<Folder<int>>().Where(f => f.IsLegacyAgent).ToList();
 
         var ids = agentFolders.Where(f => f.ChatSettings == null).Select(f => f.Id).Distinct().ToList();
         if (ids.Count == 0)
@@ -342,7 +342,7 @@ public class FolderContentDtoHelper(
         int count,
         List<FolderType> folderType = null,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiChatRootAgents = false)
     {
         OrderBy orderBy = null;
         if (SortedByTypeExtensions.TryParse(sortByFilter, true, out var sortBy))
@@ -371,11 +371,11 @@ public class FolderContentDtoHelper(
             location: location,
             folderType: folderType,
             metadataFilter: metadataFilter,
-            aiHubRootProjects: aiHubRootProjects);
+            aiChatRootAgents: aiChatRootAgents);
 
-        var aiHubRoot = aiHubRootProjects && items.FolderInfo is { FolderType: FolderType.AiHub };
+        var aiChatRoot = aiChatRootAgents && items.FolderInfo is { FolderType: FolderType.AiChat };
 
-        return await GetAsync(folderId, items, aiHubRoot ? 0 : startIndex, text, metadataFilter?.IncludeHiddenTemplates ?? false);
+        return await GetAsync(folderId, items, aiChatRoot ? 0 : startIndex, text, metadataFilter?.IncludeHiddenTemplates ?? false);
     }
 
 }

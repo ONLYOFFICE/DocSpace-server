@@ -628,20 +628,20 @@ Massima compatibilità con docx, xlsx, pptx.</value>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Cerca nei metadati del file</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Un progetto IA può collegare al massimo {0} stanze di istruzioni</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Un agente IA può collegare al massimo {0} set di competenze</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Un progetto IA può collegare al massimo {0} stanze di conoscenza</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Un agente IA può collegare al massimo {0} basi di conoscenza</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Queste stanze non possono essere collegate al progetto IA: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Queste stanze non possono essere collegate all'agente IA: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>In una stanza di istruzioni è possibile aggiungere solo file Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>In un set di competenze è possibile aggiungere solo file Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Una stanza di istruzioni può contenere al massimo {0} skill</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Un set di competenze può contenere al massimo {0} skill</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>La descrizione della skill deve contenere da 1 a 1024 caratteri e non deve contenere tag XML</value>

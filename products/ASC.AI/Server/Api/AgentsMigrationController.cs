@@ -44,7 +44,7 @@ public class AgentsMigrationController(
     SecurityContext securityContext) : ControllerBase
 {
     /// <remarks>
-    /// Converts the AI agents of the portal of the caller into AI projects before it answers, and returns how many
+    /// Converts the AI agents of the portal of the caller into AI agents before it answers, and returns how many
     /// were converted and how many failed. An internal entry point of the integration tests: no user interface calls
     /// it. Requires the portal owner or a DocSpace admin. Other callers get 403. It works while the AI switch is off.
     /// A repeated call converts nothing again. It answers 409 while another node holds the lock of the legacy AI

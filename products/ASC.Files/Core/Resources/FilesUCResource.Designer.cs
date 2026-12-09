@@ -70,11 +70,11 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI rooms.
+        ///   Looks up a localized string similar to AI Chat.
         /// </summary>
-        public static string AiHub {
+        public static string AiChat {
             get {
-                return ResourceManager.GetString("AiHub", resourceCulture);
+                return ResourceManager.GetString("AiChat", resourceCulture);
             }
         }
         

@@ -45,7 +45,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | File moved to trash: record gone, shared account 403 | `FileSecurityInfoLifecycleTests.cs:112-151` | TEST-CONFIRMED [run: PASS] |
 | Batch skips unknown ids, empty request → empty list, unreadable entry → 403 for User and Guest | `GetSecurityInfoTests.cs:351-357, 391-407`; `GetSecurityInfoPermissionsTests.cs:125-173` (bug 82675); yaml `getSecurityInfo` | TEST-CONFIRMED [run: PASS] |
 | **Access priority when several rights apply** | | |
-| Order user → group (incl. admin group, Everyone) → current link → remembered links; closer level first | `FileSecurity.cs::GetUserOrderedSubjectsAsync` (`SubjectOrderType`), `FileSecurity.cs::GetCurrentShareAsync` (subject order, then `Level`; since v4.1.0 the virtual AI-project record of an AI-hub room sorts after every stored record, which touches no entry outside the AI rooms) | CODE-ONLY |
+| Order user → group (incl. admin group, Everyone) → current link → remembered links; closer level first | `FileSecurity.cs::GetUserOrderedSubjectsAsync` (`SubjectOrderType`), `FileSecurity.cs::GetCurrentShareAsync` (subject order, then `Level`; since v4.1.0 the virtual AI agent record of an AI Chat room sorts after every stored record, which touches no entry outside the AI Chat rooms) | CODE-ONLY |
 | Personal Editing beats a Read link | `04_Security/FileShareTests.cs:656-697` | TEST-CONFIRMED [run: PASS] |
 | Group Comment applies; personal Read then beats group Comment and an Editing link | `04_Security/FileShareTests.cs:700-786` | TEST-CONFIRMED [run: PASS] |
 | Anonymous visitor gets the link's rights | `04_Security/FileShareTests.cs:773-786`; `ShareInheritanceTests.cs:193-218` | TEST-CONFIRMED [run: PASS] |
@@ -178,9 +178,9 @@ Spec: 14 requirements, 72 scenarios.
 - **The `entryKind` discriminator** every listing entry carries since v4.1.0 (`7d641bf729`) and the
   `hasMetadataFields` flag (`857b062058`): shape of the listing, specified in `file-operations` and `metadata`;
   here they only changed how the favorites and Shared with me tests read an entry's id.
-- **The AI rooms** (`AiHub` root, `InstructionsRoom`, `KnowledgeRoom`, `AiProjectRoom`): the v4.1.0 changes to
+- **The AI Chat rooms** (`AiChat` root, `SkillSet`, `KnowledgeBase`, `AiAgent`): the v4.1.0 changes to
   `FileSecurity`, `SecurityDao`, `FileSharing` and `InvitationService` add their role tables, the virtual
-  `AiProject` share record a project member reads linked rooms through, and the refusal of guests in a project.
+  `AiAgent` share record an agent member reads linked rooms through, and the refusal of guests in an agent.
   None of it touches a share from My documents; `ai-agents` and `room-types` own it.
 
 ## Revision after v4.1.0 (`d58816bece..3533ad8a89`)
@@ -192,7 +192,7 @@ remove-security tests moved from raw HTTP to the generated client (`632c2fc262`,
 change of assertion; two new bug tests on primary links (84872 on `createFilePrimaryExternalLink` after a
 revoke, 84873 on a custom room's primary link revoked the way the client does it) belong to `shared-links`.
 Product-side, `changeDefaultAccessRights` and the external-sharing switches are untouched; the only
-sharing-code change outside the AI rooms is the `RaisesWebhook` declarations on `changeFileOwner`.
+sharing-code change outside the AI Chat rooms is the `RaisesWebhook` declarations on `changeFileOwner`.
 
 ## Revision 2026-11-06 (`1f1b052f7d..0ebdbb7c84`)
 

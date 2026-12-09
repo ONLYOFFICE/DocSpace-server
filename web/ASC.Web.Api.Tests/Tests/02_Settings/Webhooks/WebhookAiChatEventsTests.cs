@@ -35,9 +35,9 @@
 namespace ASC.Web.Api.Tests.Tests._02_Settings.Webhooks;
 
 /// <summary>
-/// The webhooks of the AI Chat rooms: an AI project raises the agent.* events, an Instructions room the skillSet.*
-/// events, and neither raises a room.* event. A duplicate of an Instructions room raises skillSet.copied, and linking or
-/// unlinking the sources of a project and choosing its model raise agent.updated for the project. The pinned SDK enum
+/// The webhooks of the AI Chat rooms: an AI agent raises the agent.* events, a skill set the skillSet.*
+/// events, and neither raises a room.* event. A duplicate of a skill set raises skillSet.copied, and linking or
+/// unlinking the sources of an agent and choosing its model raise agent.updated for the agent. The pinned SDK enum
 /// has none of these bits, so a catch-all subscription stands in for them.
 /// </summary>
 [Trait("Category", "Settings")]
@@ -46,72 +46,72 @@ public class WebhookAiChatEventsTests(
     : WebhookDeliveryTestBase(fixture)
 {
     [Fact]
-    public async Task AiProjectCreated_IsAgentCreated()
+    public async Task AiAgentCreated_IsAgentCreated()
     {
         // Arrange
         await PlantAiProfileAsync();
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
-        var title = $"project-{Guid.NewGuid():N}";
+        var title = $"agent-{Guid.NewGuid():N}";
 
         // Act
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom, title);
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent, title);
 
         // Assert
         var payload = await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "agent.created", p => p.Title == title);
 
-        payload.Should().NotBeNull("an AI project is an AI agent");
-        payload!.Model.Id.GetInt().Should().Be(projectId);
-        payload.Model.RoomType.Should().Be((int)RoomType.AiProjectRoom);
+        payload.Should().NotBeNull("an AI agent is an AI agent");
+        payload!.Model.Id.GetInt().Should().Be(agentId);
+        payload.Model.RoomType.Should().Be((int)RoomType.AiAgent);
 
         await ShouldNotRaiseAsync(subscription.Id, "room.created", title);
     }
 
     [Fact]
-    public async Task AiProjectDeleted_IsAgentDeleted()
+    public async Task AiAgentDeleted_IsAgentDeleted()
     {
         // Arrange
         await PlantAiProfileAsync();
-        var title = $"project-{Guid.NewGuid():N}";
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom, title);
+        var title = $"agent-{Guid.NewGuid():N}";
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent, title);
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
         await _filesClient.Authenticate(Owner);
-        await _roomsApi.DeleteRoomAsync(projectId, new DeleteRoomRequest(false), TestContext.Current.CancellationToken);
+        await _roomsApi.DeleteRoomAsync(agentId, new DeleteRoomRequest(false), TestContext.Current.CancellationToken);
 
         // Assert
-        (await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "agent.deleted", p => p.Id.GetInt() == projectId))
-            .Should().NotBeNull("an AI project is an AI agent");
+        (await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "agent.deleted", p => p.Id.GetInt() == agentId))
+            .Should().NotBeNull("an AI agent is an AI agent");
 
         await ShouldNotRaiseAsync(subscription.Id, "room.deleted", title);
     }
 
     [Fact]
-    public async Task InstructionsRoomCreated_IsSkillSetCreated()
+    public async Task SkillSetCreated_IsSkillSetCreated()
     {
         // Arrange
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
         var title = $"skills-{Guid.NewGuid():N}";
 
         // Act
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, title);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, title);
 
         // Assert
         var payload = await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "skillSet.created", p => p.Title == title);
 
-        payload.Should().NotBeNull("an Instructions room is a skill set");
+        payload.Should().NotBeNull("a skill set is a skill set");
         payload!.Model.Id.GetInt().Should().Be(roomId);
-        payload.Model.RoomType.Should().Be((int)RoomType.InstructionsRoom);
+        payload.Model.RoomType.Should().Be((int)RoomType.SkillSet);
         payload.Json.GetProperty("roomType").ValueKind.Should().Be(JsonValueKind.Number);
 
         await ShouldNotRaiseAsync(subscription.Id, "room.created", title);
     }
 
     [Fact]
-    public async Task InstructionsRoomRenamed_IsSkillSetUpdated()
+    public async Task SkillSetRenamed_IsSkillSetUpdated()
     {
         // Arrange
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, $"skills-{Guid.NewGuid():N}");
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, $"skills-{Guid.NewGuid():N}");
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
         var title = $"renamed-{Guid.NewGuid():N}";
 
@@ -121,17 +121,17 @@ public class WebhookAiChatEventsTests(
 
         // Assert
         (await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "skillSet.updated", p => p.Title == title))
-            .Should().NotBeNull("an Instructions room is a skill set");
+            .Should().NotBeNull("a skill set is a skill set");
 
         await ShouldNotRaiseAsync(subscription.Id, "room.updated", title);
     }
 
     [Fact]
-    public async Task InstructionsRoomDeleted_IsSkillSetDeleted()
+    public async Task SkillSetDeleted_IsSkillSetDeleted()
     {
         // Arrange
         var title = $"skills-{Guid.NewGuid():N}";
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, title);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, title);
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
@@ -140,17 +140,17 @@ public class WebhookAiChatEventsTests(
 
         // Assert
         (await WaitForEventPayloadAsync<RoomPayload>(subscription.Id, "skillSet.deleted", p => p.Id.GetInt() == roomId))
-            .Should().NotBeNull("an Instructions room is a skill set");
+            .Should().NotBeNull("a skill set is a skill set");
 
         await ShouldNotRaiseAsync(subscription.Id, "room.deleted", title);
     }
 
     [Fact]
-    public async Task InstructionsRoomDuplicated_IsSkillSetCopied()
+    public async Task SkillSetDuplicated_IsSkillSetCopied()
     {
         // Arrange
         var title = $"skills-{Guid.NewGuid():N}";
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, title);
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, title);
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
@@ -163,81 +163,81 @@ public class WebhookAiChatEventsTests(
             subscription.Id, "skillSet.copied", p => p.Id.GetInt() != roomId && p.Title.StartsWith(title, StringComparison.Ordinal));
 
         copy.Should().NotBeNull("the copy of a skill set raises skillSet.copied");
-        copy!.Model.RoomType.Should().Be((int)RoomType.InstructionsRoom);
+        copy!.Model.RoomType.Should().Be((int)RoomType.SkillSet);
 
         await ShouldNotRaiseAsync(subscription.Id, "skillSet.created", title);
         await ShouldNotRaiseAsync(subscription.Id, "room.copied", title);
     }
 
     [Fact]
-    public async Task LinkingSources_RaisesAgentUpdatedForTheProject_OnlyWhenARoomIsLinked()
+    public async Task LinkingSources_RaisesAgentUpdatedForTheAgent_OnlyWhenARoomIsLinked()
     {
         // Arrange
         await PlantAiProfileAsync();
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom, $"project-{Guid.NewGuid():N}");
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, $"skills-{Guid.NewGuid():N}");
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent, $"agent-{Guid.NewGuid():N}");
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, $"skills-{Guid.NewGuid():N}");
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
         await _filesClient.Authenticate(Owner);
-        await _roomsAiApi.LinkProjectSourcesAsync(projectId, new LinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
-        var linked = await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1);
+        await _roomsAiApi.LinkAgentSourcesAsync(agentId, new LinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        var linked = await WaitForEventCountAsync(subscription.Id, "agent.updated", agentId, 1);
 
-        await _roomsAiApi.LinkProjectSourcesAsync(projectId, new LinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        await _roomsAiApi.LinkAgentSourcesAsync(agentId, new LinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
         await RaiseControlEventAsync(subscription.Id);
 
         // Assert
         linked.Should().Be(1, "linking a room changes the agent");
-        (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "linking a room that is already linked changes nothing");
+        (await CountEventsAsync(subscription.Id, "agent.updated", agentId)).Should().Be(1, "linking a room that is already linked changes nothing");
         (await CountEventsAsync(subscription.Id, "skillSet.updated", roomId)).Should().Be(0, "the linked room does not raise its own event");
     }
 
     [Fact]
-    public async Task UnlinkingSources_RaisesAgentUpdatedForTheProject_OnlyWhenARoomIsUnlinked()
+    public async Task UnlinkingSources_RaisesAgentUpdatedForTheAgent_OnlyWhenARoomIsUnlinked()
     {
         // Arrange
         await PlantAiProfileAsync();
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom, $"project-{Guid.NewGuid():N}");
-        var roomId = await CreateHubRoomAsync(RoomType.InstructionsRoom, $"skills-{Guid.NewGuid():N}");
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent, $"agent-{Guid.NewGuid():N}");
+        var roomId = await CreateHubRoomAsync(RoomType.SkillSet, $"skills-{Guid.NewGuid():N}");
 
         await _filesClient.Authenticate(Owner);
-        await _roomsAiApi.LinkProjectSourcesAsync(projectId, new LinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        await _roomsAiApi.LinkAgentSourcesAsync(agentId, new LinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
 
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
         await _filesClient.Authenticate(Owner);
-        await _roomsAiApi.UnlinkProjectSourcesAsync(projectId, new UnlinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
-        var unlinked = await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1);
+        await _roomsAiApi.UnlinkAgentSourcesAsync(agentId, new UnlinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        var unlinked = await WaitForEventCountAsync(subscription.Id, "agent.updated", agentId, 1);
 
-        await _roomsAiApi.UnlinkProjectSourcesAsync(projectId, new UnlinkAiProjectSourcesRequest([roomId]), TestContext.Current.CancellationToken);
+        await _roomsAiApi.UnlinkAgentSourcesAsync(agentId, new UnlinkAiAgentSourcesRequest([roomId]), TestContext.Current.CancellationToken);
         await RaiseControlEventAsync(subscription.Id);
 
         // Assert
         unlinked.Should().Be(1, "unlinking a room changes the agent");
-        (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "unlinking a room that is not linked changes nothing");
+        (await CountEventsAsync(subscription.Id, "agent.updated", agentId)).Should().Be(1, "unlinking a room that is not linked changes nothing");
         (await CountEventsAsync(subscription.Id, "skillSet.updated", roomId)).Should().Be(0, "the unlinked room does not raise its own event");
     }
 
     [Fact]
-    public async Task SetModel_RaisesAgentUpdatedForTheProject_OnlyWhenTheModelChanges()
+    public async Task SetModel_RaisesAgentUpdatedForTheAgent_OnlyWhenTheModelChanges()
     {
         // Arrange
         var profileId = await PlantAiProfileAsync();
-        var projectId = await CreateHubRoomAsync(RoomType.AiProjectRoom, $"project-{Guid.NewGuid():N}");
+        var agentId = await CreateHubRoomAsync(RoomType.AiAgent, $"agent-{Guid.NewGuid():N}");
         var subscription = await CreateSubscriptionAsync(CreateReceiver());
 
         // Act
         await _filesClient.Authenticate(Owner);
-        await _roomsAiApi.SetProjectModelAsync(projectId, new UpdateAiProjectModelRequest(profileId), TestContext.Current.CancellationToken);
-        var changed = await WaitForEventCountAsync(subscription.Id, "agent.updated", projectId, 1);
+        await _roomsAiApi.SetAgentModelAsync(agentId, new UpdateAiAgentModelRequest(profileId), TestContext.Current.CancellationToken);
+        var changed = await WaitForEventCountAsync(subscription.Id, "agent.updated", agentId, 1);
 
-        await _roomsAiApi.SetProjectModelAsync(projectId, new UpdateAiProjectModelRequest(profileId), TestContext.Current.CancellationToken);
+        await _roomsAiApi.SetAgentModelAsync(agentId, new UpdateAiAgentModelRequest(profileId), TestContext.Current.CancellationToken);
         await RaiseControlEventAsync(subscription.Id);
 
         // Assert
         changed.Should().Be(1, "the model of the agent changed");
-        (await CountEventsAsync(subscription.Id, "agent.updated", projectId)).Should().Be(1, "choosing the model already selected changes nothing");
+        (await CountEventsAsync(subscription.Id, "agent.updated", agentId)).Should().Be(1, "choosing the model already selected changes nothing");
     }
 
     private async Task<int> CreateHubRoomAsync(RoomType roomType, string title)

@@ -61,7 +61,8 @@ public class ChatContextFolderDto
     public required int Id { get; init; }
     public required string Title { get; init; }
     public required int FolderType { get; init; }
-    public required bool IsAgent { get; init; }
+    [JsonPropertyName("isAgent")]
+    public required bool IsLegacyAgent { get; init; }
     public string? Prompt { get; init; }
     public bool? CanCreate { get; init; }
 }

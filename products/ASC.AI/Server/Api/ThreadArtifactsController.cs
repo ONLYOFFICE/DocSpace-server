@@ -39,7 +39,7 @@ namespace ASC.AI.Api;
 [ApiExplorerSettings(IgnoreApi = true)]
 public class ThreadArtifactsController(
     ThreadStorageService threadStorageService,
-    AiProjectThreadsService projectThreadsService,
+    AiAgentThreadsService agentThreadsService,
     FileDtoHelper fileDtoHelper) : ControllerBase
 {
     private const long MaxArtifactSize = 100 * 1024 * 1024;
@@ -54,7 +54,7 @@ public class ThreadArtifactsController(
 
         var title = string.IsNullOrWhiteSpace(inDto.Title) ? inDto.File.FileName : inDto.Title;
         var thread = await threadStorageService.ReadByIdAsync(inDto.Id);
-        var file = await projectThreadsService.SaveArtifactAsync(thread, title, inDto.File.Length, content);
+        var file = await agentThreadsService.SaveArtifactAsync(thread, title, inDto.File.Length, content);
 
         return await fileDtoHelper.GetAsync(file);
     }

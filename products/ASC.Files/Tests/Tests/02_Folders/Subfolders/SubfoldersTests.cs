@@ -270,7 +270,7 @@ public class SubfoldersTests(
         RoomType.EditingRoom => await CreateCollaborationRoom(title),
         RoomType.PublicRoom => await CreatePublicRoom(title),
         RoomType.VirtualDataRoom => await CreateVirtualRoom(title),
-        RoomType.AiRoom => await CreateAiRoom(title),
+        RoomType.LegacyAiRoom => await CreateAiRoom(title),
         _ => throw new ArgumentOutOfRangeException(nameof(roomType), roomType, "Unsupported room type for this test")
     };
 }

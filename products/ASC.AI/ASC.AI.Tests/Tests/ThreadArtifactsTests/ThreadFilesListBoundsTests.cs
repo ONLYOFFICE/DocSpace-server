@@ -46,10 +46,10 @@ public class ThreadFilesListBoundsTests(AspireAppFixture fixture) : ThreadFilesT
     [InlineData(false, null, -1)]
     public async Task List_WithAValueOutsideTheBounds_Returns400(bool artifacts, int? count, int? startIndex)
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
-        var status = await ListStatusAsync(artifacts, projectId, thread.Id, count, startIndex);
+        var status = await ListStatusAsync(artifacts, agentId, thread.Id, count, startIndex);
 
         status.Should().Be(400);
     }
@@ -59,20 +59,20 @@ public class ThreadFilesListBoundsTests(AspireAppFixture fixture) : ThreadFilesT
     [InlineData(false)]
     public async Task List_WithTheLargestCountAndTheFirstIndex_Returns200(bool artifacts)
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
-        var status = await ListStatusAsync(artifacts, projectId, thread.Id, 100, 0);
+        var status = await ListStatusAsync(artifacts, agentId, thread.Id, 100, 0);
 
         status.Should().Be(200);
     }
 
-    private Task<int> ListStatusAsync(bool artifacts, int projectId, Guid threadId, int? count, int? startIndex)
+    private Task<int> ListStatusAsync(bool artifacts, int agentId, Guid threadId, int? count, int? startIndex)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
         return artifacts
-            ? StatusOfAsync(() => RoomsAiApi.GetThreadArtifactsAsync(projectId, threadId, count, startIndex, cancellationToken: cancellationToken))
-            : StatusOfAsync(() => RoomsAiApi.GetThreadAttachmentsAsync(projectId, threadId, count, startIndex, cancellationToken: cancellationToken));
+            ? StatusOfAsync(() => RoomsAiApi.GetThreadArtifactsAsync(agentId, threadId, count, startIndex, cancellationToken: cancellationToken))
+            : StatusOfAsync(() => RoomsAiApi.GetThreadAttachmentsAsync(agentId, threadId, count, startIndex, cancellationToken: cancellationToken));
     }
 }

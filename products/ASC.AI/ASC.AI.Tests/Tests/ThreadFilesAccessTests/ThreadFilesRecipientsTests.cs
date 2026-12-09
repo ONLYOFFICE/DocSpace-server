@@ -43,44 +43,44 @@ public class ThreadFilesRecipientsTests(AspireAppFixture fixture) : ThreadFilesT
 
     public enum Watcher
     {
-        ProjectOwner,
+        AgentOwner,
         PortalAdmin,
         Member
     }
 
     [Fact]
-    public async Task UploadToProject_ReachesTheAuthor()
+    public async Task UploadToAgent_ReachesTheAuthor()
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
-        await using var authorSocket = await WatchAsync(author, projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
+        await using var authorSocket = await WatchAsync(author, agentId);
 
         await FilesHttpClient.Authenticate(author);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
 
         await authorSocket.WaitForAsync(ModifyFolder, CreatedFile(file.Id), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     [Theory]
-    [InlineData(Watcher.ProjectOwner)]
+    [InlineData(Watcher.AgentOwner)]
     [InlineData(Watcher.PortalAdmin)]
     [InlineData(Watcher.Member)]
-    public async Task UploadToProject_DoesNotReachAnotherUser(Watcher watcher)
+    public async Task UploadToAgent_DoesNotReachAnotherUser(Watcher watcher)
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
         var other = watcher switch
         {
-            Watcher.ProjectOwner => Owner,
+            Watcher.AgentOwner => Owner,
             Watcher.PortalAdmin => await InviteContact(EmployeeType.DocSpaceAdmin, TestContext.Current.CancellationToken),
-            Watcher.Member => await InviteMemberAsync(projectId),
+            Watcher.Member => await InviteMemberAsync(agentId),
             _ => throw new ArgumentOutOfRangeException(nameof(watcher))
         };
-        await using var authorSocket = await WatchAsync(author, projectId);
-        await using var otherSocket = await WatchAsync(other, projectId);
+        await using var authorSocket = await WatchAsync(author, agentId);
+        await using var otherSocket = await WatchAsync(other, agentId);
 
         await FilesHttpClient.Authenticate(author);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
 
         await authorSocket.WaitForAsync(ModifyFolder, CreatedFile(file.Id), cancellationToken: TestContext.Current.CancellationToken);
         (await otherSocket.ArrivesWithinAsync(ModifyFolder, CreatedFile(file.Id), _noDeliveryWindow, TestContext.Current.CancellationToken))
@@ -88,14 +88,14 @@ public class ThreadFilesRecipientsTests(AspireAppFixture fixture) : ThreadFilesT
     }
 
     [Fact]
-    public async Task SharedUsers_ProjectFile_ListsNoAdminsOrOwner()
+    public async Task SharedUsers_AgentFile_ListsNoAdminsOrOwner()
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
         await InviteContact(EmployeeType.DocSpaceAdmin, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(author);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
 
         var users = (await SharingApi.GetSharedUsersAsync(file.Id, TestContext.Current.CancellationToken)).Response;
 
@@ -103,10 +103,10 @@ public class ThreadFilesRecipientsTests(AspireAppFixture fixture) : ThreadFilesT
     }
 
     [Fact]
-    public async Task UploadToProject_IsNotMarkedNewForTheProjectOwner()
+    public async Task UploadToAgent_IsNotMarkedNewForTheAgentOwner()
     {
-        var projectId = await CreateProjectAsync();
-        var author = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var author = await InviteMemberAsync(agentId);
         var room = (await RoomsApi.CreateRoomAsync(
             new CreateRoomRequestDto($"room-{Guid.NewGuid():N}", roomType: RoomType.CustomRoom),
             TestContext.Current.CancellationToken)).Response;
@@ -116,15 +116,15 @@ public class ThreadFilesRecipientsTests(AspireAppFixture fixture) : ThreadFilesT
             TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(author);
-        await UploadAsync(projectId, "notes.txt");
+        await UploadAsync(agentId, "notes.txt");
         var announced = await UploadAsync(room.Id, "announced.txt");
         await FilesHttpClient.Authenticate(Owner);
 
         var roomNews = await NewTitlesAsync(room.Id, titles => titles.Contains(announced.Title));
-        var projectNews = await NewTitlesAsync(projectId, _ => true);
+        var agentNews = await NewTitlesAsync(agentId, _ => true);
 
         roomNews.Should().Contain(announced.Title);
-        projectNews.Should().BeEmpty();
+        agentNews.Should().BeEmpty();
     }
 
     private async Task<List<string>> NewTitlesAsync(int roomId, Func<List<string>, bool> until)

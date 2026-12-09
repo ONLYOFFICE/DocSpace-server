@@ -1350,13 +1350,13 @@
   <data name="AppDisabled" xml:space="preserve">
     <value>Đã tắt ứng dụng: {0}</value>
   </data>
-  <data name="RoomsLinkedToAiProject" xml:space="preserve">
+  <data name="RoomsLinkedToAiAgent" xml:space="preserve">
     <value>Đã liên kết bộ kỹ năng và cơ sở kiến thức với tác nhân AI {0}: [{1}]</value>
   </data>
-  <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
+  <data name="RoomsUnlinkedFromAiAgent" xml:space="preserve">
     <value>Đã hủy liên kết bộ kỹ năng và cơ sở kiến thức khỏi tác nhân AI {0}: [{1}]</value>
   </data>
-  <data name="AiProjectProfileAssigned" xml:space="preserve">
+  <data name="AiAgentModelChanged" xml:space="preserve">
     <value>Đã thay đổi mô hình AI của tác nhân AI {0} thành {1}</value>
   </data>
   <data name="KnowledgeBaseCopied" xml:space="preserve">

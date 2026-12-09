@@ -146,7 +146,7 @@ public class FileMarker(
         else
         {
             var additionalSubjects = Array.Empty<Guid>();
-            if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
+            if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms)
             {
                 var room = parentFolders.Find(f => f.IsRoom);
                 if (room.CreateBy != obj.CurrentAccountId && DocSpaceHelper.AnnouncesEntriesToMembers(room.FolderType))
@@ -195,7 +195,7 @@ public class FileMarker(
                     .Where(async (u, _) => !await userManager.IsGuestAsync(u))
                     .ToListAsync();
 
-                if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub)
+                if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat)
                 {
                     var parents = new List<Folder<T>>();
 
@@ -365,9 +365,9 @@ public class FileMarker(
 
                         break;
                     }
-                case FolderType.AiAgents:
+                case FolderType.LegacyAiAgents:
                     {
-                        var aiAgentFolderId = await globalFolder.GetFolderAiAgentsAsync(daoFactory);
+                        var aiAgentFolderId = await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory);
                         var rootId = aiAgentFolderId.ToString();
 
                         foreach (var id in userIDs)
@@ -384,10 +384,10 @@ public class FileMarker(
 
                         break;
                     }
-                case FolderType.AiHub:
+                case FolderType.AiChat:
                     {
-                        var aiHubFolderId = await globalFolder.GetFolderAiHubAsync(daoFactory);
-                        var rootId = aiHubFolderId.ToString();
+                        var aiChatFolderId = await globalFolder.GetFolderAiChatAsync(daoFactory);
+                        var rootId = aiChatFolderId.ToString();
 
                         foreach (var id in userIDs)
                         {
@@ -655,11 +655,11 @@ public class FileMarker(
                 case FolderType.VirtualRooms:
                     cacheFolderId = rootFolderId = await globalFolder.GetFolderVirtualRoomsAsync(daoFactory);
                     break;
-                case FolderType.AiAgents:
-                    cacheFolderId = rootFolderId = await globalFolder.GetFolderAiAgentsAsync(daoFactory);
+                case FolderType.LegacyAiAgents:
+                    cacheFolderId = rootFolderId = await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory);
                     break;
-                case FolderType.AiHub:
-                    cacheFolderId = rootFolderId = await globalFolder.GetFolderAiHubAsync(daoFactory);
+                case FolderType.AiChat:
+                    cacheFolderId = rootFolderId = await globalFolder.GetFolderAiChatAsync(daoFactory);
                     break;
                 case FolderType.BUNCH:
                     cacheFolderId = rootFolderId = await globalFolder.GetFolderProjectsAsync(daoFactory);
@@ -934,7 +934,7 @@ public class FileMarker(
             Equals(folder.Id, await globalFolder.GetFolderCommonAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderShareAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)) ||
-            Equals(folder.Id, await globalFolder.GetFolderAiAgentsAsync(daoFactory)) ||
+            Equals(folder.Id, await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderFormsAsync(daoFactory)) ||
             Equals(folder.Id, await globalFolder.GetFolderPrivateRoomsAsync(daoFactory)))
         {
@@ -1141,7 +1141,7 @@ public class FileMarker(
             }
         }
 
-        if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
+        if (parent.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms)
         {
             var disabledRooms = await roomsNotificationSettingsHelper.GetDisabledRoomsForCurrentUserAsync();
             totalTags = totalTags.Where(e => !disabledRooms.Contains(e.EntryId.ToString())).ToList();
@@ -1208,8 +1208,8 @@ public class FileMarker(
 
         if (parent.FolderType != FolderType.VirtualRooms &&
             parent.RootFolderType == FolderType.VirtualRooms &&
-            parent.FolderType != FolderType.AiAgents &&
-            parent.RootFolderType != FolderType.AiAgents &&
+            parent.FolderType != FolderType.LegacyAiAgents &&
+            parent.RootFolderType != FolderType.LegacyAiAgents &&
             parent.ProviderEntry)
         {
             countSubNew = parentFolderTag.Count;
@@ -1217,7 +1217,7 @@ public class FileMarker(
 
         if (parent.FolderType is not (FolderType.Forms or FolderType.PrivateRooms) && parentFolderTag.Count != countSubNew)
         {
-            if (parent.FolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub)
+            if (parent.FolderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat)
             {
                 // The stored count may still hold the rooms of Forms and private rooms, which this section does not show.
                 ((IFolder)parent).NewForMe = countSubNew;
@@ -1269,13 +1269,13 @@ public class FileMarker(
                     {
                         rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory));
                     }
-                    else if (rootFolder.RootFolderType == FolderType.AiAgents)
+                    else if (rootFolder.RootFolderType == FolderType.LegacyAiAgents)
                     {
-                        rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderAiAgentsAsync(daoFactory));
+                        rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory));
                     }
-                    else if (rootFolder.RootFolderType == FolderType.AiHub)
+                    else if (rootFolder.RootFolderType == FolderType.AiChat)
                     {
-                        rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderAiHubAsync(daoFactory));
+                        rootFolderId = IdConverter.Convert<T>(await globalFolder.GetFolderAiChatAsync(daoFactory));
                     }
 
                     if (!Equals(rootFolderId, default(T)))

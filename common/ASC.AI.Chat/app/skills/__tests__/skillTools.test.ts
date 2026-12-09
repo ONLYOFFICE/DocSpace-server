@@ -44,7 +44,7 @@ import {
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
-import { markAiProjectRound } from "../../requestContext.js";
+import { markAiAgentRound } from "../../requestContext.js";
 import { MAX_DESCRIPTION_LENGTH } from "../generateSkill.js";
 import { MAX_INSTRUCTIONS_CHARS, skillTools } from "../skillTools.js";
 
@@ -56,14 +56,14 @@ const upstream = useUpstream();
 const FOLDER = "*/api/2.0/files/folder/30";
 // POST api/2.0/files/{folderId}/insert (UploadController.InsertFile).
 const INSERT = "*/api/2.0/files/:folderId/insert";
-// GET api/2.0/files/rooms/skills (AiHubController.GetRoomsSkills): the skills the room holds.
+// GET api/2.0/files/rooms/skills (AiChatController.GetRoomsSkills): the skills the room holds.
 const CATALOG = "*/api/2.0/files/rooms/skills";
 
 /** The catalog's answer for the round's room with the given skills. */
 const catalogOf = (skills: unknown[] = []) =>
   HttpResponse.json({ response: { rooms: [{ id: 30, title: "Set", skills }] } });
 
-/** An Instructions room: `FolderType.InstructionsRoom` and `RoomType.InstructionsRoom`. */
+/** A skill set: `FolderType.SkillSet` and `RoomType.SkillSet`. */
 const skillSet = (overrides: Record<string, unknown> = {}) =>
   folderDto({ type: 38, roomType: 10, ...overrides });
 
@@ -123,7 +123,7 @@ afterEach(() => {
 });
 
 describe("who is offered create_skill", () => {
-  it("offers it in an Instructions room the caller may create files in", async () => {
+  it("offers it in a skill set the caller may create files in", async () => {
     const groups = await offered();
 
     expect(Object.keys(groups)).toEqual(["skill-create"]);
@@ -153,7 +153,7 @@ describe("who is offered create_skill", () => {
     ["a knowledge base", () => HttpResponse.json(folderDto({ type: 39, roomType: 11 }))],
     ["a folder inside a set of skills", () => HttpResponse.json(folderDto({ type: 0 }))],
     [
-      "an Instructions room the caller cannot create in",
+      "a skill set the caller cannot create in",
       () => HttpResponse.json(skillSet({ security: { Read: true, Create: false } })),
     ],
     ["a folder that does not exist", () => docspaceError(404)],
@@ -396,11 +396,11 @@ describe("create_skill", () => {
     expect(inserts).toEqual([]);
   });
 
-  // The folder of a project round is a context folder picked in the project, not a room the
-  // user has open: an Instructions room there gets no skill.
-  it("is not offered and writes nothing in a round of an AI project, asking the portal for nothing", async () => {
+  // The folder of an agent round is a context folder picked in the agent, not a room the
+  // user has open: a skill set there gets no skill.
+  it("is not offered and writes nothing in a round of an AI agent, asking the portal for nothing", async () => {
     const [groups, answer] = await inRequestContext({ authorization: "Bearer user" }, async () => {
-      markAiProjectRound();
+      markAiAgentRound();
       return [
         await skillTools.getTools("30"),
         await skillTools.callTool("create_skill", SKILL, "30"),
@@ -409,7 +409,7 @@ describe("create_skill", () => {
 
     expect(groups).toEqual({});
     expect(answer).toBe(
-      "Skills are created in a set of skills the user has open, and this conversation is in an AI project. Nothing was created.",
+      "Skills are created in a set of skills the user has open, and this conversation is in an AI agent. Nothing was created.",
     );
     expect(upstream.seen).toEqual([]);
     expect(inserts).toEqual([]);
@@ -461,13 +461,13 @@ describe("create_skill", () => {
   });
 
   // A room at its limit of skills: `FileDao.EnsureSkillsLimitAsync` throws an `ArgumentException`
-  // with `ErrorMessage_InstructionsRoomSkillsLimit`, which `UnhandledExceptionMiddleware` answers
+  // with `ErrorMessage_SkillSetSkillsLimit`, which `UnhandledExceptionMiddleware` answers
   // as a 400.
   it("names the status of a save the portal refused", async () => {
     vi.spyOn(logger, "warn").mockImplementation(() => logger);
     upstream.use(
       http.post(INSERT, () =>
-        docspaceError(400, "An instructions room can contain at most 100 skills"),
+        docspaceError(400, "A skill set can contain at most 100 skills"),
       ),
     );
 

@@ -9,7 +9,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 Revision 2026-11-09 (bb406b409b..6fb013e745)
 
 >
-> **2026-11-11:** the former CODE-ONLY rows are covered by new tests (`01_Files/Links/FileLinkLimitTests.cs`, `02_Folders/Links/FolderLinkLimitTests.cs`, `03_Rooms/Links/RoomLinkLimitTests.cs`, `03_Rooms/Links/AiHubRoomLinkTests.cs`, `03_Rooms/Permissions/RoomLinkMemberRolesTests.cs`, `04_Security/LinkSettingsByRoomTypeTests.cs`, `04_Security/FileLinkScopeTests.cs`, `04_Security/VdrDenyDownloadRolesTests.cs`); each class was run alone (`--filter-class`) and passed; `[run: PASS]` on those rows refers to that run.
+> **2026-11-11:** the former CODE-ONLY rows are covered by new tests (`01_Files/Links/FileLinkLimitTests.cs`, `02_Folders/Links/FolderLinkLimitTests.cs`, `03_Rooms/Links/RoomLinkLimitTests.cs`, `03_Rooms/Links/AiChatRoomLinkTests.cs`, `03_Rooms/Permissions/RoomLinkMemberRolesTests.cs`, `04_Security/LinkSettingsByRoomTypeTests.cs`, `04_Security/FileLinkScopeTests.cs`, `04_Security/VdrDenyDownloadRolesTests.cs`); each class was run alone (`--filter-class`) and passed; `[run: PASS]` on those rows refers to that run.
 
 Every requirement and scenario of `spec.md`, with where it was verified. Paths are relative to the repo
 root (`server/`); Files test paths omit the `products/ASC.Files/Tests/Tests/` prefix. `yaml` is
@@ -29,13 +29,13 @@ Code behind the rows: the link limits are two tables in
 `products/ASC.Files/Core/Core/Security/FileSecurity.cs::_linkCountRoomSettingsAccesses, _linkCountRoomFileSettingsAccesses` (rooms: Custom and Public 1 primary + 5
 additional, Form filling room 1 primary; entries inside: My documents, Custom, Collaboration, VDR and AI
 rooms (agents) 6 additional, Public room 1 primary + 5 additional, Form filling room 1 primary; no row for
-the rooms of the AI rooms section), applied in
+the rooms of the AI Chat section), applied in
 `products/ASC.Files/Core/Utils/FileSharing.cs::SetAceObjectAsync` under a per-entry lock, with the message "The maximum
 number of links may not exceed {0}" (`FilesCommonResource.resx:313`); the audience is forced in
 `FileSharing.cs::SetAceObjectAsync` (VDR → DocSpace users only, Public room → anyone); the primary link of a Public or
 Form filling room drops a requested expiration (`FileSharing.cs::SetAceObjectAsync`) and an expiration change on it is
 skipped (`FileSharing.cs::SetAceObjectAsync`); the role sets of links per room type are `FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`
-(`AvailableRoomAccesses`, the link subject rows; the Instructions, Knowledge and AI project entries at
+(`AvailableRoomAccesses`, the link subject rows; the Instructions, Knowledge and AI agent entries at
 `:237-263` carry no external-link subject) with the message "The role is not available for this user
 type" (`FilesCommonResource.resx:331`, `FileSharing.cs::SetAceObjectAsync`). Neither message is asserted by a test —
 every "403 + message" row is confirmed for the status only. Shared theory data: `products/ASC.Files/Tests/Tests/BaseTest.cs::ValidFileShare`, `InvalidFileShare`, `InvalidFileShareFillingForms`, `ValidRoomTypesForShare`, `InValidRoomTypesForShare`
@@ -52,8 +52,8 @@ Form filling room scenarios; the scenario "Member reads the room's primary link"
 test asserts — a Viewer is refused, Content creator and Room manager read it; no requirement or scenario
 renamed).
 
-Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the rooms of the new AI rooms section accept
-no shared link (row and scenario "Link to a room of the AI rooms section", CODE-ONLY); no limit, audience or
+Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): the rooms of the new AI Chat section accept
+no shared link (row and scenario "Link to a room of the AI Chat section", CODE-ONLY); no limit, audience or
 role rule of the existing room types changed (the `FileSharing.cs` lines after 272 moved by +8, the limit
 tables of `FileSecurity.cs` by -1..+1). Two new red bug tests on revoked primary links are recorded as R9
 and R10; the yaml line numbers were refreshed to submodule `5ea4dc6`. D11, D12, R6, R7 and R8 stand.
@@ -65,7 +65,7 @@ and R10; the yaml line numbers were refreshed to submodule `5ea4dc6`. D11, D12, 
 | **Entities that accept a shared link** | | |
 | My documents: file links (additional and primary) and folder primary link created | `01_Files/Links/FileLinkSetTests.cs:46-86`; `04_Security/FileShareTests.cs:139-184`; `02_Folders/Links/FolderLinkCreateTests.cs:204-217`; `04_Security/FolderShareTests.cs:44-59` | TEST-CONFIRMED [run: PASS] |
 | My documents: up to 6 additional | `01_Files/Links/FileLinkLimitTests.cs:56-79` (case `USER`: 6 accepted, the 7th 403); `FileSecurity.cs::_linkCountRoomFileSettingsAccesses` | TEST-CONFIRMED [run: PASS] |
-| AI rooms section: no link to an Instructions, Knowledge or AI project room nor to its entries (403, role not available) | `03_Rooms/Links/AiHubRoomLinkTests.cs:61-79` (room link on an Instructions and an AI project room: 403 + "The role is not available for this user type"), `:81-106` (link on a skill file in an Instructions room: same); `FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`; the Knowledge room is not reached: creating one needs vectorization (`FileStorageService.CheckKnowledgeRoomCreationAsync`), which the integration-test stack does not configure | TEST-CONFIRMED [run: PASS] (Instructions, AI project) / CODE-ONLY (Knowledge room and its entries; folders inside) |
+| AI Chat section: no link to a skill set, a knowledge base or an AI agent nor to its entries (403, role not available) | `03_Rooms/Links/AiChatRoomLinkTests.cs::SetRoomLink_AiChatRoom_RefusedRoleNotAvailable` (room link on a skill set and an AI agent: 403 + "The role is not available for this user type"), `AiChatRoomLinkTests.cs::SetFileExternalLink_FileInAiChatRoom_RefusedRoleNotAvailable` (link on a skill file in a skill set: same); `FileSecurity.cs::AvailableRoomAccesses, AvailableUserAccesses`; the knowledge base is not reached: creating one needs vectorization (`FileStorageService.CheckKnowledgeBaseCreationAsync`), which the integration-test stack does not configure | TEST-CONFIRMED [run: PASS] (Instructions, AI agent) / CODE-ONLY (knowledge base and its entries; folders inside) |
 | Public room: primary link auto-created, exactly one; 4 additional links listed with it; folder and file inside carry a primary link | `03_Rooms/Links/RoomLinkPrimaryTests.cs:47-60, 101-115`; `RoomLinkReadTests.cs:67-80, 289-314`; `RoomLinkCreateTests.cs:331-361`; `FolderShareTests.cs:324-340`; `04_Security/ShareInheritanceTests.cs:643-673` | TEST-CONFIRMED [run: PASS] |
 | Public room: up to 5 additional on the room and on entries | room `03_Rooms/Links/RoomLinkLimitTests.cs:46-69`; file `FileLinkLimitTests.cs:81-101`; folder `02_Folders/Links/FolderLinkLimitTests.cs:48-71` (5 accepted, the 6th 403 "…5" each) | TEST-CONFIRMED [run: PASS] |
 | Form filling room: one auto-created primary link with the filling right; additional link → 403; file inside carries a primary link with filling only | `RoomLinkPrimaryTests.cs:63-77`; `RoomLinkReadTests.cs:367-380`; `04_Security/RoomShareTests.cs:75-98, 205-224`; `RoomLinkCreateTests.cs:364-383`; `ShareInheritanceTests.cs:812-826` | TEST-CONFIRMED [run: PASS] |
@@ -119,7 +119,7 @@ and R10; the yaml line numbers were refreshed to submodule `5ea4dc6`. D11, D12, 
 | Reading the primary link of a file requires the right to manage links | `FileLinkPrimaryTests.GetPrimaryLink_UserWithoutAccess_AnotherUsersPrivateFile_Returns403` (bug 81572; passes, a no-access caller gets 403) | TEST-CONFIRMED [run: NO-LINK] (`CreatePrimaryLink_AfterThePrimaryLinkWasRevoked_CreatesItAgain` beside it, R10, is fixed by 62419af921) |
 | Non-member DocSpace admin reads the Public room's primary link (200) and cannot create a link there (403) | `RoomLinkPermissionsTests.cs:62-77, 250-270` | TEST-CONFIRMED [run: PASS] |
 
-Counts: 47 rows — TEST-CONFIRMED 42 (3 of them partly CODE-ONLY: the Knowledge room, folder links in
+Counts: 47 rows — TEST-CONFIRMED 42 (3 of them partly CODE-ONLY: the knowledge base, folder links in
 Collaboration rooms and VDRs), CODE-ONLY 0, LIVE-CONFIRMED 5, MATRIX-ONLY 0. Spec: 7 requirements,
 31 scenarios (before the reshaping: 7 requirements, 27 scenarios; 30 before revision 2026-11-04). Flag: no
 test of a VDR link against the room-wide deny-download setting; no test of the "whole request skipped" rule

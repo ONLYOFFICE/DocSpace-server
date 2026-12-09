@@ -628,20 +628,20 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Iskanje v metapodatkih mape</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Projekt UI lahko poveže največ {0} sob z navodili</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Agent AI lahko poveže največ {0} naborov veščin</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Projekt UI lahko poveže največ {0} sob z znanjem</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Agent AI lahko poveže največ {0} zbirk znanja</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Teh sob ni mogoče povezati s projektom UI: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Teh sob ni mogoče povezati z agentom AI: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>V sobo z navodili je mogoče dodati samo datoteke Markdown (.md)</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>V nabor veščin je mogoče dodati samo datoteke Markdown (.md)</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Soba z navodili lahko vsebuje največ {0} veščin</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Nabor veščin lahko vsebuje največ {0} veščin</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Opis veščine mora imeti od 1 do 1024 znakov in ne sme vsebovati oznak XML</value>

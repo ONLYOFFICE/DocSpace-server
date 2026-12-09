@@ -696,7 +696,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
         var toFolderId = toFolder.Id;
         var sb = new StringBuilder();
 
-        var resolveType = toFolder.FolderType == FolderType.AiProjectRoom || toParentFolders.Exists(f => f.FolderType == FolderType.KnowledgeRoom) ? FileConflictResolveType.Duplicate : _resolveType;
+        var resolveType = toFolder.FolderType == FolderType.AiAgent || toParentFolders.Exists(f => f.FolderType == FolderType.KnowledgeBase) ? FileConflictResolveType.Duplicate : _resolveType;
 
         // files of one operation usually share a handful of parents
         var parentFoldersCache = new Dictionary<T, Folder<T>>();
@@ -719,7 +719,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
         if (!copy && typeof(T) == typeof(int) && toFolder.Id is int &&
             !toFolder.ProviderEntry &&
             toFolder.RootFolderType is not (FolderType.TRASH or FolderType.Archive or FolderType.Privacy) &&
-            toFolder.FolderType is not FolderType.Knowledge)
+            toFolder.FolderType is not FolderType.LegacyKnowledge)
         {
             fileIdsToProcess = await MoveFileBatchAsync(scope, fileIds, toFolder, toParentFolders, needToMark, sb, GetParentFolderAsync, checkPermissions);
         }
@@ -746,7 +746,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                 }
 
                 var deleteLinks = file.RootFolderType == FolderType.USER &&
-                                  toFolder.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.Archive or FolderType.TRASH;
+                                  toFolder.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat or FolderType.Archive or FolderType.TRASH;
 
                 var parentFolder = await GetParentFolderAsync(file.ParentId);
                 try
@@ -754,7 +754,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                     var conflict = resolveType == FileConflictResolveType.Duplicate ||
                                    file.RootFolderType == FolderType.Privacy ||
                                    file.Encrypted ||
-                                   toFolder.FolderType == FolderType.Knowledge
+                                   toFolder.FolderType == FolderType.LegacyKnowledge
                         ? null
                         : await fileDao.GetFileAsync(toFolderId, file.Title);
 
@@ -1163,7 +1163,7 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
 
             if (parent == null ||
                 parent.RootFolderType is FolderType.TRASH ||
-                parent.FolderType is FolderType.Knowledge ||
+                parent.FolderType is FolderType.LegacyKnowledge ||
                 parent.RootCreateBy != toFolder.RootCreateBy)
             {
                 fallback.Add(fileId);

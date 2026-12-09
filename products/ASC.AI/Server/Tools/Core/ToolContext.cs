@@ -45,15 +45,16 @@ public class ToolContext
     /// only, and never for the main chat agent.</summary>
     public bool FormSubAgent { get; init; }
 
-    [MaxLength(AiHubService.MaxRoomsPerType)]
-    public HashSet<int> KnowledgeRoomIds { get; init; } = [];
+    [MaxLength(AiChatService.MaxRoomsPerType)]
+    [JsonPropertyName("knowledgeRoomIds")]
+    public HashSet<int> KnowledgeBaseIds { get; init; } = [];
 }
 
 public class ResolvedToolContext
 {
     public IFolder? Folder { get; init; }
     public FileEntry? Form { get; init; }
-    public IReadOnlyList<Folder<int>> KnowledgeRooms { get; init; } = [];
+    public IReadOnlyList<Folder<int>> KnowledgeBases { get; init; } = [];
 
     /// <summary>
     /// True when the user launched form-response analysis for <see cref="Form"/> (resolved server-side

@@ -34,7 +34,7 @@
 namespace ASC.AI.Tests.Tests.SkillTests;
 
 /// <summary>
-/// GET /api/2.0/ai/context/get-room-skill — one skill file of an Instructions room (<c>contextController.getRoomSkill</c>,
+/// GET /api/2.0/ai/context/get-room-skill — one skill file of a skill set (<c>contextController.getRoomSkill</c>,
 /// <c>roomSkills.getRoomSkill</c>): both ids are required, and at most 256 KiB of the file is read.
 /// </summary>
 [Trait("Category", "Skills")]
@@ -61,7 +61,7 @@ public class SkillReadRulesTests(AspireAppFixture fixture) : SkillTestBase(fixtu
     public async Task GetRoomSkill_FileLargerThan256KiB_IsCutAt256KiB()
     {
         // Arrange: an ASCII body, so one byte is one character
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         var skill = await UploadSkillAsync(roomId, "large-skill", "A skill with a very long body.", new string('x', 300 * 1024));
         await _aiChatClient.Authenticate(Owner);
 

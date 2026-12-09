@@ -93,8 +93,8 @@ public abstract class UploadController<T>(
     /// `PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. Requires the right to create content in the
     /// folder. Other callers get 403. In a room, its owner, room managers, and content creators have it. A guest has
     /// it there only as a content creator. In My documents, the owner and anyone with read and write access to the
-    /// folder have it. A section root, an archived room, and an AI agent root also return 403. In an AI project,
-    /// the right to chat in the project is required instead. The file is stored in the project itself, visible to its
+    /// folder have it. A section root, an archived room, and a legacy AI agent root also return 403. In an AI agent,
+    /// the right to chat in the agent is required instead. The file is stored in the agent itself, visible to its
     /// uploader only. There, `relativePath` returns 403. A file that is neither a picture nor a document with
     /// readable text returns 400. The call changes data. A repeated call opens another session. It creates the folders of `relativePath` that do not exist
     /// yet. If the folder has a file with this name, `createNewIfExist` true stores a copy with a numeric suffix. With
@@ -104,7 +104,7 @@ public abstract class UploadController<T>(
     /// UUID with an optional extension. The call returns 402 if `fileSize` is over the limit for chunked uploads or
     /// for a knowledge folder. It returns 403 if a private room gets a file without `encrypted`, or a knowledge folder
     /// gets an unsupported format. It also returns 403 for a `relativePath` into a knowledge folder or an
-    /// instructions room. If the installation does not allow uploads with this extension, the call returns 415.
+    /// skill set. If the installation does not allow uploads with this extension, the call returns 415.
     /// If the folder is in a full Google Drive or OneDrive storage, the call returns 400. This holds for a
     /// `fileSize` of `chunkUploadSize` or more. Box, Dropbox and WebDAV storages refuse later, when the file is
     /// stored. The user has to free up space there first.
@@ -114,9 +114,9 @@ public abstract class UploadController<T>(
     [Obsolete]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The created session, wrapped in the success envelope", typeof(ChunkedUploadSessionResultDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read, has no `fileName`, `fileSize` is negative, the name of a file in a private room is not a lowercase UUID with an optional lowercase extension, a file going into an AI project is neither a picture nor a document with readable text, or, for a `fileSize` of `chunkUploadSize` or more, the Google Drive or OneDrive storage that holds the target folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read, has no `fileName`, `fileSize` is negative, the name of a file in a private room is not a lowercase UUID with an optional lowercase extension, a file going into an AI agent is neither a picture nor a document with readable text, or, for a `fileSize` of `chunkUploadSize` or more, the Google Drive or OneDrive storage that holds the target folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The declared `fileSize` exceeds the portal limit for chunked uploads or the size allowed in a knowledge folder")]
-    [SwaggerResponse(403, "The caller cannot add content to the target folder or, for an AI project, cannot chat in it, the folder is a section root, a knowledge folder does not accept this format, a `relativePath` points into a knowledge folder, an instructions room or an AI project, or the file going into a private room is not marked `encrypted`")]
+    [SwaggerResponse(403, "The caller cannot add content to the target folder or, for an AI agent, cannot chat in it, the folder is a section root, a knowledge folder does not accept this format, a `relativePath` points into a knowledge folder, a skill set or an AI agent, or the file going into a private room is not marked `encrypted`")]
     [SwaggerResponse(404, "No folder with the specified ID")]
     [SwaggerResponse(415, "The installation restricts uploadable formats and the file extension is not among them")]
     [HttpPost("{folderId}/upload/create_session")]
@@ -139,8 +139,8 @@ public abstract class UploadController<T>(
     /// `PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. Requires the right to create content in the
     /// folder. Other callers get 403. In a room, its owner, room managers, and content creators have it. A guest has
     /// it there only as a content creator. In My documents, the owner and anyone with read and write access to the
-    /// folder have it. A section root, an archived room, and an AI agent root also return 403. In an AI project,
-    /// the right to chat in the project is required instead. The file is stored in the project itself, visible to its
+    /// folder have it. A section root, an archived room, and a legacy AI agent root also return 403. In an AI agent,
+    /// the right to chat in the agent is required instead. The file is stored in the agent itself, visible to its
     /// uploader only. There, `relativePath` returns 403. A file that is neither a picture nor a document with
     /// readable text returns 400. The call changes data. A repeated call opens another session. It creates the folders of `relativePath` that do not exist
     /// yet. If the folder has a file with this name, `createNewIfExist` true stores a copy with a numeric suffix. With
@@ -150,7 +150,7 @@ public abstract class UploadController<T>(
     /// UUID with an optional extension. The call returns 402 if `fileSize` is over the limit for chunked uploads or
     /// for a knowledge folder. It returns 403 if a private room gets a file without `encrypted`, or a knowledge folder
     /// gets an unsupported format. It also returns 403 for a `relativePath` into a knowledge folder or an
-    /// instructions room. If the installation does not allow uploads with this extension, the call returns 415.
+    /// skill set. If the installation does not allow uploads with this extension, the call returns 415.
     /// If the folder is in a full Google Drive or OneDrive storage, the call returns 400. This holds for a
     /// `fileSize` of `chunkUploadSize` or more. Box, Dropbox and WebDAV storages refuse later, when the file is
     /// stored. The user has to free up space there first.
@@ -159,9 +159,9 @@ public abstract class UploadController<T>(
     /// <path>api/2.0/files/{folderId}/session</path>
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The created upload session", typeof(ChunkedUploadSessionDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read, has no `fileName`, `fileSize` is negative, the name of a file in a private room is not a lowercase UUID with an optional lowercase extension, a file going into an AI project is neither a picture nor a document with readable text, or, for a `fileSize` of `chunkUploadSize` or more, the Google Drive or OneDrive storage that holds the target folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read, has no `fileName`, `fileSize` is negative, the name of a file in a private room is not a lowercase UUID with an optional lowercase extension, a file going into an AI agent is neither a picture nor a document with readable text, or, for a `fileSize` of `chunkUploadSize` or more, the Google Drive or OneDrive storage that holds the target folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The declared `fileSize` exceeds the portal limit for chunked uploads or the size allowed in a knowledge folder")]
-    [SwaggerResponse(403, "The caller cannot add content to the target folder or, for an AI project, cannot chat in it, the folder is a section root, a knowledge folder does not accept this format, a `relativePath` points into a knowledge folder, an instructions room or an AI project, or the file going into a private room is not marked `encrypted`")]
+    [SwaggerResponse(403, "The caller cannot add content to the target folder or, for an AI agent, cannot chat in it, the folder is a section root, a knowledge folder does not accept this format, a `relativePath` points into a knowledge folder, a skill set or an AI agent, or the file going into a private room is not marked `encrypted`")]
     [SwaggerResponse(404, "No folder with the specified ID")]
     [SwaggerResponse(415, "The installation restricts uploadable formats and the file extension is not among them")]
     [HttpPost("{folderId}/session")]
@@ -465,7 +465,7 @@ public abstract class UploadController<T>(
     /// upload cannot replace them. Requires the right to create content in the folder. Other callers get 403. In a
     /// room, its owner, room managers, and content creators have it. A guest has it there only as a content creator.
     /// In My documents, the owner and anyone with read and write access to the folder have it. An archived room, the
-    /// Archive or room templates root, and an AI agent or AI project root also return 403. The call is read-only. The
+    /// Archive or room templates root, and any legacy or new AI agent root also return 403. The call is read-only. The
     /// list has no repeats and no order. An empty list means that every name is free. A missing folder returns 404.
     /// The call returns 400 if `filesTitle` is missing. An empty `filesTitle` returns an empty list. In a form-filling
     /// room template, a name without the `.pdf` extension returns 403.
@@ -528,8 +528,8 @@ public abstract class UploadController<T>(
     /// the raw request body. To name the file by the uploaded part, use `POST api/2.0/files/{folderId}/upload`.
     /// Requires the right to create content in the folder. Other callers get 403. In a room, its owner, room managers,
     /// and content creators have it. A guest has it there only as a content creator. In My documents, the owner and
-    /// anyone with read and write access to the folder have it. A section root, an archived or private room, and an
-    /// AI agent or AI project root also return 403. The call changes data. It removes characters that a title cannot
+    /// anyone with read and write access to the folder have it. A section root, an archived or private room, and
+    /// any legacy or new AI agent root also return 403. The call changes data. It removes characters that a title cannot
     /// have and shortens a long name. If the folder has a file with this name, `createNewIfExist` true stores a copy
     /// with a numeric suffix. With false, the call adds a new version to that file if the caller can edit it.
     /// Otherwise, it stores a second file with the same name. A guest never adds a version this way. So a repeated
@@ -564,7 +564,7 @@ public abstract class UploadController<T>(
     /// separately or send a raw body, use `POST api/2.0/files/{folderId}/insert`. Requires the right to create
     /// content in the folder. Other callers get 403. In a room, its owner, room managers, and content creators have
     /// it. A guest has it there only as a content creator. In My documents, the owner and anyone with read and write
-    /// access to the folder have it. A section root, an archived or private room, and an AI agent or AI project root
+    /// access to the folder have it. A section root, an archived or private room, and any legacy or new AI agent root
     /// also return 403. The call changes data. If the folder has a file with this name, `createNewIfExist` true stores
     /// a copy with a numeric suffix. With false, the call adds a new version to that file if the caller can edit it.
     /// Otherwise, it stores a second file with the same name. A guest never adds a version this way. So a repeated

@@ -64,7 +64,7 @@ public class AiAgentMigrator(
 
                 try
                 {
-                    await using (await distributedLockProvider.TryAcquireLockAsync(LockKeyHelper.GetAiAgentMigrationKey(tenantId, agentId), cancellationToken: cancellationToken))
+                    await using (await distributedLockProvider.TryAcquireLockAsync(LockKeyHelper.GetLegacyAiAgentMigrationKey(tenantId, agentId), cancellationToken: cancellationToken))
                     {
                         if (await MigrateAgentAsync(tenantId, agentId))
                         {
@@ -97,9 +97,9 @@ public class AiAgentMigrator(
 
         int[] rootIds =
         [
-            await folderDao.GetFolderIDAiAgentsAsync(false),
+            await folderDao.GetFolderIDLegacyAiAgentsAsync(false),
             await folderDao.GetFolderIDVirtualRooms(false),
-            await folderDao.GetFolderIDAiHubAsync(false)
+            await folderDao.GetFolderIDAiChatAsync(false)
         ];
 
         var parentIds = rootIds.Where(id => id != 0).ToList();
@@ -110,7 +110,7 @@ public class AiAgentMigrator(
 
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        return await filesDbContext.AiAgentRoomIdsAsync(tenantId, parentIds).ToListAsync(cancellationToken);
+        return await filesDbContext.LegacyAiAgentRoomIdsAsync(tenantId, parentIds).ToListAsync(cancellationToken);
     }
 
     private async Task<bool> MigrateAgentAsync(int tenantId, int agentId)
@@ -118,7 +118,7 @@ public class AiAgentMigrator(
         var folderDao = daoFactory.GetFolderDao<int>();
 
         var agent = await folderDao.GetFolderAsync(agentId);
-        if (agent is not { FolderType: FolderType.AiRoom })
+        if (agent is not { FolderType: FolderType.LegacyAiRoom })
         {
             return false;
         }
@@ -126,13 +126,13 @@ public class AiAgentMigrator(
         await MoveOutputsAsync(folderDao, tenantId, agent);
         await DeleteKnowledgeSubfoldersAsync(folderDao, tenantId, agent.Id);
 
-        var aiHubId = await folderDao.GetFolderIDAiHubAsync(true);
-        if (agent.ParentId != aiHubId)
+        var aiChatId = await folderDao.GetFolderIDAiChatAsync(true);
+        if (agent.ParentId != aiChatId)
         {
-            await folderDao.MoveFolderAsync(agentId, aiHubId, null);
+            await folderDao.MoveFolderAsync(agentId, aiChatId, null);
         }
 
-        var conversion = await folderDao.ConvertAiAgentAsync(agentId);
+        var conversion = await folderDao.ConvertLegacyAiAgentAsync(agentId);
         if (conversion == null)
         {
             return false;
@@ -149,12 +149,12 @@ public class AiAgentMigrator(
 
         await using (var filesDbContext = await dbContextFactory.CreateDbContextAsync())
         {
-            children = await filesDbContext.AiAgentChildFoldersAsync(tenantId, agent.Id).ToListAsync();
+            children = await filesDbContext.LegacyAiAgentChildFoldersAsync(tenantId, agent.Id).ToListAsync();
         }
 
         int? myDocumentsId = null;
 
-        foreach (var child in children.Where(c => c.FolderType != FolderType.Knowledge))
+        foreach (var child in children.Where(c => c.FolderType != FolderType.LegacyKnowledge))
         {
             if (await folderDao.IsEmptyAsync(child.Id))
             {
@@ -180,11 +180,11 @@ public class AiAgentMigrator(
             {
                 var modifiedOn = DateTime.UtcNow;
 
-                await filesDbContext.TouchAiAgentSubtreeFilesAsync(tenantId, child.Id, modifiedOn);
-                await filesDbContext.TouchAiAgentSubtreeFoldersAsync(tenantId, child.Id, modifiedOn);
+                await filesDbContext.TouchLegacyAiAgentSubtreeFilesAsync(tenantId, child.Id, modifiedOn);
+                await filesDbContext.TouchLegacyAiAgentSubtreeFoldersAsync(tenantId, child.Id, modifiedOn);
 
-                subfolderIds = await filesDbContext.AiAgentSubtreeFolderIdsAsync(tenantId, child.Id).ToListAsync();
-                fileIds = await filesDbContext.AiAgentSubtreeFileIdsAsync(tenantId, child.Id).ToListAsync();
+                subfolderIds = await filesDbContext.LegacyAiAgentSubtreeFolderIdsAsync(tenantId, child.Id).ToListAsync();
+                fileIds = await filesDbContext.LegacyAiAgentSubtreeFileIdsAsync(tenantId, child.Id).ToListAsync();
             });
 
             await RunSideEffectAsync(tenantId, agent.Id, "the socket event of the moved Chat outputs folder", async () =>
@@ -226,14 +226,14 @@ public class AiAgentMigrator(
 
         await using (var filesDbContext = await dbContextFactory.CreateDbContextAsync())
         {
-            var knowledge = await filesDbContext.AiAgentKnowledgeFolderAsync(tenantId, agentId);
+            var knowledge = await filesDbContext.LegacyAiAgentKnowledgeFolderAsync(tenantId, agentId);
             if (knowledge == null)
             {
                 return;
             }
 
-            subfolderIds = await filesDbContext.AiAgentChildFoldersAsync(tenantId, knowledge.Id).Select(f => f.Id).ToListAsync();
-            fileIds = await filesDbContext.AiAgentNestedFileIdsAsync(tenantId, knowledge.Id).ToListAsync();
+            subfolderIds = await filesDbContext.LegacyAiAgentChildFoldersAsync(tenantId, knowledge.Id).Select(f => f.Id).ToListAsync();
+            fileIds = await filesDbContext.LegacyAiAgentNestedFileIdsAsync(tenantId, knowledge.Id).ToListAsync();
         }
 
         if (subfolderIds.Count == 0)
@@ -269,29 +269,29 @@ public class AiAgentMigrator(
     private async Task CompleteAsync(IFolderDao<int> folderDao, int tenantId, Folder<int> agent, AiAgentConversion conversion)
     {
         var agentId = agent.Id;
-        var projectId = conversion.ProjectId;
+        var newAgentId = conversion.AgentId;
         var currentAccount = authContext.CurrentAccount.ID;
 
         if (agent.SettingsHasLogo)
         {
             await RunSideEffectAsync(tenantId, agentId, "the copy of the logo", async () =>
             {
-                var project = await folderDao.GetFolderAsync(projectId);
+                var newAgent = await folderDao.GetFolderAsync(newAgentId);
 
-                if (await roomLogoManager.CopyAsync(agent, project))
+                if (await roomLogoManager.CopyAsync(agent, newAgent))
                 {
-                    project.SettingsHasLogo = true;
-                    await folderDao.SaveFolderAsync(project);
+                    newAgent.SettingsHasLogo = true;
+                    await folderDao.SaveFolderAsync(newAgent);
                 }
             });
         }
 
-        await RunSideEffectAsync(tenantId, agentId, "the index event of the project", () =>
-            eventBus.PublishAsync(new FolderIndexIntegrationEvent(currentAccount, tenantId) { FolderId = projectId, Action = FolderIndexAction.Index }));
+        await RunSideEffectAsync(tenantId, agentId, "the index event of the new agent", () =>
+            eventBus.PublishAsync(new FolderIndexIntegrationEvent(currentAccount, tenantId) { FolderId = newAgentId, Action = FolderIndexAction.Index }));
 
-        await RunSideEffectAsync(tenantId, agentId, "the socket event of the project", async () =>
+        await RunSideEffectAsync(tenantId, agentId, "the socket event of the new agent", async () =>
         {
-            await socketManager.CreateFolderAsync(await folderDao.GetFolderAsync(projectId));
+            await socketManager.CreateFolderAsync(await folderDao.GetFolderAsync(newAgentId));
         });
 
         if (!conversion.HasKnowledge)

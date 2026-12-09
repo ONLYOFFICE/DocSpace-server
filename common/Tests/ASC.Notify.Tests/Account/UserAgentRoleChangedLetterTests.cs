@@ -37,7 +37,7 @@ namespace ASC.Notify.Tests.Account;
 /// What a member gets when their role in an AI agent changes (<c>user_agent_role_changed</c>). It reuses
 /// the room letter's tags, which is why the agent arrives under <c>RoomTitle</c> and <c>RoomUrl</c>.
 /// </summary>
-public class UserAgentRoleChangedLetterTests : LetterTestBase<UserAgentRoleChangedNotifyAction>
+public class UserAgentRoleChangedLetterTests : LetterTestBase<UserLegacyAgentRoleChangedNotifyAction>
 {
     // Caller-supplied and rendered as ${RoomTitle}, so the letter has to escape it.
     private const string AgentTitle = "<a href=//evil.com>Agent title</a>";
@@ -56,7 +56,7 @@ public class UserAgentRoleChangedLetterTests : LetterTestBase<UserAgentRoleChang
         return $"{scope.PortalUrl}/ai/agents/1";
     }
 
-    protected override Task InitAsync(UserAgentRoleChangedNotifyAction action, LetterScope scope)
+    protected override Task InitAsync(UserLegacyAgentRoleChangedNotifyAction action, LetterScope scope)
     {
         action.Init(scope.Recipient, AgentTitle, AgentUrl(scope), "Editing", UserRole);
 

@@ -52,7 +52,7 @@ public class PathProvider(WebImageSupplier webImageSupplier,
 
     public string RoomUrlString => "/rooms/shared/{0}/filter?withSubfolders={1}&folder={0}&count=100&page=1&sortby=DateAndTime&sortorder=descending";
 
-    public string AgentUrlString => "/ai-agents/{0}/chat?folder={0}";
+    public string LegacyAgentUrlString => "/ai-agents/{0}/chat?folder={0}";
 
     public string AiRoomUrlString => "/ai-rooms/{0}/filter?folder={0}";
 
@@ -66,9 +66,9 @@ public class PathProvider(WebImageSupplier webImageSupplier,
         return commonLinkUtility.GetFullAbsolutePath(string.Format(RoomUrlString, roomId, withSubfolders.ToString().ToLowerInvariant()));//ToDo
     }
     
-    public string GetAgentUrl(string agentId)
+    public string GetLegacyAgentUrl(string agentId)
     {
-        return commonLinkUtility.GetFullAbsolutePath(string.Format(AgentUrlString, agentId));
+        return commonLinkUtility.GetFullAbsolutePath(string.Format(LegacyAgentUrlString, agentId));
     }
 
     public string GetAiRoomUrl(string roomId)
@@ -92,9 +92,9 @@ public class PathProvider(WebImageSupplier webImageSupplier,
             FolderType.Archive => string.Format($"rooms/archived/filter?folder={urlPathEncode}"),
             FolderType.SHARE => string.Format($"shared-with-me/filter?folder={urlPathEncode}"),
             FolderType.VirtualRooms or FolderType.RoomTemplates => string.Format($"rooms/shared/{urlPathEncode}/filter?folder={urlPathEncode}"),
-            FolderType.AiAgents => string.Format($"ai-agents/{urlPathEncode}/filter?folder={urlPathEncode}"),
-            FolderType.AiHub when folder.FolderType == FolderType.AiProjectRoom => string.Format($"ai-projects/{urlPathEncode}/filter?folder={urlPathEncode}"),
-            FolderType.AiHub => string.Format($"ai-rooms/{urlPathEncode}/filter?folder={urlPathEncode}"),
+            FolderType.LegacyAiAgents => string.Format($"ai-agents/{urlPathEncode}/filter?folder={urlPathEncode}"),
+            FolderType.AiChat when folder.FolderType == FolderType.AiAgent => string.Format($"ai-projects/{urlPathEncode}/filter?folder={urlPathEncode}"),
+            FolderType.AiChat => string.Format($"ai-rooms/{urlPathEncode}/filter?folder={urlPathEncode}"),
             FolderType.Forms => string.Format($"forms/{urlPathEncode}/filter?folder={urlPathEncode}"),
             FolderType.PrivateRooms => string.Format($"private/{urlPathEncode}/filter?folder={urlPathEncode}"),
             _ => result

@@ -41,36 +41,36 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
         Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==");
 
     [Fact]
-    public async Task Upload_ToTheProject_StoresTheFileInItsRoot()
+    public async Task Upload_ToTheAgent_StoresTheFileInItsRoot()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
 
-        file.FolderId.Should().Be(projectId);
+        file.FolderId.Should().Be(agentId);
     }
 
     [Fact]
-    public async Task Upload_ByAProjectMember_StoresTheFileInItsRoot()
+    public async Task Upload_ByAnAgentMember_StoresTheFileInItsRoot()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
 
         await FilesHttpClient.Authenticate(member);
-        var file = await UploadAsync(projectId, "notes.txt");
+        var file = await UploadAsync(agentId, "notes.txt");
         await FilesHttpClient.Authenticate(Owner);
 
-        file.FolderId.Should().Be(projectId);
+        file.FolderId.Should().Be(agentId);
     }
 
     [Fact]
-    public async Task Upload_ByAUserOutsideTheProject_Returns403()
+    public async Task Upload_ByAUserOutsideTheAgent_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var outsider = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(outsider);
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(projectId, "notes.txt"));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(agentId, "notes.txt"));
         await FilesHttpClient.Authenticate(Owner);
 
         exception.ErrorCode.Should().Be(403);
@@ -79,9 +79,9 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Upload_WithARelativePath_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(projectId, "notes.txt", "nested"));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(agentId, "notes.txt", "nested"));
 
         exception.ErrorCode.Should().Be(403);
     }
@@ -89,9 +89,9 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Upload_OfAnUnsupportedFormat_Returns400()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(projectId, "data.bin"));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await OpenSessionAsync(agentId, "data.bin"));
 
         exception.ErrorCode.Should().Be(400);
     }
@@ -99,51 +99,51 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Upload_InOneRequest_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
 
         var file = new FileParameter("notes.txt", "text/plain", new MemoryStream(System.Text.Encoding.UTF8.GetBytes(FileText)));
 
-        var status = await StatusOfAsync(() => FoldersApi.UploadFileAsync(projectId, file: file, cancellationToken: TestContext.Current.CancellationToken));
+        var status = await StatusOfAsync(() => FoldersApi.UploadFileAsync(agentId, file: file, cancellationToken: TestContext.Current.CancellationToken));
 
         status.Should().Be(403);
     }
 
     [Fact]
-    public async Task Copy_APortalFile_StoresTheCopyInTheProjectRoot()
+    public async Task Copy_APortalFile_StoresTheCopyInTheAgentRoot()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
 
-        var copy = await CopyAsync(projectId, source.Id);
+        var copy = await CopyAsync(agentId, source.Id);
 
         copy.Id.Should().NotBe(source.Id);
-        copy.FolderId.Should().Be(projectId);
+        copy.FolderId.Should().Be(agentId);
     }
 
     [Fact]
-    public async Task Copy_ByAProjectMember_StoresTheCopyInTheProjectRoot()
+    public async Task Copy_ByAnAgentMember_StoresTheCopyInTheAgentRoot()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
 
         await FilesHttpClient.Authenticate(member);
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
-        var copy = await CopyAsync(projectId, source.Id);
+        var copy = await CopyAsync(agentId, source.Id);
         await FilesHttpClient.Authenticate(Owner);
 
-        copy.FolderId.Should().Be(projectId);
+        copy.FolderId.Should().Be(agentId);
     }
 
     [Fact]
-    public async Task Copy_ByAUserOutsideTheProject_Returns403()
+    public async Task Copy_ByAUserOutsideTheAgent_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var outsider = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(outsider);
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.CopyBatchItemsAsync(
-            BuildBatch(projectId, fileIds: [source.Id]),
+            BuildBatch(agentId, fileIds: [source.Id]),
             TestContext.Current.CancellationToken));
         await FilesHttpClient.Authenticate(Owner);
 
@@ -153,14 +153,14 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Copy_OfAFolder_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var folder = (await FoldersApi.CreateFolderAsync(
             await MyDocumentsIdAsync(),
             new CreateFolderRequest("Autotest Attachments Folder"),
             TestContext.Current.CancellationToken)).Response;
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.CopyBatchItemsAsync(
-            BuildBatch(projectId, folderIds: [folder.Id]),
+            BuildBatch(agentId, folderIds: [folder.Id]),
             TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
@@ -169,11 +169,11 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Copy_OfAnUnsupportedFormat_Returns415()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var source = await UploadAsync(await MyDocumentsIdAsync(), "data.bin");
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.CopyBatchItemsAsync(
-            BuildBatch(projectId, fileIds: [source.Id]),
+            BuildBatch(agentId, fileIds: [source.Id]),
             TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(415);
@@ -182,11 +182,11 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Copy_TheSameFileTwice_KeepsBothCopiesUnderTheSourceTitle()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
 
-        var first = await CopyAsync(projectId, source.Id, FileConflictResolveType.Overwrite);
-        var second = await CopyAsync(projectId, source.Id, FileConflictResolveType.Overwrite);
+        var first = await CopyAsync(agentId, source.Id, FileConflictResolveType.Overwrite);
+        var second = await CopyAsync(agentId, source.Id, FileConflictResolveType.Overwrite);
 
         second.Id.Should().NotBe(first.Id);
         first.Title.Should().Be("notes.txt");
@@ -194,13 +194,13 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     }
 
     [Fact]
-    public async Task Move_APortalFile_ToTheProject_Returns403()
+    public async Task Move_APortalFile_ToTheAgent_Returns403()
     {
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await OperationsApi.MoveBatchItemsAsync(
-            BuildBatch(projectId, fileIds: [source.Id]),
+            BuildBatch(agentId, fileIds: [source.Id]),
             TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
@@ -209,8 +209,8 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Attach_AnUploadedFile_ReturnsOneAttachmentWithItsText()
     {
-        var projectId = await CreateProjectAsync();
-        var file = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var file = await UploadAsync(agentId, "notes.txt");
 
         var first = await AttachAsync(file.Id);
         var second = await AttachAsync(file.Id);
@@ -225,8 +225,8 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Attach_AnUploadedPicture_ReturnsOneImageAttachment()
     {
-        var projectId = await CreateProjectAsync();
-        var file = await UploadAsync(projectId, "picture.png", _png);
+        var agentId = await CreateAgentAsync();
+        var file = await UploadAsync(agentId, "picture.png", _png);
 
         var first = await AttachAsync(file.Id);
         var second = await AttachAsync(file.Id);
@@ -239,29 +239,29 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task Bind_ToAMessage_MovesTheFileToTheThreadAttachments()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var file = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var file = await UploadAsync(agentId, "notes.txt");
         var attachment = await AttachAsync(file.Id);
         var message = await CreateMessageInternalAsync(thread.Id);
 
         using var response = await BindAsync(message.Id, attachment.Id);
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         page.Total.Should().Be(1);
         page.Files.Should().ContainSingle().Which.Id.Should().Be(file.Id);
-        page.Files[0].FolderId.Should().NotBe(projectId);
+        page.Files[0].FolderId.Should().NotBe(agentId);
     }
 
     [Fact]
     public async Task Bind_ACopiedFile_KeepsItInTheThreadAfterTheOriginalIsDeleted()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var source = await UploadAsync(await MyDocumentsIdAsync(), "notes.txt");
-        var copy = await CopyAsync(projectId, source.Id);
+        var copy = await CopyAsync(agentId, source.Id);
         var attachment = await AttachAsync(copy.Id);
         var message = await CreateMessageInternalAsync(thread.Id);
 
@@ -272,23 +272,23 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
             returnSingleOperation: true,
             TestContext.Current.CancellationToken)).Response);
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         attachment.Content.Should().Contain("Autotest attachment");
         page.Files.Should().ContainSingle().Which.Id.Should().Be(copy.Id);
-        page.Files[0].FolderId.Should().NotBe(projectId);
+        page.Files[0].FolderId.Should().NotBe(agentId);
     }
 
     [Fact]
     public async Task Bind_FilesOfTwoMessages_KeepsThemInOneFolder()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var first = await SendAsync(projectId, thread.Id, "first.txt");
-        var second = await SendAsync(projectId, thread.Id, "second.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var first = await SendAsync(agentId, thread.Id, "first.txt");
+        var second = await SendAsync(agentId, thread.Id, "second.txt");
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         page.Total.Should().Be(2);
         page.Files.Select(f => f.Id).Should().BeEquivalentTo([first.Id, second.Id]);
@@ -296,16 +296,16 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     }
 
     [Fact]
-    public async Task Bind_InThreadsOfTheSameProject_UsesAFolderPerThread()
+    public async Task Bind_InThreadsOfTheSameAgent_UsesAFolderPerThread()
     {
-        var projectId = await CreateProjectAsync();
-        var firstThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var secondThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var first = await SendAsync(projectId, firstThread.Id, "first.txt");
-        var second = await SendAsync(projectId, secondThread.Id, "second.txt");
+        var agentId = await CreateAgentAsync();
+        var firstThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var secondThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var first = await SendAsync(agentId, firstThread.Id, "first.txt");
+        var second = await SendAsync(agentId, secondThread.Id, "second.txt");
 
-        var firstPage = await ListAttachmentsAsync(projectId, firstThread.Id);
-        var secondPage = await ListAttachmentsAsync(projectId, secondThread.Id);
+        var firstPage = await ListAttachmentsAsync(agentId, firstThread.Id);
+        var secondPage = await ListAttachmentsAsync(agentId, secondThread.Id);
 
         firstPage.Files.Should().ContainSingle().Which.Id.Should().Be(first.Id);
         secondPage.Files.Should().ContainSingle().Which.Id.Should().Be(second.Id);
@@ -313,7 +313,7 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     }
 
     [Fact]
-    public async Task Bind_InAThreadOutsideAProject_LeavesTheFileWhereItWas()
+    public async Task Bind_InAThreadOutsideAnAgent_LeavesTheFileWhereItWas()
     {
         await FilesHttpClient.Authenticate(Owner);
         var myDocumentsId = await MyDocumentsIdAsync();
@@ -331,18 +331,18 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     }
 
     [Fact]
-    public async Task Bind_ADeletedDraftInAProject_LeavesItsFileOutOfTheThread()
+    public async Task Bind_ADeletedDraftInAnAgent_LeavesItsFileOutOfTheThread()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var file = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var file = await UploadAsync(agentId, "notes.txt");
         var attachment = await AttachAsync(file.Id);
         var message = await CreateMessageInternalAsync(thread.Id);
         await DeleteDraftAsync(attachment.Id);
 
         using var response = await BindAsync(message.Id, attachment.Id);
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         page.Files.Should().BeEmpty();
@@ -415,32 +415,32 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
     [Fact]
     public async Task List_FileThatWasNotSent_IsNotInTheThread()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var file = await UploadAsync(projectId, "notes.txt");
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var file = await UploadAsync(agentId, "notes.txt");
         await AttachAsync(file.Id);
 
-        var page = await ListAttachmentsAsync(projectId, thread.Id);
+        var page = await ListAttachmentsAsync(agentId, thread.Id);
 
         page.Files.Should().BeEmpty();
         page.Total.Should().Be(0);
     }
 
     [Fact]
-    public async Task List_SomeoneElsesThread_Returns404EvenToTheProjectOwner()
+    public async Task List_SomeoneElsesThread_Returns404EvenToTheAgentOwner()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
 
         await _aiClient.Authenticate(member);
         await FilesHttpClient.Authenticate(member);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var file = await SendAsync(projectId, thread.Id, "notes.txt");
-        var memberPage = await ListAttachmentsAsync(projectId, thread.Id);
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var file = await SendAsync(agentId, thread.Id, "notes.txt");
+        var memberPage = await ListAttachmentsAsync(agentId, thread.Id);
         await _aiClient.Authenticate(Owner);
 
         await FilesHttpClient.Authenticate(Owner);
-        var ownerStatus = await AttachmentsStatusAsync(projectId, thread.Id);
+        var ownerStatus = await AttachmentsStatusAsync(agentId, thread.Id);
 
         memberPage.Files.Should().ContainSingle().Which.Id.Should().Be(file.Id);
         ownerStatus.Should().Be(404);
@@ -454,10 +454,10 @@ public class ThreadAttachmentsTests(AspireAppFixture fixture) : ThreadFilesTestB
             TestContext.Current.CancellationToken);
     }
 
-    private async Task<ThreadFile> CopyAsync(int projectId, int fileId, FileConflictResolveType conflictResolveType = FileConflictResolveType.Skip)
+    private async Task<ThreadFile> CopyAsync(int agentId, int fileId, FileConflictResolveType conflictResolveType = FileConflictResolveType.Skip)
     {
         var operation = await CompleteAsync((await OperationsApi.CopyBatchItemsAsync(
-            BuildBatch(projectId, fileIds: [fileId], conflictResolveType: conflictResolveType),
+            BuildBatch(agentId, fileIds: [fileId], conflictResolveType: conflictResolveType),
             TestContext.Current.CancellationToken)).Response);
 
         var copy = operation.Files.OfType<FileDto>().Should().ContainSingle().Subject;

@@ -40,12 +40,12 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_ByAuthor_AppearsInTheThreadList()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         var uploaded = await UploadArtifactAsync(thread.Id, "report.txt");
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         uploaded.Title.Should().Be("report.txt");
         page.Total.Should().Be(1);
@@ -55,13 +55,13 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_Twice_LandsInTheSameFolder()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         var first = await UploadArtifactAsync(thread.Id, "first.txt");
         var second = await UploadArtifactAsync(thread.Id, "second.txt");
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         second.FolderId.Should().Be(first.FolderId);
         page.Total.Should().Be(2);
@@ -71,13 +71,13 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_SameTitleTwice_KeepsBothFiles()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         var first = await UploadArtifactAsync(thread.Id, "report.txt");
         var second = await UploadArtifactAsync(thread.Id, "report.txt");
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         second.Id.Should().NotBe(first.Id);
         second.Title.Should().NotBe(first.Title);
@@ -87,32 +87,32 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_InParallelToANewThread_CreatesOneFolder()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         var uploaded = await Task.WhenAll(
             UploadArtifactAsync(thread.Id, "first.txt"),
             UploadArtifactAsync(thread.Id, "second.txt"),
             UploadArtifactAsync(thread.Id, "third.txt"));
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         uploaded.Select(f => f.FolderId).Distinct().Should().ContainSingle();
         page.Total.Should().Be(3);
     }
 
     [Fact]
-    public async Task Upload_ToThreadsOfTheSameProject_UsesAFolderPerThread()
+    public async Task Upload_ToThreadsOfTheSameAgent_UsesAFolderPerThread()
     {
-        var projectId = await CreateProjectAsync();
-        var firstThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var secondThread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var firstThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var secondThread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         var first = await UploadArtifactAsync(firstThread.Id, "first.txt");
         var second = await UploadArtifactAsync(secondThread.Id, "second.txt");
 
-        var firstPage = await ListArtifactsAsync(projectId, firstThread.Id);
-        var secondPage = await ListArtifactsAsync(projectId, secondThread.Id);
+        var firstPage = await ListArtifactsAsync(agentId, firstThread.Id);
+        var secondPage = await ListArtifactsAsync(agentId, secondThread.Id);
 
         second.FolderId.Should().NotBe(first.FolderId);
         firstPage.Files.Should().ContainSingle().Which.Id.Should().Be(first.Id);
@@ -120,7 +120,7 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     }
 
     [Fact]
-    public async Task Upload_ToAThreadOutsideAProject_Returns400()
+    public async Task Upload_ToAThreadOutsideAnAgent_Returns400()
     {
         var thread = await CreateThreadInternalAsync();
 
@@ -140,15 +140,15 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_ToSomeoneElsesThread_Returns403AndAddsNothing()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
+        var member = await InviteMemberAsync(agentId);
 
         await _aiClient.Authenticate(member);
         using var response = await PostArtifactAsync(thread.Id, "report.txt");
         await _aiClient.Authenticate(Owner);
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         page.Total.Should().Be(0);
@@ -157,12 +157,12 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_AnEmptyFile_Returns400AndAddsNothing()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         using var response = await PostArtifactAsync(thread.Id, "empty.txt", []);
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         page.Total.Should().Be(0);
@@ -171,12 +171,12 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_AFileOverTheLimit_Returns400AndAddsNothing()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
         using var response = await PostArtifactAsync(thread.Id, "large.txt", new byte[(100 * 1024 * 1024) + 1]);
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         page.Total.Should().Be(0);
@@ -185,8 +185,8 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task Upload_DoesNotExposeFolderIdsInTheThread()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "report.txt");
 
         using var response = await _ai.GetAsync($"{ThreadsPath}/{thread.Id}", TestContext.Current.CancellationToken);
@@ -199,10 +199,10 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task List_ThreadWithoutArtifacts_ReturnsAnEmptyPage()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
 
-        var page = await ListArtifactsAsync(projectId, thread.Id);
+        var page = await ListArtifactsAsync(agentId, thread.Id);
 
         page.Files.Should().BeEmpty();
         page.Total.Should().Be(0);
@@ -211,12 +211,12 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task List_WithCountAndStartIndex_ReturnsThatPage()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "first.txt");
         await UploadArtifactAsync(thread.Id, "second.txt");
 
-        var page = await ListArtifactsAsync(projectId, thread.Id, count: 1, startIndex: 1);
+        var page = await ListArtifactsAsync(agentId, thread.Id, count: 1, startIndex: 1);
 
         page.Files.Should().ContainSingle();
         page.Total.Should().Be(2);
@@ -225,13 +225,13 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task List_WithSortBy_KeepsTheSavedDefaultOrder()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "report.txt");
 
         await FoldersApi.GetMyFolderAsync(sortBy: nameof(SortedByType.AZ), sortOrder: SortOrder.Ascending, cancellationToken: TestContext.Current.CancellationToken);
 
-        await RoomsAiApi.GetThreadArtifactsAsync(projectId, thread.Id, sortBy: nameof(SortedByType.Size), sortOrder: SortOrder.Descending, cancellationToken: TestContext.Current.CancellationToken);
+        await RoomsAiApi.GetThreadArtifactsAsync(agentId, thread.Id, sortBy: nameof(SortedByType.Size), sortOrder: SortOrder.Descending, cancellationToken: TestContext.Current.CancellationToken);
 
         var settings = await FilesSettingsApi.GetFilesSettingsAsync(TestContext.Current.CancellationToken);
 
@@ -240,48 +240,48 @@ public class ThreadArtifactsTests(AspireAppFixture fixture) : ThreadFilesTestBas
     }
 
     [Fact]
-    public async Task List_SomeoneElsesThread_Returns404EvenToTheProjectOwner()
+    public async Task List_SomeoneElsesThread_Returns404EvenToTheAgentOwner()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
 
         await _aiClient.Authenticate(member);
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var uploaded = await UploadArtifactAsync(thread.Id, "report.txt");
         await _aiClient.Authenticate(Owner);
 
         await FilesHttpClient.Authenticate(member);
-        var memberPage = await ListArtifactsAsync(projectId, thread.Id);
+        var memberPage = await ListArtifactsAsync(agentId, thread.Id);
 
         await FilesHttpClient.Authenticate(Owner);
-        var ownerStatus = await ArtifactsStatusAsync(projectId, thread.Id);
+        var ownerStatus = await ArtifactsStatusAsync(agentId, thread.Id);
 
         memberPage.Files.Should().ContainSingle().Which.Id.Should().Be(uploaded.Id);
         ownerStatus.Should().Be(404);
     }
 
     [Fact]
-    public async Task List_ThreadOfAnotherProject_Returns404()
+    public async Task List_ThreadOfAnotherAgent_Returns404()
     {
-        var projectId = await CreateProjectAsync();
-        var otherProjectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var otherAgentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         await UploadArtifactAsync(thread.Id, "report.txt");
 
-        var status = await ArtifactsStatusAsync(otherProjectId, thread.Id);
+        var status = await ArtifactsStatusAsync(otherAgentId, thread.Id);
 
         status.Should().Be(404);
     }
 
     [Fact]
-    public async Task List_ByAMemberWithoutAccessToTheProject_Returns403()
+    public async Task List_ByAMemberWithoutAccessToTheAgent_Returns403()
     {
-        var projectId = await CreateProjectAsync();
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var agentId = await CreateAgentAsync();
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var outsider = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
 
         await FilesHttpClient.Authenticate(outsider);
-        var status = await ArtifactsStatusAsync(projectId, thread.Id);
+        var status = await ArtifactsStatusAsync(agentId, thread.Id);
         await FilesHttpClient.Authenticate(Owner);
 
         status.Should().Be(403);

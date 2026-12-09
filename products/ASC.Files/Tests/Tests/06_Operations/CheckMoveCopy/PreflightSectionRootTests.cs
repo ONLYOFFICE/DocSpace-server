@@ -47,8 +47,8 @@ public class PreflightSectionRootTests(
     [InlineData(FolderType.VirtualRooms, true)]
     [InlineData(FolderType.Forms, false)]
     [InlineData(FolderType.Forms, true)]
-    [InlineData(FolderType.AiAgents, false)]
-    [InlineData(FolderType.AiAgents, true)]
+    [InlineData(FolderType.LegacyAiAgents, false)]
+    [InlineData(FolderType.LegacyAiAgents, true)]
     public async Task Preflight_SectionRootAsDestination_IsRefusedWith403LikeTheRealCopy(FolderType rootType, bool destFolderCheck)
     {
         // Arrange

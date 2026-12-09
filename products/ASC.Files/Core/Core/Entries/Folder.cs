@@ -112,17 +112,17 @@ public enum FolderType
     [Description("Room templates folder")]
     RoomTemplates = 30,
 
-    [Description("AI Room")]
-    AiRoom = 31,
+    [Description("Legacy AI agent")]
+    LegacyAiRoom = 31,
 
-    [Description("Knowledge")]
-    Knowledge = 32,
+    [Description("Legacy AI agent knowledge")]
+    LegacyKnowledge = 32,
 
-    [Description("Chat outputs")]
-    ChatOutputs = 33,
+    [Description("Legacy AI agent chat outputs")]
+    LegacyChatOutputs = 33,
 
-    [Description("AI Agents")]
-    AiAgents = 34,
+    [Description("Legacy AI agents")]
+    LegacyAiAgents = 34,
 
     [Description("Default Templates")]
     DefaultTemplates = 35,
@@ -133,17 +133,17 @@ public enum FolderType
     [Description("Ai")]
     Ai = 37,
 
-    [Description("Instructions room")]
-    InstructionsRoom = 38,
+    [Description("Skill set")]
+    SkillSet = 38,
 
-    [Description("Knowledge room")]
-    KnowledgeRoom = 39,
+    [Description("Knowledge base")]
+    KnowledgeBase = 39,
 
-    [Description("AI project room")]
-    AiProjectRoom = 40,
+    [Description("AI agent")]
+    AiAgent = 40,
 
-    [Description("AI rooms")]
-    AiHub = 41,
+    [Description("AI Chat")]
+    AiChat = 41,
 
     /// <summary>
     /// The root of the private rooms section. It holds nothing itself: private rooms live under the rooms root.
@@ -215,7 +215,7 @@ public interface IFolder
     /// <summary>
     /// Indicates whether the folder represents an AI agent.
     /// </summary>
-    bool IsAgent { get; }
+    bool IsLegacyAgent { get; }
 }
 
 /// <summary>
@@ -360,7 +360,7 @@ public class Folder<T> : FileEntry<T>, IFolder
 
     public bool IsRoom => this.FolderType.IsRoom();
 
-    public bool IsAgent => this.FolderType.IsAgent();
+    public bool IsLegacyAgent => this.FolderType.IsLegacyAgent();
 }
 
 [Scope]

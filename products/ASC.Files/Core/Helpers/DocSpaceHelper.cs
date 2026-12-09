@@ -42,10 +42,10 @@ public static class DocSpaceHelper
         FolderType.FillingFormsRoom,
         FolderType.PublicRoom,
         FolderType.VirtualDataRoom,
-        FolderType.AiRoom,
-        FolderType.InstructionsRoom,
-        FolderType.KnowledgeRoom,
-        FolderType.AiProjectRoom
+        FolderType.LegacyAiRoom,
+        FolderType.SkillSet,
+        FolderType.KnowledgeBase,
+        FolderType.AiAgent
     ];
 
     extension(FolderType folderType)
@@ -55,36 +55,36 @@ public static class DocSpaceHelper
             return RoomTypes.Contains(folderType);
         }
 
-        public bool IsAgent()
+        public bool IsLegacyAgent()
         {
-            return folderType == FolderType.AiRoom;
+            return folderType == FolderType.LegacyAiRoom;
         }
 
         /// <summary>
-        /// A room kept under the AI rooms root (<see cref="FolderType.AiHub"/>): an Instructions room, a Knowledge
-        /// room or an AI project. Such a room is created there only, is never archived and has no templates.
-        /// </summary>
-        public bool IsAiHubRoom()
-        {
-            return folderType is FolderType.InstructionsRoom or FolderType.KnowledgeRoom or FolderType.AiProjectRoom;
-        }
-
-        /// <summary>
-        /// A room the audit trail shows under AI Chat: an AI agent, an AI project (shown as an AI agent), a skill set
-        /// (an Instructions room) or a knowledge base (a Knowledge room).
+        /// A room kept under the AI Chat root (<see cref="FolderType.AiChat"/>): a skill set, a knowledge
+        /// base or an AI agent. Such a room is created there only, is never archived and has no templates.
         /// </summary>
         public bool IsAiChatRoom()
         {
-            return folderType is FolderType.AiRoom || folderType.IsAiHubRoom();
+            return folderType is FolderType.SkillSet or FolderType.KnowledgeBase or FolderType.AiAgent;
+        }
+
+        /// <summary>
+        /// A room the audit trail shows under AI Chat: a legacy AI agent, an AI agent, a skill set or a knowledge
+        /// base.
+        /// </summary>
+        public bool IsAiChatOrLegacyAgentRoom()
+        {
+            return folderType is FolderType.LegacyAiRoom || folderType.IsAiChatRoom();
         }
 
         public MessageAction RoomCreatedAction()
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentCreated,
-                FolderType.InstructionsRoom => MessageAction.SkillSetCreated,
-                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCreated,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => MessageAction.AgentCreated,
+                FolderType.SkillSet => MessageAction.SkillSetCreated,
+                FolderType.KnowledgeBase => MessageAction.KnowledgeBaseCreated,
                 _ => MessageAction.RoomCreated
             };
         }
@@ -93,9 +93,9 @@ public static class DocSpaceHelper
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentRenamed,
-                FolderType.InstructionsRoom => MessageAction.SkillSetRenamed,
-                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseRenamed,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => MessageAction.AgentRenamed,
+                FolderType.SkillSet => MessageAction.SkillSetRenamed,
+                FolderType.KnowledgeBase => MessageAction.KnowledgeBaseRenamed,
                 _ => MessageAction.RoomRenamed
             };
         }
@@ -104,9 +104,9 @@ public static class DocSpaceHelper
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentDeleted,
-                FolderType.InstructionsRoom => MessageAction.SkillSetDeleted,
-                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseDeleted,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => MessageAction.AgentDeleted,
+                FolderType.SkillSet => MessageAction.SkillSetDeleted,
+                FolderType.KnowledgeBase => MessageAction.KnowledgeBaseDeleted,
                 _ => MessageAction.RoomDeleted
             };
         }
@@ -115,24 +115,24 @@ public static class DocSpaceHelper
         {
             return folderType switch
             {
-                FolderType.InstructionsRoom => MessageAction.SkillSetCopied,
-                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCopied,
+                FolderType.SkillSet => MessageAction.SkillSetCopied,
+                FolderType.KnowledgeBase => MessageAction.KnowledgeBaseCopied,
                 _ => MessageAction.RoomCopied
             };
         }
 
         /// <summary>
-        /// The webhook of a new room: an AI agent and an AI project raise agent.created, an Instructions room
-        /// skillSet.created, a Knowledge room knowledgeBase.created, every other room room.created. The updated and
+        /// The webhook of a new room: a legacy AI agent and an AI agent raise agent.created, a skill set
+        /// skillSet.created, a knowledge base knowledgeBase.created, every other room room.created. The updated and
         /// deleted webhooks follow the same split.
         /// </summary>
         public WebhookTrigger RoomCreatedWebhook()
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentCreated,
-                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCreated,
-                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCreated,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => WebhookTrigger.AgentCreated,
+                FolderType.SkillSet => WebhookTrigger.SkillSetCreated,
+                FolderType.KnowledgeBase => WebhookTrigger.KnowledgeBaseCreated,
                 _ => WebhookTrigger.RoomCreated
             };
         }
@@ -141,9 +141,9 @@ public static class DocSpaceHelper
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentUpdated,
-                FolderType.InstructionsRoom => WebhookTrigger.SkillSetUpdated,
-                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseUpdated,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => WebhookTrigger.AgentUpdated,
+                FolderType.SkillSet => WebhookTrigger.SkillSetUpdated,
+                FolderType.KnowledgeBase => WebhookTrigger.KnowledgeBaseUpdated,
                 _ => WebhookTrigger.RoomUpdated
             };
         }
@@ -152,34 +152,34 @@ public static class DocSpaceHelper
         {
             return folderType switch
             {
-                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentDeleted,
-                FolderType.InstructionsRoom => WebhookTrigger.SkillSetDeleted,
-                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseDeleted,
+                FolderType.LegacyAiRoom or FolderType.AiAgent => WebhookTrigger.AgentDeleted,
+                FolderType.SkillSet => WebhookTrigger.SkillSetDeleted,
+                FolderType.KnowledgeBase => WebhookTrigger.KnowledgeBaseDeleted,
                 _ => WebhookTrigger.RoomDeleted
             };
         }
 
         /// <summary>
-        /// The webhook of a duplicated room: an Instructions room raises skillSet.copied, a Knowledge room
-        /// knowledgeBase.copied, every other room room.copied. An AI agent and an AI project cannot be duplicated.
+        /// The webhook of a duplicated room: a skill set raises skillSet.copied, a knowledge base
+        /// knowledgeBase.copied, every other room room.copied. A legacy AI agent and an AI agent cannot be duplicated.
         /// </summary>
         public WebhookTrigger RoomCopiedWebhook()
         {
             return folderType switch
             {
-                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCopied,
-                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCopied,
+                FolderType.SkillSet => WebhookTrigger.SkillSetCopied,
+                FolderType.KnowledgeBase => WebhookTrigger.KnowledgeBaseCopied,
                 _ => WebhookTrigger.RoomCopied
             };
         }
 
         /// <summary>
         /// A folder whose files are vectorized for knowledge search: the agent's knowledge folder
-        /// or a knowledge room (the whole room is the knowledge base, subfolders included).
+        /// or a knowledge base (the whole room is the knowledge base, subfolders included).
         /// </summary>
         public bool IsKnowledgeStorage()
         {
-            return folderType is FolderType.Knowledge or FolderType.KnowledgeRoom;
+            return folderType is FolderType.LegacyKnowledge or FolderType.KnowledgeBase;
         }
 
         /// <summary>
@@ -189,7 +189,7 @@ public static class DocSpaceHelper
         /// </summary>
         public bool IsPublicSystemFolder()
         {
-            return folderType is FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms
+            return folderType is FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Forms or FolderType.PrivateRooms
                 or FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates
                 or FolderType.SHARE or FolderType.Recent or FolderType.Favorites
                 or FolderType.COMMON or FolderType.Templates or FolderType.DefaultTemplates;
@@ -208,7 +208,7 @@ public static class DocSpaceHelper
 
     // the roots of the sections that hold rooms: a file is never placed in them directly
     public static bool IsRoomsSectionRoot(FolderType folderType) =>
-        folderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Archive or FolderType.RoomTemplates or FolderType.Forms or FolderType.PrivateRooms;
+        folderType is FolderType.VirtualRooms or FolderType.LegacyAiAgents or FolderType.AiChat or FolderType.Archive or FolderType.RoomTemplates or FolderType.Forms or FolderType.PrivateRooms;
 
     public static bool IsFormsFillingSystemFolder(FolderType folderType)
     {
@@ -229,10 +229,10 @@ public static class DocSpaceHelper
             FolderType.CustomRoom => RoomType.CustomRoom,
             FolderType.PublicRoom => RoomType.PublicRoom,
             FolderType.VirtualDataRoom => RoomType.VirtualDataRoom,
-            FolderType.AiRoom => RoomType.AiRoom,
-            FolderType.InstructionsRoom => RoomType.InstructionsRoom,
-            FolderType.KnowledgeRoom => RoomType.KnowledgeRoom,
-            FolderType.AiProjectRoom => RoomType.AiProjectRoom,
+            FolderType.LegacyAiRoom => RoomType.LegacyAiRoom,
+            FolderType.SkillSet => RoomType.SkillSet,
+            FolderType.KnowledgeBase => RoomType.KnowledgeBase,
+            FolderType.AiAgent => RoomType.AiAgent,
             _ => null
         };
     }
@@ -246,10 +246,10 @@ public static class DocSpaceHelper
             RoomType.CustomRoom => FolderType.CustomRoom,
             RoomType.PublicRoom => FolderType.PublicRoom,
             RoomType.VirtualDataRoom => FolderType.VirtualDataRoom,
-            RoomType.AiRoom => FolderType.AiRoom,
-            RoomType.InstructionsRoom => FolderType.InstructionsRoom,
-            RoomType.KnowledgeRoom => FolderType.KnowledgeRoom,
-            RoomType.AiProjectRoom => FolderType.AiProjectRoom,
+            RoomType.LegacyAiRoom => FolderType.LegacyAiRoom,
+            RoomType.SkillSet => FolderType.SkillSet,
+            RoomType.KnowledgeBase => FolderType.KnowledgeBase,
+            RoomType.AiAgent => FolderType.AiAgent,
             _ => throw new ArgumentOutOfRangeException(nameof(roomType), roomType, null)
         };
     }
@@ -284,10 +284,10 @@ public static class DocSpaceHelper
             FilterType.CustomRooms => FolderType.CustomRoom,
             FilterType.PublicRooms => FolderType.PublicRoom,
             FilterType.VirtualDataRooms => FolderType.VirtualDataRoom,
-            FilterType.AiRooms => FolderType.AiRoom,
-            FilterType.InstructionsRooms => FolderType.InstructionsRoom,
-            FilterType.KnowledgeRooms => FolderType.KnowledgeRoom,
-            FilterType.AiProjectRooms => FolderType.AiProjectRoom,
+            FilterType.LegacyAiRooms => FolderType.LegacyAiRoom,
+            FilterType.SkillSets => FolderType.SkillSet,
+            FilterType.KnowledgeBases => FolderType.KnowledgeBase,
+            FilterType.AiAgents => FolderType.AiAgent,
             _ => null
         };
     }
@@ -337,31 +337,31 @@ public static class DocSpaceHelper
         return room is { SettingsPrivate: true };
     }
 
-    public static async ValueTask<bool> InAiProjectAsync<T>(FileEntry<T> entry, IFolderDao<T> folderDao)
+    public static async ValueTask<bool> InAiAgentAsync<T>(FileEntry<T> entry, IFolderDao<T> folderDao)
     {
-        if (entry.RootFolderType != FolderType.AiHub || entry is Folder<T> { IsRoom: true })
+        if (entry.RootFolderType != FolderType.AiChat || entry is Folder<T> { IsRoom: true })
         {
             return false;
         }
 
         if (entry.ParentRoomType.HasValue)
         {
-            return entry.ParentRoomType == FolderType.AiProjectRoom;
+            return entry.ParentRoomType == FolderType.AiAgent;
         }
 
         var room = await GetParentRoom(entry, folderDao);
 
-        return room is { FolderType: FolderType.AiProjectRoom };
+        return room is { FolderType: FolderType.AiAgent };
     }
 
     public static bool AnnouncesEntriesToMembers(FolderType roomType)
     {
-        return roomType != FolderType.AiProjectRoom;
+        return roomType != FolderType.AiAgent;
     }
 
     public static bool ReportsActivityInDigest(FolderType? roomType)
     {
-        return roomType != FolderType.AiProjectRoom;
+        return roomType != FolderType.AiAgent;
     }
 
     /// <summary>

@@ -75,12 +75,12 @@ public static class LockKeyHelper
         return $"aiagents_count_check_{tenantId}";
     }
 
-    public static string GetAiProjectRoomsKey(int tenantId, int projectId)
+    public static string GetAiAgentSourcesKey(int tenantId, int agentId)
     {
-        return $"ai_project_rooms_{tenantId}_{projectId}";
+        return $"ai_agent_sources_{tenantId}_{agentId}";
     }
 
-    public static string GetAiAgentMigrationKey(int tenantId, int roomId)
+    public static string GetLegacyAiAgentMigrationKey(int tenantId, int roomId)
     {
         return $"ai_agent_migration_{tenantId}_{roomId}";
     }

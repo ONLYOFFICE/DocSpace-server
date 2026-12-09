@@ -60,7 +60,7 @@ const {
 } = await import("../generateSkill.js");
 
 const PROFILE = { id: "p1", name: "GPT", modelId: "gpt-x" };
-const INSTRUCTIONS_ROOM = { folderType: 38, roomType: 10, canCreate: true };
+const SKILL_SET = { folderType: 38, roomType: 10, canCreate: true };
 
 describe("toSkillName", () => {
   it("lower-cases the title and folds everything else into single hyphens", () => {
@@ -144,7 +144,7 @@ describe("generateSkill", () => {
   const input = { destId: "42", title: "Sales Report", description: "Write weekly sales reports" };
 
   beforeEach(() => {
-    vi.mocked(getFolderInfo).mockResolvedValue(INSTRUCTIONS_ROOM);
+    vi.mocked(getFolderInfo).mockResolvedValue(SKILL_SET);
     vi.mocked(storage.assignments.readByType).mockImplementation(async (type) =>
       type === "Default" ? "p1" : null,
     );
@@ -227,7 +227,7 @@ describe("generateSkill", () => {
     expect(customSync).not.toHaveBeenCalled();
   });
 
-  it("refuses a folder that is not an Instructions room before calling the model", async () => {
+  it("refuses a folder that is not a skill set before calling the model", async () => {
     vi.mocked(getFolderInfo).mockResolvedValue({ folderType: 6, roomType: 2 });
     await expect(generateSkill(input)).rejects.toMatchObject({ status: 400 });
     expect(customSync).not.toHaveBeenCalled();

@@ -58,7 +58,7 @@ export interface RequestContext {
   // Names of the custom MCP servers resolved for this round's scope — see
   // setCustomServerNames in requestContext.ts.
   customServerNames?: string[];
-  // The knowledge rooms the composer connected for this round
+  // The knowledge bases the composer connected for this round
   // (`actionArgs.knowledgeRooms[].id`); the .NET knowledge search tool is
   // scoped to them — see setKnowledgeRoomIds in requestContext.ts.
   knowledgeRoomIds?: number[];
@@ -73,10 +73,10 @@ export interface RequestContext {
   // "unknown" when that read failed (see `pluginAgentTools`): the tools are offered by it for the
   // rest of the request, and a call of one reads it anew.
   pluginScope?: PluginInstallScope | "unknown";
-  // The round is bound to an AI project (`applyAiProjectChatContext`). Its folder
-  // (`contextEntityId`) is then a context folder picked in the project or My documents, not a
+  // The round is bound to an AI agent (`applyAiAgentChatContext`). Its folder
+  // (`contextEntityId`) is then a context folder picked in the agent or My documents, not a
   // place the user has open, so a tool that works "where the user is" stays out of the round.
-  aiProjectRound?: boolean;
+  aiAgentRound?: boolean;
   // In-flight `GET /files/file/{id}` reads, keyed by file id — the file-side
   // twin of `folderInfoCache` (see `getFileInfoOnce`). Kept apart because
   // files and folders have independent id spaces.
@@ -100,7 +100,7 @@ export interface RequestContext {
   filesApiReads?: number;
   chatContextMisses?: string[];
   // The profile the current chat round runs on, as the send handlers
-  // finalized it (thread prefill and AI-project binding applied). Read by
+  // finalized it (thread prefill and AI-agent binding applied). Read by
   // the document agent tool, whose `callTool` carries no profile.
   roundProfileId?: string;
   // The thread the current chat round runs in: the one the request names,

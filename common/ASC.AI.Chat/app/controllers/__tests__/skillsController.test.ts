@@ -72,8 +72,8 @@ const { buildSkillTemplate } = await import("../../skills/createSkill.js");
 const upstream = useUpstream();
 
 // `FolderDto` (products/ASC.Files/Core/ApiModels/ResponseDto/FolderDto.cs, with the
-// `FileEntryDto` base) of an Instructions room, as `GET api/2.0/files/folder/{id}` answers it.
-const INSTRUCTIONS_ROOM_DTO = {
+// `FileEntryDto` base) of a skill set, as `GET api/2.0/files/folder/{id}` answers it.
+const SKILL_SET_DTO = {
   id: 42,
   title: "Skills",
   parentId: 0,
@@ -148,7 +148,7 @@ function uploadRoute(answer: () => Response) {
   });
 }
 
-function answerFolder(dto: unknown = INSTRUCTIONS_ROOM_DTO): void {
+function answerFolder(dto: unknown = SKILL_SET_DTO): void {
   upstream.use(folderRoute(() => docspace(dto as never)));
 }
 
@@ -214,7 +214,7 @@ describe("skillsController.create", () => {
     expect(calls).toEqual([]);
   });
 
-  const DEST = "destId must be the integer id of an Instructions room";
+  const DEST = "destId must be the integer id of a skill set";
   const TITLE = "title must be a non-empty string of at most 165 characters";
   it.each([
     ["null", null, "body must be an object"],
@@ -289,13 +289,13 @@ describe("skillsController.create", () => {
     ],
     [
       "a room of another type",
-      () => docspace({ ...INSTRUCTIONS_ROOM_DTO, type: 19, roomType: 5 }),
+      () => docspace({ ...SKILL_SET_DTO, type: 19, roomType: 5 }),
       400,
-      "Skills are created in an Instructions room only",
+      "Skills are created in a skill set only",
     ],
     [
       "a room the caller cannot create in",
-      () => docspace({ ...INSTRUCTIONS_ROOM_DTO, security: { Read: true, Create: false } }),
+      () => docspace({ ...SKILL_SET_DTO, security: { Read: true, Create: false } }),
       403,
       "The caller cannot create files in this room",
     ],
@@ -315,9 +315,9 @@ describe("skillsController.create", () => {
   });
 
   it.each([
-    ["a body without the envelope", () => HttpResponse.json(INSTRUCTIONS_ROOM_DTO)],
-    ["a response without an id", () => docspace({ ...INSTRUCTIONS_ROOM_DTO, id: undefined })],
-    ["a response with a null id", () => docspace({ ...INSTRUCTIONS_ROOM_DTO, id: null })],
+    ["a body without the envelope", () => HttpResponse.json(SKILL_SET_DTO)],
+    ["a response without an id", () => docspace({ ...SKILL_SET_DTO, id: undefined })],
+    ["a response with a null id", () => docspace({ ...SKILL_SET_DTO, id: null })],
     ["a response that is a string", () => docspace("Skills")],
   ])("answers 502 for a folder read with %s", async (_what, answer) => {
     upstream.use(folderRoute(answer));
@@ -332,11 +332,11 @@ describe("skillsController.create", () => {
 
   // FolderDto fields one at a time: what the room check makes of each.
   it.each([
-    ["no type, an Instructions roomType", { type: undefined }, 200],
-    ["a null type, an Instructions roomType", { type: null }, 200],
-    ["a string type, an Instructions roomType", { type: "38" }, 200],
-    ["an Instructions type, no roomType", { roomType: undefined }, 200],
-    ["an Instructions type, a null roomType", { roomType: null }, 200],
+    ["no type, a skill set roomType", { type: undefined }, 200],
+    ["a null type, a skill set roomType", { type: null }, 200],
+    ["a string type, a skill set roomType", { type: "38" }, 200],
+    ["a skill set type, no roomType", { roomType: undefined }, 200],
+    ["a skill set type, a null roomType", { roomType: null }, 200],
     ["neither type nor roomType", { type: undefined, roomType: undefined }, 400],
     ["both type and roomType as strings", { type: "38", roomType: "10" }, 400],
     ["no security block", { security: undefined }, 200],
@@ -346,7 +346,7 @@ describe("skillsController.create", () => {
     ["a lower-case create flag of false", { security: { create: false } }, 403],
     ["a string id", { id: "42" }, 200],
   ])("reads a folder DTO with %s", async (_what, change, status) => {
-    answerFolder({ ...INSTRUCTIONS_ROOM_DTO, ...change });
+    answerFolder({ ...SKILL_SET_DTO, ...change });
     answerUpload();
 
     const reply = await invoke(skillsController.create, {
@@ -541,7 +541,7 @@ describe("skillsController.generate", () => {
     expect(mocks.customSync).not.toHaveBeenCalled();
   });
 
-  const DEST = "destId must be the integer id of an Instructions room";
+  const DEST = "destId must be the integer id of a skill set";
   const DESCRIPTION = "description must be a non-empty string of at most 2000 characters";
   it.each([
     ["null", null, "body must be an object"],
@@ -792,13 +792,13 @@ describe("skillsController.generate", () => {
     ],
     [
       "a plain folder",
-      () => docspace({ ...INSTRUCTIONS_ROOM_DTO, type: 1, roomType: undefined }),
+      () => docspace({ ...SKILL_SET_DTO, type: 1, roomType: undefined }),
       400,
-      "Skills are created in an Instructions room only",
+      "Skills are created in a skill set only",
     ],
     [
       "a room the caller cannot create in",
-      () => docspace({ ...INSTRUCTIONS_ROOM_DTO, security: { Create: false } }),
+      () => docspace({ ...SKILL_SET_DTO, security: { Create: false } }),
       403,
       "The caller cannot create files in this room",
     ],

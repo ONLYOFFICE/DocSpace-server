@@ -70,7 +70,7 @@ internal abstract class SecurityBaseDao<T>(
         await filesDbContext.RemoveSecuritiesAsync(tenantId, subject, ownerId, subjectType);
     }
 
-    public async Task RemoveAiProjectMemberAsync(Guid userId, int projectId)
+    public async Task RemoveAiAgentMemberAsync(Guid userId, int agentId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
@@ -83,14 +83,14 @@ internal abstract class SecurityBaseDao<T>(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tr = await context.Database.BeginTransactionAsync();
 
-            await context.DeleteForSetShareAsync(tenantId, userId, [projectId], [], FileEntryType.Folder);
-            await context.MarkProjectMemberThreadsDeletedAsync(tenantId, projectId, userId, deletedOn);
+            await context.DeleteForSetShareAsync(tenantId, userId, [agentId], [], FileEntryType.Folder);
+            await context.MarkAgentMemberThreadsDeletedAsync(tenantId, agentId, userId, deletedOn);
 
             await tr.CommitAsync();
         });
     }
 
-    public async Task RemoveFromAiProjectsAsync(Guid userId)
+    public async Task RemoveFromAiAgentsAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
@@ -103,29 +103,29 @@ internal abstract class SecurityBaseDao<T>(
             await using var context = await _dbContextFactory.CreateDbContextAsync();
             await using var tr = await context.Database.BeginTransactionAsync();
 
-            await context.DeleteAiProjectSharesAsync(tenantId, userId);
-            await context.MarkAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
+            await context.DeleteAiAgentSharesAsync(tenantId, userId);
+            await context.MarkAiAgentThreadsDeletedAsync(tenantId, userId, deletedOn);
 
             await tr.CommitAsync();
         });
     }
 
-    public async Task MarkAiProjectThreadsDeletedAsync(Guid userId)
+    public async Task MarkAiAgentThreadsDeletedAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        await filesDbContext.MarkAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
+        await filesDbContext.MarkAiAgentThreadsDeletedAsync(tenantId, userId, deletedOn);
     }
 
-    public async Task MarkOwnedAiProjectThreadsDeletedAsync(Guid userId)
+    public async Task MarkOwnedAiAgentThreadsDeletedAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var deletedOn = ThreadsStorage.TruncateToMilliseconds(DateTime.UtcNow);
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        await filesDbContext.MarkOwnedAiProjectThreadsDeletedAsync(tenantId, userId, deletedOn);
+        await filesDbContext.MarkOwnedAiAgentThreadsDeletedAsync(tenantId, userId, deletedOn);
     }
 
     public async Task DeleteShareRecordsAsync(IEnumerable<FileShareRecord<T>> records)
@@ -1401,7 +1401,7 @@ internal abstract class SecurityBaseDao<T>(
                                     filesDbContext.Folders.Any(f =>
                                         f.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
                                         f.Id == r.ParentId &&
-                                        f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.AiHub && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER) &&
+                                        f.FolderType != FolderType.LegacyAiAgents && f.FolderType != FolderType.AiChat && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER) &&
                                     filesDbContext.Security.Any(b => b.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && b.InternalEntryId == r.ParentId && b.EntryType == FileEntryType.Folder))
                                 .OrderBy(r => r.Level)
                                 .Select(r => r.ParentId)
@@ -1445,7 +1445,7 @@ internal class SecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<int>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<int>
 {
-    public async Task<IEnumerable<FileShareRecord<int>>> GetSharesAsync(FileEntry<int> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
+    public async Task<IEnumerable<FileShareRecord<int>>> GetSharesAsync(FileEntry<int> entry, HashSet<Guid> subjects = null, bool includeAiAgentAccess = false)
     {
         if (entry == null)
         {
@@ -1500,9 +1500,9 @@ internal class SecurityDao(
             q = q.Concat(q1);
         }
 
-        if (includeAiProjectAccess)
+        if (includeAiAgentAccess)
         {
-            q = q.Concat(GetAiProjectAccessQuery(filesDbContext, foldersInt, subjects));
+            q = q.Concat(GetAiAgentAccessQuery(filesDbContext, foldersInt, subjects));
         }
 
         if (subjects is { Count: > 0 })
@@ -1518,15 +1518,15 @@ internal class SecurityDao(
         return await records.ToListAsync();
     }
 
-    private IQueryable<SecurityTreeRecord> GetAiProjectAccessQuery(FilesDbContext filesDbContext, List<int> foldersInt, HashSet<Guid> subjects)
+    private IQueryable<SecurityTreeRecord> GetAiAgentAccessQuery(FilesDbContext filesDbContext, List<int> foldersInt, HashSet<Guid> subjects)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var anySubject = subjects is not { Count: > 0 };
 
-        return filesDbContext.AiProjectRooms
+        return filesDbContext.AiAgentSources
             .Where(apr => apr.TenantId == tenantId && foldersInt.Contains(apr.RoomId))
             .Join(filesDbContext.Security,
-                apr => new { apr.TenantId, EntryId = apr.ProjectId },
+                apr => new { apr.TenantId, EntryId = apr.AgentId },
                 s => new { s.TenantId, EntryId = s.InternalEntryId },
                 (apr, s) => new { apr, s })
             .Where(x => x.s.EntryType == FileEntryType.Folder &&
@@ -1537,7 +1537,7 @@ internal class SecurityDao(
                 TenantId = x.s.TenantId,
                 EntryId = x.apr.RoomId.ToString(),
                 EntryType = FileEntryType.Folder,
-                SubjectType = SubjectType.AiProject,
+                SubjectType = SubjectType.AiAgent,
                 Subject = x.s.Subject,
                 Owner = x.s.Owner,
                 Share = FileShare.Read,
@@ -1567,7 +1567,7 @@ internal class ThirdPartySecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<string>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<string>
 {
-    public async Task<IEnumerable<FileShareRecord<string>>> GetSharesAsync(FileEntry<string> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
+    public async Task<IEnumerable<FileShareRecord<string>>> GetSharesAsync(FileEntry<string> entry, HashSet<Guid> subjects = null, bool includeAiAgentAccess = false)
     {
         var result = new List<FileShareRecord<string>>();
 

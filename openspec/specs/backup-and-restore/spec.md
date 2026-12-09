@@ -19,7 +19,7 @@ restore), the wallet tests of `web/ASC.Web.Api.Tests/Tests/04_Portal/Payments`, 
 `sdk/docspace-api-spec/docspace-backend.yaml` (operations are named by their `operationId`), the
 product code of the backup service and its worker, and the product release notes (v2.5, v3.5, v3.6,
 v3.7, v4.0); revised after the merge of release/v4.1.0, which changed only the restore of the
-webhook journal, the application settings and the AI room tables. The hosted-only rules (402 refusals, the free allowance, the paid service, the restore
+webhook journal, the application settings and the AI tables. The hosted-only rules (402 refusals, the free allowance, the paid service, the restore
 itself) are confirmed from the code; the evidence for every scenario, the places where the release
 notes or the OpenAPI document and the server disagree, and the suspected defects are listed in
 `verification.md` next to this file. HTTP status codes are stated as the code produces them.
@@ -347,18 +347,18 @@ tied to the source installation or transient (short links, account links, tariff
 
 #### Scenario: Application settings are restored
 
-- **WHEN** the portal had switched an application (for example the AI rooms) off and saved its settings document
+- **WHEN** the portal had switched an application (for example AI) off and saved its settings document
 - **THEN** the restored portal carries the same application id, switch state, settings and last-modified time under its new tenant (bug 84721)
 
-#### Scenario: AI room links and skills follow their folders and files
+#### Scenario: Links and skills of AI Chat follow their folders and files
 
-- **WHEN** an Instructions or Knowledge room linked to an AI project, or a skill file of an Instructions room, is restored
-- **THEN** the link points at the new ids of the project and the room, and the skill row at the new id of its file, its name and description copied as they were
+- **WHEN** a skill set or a knowledge base linked to an AI agent, or a skill file of a skill set, is restored
+- **THEN** the link points at the new ids of the agent and the room, and the skill row at the new id of its file, its name and description copied as they were
 
-#### Scenario: A project thread follows its project and its file sets
+#### Scenario: An agent thread follows its agent and its file sets
 
-- **WHEN** a thread of an AI project that has artifacts and attachments is restored
-- **THEN** the thread points at the new ids of the project and of both file sets, under the new tenant and the new id of its creator
+- **WHEN** a thread of an AI agent that has artifacts and attachments is restored
+- **THEN** the thread points at the new ids of the agent and of both file sets, under the new tenant and the new id of its creator
 - **AND** a thread without file sets is restored with none, and an archive made before threads had file sets is restored as it is
 
 #### Scenario: Document agent settings follow their log folder

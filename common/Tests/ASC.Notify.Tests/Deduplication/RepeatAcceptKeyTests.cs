@@ -54,7 +54,7 @@ public class RepeatAcceptKeyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RoomInvite_IsRefusedByTheEngineMark(bool isAgent)
+    public async Task RoomInvite_IsRefusedByTheEngineMark(bool isLegacyAgent)
     {
         var email = UniqueEmail();
         var roomId = $"folder_{Guid.NewGuid():N}";
@@ -62,15 +62,15 @@ public class RepeatAcceptKeyTests
         await AssertTheEngineMarkRefusesTheRepeatAsync(
             async (service, scope) =>
             {
-                await using var acceptance = await service.TryAcceptEmailRoomInviteAsync(email, roomId, EmployeeType.User, isAgent);
+                await using var acceptance = await service.TryAcceptEmailRoomInviteAsync(email, roomId, EmployeeType.User, isLegacyAgent);
                 acceptance.Accepted.Should().BeTrue();
 
-                await service.SendEmailRoomInviteAsync(email, roomId, "Room", scope.PortalUrl, EmployeeType.User, isAgent);
+                await service.SendEmailRoomInviteAsync(email, roomId, "Room", scope.PortalUrl, EmployeeType.User, isLegacyAgent);
                 acceptance.Complete();
             },
             async (service, _) =>
             {
-                await using var acceptance = await service.TryAcceptEmailRoomInviteAsync(email, roomId, EmployeeType.User, isAgent);
+                await using var acceptance = await service.TryAcceptEmailRoomInviteAsync(email, roomId, EmployeeType.User, isLegacyAgent);
 
                 return acceptance.Accepted;
             });

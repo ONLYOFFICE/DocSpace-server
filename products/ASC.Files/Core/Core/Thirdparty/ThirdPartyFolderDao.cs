@@ -105,7 +105,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
     public async IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider,
         Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false)
+        MetadataFilter metadataFilter = null, bool excludeAiAgentContent = false)
     {
         if (dao.CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != _providerInfo.ProviderFilter))
         {
@@ -131,7 +131,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         }
     }
 
-    public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
+    public IAsyncEnumerable<Folder<string>> GetAiChatRootAgentsAsync(IEnumerable<string> pinnedIds, int aiChatRootId, Guid userId, int count)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -248,7 +248,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         throw new NotSupportedException();
     }
 
-    public Task<AiAgentConversion> ConvertAiAgentAsync(string roomId)
+    public Task<AiAgentConversion> ConvertLegacyAiAgentAsync(string roomId)
     {
         throw new NotSupportedException();
     }
@@ -644,12 +644,12 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         return Task.FromResult<string>(null);
     }
 
-    public Task<string> GetFolderIDAiAgentsAsync(bool createIfNotExists)
+    public Task<string> GetFolderIDLegacyAiAgentsAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
 
-    public Task<string> GetFolderIDAiHubAsync(bool createIfNotExists)
+    public Task<string> GetFolderIDAiChatAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
@@ -716,7 +716,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
     public Task<(string RoomId, string RoomTitle, FolderType)> GetParentRoomInfoFromFileEntryAsync(FileEntry<string> entry)
     {
 
-        return Task.FromResult(entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents)
+        return Task.FromResult(entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.LegacyAiAgents)
             ? (string.Empty, string.Empty, FolderType.DEFAULT)
             : (_providerInfo.FolderId, _providerInfo.CustomerTitle, FolderType.PublicRoom));
     }

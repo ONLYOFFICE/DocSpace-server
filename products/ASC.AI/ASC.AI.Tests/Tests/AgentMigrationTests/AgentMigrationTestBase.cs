@@ -35,14 +35,14 @@
 namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 
 /// <summary>
-/// Helpers of the suites that convert AI agents into AI projects. The conversion has one entry point a test can
+/// Helpers of the suites that convert legacy AI agents into AI agents. The conversion has one entry point a test can
 /// drive, the internal route <c>POST /internal/ai/agents/migration</c>: the background pass is switched off in the
-/// <c>integration-test</c> profile, so nothing converts an agent a test is still building.
+/// <c>integration-test</c> profile, so nothing converts a legacy agent a test is still building.
 /// </summary>
 /// <remarks>
-/// An agent is a room of the AI room type, created through <c>createRoom</c> as the Files suite does. Every helper
-/// signs the client it uses in as the account it names (the owner unless said otherwise), so a test never depends
-/// on who the previous call acted as.
+/// A legacy agent is a room of the legacy AI agent type, created through <c>createRoom</c> as the Files suite does.
+/// Every helper signs the client it uses in as the account it names (the owner unless said otherwise), so a test
+/// never depends on who the previous call acted as.
 /// </remarks>
 public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -71,51 +71,51 @@ public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTes
         return await _ai.ReadAsync<AgentsMigrationDto>(response, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Converts the agents of the portal as the owner and fails the test when an agent failed.</summary>
+    /// <summary>Converts the legacy agents of the portal as the owner and fails the test when one failed.</summary>
     protected async Task<AgentsMigrationDto> ConvertAgentsAsync()
     {
         await _aiClient.Authenticate(Owner);
 
         var result = await MigrateAgentsAsync();
 
-        result.Failed.Should().Be(0, "no agent of the test may fail to convert");
+        result.Failed.Should().Be(0, "no legacy agent of the test may fail to convert");
 
         return result;
     }
 
-    /// <summary>Creates an agent through <c>createRoom</c>: it lands under the rooms root, as agents do since 4.1.</summary>
-    protected async Task<FolderDto> CreateAgentAsync(string title, User? owner = null)
+    /// <summary>Creates a legacy agent through <c>createRoom</c>: it lands under the rooms root, as legacy agents do since 4.1.</summary>
+    protected async Task<FolderDto> CreateLegacyAgentAsync(string title, User? owner = null)
     {
         await FilesHttpClient.Authenticate(owner ?? Owner);
 
         return (await RoomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto(title, roomType: RoomType.AiRoom),
+            new CreateRoomRequestDto(title, roomType: RoomType.LegacyAiRoom),
             TestContext.Current.CancellationToken)).Response;
     }
 
     /// <summary>
-    /// Creates an agent under the root of the AI agents section, where 4.0 kept them. Raw: only the internal route
-    /// of ASC.AI parents an agent there, and the chat service publishes no route for it.
+    /// Creates a legacy agent under the root of the legacy AI agents section, where 4.0 kept them. Raw: only the internal
+    /// route of ASC.AI parents a legacy agent there, and the chat service publishes no route for it.
     /// </summary>
-    protected async Task<int> CreateAgentInAgentsSectionAsync(string title)
+    protected async Task<int> CreateLegacyAgentInLegacyAgentsSectionAsync(string title)
     {
         await _aiClient.Authenticate(Owner);
 
         using var response = await _ai.PostAsync(AgentsPath, new { title }, TestContext.Current.CancellationToken);
-        var agent = await _ai.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+        var legacyAgent = await _ai.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
 
-        return agent.GetProperty("id").GetInt32();
+        return legacyAgent.GetProperty("id").GetInt32();
     }
 
-    /// <summary>One of the two built-in folders of an agent, Knowledge or Chat outputs.</summary>
-    protected async Task<FolderDto> AgentFolderAsync(int agentId, FolderType type)
+    /// <summary>One of the two built-in folders of a legacy agent, Knowledge or Chat outputs.</summary>
+    protected async Task<FolderDto> LegacyAgentFolderAsync(int legacyAgentId, FolderType type)
     {
         await FilesHttpClient.Authenticate(Owner);
 
-        var folders = (await FoldersApi.GetFoldersAsync(agentId, TestContext.Current.CancellationToken)).Response ?? [];
+        var folders = (await FoldersApi.GetFoldersAsync(legacyAgentId, TestContext.Current.CancellationToken)).Response ?? [];
         var found = folders.OfType<FolderDto>().FirstOrDefault(folder => folder.Type == type);
 
-        found.Should().NotBeNull($"the agent {agentId} has a {type} folder; it holds {string.Join(", ", folders.Select(f => f.Title))}");
+        found.Should().NotBeNull($"the legacy agent {legacyAgentId} has a {type} folder; it holds {string.Join(", ", folders.Select(f => f.Title))}");
 
         return found!;
     }
@@ -140,25 +140,25 @@ public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTes
         return new UploadedFile(uploaded.Id, uploaded.Title, bytes.Length);
     }
 
-    /// <summary>Uploads a file into the Chat outputs folder of the agent.</summary>
-    protected async Task<UploadedFile> AddOutputsFileAsync(int agentId, string name, User? actor = null, byte[]? bytes = null)
+    /// <summary>Uploads a file into the Chat outputs folder of the legacy agent.</summary>
+    protected async Task<UploadedFile> AddOutputsFileAsync(int legacyAgentId, string name, User? actor = null, byte[]? bytes = null)
     {
-        var outputs = await AgentFolderAsync(agentId, FolderType.ChatOutputs);
+        var outputs = await LegacyAgentFolderAsync(legacyAgentId, FolderType.LegacyChatOutputs);
 
         return await UploadAsync(outputs.Id, name, actor, bytes);
     }
 
     /// <summary>
-    /// Puts a file into the Knowledge folder of the agent. The stand has no embedding provider, so vectorization is
+    /// Puts a file into the Knowledge folder of the legacy agent. The stand has no embedding provider, so vectorization is
     /// off and the API refuses every create in a Knowledge folder (<c>FileSecurity</c>): the file is uploaded where
-    /// the agent takes it, into Chat outputs, and its parent is changed in the database. The conversion reads the
+    /// the legacy agent takes it, into Chat outputs, and its parent is changed in the database. The conversion reads the
     /// knowledge files by that parent, which is the state a portal with vectorization on holds.
     /// </summary>
-    protected async Task<UploadedFile> AddKnowledgeFileAsync(int agentId, string name, byte[]? bytes = null)
+    protected async Task<UploadedFile> AddKnowledgeFileAsync(int legacyAgentId, string name, byte[]? bytes = null)
     {
-        var file = await AddOutputsFileAsync(agentId, name, bytes: bytes);
+        var file = await AddOutputsFileAsync(legacyAgentId, name, bytes: bytes);
 
-        await MoveToKnowledgeAsync(agentId, file);
+        await MoveToKnowledgeAsync(legacyAgentId, file);
 
         return file;
     }
@@ -167,10 +167,10 @@ public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTes
     /// Changes the parent of a Chat outputs file to the Knowledge folder in the database, with the size and file
     /// counters of the two folders, so that what the conversion moves and charges is what the folders really hold.
     /// </summary>
-    protected async Task MoveToKnowledgeAsync(int agentId, UploadedFile file)
+    protected async Task MoveToKnowledgeAsync(int legacyAgentId, UploadedFile file)
     {
-        var outputs = await AgentFolderAsync(agentId, FolderType.ChatOutputs);
-        var knowledge = await AgentFolderAsync(agentId, FolderType.Knowledge);
+        var outputs = await LegacyAgentFolderAsync(legacyAgentId, FolderType.LegacyChatOutputs);
+        var knowledge = await LegacyAgentFolderAsync(legacyAgentId, FolderType.LegacyKnowledge);
 
         await using var connection = await OpenDatabaseAsync();
         await using var command = connection.CreateCommand();
@@ -202,31 +202,31 @@ public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTes
         return [.. (content.Folders ?? []).OfType<FolderDto>()];
     }
 
-    /// <summary>The projects of the AI rooms section that carry the title.</summary>
-    protected async Task<List<FolderDto>> ProjectsTitledAsync(string title, User? actor = null)
+    /// <summary>The agents of the AI Chat section that carry the title.</summary>
+    protected async Task<List<FolderDto>> AgentsTitledAsync(string title, User? actor = null)
     {
-        return [.. (await ListRoomsAsync(SearchArea.AiHub, actor)).Where(room => room.RoomType == RoomType.AiProjectRoom && room.Title == title)];
+        return [.. (await ListRoomsAsync(SearchArea.AiHub, actor)).Where(room => room.RoomType == RoomType.AiAgent && room.Title == title)];
     }
 
-    /// <summary>The one project the conversion made for the agent with that title.</summary>
-    protected async Task<FolderDto> ProjectOfAsync(string agentTitle, User? actor = null)
+    /// <summary>The one agent the conversion made for the legacy agent with that title.</summary>
+    protected async Task<FolderDto> AgentOfAsync(string legacyAgentTitle, User? actor = null)
     {
-        var projects = await ProjectsTitledAsync(agentTitle, actor);
+        var agents = await AgentsTitledAsync(legacyAgentTitle, actor);
 
-        return projects.Should().ContainSingle($"one project is made for the agent \"{agentTitle}\"").Subject;
+        return agents.Should().ContainSingle($"one agent is made for the legacy agent \"{legacyAgentTitle}\"").Subject;
     }
 
-    /// <summary>Every room of the AI room type the owner can still find, section by section.</summary>
-    protected async Task<List<FolderDto>> AgentsInAnySectionAsync()
+    /// <summary>Every room of the legacy AI agent type the owner can still find, section by section.</summary>
+    protected async Task<List<FolderDto>> LegacyAgentsInAnySectionAsync()
     {
-        var agents = new List<FolderDto>();
+        var legacyAgents = new List<FolderDto>();
 
         foreach (var area in new[] { SearchArea.Active, SearchArea.AiAgents, SearchArea.AiHub, SearchArea.Archive })
         {
-            agents.AddRange((await ListRoomsAsync(area)).Where(room => room.RoomType == RoomType.AiRoom));
+            legacyAgents.AddRange((await ListRoomsAsync(area)).Where(room => room.RoomType == RoomType.LegacyAiRoom));
         }
 
-        return agents;
+        return legacyAgents;
     }
 
     protected async Task<FolderDto> RoomInfoAsync(int roomId, User? actor = null)
@@ -275,11 +275,11 @@ public abstract class AgentMigrationTestBase(AspireAppFixture fixture) : BaseTes
         return result;
     }
 
-    protected async Task<AiProjectSourcesDto> ProjectSourcesAsync(int projectId, User? actor = null)
+    protected async Task<AiAgentSourcesDto> AgentSourcesAsync(int agentId, User? actor = null)
     {
         await FilesHttpClient.Authenticate(actor ?? Owner);
 
-        return (await RoomsAiApi.GetProjectSourcesAsync(projectId, TestContext.Current.CancellationToken)).Response;
+        return (await RoomsAiApi.GetAgentSourcesAsync(agentId, TestContext.Current.CancellationToken)).Response;
     }
 
     /// <summary>The folders "My documents" lists to the account.</summary>

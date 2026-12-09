@@ -107,10 +107,10 @@ public static partial class FileShareExtensions
     public static string GetAccessString(
         FileShare fileShare,
         bool useRoomFormat = false,
-        bool isAgent = false,
+        bool isLegacyAgent = false,
         CultureInfo cultureInfo = null)
     {
-        if (isAgent && fileShare == FileShare.RoomManager)
+        if (isLegacyAgent && fileShare == FileShare.RoomManager)
         {
             return FilesCommonResource.AgentManager;
         }

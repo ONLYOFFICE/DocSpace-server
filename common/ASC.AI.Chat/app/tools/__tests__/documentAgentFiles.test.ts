@@ -806,7 +806,7 @@ describe("the outputs endpoint", () => {
     );
   });
 
-  it("keeps a result of an AI project's conversation among its artifacts", async () => {
+  it("keeps a result of an AI agent's conversation among its artifacts", async () => {
     upstream.use(
       http.post("*/internal/ai/threads/:threadId/artifacts", () =>
         docspace({ id: 950, title: "Report.docx" }),

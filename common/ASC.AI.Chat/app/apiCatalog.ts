@@ -101,7 +101,7 @@ export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
     name: "context",
     tag: "Context",
     description:
-      "Instructions rooms connected to the chat as context with their skills, and the Knowledge rooms the chat may search.",
+      "Skill sets connected to the chat as context with their skills, and the knowledge bases the chat may search.",
     routes: DEFAULT_CONTEXT_ROUTES,
   },
   {
@@ -377,7 +377,7 @@ export const CUSTOM_TAG_DOCS: Readonly<Record<string, string>> = {
   Export: "Markdown → docx export.",
   Metadata:
     "AI-proposed custom metadata fields for files, and AI-filled values of an entry's fields.",
-  Skills: "New skills for Instructions rooms: written by AI or created from the template.",
+  Skills: "New skills for skill sets: written by AI or created from the template.",
   Settings: "Portal-wide, vectorization and per-user AI settings.",
   Templates: "Shipped templates of agents, skill sets and knowledge bases, and their installation.",
   Vectorization: "Vectorization tasks over portal content.",

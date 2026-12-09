@@ -88,7 +88,7 @@ internal class SharePointFolderDao(
     }
 
     public async IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false)
+        MetadataFilter metadataFilter = null, bool excludeAiAgentContent = false)
     {
         if (CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != SharePointProviderInfo.ProviderFilter))
         {
@@ -116,7 +116,7 @@ internal class SharePointFolderDao(
         }
     }
 
-    public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
+    public IAsyncEnumerable<Folder<string>> GetAiChatRootAgentsAsync(IEnumerable<string> pinnedIds, int aiChatRootId, Guid userId, int count)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -228,7 +228,7 @@ internal class SharePointFolderDao(
         throw new NotSupportedException();
     }
 
-    public Task<AiAgentConversion> ConvertAiAgentAsync(string roomId)
+    public Task<AiAgentConversion> ConvertLegacyAiAgentAsync(string roomId)
     {
         throw new NotSupportedException();
     }

@@ -35,18 +35,18 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The audit actions a room writes when it is created, renamed, deleted and duplicated, and whether the audit trail shows
-/// it under AI Chat: an AI agent and an AI project write the agent actions, an Instructions room the skill set actions, a
-/// Knowledge room the knowledge base actions, every other room the room actions. An AI agent and an AI project cannot
+/// it under AI Chat: a legacy AI agent and an AI agent write the agent actions, a skill set the skill set actions, a
+/// knowledge base the knowledge base actions, every other room the room actions. A legacy AI agent and an AI agent cannot
 /// be duplicated; the copied action of their kind is the room's.
 /// </summary>
 public class DocSpaceHelperAuditActionTests
 {
     public static TheoryData<FolderType, ASC.MessagingSystem.Core.MessageAction, ASC.MessagingSystem.Core.MessageAction, ASC.MessagingSystem.Core.MessageAction> RoomActions => new()
     {
-        { FolderType.AiRoom, ASC.MessagingSystem.Core.MessageAction.AgentCreated, ASC.MessagingSystem.Core.MessageAction.AgentRenamed, ASC.MessagingSystem.Core.MessageAction.AgentDeleted },
-        { FolderType.AiProjectRoom, ASC.MessagingSystem.Core.MessageAction.AgentCreated, ASC.MessagingSystem.Core.MessageAction.AgentRenamed, ASC.MessagingSystem.Core.MessageAction.AgentDeleted },
-        { FolderType.InstructionsRoom, ASC.MessagingSystem.Core.MessageAction.SkillSetCreated, ASC.MessagingSystem.Core.MessageAction.SkillSetRenamed, ASC.MessagingSystem.Core.MessageAction.SkillSetDeleted },
-        { FolderType.KnowledgeRoom, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCreated, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseRenamed, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseDeleted },
+        { FolderType.LegacyAiRoom, ASC.MessagingSystem.Core.MessageAction.AgentCreated, ASC.MessagingSystem.Core.MessageAction.AgentRenamed, ASC.MessagingSystem.Core.MessageAction.AgentDeleted },
+        { FolderType.AiAgent, ASC.MessagingSystem.Core.MessageAction.AgentCreated, ASC.MessagingSystem.Core.MessageAction.AgentRenamed, ASC.MessagingSystem.Core.MessageAction.AgentDeleted },
+        { FolderType.SkillSet, ASC.MessagingSystem.Core.MessageAction.SkillSetCreated, ASC.MessagingSystem.Core.MessageAction.SkillSetRenamed, ASC.MessagingSystem.Core.MessageAction.SkillSetDeleted },
+        { FolderType.KnowledgeBase, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCreated, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseRenamed, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseDeleted },
         { FolderType.CustomRoom, ASC.MessagingSystem.Core.MessageAction.RoomCreated, ASC.MessagingSystem.Core.MessageAction.RoomRenamed, ASC.MessagingSystem.Core.MessageAction.RoomDeleted },
         { FolderType.EditingRoom, ASC.MessagingSystem.Core.MessageAction.RoomCreated, ASC.MessagingSystem.Core.MessageAction.RoomRenamed, ASC.MessagingSystem.Core.MessageAction.RoomDeleted },
         { FolderType.FillingFormsRoom, ASC.MessagingSystem.Core.MessageAction.RoomCreated, ASC.MessagingSystem.Core.MessageAction.RoomRenamed, ASC.MessagingSystem.Core.MessageAction.RoomDeleted },
@@ -68,10 +68,10 @@ public class DocSpaceHelperAuditActionTests
     }
 
     [Theory]
-    [InlineData(FolderType.InstructionsRoom, ASC.MessagingSystem.Core.MessageAction.SkillSetCopied)]
-    [InlineData(FolderType.KnowledgeRoom, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCopied)]
-    [InlineData(FolderType.AiRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
-    [InlineData(FolderType.AiProjectRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.SkillSet, ASC.MessagingSystem.Core.MessageAction.SkillSetCopied)]
+    [InlineData(FolderType.KnowledgeBase, ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCopied)]
+    [InlineData(FolderType.LegacyAiRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
+    [InlineData(FolderType.AiAgent, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
     [InlineData(FolderType.CustomRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
     [InlineData(FolderType.EditingRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
     [InlineData(FolderType.FillingFormsRoom, ASC.MessagingSystem.Core.MessageAction.RoomCopied)]
@@ -83,10 +83,10 @@ public class DocSpaceHelperAuditActionTests
     }
 
     [Theory]
-    [InlineData(FolderType.AiRoom, true)]
-    [InlineData(FolderType.AiProjectRoom, true)]
-    [InlineData(FolderType.InstructionsRoom, true)]
-    [InlineData(FolderType.KnowledgeRoom, true)]
+    [InlineData(FolderType.LegacyAiRoom, true)]
+    [InlineData(FolderType.AiAgent, true)]
+    [InlineData(FolderType.SkillSet, true)]
+    [InlineData(FolderType.KnowledgeBase, true)]
     [InlineData(FolderType.CustomRoom, false)]
     [InlineData(FolderType.EditingRoom, false)]
     [InlineData(FolderType.FillingFormsRoom, false)]
@@ -95,6 +95,6 @@ public class DocSpaceHelperAuditActionTests
     [InlineData(FolderType.DEFAULT, false)]
     public void IsAiChatRoom_IsTrueForTheAiRoomsOnly(FolderType roomType, bool expected)
     {
-        roomType.IsAiChatRoom().Should().Be(expected);
+        roomType.IsAiChatOrLegacyAgentRoom().Should().Be(expected);
     }
 }

@@ -103,7 +103,7 @@ public class VectorizationTaskPublisher(
         {
             rooms = await daoFactory.GetFolderDao<int>()
                 .GetFoldersAsync(toPublish.Select(f => f.ParentId).Distinct(), checkShare: false)
-                .Where(AiHubRoomsInfoProvider.CarriesVectorizationStatus)
+                .Where(AiChatRoomsInfoProvider.CarriesVectorizationStatus)
                 .ToListAsync();
         }
         catch (Exception e)

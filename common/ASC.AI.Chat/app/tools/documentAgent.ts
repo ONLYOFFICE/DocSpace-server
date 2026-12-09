@@ -274,7 +274,7 @@ async function run(
   const settings: DocumentAgentSettings = {
     model: modelSettings(profile, config, reasoningFor(profile, tenant.reasoning)),
     mcpServers,
-    // The round's conversation is named too: one of an AI project keeps the
+    // The round's conversation is named too: one of an AI agent keeps the
     // results among its artifacts, and the folder is where they go otherwise.
     outputs: {
       url: outputsUrl(

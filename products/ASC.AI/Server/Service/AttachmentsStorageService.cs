@@ -54,7 +54,7 @@ public class AttachmentsStorageService(
     AttachmentsStorage storage,
     MessageStorageService messageStorageService,
     ThreadsStorage threadsStorage,
-    AiProjectThreadsService projectThreadsService,
+    AiAgentThreadsService agentThreadsService,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
     ITextExtractor textExtractor,
@@ -113,7 +113,7 @@ public class AttachmentsStorageService(
 
         foreach (var files in internalFiles.GroupBy(f => f.ParentId))
         {
-            if (await folderDao.GetFolderAsync(files.Key) is { FolderType: FolderType.AiProjectRoom })
+            if (await folderDao.GetFolderAsync(files.Key) is { FolderType: FolderType.AiAgent })
             {
                 uploadedIds.AddRange(files.Select(f => f.Id));
             }
@@ -223,8 +223,8 @@ public class AttachmentsStorageService(
         await storage.UpdateManyAsync(tenantId, CurrentUserId, ids, message.Id, message.ThreadId);
 
         var thread = await threadsStorage.ReadByIdAsync(tenantId, message.ThreadId);
-        if (thread?.EntryId is not { } projectId ||
-            await DaoFactory.GetFolderDao<int>().GetFolderAsync(projectId) is not { FolderType: FolderType.AiProjectRoom })
+        if (thread?.EntryId is not { } agentId ||
+            await DaoFactory.GetFolderDao<int>().GetFolderAsync(agentId) is not { FolderType: FolderType.AiAgent })
         {
             return;
         }
@@ -235,7 +235,7 @@ public class AttachmentsStorageService(
         var uploaded = await fileDao.GetFilesAsync([
                 .. attachments.Where(a => a.MessageId == message.Id && a.EntryId.HasValue).Select(a => a.EntryId!.Value).Distinct()
             ])
-            .Where(f => f != null && f.ParentId == projectId && f.CreateBy == CurrentUserId)
+            .Where(f => f != null && f.ParentId == agentId && f.CreateBy == CurrentUserId)
             .ToListAsync();
 
         if (uploaded.Count == 0)
@@ -243,12 +243,12 @@ public class AttachmentsStorageService(
             return;
         }
 
-        var folderId = await projectThreadsService.GetOrCreateAttachmentsFolderAsync(thread);
+        var folderId = await agentThreadsService.GetOrCreateAttachmentsFolderAsync(thread);
 
         foreach (var file in uploaded)
         {
             await fileDao.MoveThreadFileAsync(file.Id, folderId, thread.Id, file.Title);
-            await projectThreadsService.NotifyFileCreatedAsync(projectId, thread, ThreadFolderKind.Attachments, file.Id);
+            await agentThreadsService.NotifyFileCreatedAsync(agentId, thread, ThreadFolderKind.Attachments, file.Id);
         }
     }
 
@@ -270,7 +270,7 @@ public class AttachmentsStorageService(
 
         try
         {
-            await projectThreadsService.DeleteMarkedChatDraftFilesAsync(ids, CurrentUserId);
+            await agentThreadsService.DeleteMarkedChatDraftFilesAsync(ids, CurrentUserId);
         }
         catch (Exception e)
         {

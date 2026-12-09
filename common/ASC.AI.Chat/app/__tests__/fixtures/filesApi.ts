@@ -33,7 +33,7 @@
 
 // Upstream DTOs of the Files and People services as the storage modules read them, and a
 // primed request for the chat-context snapshot. Shared by the storage suites of
-// docspaceFilesApi, attachmentsStorage, projectAttachments and docspacePeopleApi.
+// docspaceFilesApi, attachmentsStorage, agentAttachments and docspacePeopleApi.
 
 import { inRequestContext } from "../helpers/http.js";
 import { setChatContextSnapshot } from "../../requestContext.js";

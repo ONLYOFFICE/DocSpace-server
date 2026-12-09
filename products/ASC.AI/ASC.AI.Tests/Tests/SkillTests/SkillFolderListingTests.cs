@@ -36,7 +36,7 @@ namespace ASC.AI.Tests.Tests.SkillTests;
 /// <summary>
 /// The room's skills folder listing, <c>GET files/rooms/{id}/ai</c> (skills.spec.ts, "the room's skills folder
 /// listing"). The TypeScript tests used a custom room with an optional <c>.ai</c> folder; the skills folder is now the
-/// root of an Instructions room, and the route answers 404 for a room of any other type by design.
+/// root of a skill set, and the route answers 404 for a room of any other type by design.
 /// </summary>
 [Trait("Category", "Read")]
 [Trait("Feature", "AI/Skills")]
@@ -45,9 +45,9 @@ public class SkillFolderListingTests(AspireAppFixture fixture) : SkillTestBase(f
     /// <summary>The UI asks for this listing for every room it opens; a room with no skill yet used to answer 404 instead of an empty listing.</summary>
     [Fact]
     [Trait("Bug", "84329")]
-    public async Task GetRoomAiFolder_InstructionsRoomWithoutSkills_ReturnsAnEmptyListing()
+    public async Task GetRoomAiFolder_SkillSetWithoutSkills_ReturnsAnEmptyListing()
     {
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
 
         var listing = await RoomsApi.GetRoomAiFolderAsync(roomId, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -55,9 +55,9 @@ public class SkillFolderListingTests(AspireAppFixture fixture) : SkillTestBase(f
     }
 
     [Fact]
-    public async Task GetRoomAiFolder_InstructionsRoomWithASkill_ListsIt()
+    public async Task GetRoomAiFolder_SkillSetWithASkill_ListsIt()
     {
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         var qa = await UploadQaSkillAsync(roomId);
 
         var listing = await RoomsApi.GetRoomAiFolderAsync(roomId, cancellationToken: TestContext.Current.CancellationToken);
@@ -80,7 +80,7 @@ public class SkillFolderListingTests(AspireAppFixture fixture) : SkillTestBase(f
     }
 
     /// <summary>
-    /// The skills listing is scoped to Instructions rooms, not to a folder anyone may create: a folder named
+    /// The skills listing is scoped to skill sets, not to a folder anyone may create: a folder named
     /// <c>.ai</c> put into another room by hand does not open it (the workaround of Bug 84329 relied on that).
     /// </summary>
     [Fact]

@@ -77,7 +77,7 @@ const thread = {
   profileId: PROFILE_ID,
 };
 
-/** The Files API folder of an AI project (`FolderDto`, `roomType` 12) or of a plain room. */
+/** The Files API folder of an AI agent (`FolderDto`, `roomType` 12) or of a plain room. */
 function folder(id: number, roomType: number) {
   upstream.use(
     http.get(`*/api/2.0/files/folder/${id}`, () =>
@@ -142,7 +142,7 @@ describe("dtoToThread", () => {
 });
 
 describe("create", () => {
-  it("posts the thread of no project and names it the thread of the round", async () => {
+  it("posts the thread of no agent and names it the thread of the round", async () => {
     upstream.use(http.post("*/internal/ai/threads", () => docspace(threadDto())));
 
     const result = await inRequestContext({}, async () => ({
@@ -160,7 +160,7 @@ describe("create", () => {
     ]);
   });
 
-  it("binds the thread to the AI project it was started in", async () => {
+  it("binds the thread to the AI agent it was started in", async () => {
     folder(42, 12);
     upstream.use(http.post("*/internal/ai/threads", () => docspace(threadDto())));
 
@@ -179,7 +179,7 @@ describe("create", () => {
       "a folder that does not exist",
       () => upstream.use(http.get("*/api/2.0/files/folder/42", () => docspaceError(404))),
     ],
-  ])("binds no project for %s", async (_name, arrange) => {
+  ])("binds no agent for %s", async (_name, arrange) => {
     arrange();
     upstream.use(http.post("*/internal/ai/threads", () => docspace(threadDto())));
     await storage.create("T", undefined, "42");
@@ -310,7 +310,7 @@ describe("readAll", () => {
     expect(upstream.seen).toEqual([]);
   });
 
-  it("walks every page of an AI project's threads", async () => {
+  it("walks every page of an AI agent's threads", async () => {
     folder(42, 12);
     upstream.use(
       http.get("*/internal/ai/threads", ({ request }) =>
@@ -330,7 +330,7 @@ describe("readAll", () => {
     ]);
   });
 
-  it("lists the threads of no project for a folder the caller cannot open, and fails on a 500 of the folder", async () => {
+  it("lists the threads of no agent for a folder the caller cannot open, and fails on a 500 of the folder", async () => {
     upstream.use(
       http.get("*/api/2.0/files/folder/42", () => docspaceError(403)),
       http.get("*/internal/ai/threads", () => docspace(page(["a"]))),

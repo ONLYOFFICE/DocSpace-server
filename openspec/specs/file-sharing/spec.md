@@ -17,7 +17,7 @@ product code (the file security check, the sharing helper, the entry manager, th
 consulted only where tests and document leave a point open; the files are named per row in `verification.md`.
 Where the release notes and the server disagree, this specification follows the server; the differences are
 listed in `verification.md` next to this file. Re-checked after the v4.1.0 merge, whose changes to the sharing
-code concern the AI rooms only (specified in `ai-agents` and `room-types`, not here). External (shared) links — where a link may be created, its
+code concern the rooms of AI Chat only (specified in `ai-agents` and `room-types`, not here). External (shared) links — where a link may be created, its
 settings and limits — are specified in `shared-links`; which user types may share with whom at all is
 specified in `user-type-permissions`. Both are referenced here, not restated.
 

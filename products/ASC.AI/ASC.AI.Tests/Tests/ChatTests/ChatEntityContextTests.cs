@@ -34,7 +34,7 @@
 namespace ASC.AI.Tests.Tests.ChatTests;
 
 /// <summary>
-/// Chatting from somewhere that is not an AI project: an ordinary room or a folder. The <c>entityId</c> the client
+/// Chatting from somewhere that is not an AI agent: an ordinary room or a folder. The <c>entityId</c> the client
 /// sends is checked for being accessible and then ignored — every location of a user lists the same threads
 /// (Bug 82855, by design), and the per-thread routes take no entity at all.
 /// </summary>
@@ -68,7 +68,7 @@ public class ChatEntityContextTests(AspireAppFixture fixture) : ChatPart2TestBas
     /// </summary>
     [Fact]
     [Trait("Bug", "82855")]
-    public async Task List_EveryNonProjectEntity_SharesOneThreadList()
+    public async Task List_EveryNonAgentEntity_SharesOneThreadList()
     {
         // Arrange
         var profile = await GetDefaultProfileAsync();

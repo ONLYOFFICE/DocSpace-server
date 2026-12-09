@@ -885,7 +885,7 @@ public class CustomizationConfig<T>(
                 parent = await folderDao.GetFolderAsync(await globalFolderHelper.GetFolderPrivacyAsync<T>());
             }
 
-            if (file.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub &&
+            if (file.RootFolderType is FolderType.VirtualRooms or FolderType.AiChat &&
                 !canReadParent)
             {
                 parent = await folderDao.GetFolderAsync(await globalFolderHelper.GetFolderShareAsync<T>());

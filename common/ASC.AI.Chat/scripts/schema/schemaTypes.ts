@@ -156,18 +156,18 @@ export type AiActionArgs = {
    */
   toolInstructions?: Record<string, string>;
   /**
-   * Instructions rooms connected to the chat as context, each with the
+   * Skill sets connected to the chat as context, each with the
    * skills the round may use.
    */
   contextRooms?: ContextRoomRef[];
   /**
-   * Knowledge rooms connected to the chat; the knowledge search tool of
+   * Knowledge bases connected to the chat; the knowledge search tool of
    * the round is limited to them. Each `id` has to be a DocSpace room id.
    * The first 20 distinct ids are used and any further entry is ignored.
    */
   knowledgeRooms?: KnowledgeRoomRef[];
   /**
-   * A single knowledge room, as an older client sends it. Read only when
+   * A single knowledge base, as an older client sends it. Read only when
    * `knowledgeRooms` is absent; send `knowledgeRooms` instead.
    *
    * @deprecated
@@ -766,7 +766,7 @@ export type Res_aiMetaGenerate = {
 /* --------------------- Custom routes (skills) ------------------------- */
 
 export type Req_aiSkillsGenerate = {
-  /** The integer id of the Instructions room the skill is written for. */
+  /** The integer id of the skill set the skill is written for. */
   destId: string | number;
   /**
    * The skill's title, at most 64 characters; its kebab-case form is the
@@ -787,7 +787,7 @@ export type Res_aiSkillsGenerate = {
 };
 
 export type Req_aiSkillsCreate = {
-  /** The integer id of the Instructions room the skill is created in. */
+  /** The integer id of the skill set the skill is created in. */
   destId: string | number;
   /** The file's title without the extension, at most 165 characters, with a letter or a digit. */
   title: string;
@@ -859,9 +859,9 @@ export type Req_aiTemplatesInstall = {
 };
 export type Res_aiTemplatesInstall = TemplateRoom & {
   kind: "agent" | "skillSet" | "knowledgeBase";
-  /** The Instructions rooms made for an agent's skill sets; empty for the other kinds. */
+  /** The skill sets made for the skill sets of an agent template; empty for the other kinds. */
   skillSets: TemplateRoom[];
-  /** The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds. */
+  /** The knowledge bases made for the knowledge bases of an agent template; empty for the other kinds. */
   knowledgeBases: TemplateRoom[];
   /** What was skipped: `modelNotSaved` when the agent could not be given the portal's chat model, `modelUnconfirmed` when the write of that model got no usable answer (a timeout, a dropped connection, a 5xx) and the model may be stored, `instructionsNotSaved` for every agent, as its instructions are not installed yet. */
   warnings: string[];

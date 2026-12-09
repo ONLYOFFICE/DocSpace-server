@@ -78,33 +78,33 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> MarkProjectMemberThreadsDeletedAsync(int tenantId, int projectId, Guid userId, DateTime deletedOn)
+    public Task<int> MarkAgentMemberThreadsDeletedAsync(int tenantId, int agentId, Guid userId, DateTime deletedOn)
     {
-        return AiIntegrationQueries.MarkProjectMemberThreadsDeletedAsync(this, tenantId, projectId, userId, deletedOn);
+        return AiIntegrationQueries.MarkAgentMemberThreadsDeletedAsync(this, tenantId, agentId, userId, deletedOn);
     }
 
     [PreCompileQuery]
-    public Task<int> MarkAiProjectThreadsDeletedAsync(int tenantId, Guid userId, DateTime deletedOn)
+    public Task<int> MarkAiAgentThreadsDeletedAsync(int tenantId, Guid userId, DateTime deletedOn)
     {
-        return AiIntegrationQueries.MarkAiProjectThreadsDeletedAsync(this, tenantId, userId, deletedOn);
+        return AiIntegrationQueries.MarkAiAgentThreadsDeletedAsync(this, tenantId, userId, deletedOn);
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteAiProjectSharesAsync(int tenantId, Guid userId)
+    public Task<int> DeleteAiAgentSharesAsync(int tenantId, Guid userId)
     {
-        return AiIntegrationQueries.DeleteAiProjectSharesAsync(this, tenantId, userId);
+        return AiIntegrationQueries.DeleteAiAgentSharesAsync(this, tenantId, userId);
     }
 
     [PreCompileQuery]
-    public Task<int> MarkOwnedAiProjectThreadsDeletedAsync(int tenantId, Guid userId, DateTime deletedOn)
+    public Task<int> MarkOwnedAiAgentThreadsDeletedAsync(int tenantId, Guid userId, DateTime deletedOn)
     {
-        return AiIntegrationQueries.MarkOwnedAiProjectThreadsDeletedAsync(this, tenantId, userId, deletedOn);
+        return AiIntegrationQueries.MarkOwnedAiAgentThreadsDeletedAsync(this, tenantId, userId, deletedOn);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<AiAgentChatBinding> AiAgentChatBindingsAsync(int tenantId)
+    public IAsyncEnumerable<LegacyAiAgentChatBinding> LegacyAiAgentChatBindingsAsync(int tenantId)
     {
-        return AiIntegrationQueries.AiAgentChatBindingsAsync(this, tenantId);
+        return AiIntegrationQueries.LegacyAiAgentChatBindingsAsync(this, tenantId);
     }
 
     [PreCompileQuery]
@@ -116,13 +116,13 @@ public partial class FilesDbContext
 
 static file class AiIntegrationQueries
 {
-    public static readonly Func<FilesDbContext, int, Guid, Task<int>> DeleteAiProjectSharesAsync =
+    public static readonly Func<FilesDbContext, int, Guid, Task<int>> DeleteAiAgentSharesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId) =>
             ctx.Security
                 .Where(r => r.TenantId == tenantId && r.Subject == userId && r.EntryType == FileEntryType.Folder &&
                             ctx.Folders.Any(f => f.TenantId == tenantId &&
                                                  f.Id == r.InternalEntryId &&
-                                                 f.FolderType == FolderType.AiProjectRoom))
+                                                 f.FolderType == FolderType.AiAgent))
                 .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task> DeleteThreadsByFolderIdsAsync =
@@ -171,41 +171,41 @@ static file class AiIntegrationQueries
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.LastEditDate, lastEditDate));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, Guid, DateTime, Task<int>> MarkAiProjectThreadsDeletedAsync =
+    public static readonly Func<FilesDbContext, int, Guid, DateTime, Task<int>> MarkAiAgentThreadsDeletedAsync =
         (FilesDbContext ctx, int tenantId, Guid userId, DateTime deletedOn) =>
             ctx.Threads
                 .Where(x => x.TenantId == tenantId && x.CreatedBy == userId && x.DeletedOn == null &&
                             ctx.Folders.Any(f => f.TenantId == tenantId &&
                                                  f.Id == x.EntryId &&
-                                                 f.FolderType == FolderType.AiProjectRoom))
+                                                 f.FolderType == FolderType.AiAgent))
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.DeletedOn, deletedOn));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, Guid, DateTime, Task<int>> MarkOwnedAiProjectThreadsDeletedAsync =
+    public static readonly Func<FilesDbContext, int, Guid, DateTime, Task<int>> MarkOwnedAiAgentThreadsDeletedAsync =
         (FilesDbContext ctx, int tenantId, Guid userId, DateTime deletedOn) =>
             ctx.Threads
                 .Where(x => x.TenantId == tenantId && x.CreatedBy == userId && x.DeletedOn == null &&
                             ctx.Folders.Any(f => f.TenantId == tenantId &&
                                                  f.Id == x.EntryId &&
-                                                 f.FolderType == FolderType.AiProjectRoom &&
+                                                 f.FolderType == FolderType.AiAgent &&
                                                  f.CreateBy == userId))
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.DeletedOn, deletedOn));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, Guid, DateTime, Task<int>> MarkProjectMemberThreadsDeletedAsync =
-        (FilesDbContext ctx, int tenantId, int projectId, Guid userId, DateTime deletedOn) =>
+    public static readonly Func<FilesDbContext, int, int, Guid, DateTime, Task<int>> MarkAgentMemberThreadsDeletedAsync =
+        (FilesDbContext ctx, int tenantId, int agentId, Guid userId, DateTime deletedOn) =>
             ctx.Threads
-                .Where(x => x.TenantId == tenantId && x.EntryId == projectId && x.CreatedBy == userId && x.DeletedOn == null)
+                .Where(x => x.TenantId == tenantId && x.EntryId == agentId && x.CreatedBy == userId && x.DeletedOn == null)
                 .ExecuteUpdateAsync(x => x.SetProperty(y => y.DeletedOn, deletedOn));
 
-    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<AiAgentChatBinding>> AiAgentChatBindingsAsync =
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<LegacyAiAgentChatBinding>> LegacyAiAgentChatBindingsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId) =>
             ctx.Folders
-                .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiRoom)
+                .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.LegacyAiRoom)
                 .Join(ctx.Set<DbRoomChatSettings>(),
                     f => new { f.TenantId, RoomId = f.Id },
                     s => new { s.TenantId, s.RoomId },
-                    (f, s) => new AiAgentChatBinding(s.RoomId, s.ChatProviderId, s.ChatParameters == null ? null : s.ChatParameters.ModelId)));
+                    (f, s) => new LegacyAiAgentChatBinding(s.RoomId, s.ChatProviderId, s.ChatParameters == null ? null : s.ChatParameters.ModelId)));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, Guid?, IAsyncEnumerable<ChatDraftFile>> ChatDraftFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<Guid> attachmentIds, Guid? createdBy) =>
@@ -217,7 +217,7 @@ static file class AiIntegrationQueries
                     f => new { f.TenantId, f.Id, f.CreateBy },
                     (a, f) => f)
                 .Where(f => f.CurrentVersion &&
-                            ctx.Folders.Any(d => d.TenantId == tenantId && d.Id == f.ParentId && d.FolderType == FolderType.AiProjectRoom))
+                            ctx.Folders.Any(d => d.TenantId == tenantId && d.Id == f.ParentId && d.FolderType == FolderType.AiAgent))
                 .Select(f => new { f.Id, f.ParentId, f.ContentLength })
                 .Distinct()
                 .Select(f => new ChatDraftFile(f.Id, f.ParentId, f.ContentLength)));

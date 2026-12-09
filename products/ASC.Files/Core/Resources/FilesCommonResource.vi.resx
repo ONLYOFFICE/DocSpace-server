@@ -628,20 +628,20 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Tìm kiếm trong siêu dữ liệu thư mục</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Một dự án AI có thể liên kết tối đa {0} phòng hướng dẫn</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Một tác nhân AI có thể liên kết tối đa {0} bộ kỹ năng</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Một dự án AI có thể liên kết tối đa {0} phòng kiến thức</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Một tác nhân AI có thể liên kết tối đa {0} cơ sở kiến thức</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Không thể liên kết các phòng này với dự án AI: {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Không thể liên kết các phòng này với tác nhân AI: {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Chỉ có thể thêm tệp Markdown (.md) vào phòng hướng dẫn</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Chỉ có thể thêm tệp Markdown (.md) vào bộ kỹ năng</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Một phòng hướng dẫn có thể chứa tối đa {0} kỹ năng</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Một bộ kỹ năng có thể chứa tối đa {0} kỹ năng</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>Mô tả kỹ năng phải dài từ 1 đến 1024 ký tự và không được chứa thẻ XML</value>

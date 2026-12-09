@@ -46,7 +46,7 @@ public class AttachmentDeviceAccessTests(AspireAppFixture fixture) : AttachmentT
     public async Task Upload_ViewerInTheAiRoom_IsRefusedThereButCanWriteToTheirOwnMyDocuments()
     {
         var roomId = await CreateAiRoomAsync();
-        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs);
+        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs);
 
         // Positive control for the 403 below: this folder does accept uploads.
         await UploadTextAsync(Owner, chatOutputsId.ToString(), $"autotest-owner-control-{Suffix()}.txt", DeviceText);
@@ -99,7 +99,7 @@ public class AttachmentDeviceAccessTests(AspireAppFixture fixture) : AttachmentT
         // The positive half of the matrix: with the right to create files the member's file stays inside the room, so the
         // refusals above are about the access level and not about members being shut out of an AI room altogether.
         var roomId = await CreateAiRoomAsync();
-        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs);
+        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs);
         var member = await AddMemberAsync(EmployeeType.User);
         await ShareRoomAsync(roomId, member, DocSpace.API.SDK.Model.FileShare.ContentCreator);
         var fileName = $"autotest-device-{Suffix()}.txt";
@@ -117,7 +117,7 @@ public class AttachmentDeviceAccessTests(AspireAppFixture fixture) : AttachmentT
         // A Guest can only ever hold Read in an AI room, and Read cannot create files — so the room is closed to them. The
         // target a client would fall back to does not exist either: a Guest has no personal folder.
         var roomId = await CreateAiRoomAsync();
-        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.ChatOutputs);
+        var chatOutputsId = await RoomSubfolderIdAsync(Owner, roomId, FolderType.LegacyChatOutputs);
 
         // Positive control: the target folder is writable, so the Guest's 403 is about the Guest.
         await UploadTextAsync(Owner, chatOutputsId.ToString(), $"autotest-owner-control-{Suffix()}.txt", DeviceText);

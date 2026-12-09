@@ -34,15 +34,15 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// Helpers for the AI project as the TypeScript suite's "agent" (<c>agents.*.spec.ts</c>): a room of type
-/// <c>AiProjectRoom</c> created and changed through the shared <c>files/rooms</c> routes, with one model of its own
+/// Helpers for the AI agent as the TypeScript suite's "agent" (<c>agents.*.spec.ts</c>): a room of type
+/// <c>AiAgent</c> created and changed through the shared <c>files/rooms</c> routes, with one model of its own
 /// (<c>GET|PUT files/rooms/{id}/model</c>). The Files client is signed in as whoever acts; a helper that must act as
 /// the Owner says so.
 /// </summary>
-public abstract class AgentTestBase(AspireAppFixture fixture) : ChatTests.ChatProjectTestBase(fixture)
+public abstract class AgentTestBase(AspireAppFixture fixture) : ChatTests.ChatAgentTestBase(fixture)
 {
-    /// <summary>The route of a project's model; raw, for the bodies the typed request cannot carry.</summary>
-    protected static string ModelRoute(int projectId) => $"api/2.0/files/rooms/{projectId}/model";
+    /// <summary>The route of an agent's model; raw, for the bodies the typed request cannot carry.</summary>
+    protected static string ModelRoute(int agentId) => $"api/2.0/files/rooms/{agentId}/model";
 
     protected RawApiClient FilesRaw => new(FilesHttpClient);
 
@@ -55,19 +55,19 @@ public abstract class AgentTestBase(AspireAppFixture fixture) : ChatTests.ChatPr
     /// <summary>Signs the Files client in as <paramref name="user"/> (anonymous for <c>null</c>).</summary>
     protected async Task ActAsync(User? user) => await FilesHttpClient.Authenticate(user);
 
-    /// <summary>Creates a project with the given title as the Owner; returns its room id.</summary>
-    protected async Task<int> CreateTitledProjectAsync(string title)
+    /// <summary>Creates an agent with the given title as the Owner; returns its room id.</summary>
+    protected async Task<int> CreateTitledAgentAsync(string title)
     {
         await FilesHttpClient.Authenticate(Owner);
 
-        return await CreateAiProjectAsync(title);
+        return await CreateAiAgentAsync(title);
     }
 
-    /// <summary>The ids of the projects the AI rooms section lists to the caller.</summary>
+    /// <summary>The ids of the agents the AI Chat section lists to the caller.</summary>
     protected async Task<List<int>> ListedAgentIdsAsync()
     {
         var content = (await RoomsApi.GetRoomsFolderAsync(
-            type: [RoomType.AiProjectRoom],
+            type: [RoomType.AiAgent],
             searchArea: SearchArea.AiHub,
             count: 100,
             cancellationToken: TestContext.Current.CancellationToken)).Response;
@@ -95,10 +95,10 @@ public abstract class AgentTestBase(AspireAppFixture fixture) : ChatTests.ChatPr
     }
 
     /// <summary>The status of reading the model as the caller; 200 when it answers.</summary>
-    protected Task<int> ModelReadStatusAsync(int projectId) =>
-        StatusOfAsync(async () => await RoomsAiApi.GetProjectModelAsync(projectId, TestContext.Current.CancellationToken));
+    protected Task<int> ModelReadStatusAsync(int agentId) =>
+        StatusOfAsync(async () => await RoomsAiApi.GetAgentModelAsync(agentId, TestContext.Current.CancellationToken));
 
     /// <summary>The status of selecting <paramref name="profile"/> as the model, as the caller; 200 when it is accepted.</summary>
-    protected Task<int> ModelWriteStatusAsync(int projectId, AiProfile profile) =>
-        StatusOfAsync(async () => await AgentsTests.AiProjects.SetModelAsync(RoomsAiApi, projectId, profile.Id));
+    protected Task<int> ModelWriteStatusAsync(int agentId, AiProfile profile) =>
+        StatusOfAsync(async () => await AgentsTests.AiAgents.SetModelAsync(RoomsAiApi, agentId, profile.Id));
 }

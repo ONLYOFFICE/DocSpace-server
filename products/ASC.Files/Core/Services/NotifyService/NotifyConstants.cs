@@ -208,7 +208,7 @@ public class RoomRemovedNotifyAction(TenantManager tenantManager) : NotifyAction
 }
 
 [Scope]
-public sealed class AgentRemovedNotifyAction(TenantManager tenantManager) : RoomRemovedNotifyAction(tenantManager)
+public sealed class LegacyAgentRemovedNotifyAction(TenantManager tenantManager) : RoomRemovedNotifyAction(tenantManager)
 {
     public override string ID => "AgentRemoved";
 
@@ -338,7 +338,7 @@ public class InvitedToRoomNotifyAction(TenantManager tenantManager) : NotifyActi
 }
 
 [Scope]
-public sealed class InvitedToAgentNotifyAction(TenantManager tenantManager) : InvitedToRoomNotifyAction(tenantManager)
+public sealed class InvitedToLegacyAgentNotifyAction(TenantManager tenantManager) : InvitedToRoomNotifyAction(tenantManager)
 {
     public override string ID => "InvitedToAgent";
 
@@ -378,7 +378,7 @@ public class RoomUpdateAccessForUserNotifyAction(TenantManager tenantManager) : 
 }
 
 [Scope]
-public sealed class AgentUpdateAccessForUserNotifyAction(TenantManager tenantManager) : RoomUpdateAccessForUserNotifyAction(tenantManager)
+public sealed class LegacyAgentUpdateAccessForUserNotifyAction(TenantManager tenantManager) : RoomUpdateAccessForUserNotifyAction(tenantManager)
 {
     public override string ID => "AgentUpdateAccessForUser";
 

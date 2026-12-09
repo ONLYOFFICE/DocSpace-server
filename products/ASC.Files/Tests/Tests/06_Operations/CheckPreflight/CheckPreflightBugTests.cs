@@ -38,7 +38,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.CheckPreflight;
 /// <c>BUG-PENDING</c>): a preflight has to agree with the operation it announces. Both were reproduced with
 /// the real <c>PUT /fileops/copy</c> on the same inputs (copy only, so nothing is removed), so the contract is
 /// the operation's own answer. The preflights used to count a repeated file id twice, to accept the Rooms,
-/// Forms and AI agents section roots the operation refuses, and to ignore <c>content</c>; they now read the
+/// Forms and legacy AI agents section roots the operation refuses, and to ignore <c>content</c>; they now read the
 /// distinct ids, refuse those roots with 403 and look for clashes among the folders' contents.
 /// </summary>
 [Trait("Feature", "Files")]
@@ -56,7 +56,7 @@ public class CheckPreflightBugTests(
             {
                 data.Add(kind, FolderType.VirtualRooms);
                 data.Add(kind, FolderType.Forms);
-                data.Add(kind, FolderType.AiAgents);
+                data.Add(kind, FolderType.LegacyAiAgents);
             }
 
             return data;

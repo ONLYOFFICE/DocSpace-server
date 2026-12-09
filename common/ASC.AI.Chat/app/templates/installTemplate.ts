@@ -33,10 +33,11 @@
 /**
  * Template installation: puts a shipped template into the caller's portal
  * through the Files API, with the caller's own credentials, the way the
- * client would by hand. A skill set becomes an Instructions room holding its
- * skills, a knowledge base a Knowledge room holding its files, and an agent
- * an AI project room linked to the rooms of its skill sets and knowledge
- * bases, which are installed with it, and given the portal's chat model.
+ * client would by hand. A skill set template becomes a skill set room
+ * holding its skills, a knowledge base template a knowledge base room holding
+ * its files, and an agent template an AI agent room linked to the rooms of
+ * its skill sets and knowledge bases, which are installed with it, and given
+ * the portal's chat model.
  *
  * Every install makes new rooms: nothing is matched against what the portal
  * already holds. A step that fails before the first room fails the install
@@ -50,7 +51,7 @@
  * gets the agent, and the answer says so in `warnings`. A template that
  * holds a knowledge base is refused with 409 before the first room on a
  * portal where vectorization is not set up, since the Files service makes
- * no Knowledge room there and an agent's Instructions rooms, made first,
+ * no knowledge base there and an agent's skill sets, made first,
  * would be left behind. The agent's
  * instructions are not installed: the Files service has no route that stores
  * them yet, so every agent comes with `instructionsNotSaved` in `warnings`
@@ -60,7 +61,7 @@
  * nowhere to go in a room and is not installed.
  */
 
-import { portalChatProfileId } from "../storage/aiProjectChatContext.js";
+import { portalChatProfileId } from "../storage/aiAgentChatContext.js";
 import { mediaTypeOf, uploadFile } from "../storage/docspaceFileTransfer.js";
 import { DocspaceApiHttpError, filesApiSend } from "../storage/docspaceFilesApi.js";
 import { aiService } from "../storage/httpClient.js";
@@ -85,9 +86,9 @@ export interface InstalledRoom {
 
 export interface InstalledTemplate extends InstalledRoom {
   kind: Template["kind"];
-  /** The Instructions rooms made for an agent's skill sets; empty otherwise. */
+  /** The skill sets made for the skill sets of an agent template; empty otherwise. */
   skillSets: InstalledRoom[];
-  /** The Knowledge rooms made for an agent's knowledge bases; empty otherwise. */
+  /** The knowledge bases made for the knowledge bases of an agent template; empty otherwise. */
   knowledgeBases: InstalledRoom[];
   /**
    * What was skipped: `modelNotSaved`, or `modelUnconfirmed` when the write of the model got
@@ -281,18 +282,18 @@ async function installAgent(
   return { ...agent, kind: "agent", skillSets, knowledgeBases, warnings };
 }
 
-/** Whether installing the template makes a Knowledge room. */
-function makesKnowledgeRoom(template: Template): boolean {
+/** Whether installing the template makes a knowledge base. */
+function makesKnowledgeBase(template: Template): boolean {
   return template.kind === "agent"
     ? template.knowledges.length > 0
     : template.kind === "knowledgeBase";
 }
 
-// The Files service refuses a Knowledge room on a portal without
-// vectorization (`CheckKnowledgeRoomCreationAsync`, a 403). It checks the
+// The Files service refuses a knowledge base on a portal without
+// vectorization (`CheckKnowledgeBaseCreationAsync`, a 403). It checks the
 // provider alone, so settings that only wait for a reset still pass. A
 // failed read is not "off": it throws, and nothing is made either way.
-async function assertKnowledgeRoomsAllowed(template: Template): Promise<void> {
+async function assertKnowledgeBasesAllowed(template: Template): Promise<void> {
   const config = await aiService.get("/config");
   // The settings are always an object: another shape is unknown, not "off".
   if (!isObject(config)) {
@@ -318,8 +319,8 @@ export async function installTemplate(
   if (!template) {
     throw clientFault(404, "Template not found");
   }
-  if (makesKnowledgeRoom(template)) {
-    await assertKnowledgeRoomsAllowed(template);
+  if (makesKnowledgeBase(template)) {
+    await assertKnowledgeBasesAllowed(template);
   }
   if (template.kind === "agent") {
     return installAgent(template, catalog);

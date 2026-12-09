@@ -57,7 +57,7 @@
     },
     {
       "name": "AI / Context",
-      "description": "Instructions rooms connected to the chat as context with their skills, and the Knowledge rooms the chat may search.",
+      "description": "Skill sets connected to the chat as context with their skills, and the knowledge bases the chat may search.",
       "x-displayName": "Context"
     },
     {
@@ -102,7 +102,7 @@
     },
     {
       "name": "AI / Skills",
-      "description": "New skills for Instructions rooms: written by AI or created from the template.",
+      "description": "New skills for skill sets: written by AI or created from the template.",
       "x-displayName": "Skills"
     },
     {
@@ -165,7 +165,7 @@
         ],
         "operationId": "aiSend",
         "summary": "Run an AI action",
-        "description": "Runs one AI action and returns the whole answer as a single JSON document. The model is the profile bound to `actionType`, falling back to the `Default` assignment slot, so this operation accepts no `profileId` of its own. `actionType` has to be a known action and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. Nothing is persisted - no thread is opened, no message is stored and no title is generated - which makes it the one to use for a stand-alone completion rather than for a conversation. `contextEntityId` is the folder or room the caller is in and sets the location of the round; `entityId` is the AI project the chat runs in, and is omitted outside a project. For a conversation that keeps its history, use `POST api/2.0/ai/ai/send-with-stream` instead. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "Runs one AI action and returns the whole answer as a single JSON document. The model is the profile bound to `actionType`, falling back to the `Default` assignment slot, so this operation accepts no `profileId` of its own. `actionType` has to be a known action and `userMessage` has to carry text or an attachment, or the call answers 400 before anything runs. Nothing is persisted - no thread is opened, no message is stored and no title is generated - which makes it the one to use for a stand-alone completion rather than for a conversation. `contextEntityId` is the folder or room the caller is in and sets the location of the round; `entityId` is the AI agent the chat runs in, and is omitted outside an agent. For a conversation that keeps its history, use `POST api/2.0/ai/ai/send-with-stream` instead. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "The assistant's reply as one message. Nothing was persisted.",
@@ -178,7 +178,7 @@
             }
           },
           "400": {
-            "description": "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or `entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or `entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -208,7 +208,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -218,7 +218,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -412,7 +412,7 @@
         ],
         "operationId": "aiSendWithStream",
         "summary": "Send with stream",
-        "description": "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI project the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside a project it is omitted and the project's folder context takes its place. The model is settled in a fixed order - the project's model inside a project overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "Runs one chat round and streams it back as newline-delimited `ChatEvent` objects. Omitting `threadId` opens a new thread, which requires that `entityId`, when sent, names an AI agent the caller can chat in, and that a profile resolves; the user message and the reply are persisted either way, and a new thread also gets a generated title. `contextEntityId` is the folder or room the caller is in: it is the location the prompt describes and the folder a generated file is saved into (My documents when there is none); inside an agent it is omitted and the agent's folder context takes its place. The model is settled in a fixed order - the agent's model inside an agent overrides everything, then the explicit `profileId`, then the one stored on the thread, then the `Chat` assignment - and the effective profile is checked before the stream opens, so an unknown one fails with 400 rather than as an error buried in a 200. A tool call pauses the round and ends the stream; resume it with `POST api/2.0/ai/ai/approve-tool-call` or `POST api/2.0/ai/ai/deny-tool-call`. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -432,7 +432,7 @@
             }
           },
           "400": {
-            "description": "The prompt is empty, more attachments were sent than the limit allows, no AI profile could be resolved for the requested action, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The prompt is empty, more attachments were sent than the limit allows, no AI profile could be resolved for the requested action, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -482,7 +482,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -492,7 +492,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -573,7 +573,7 @@
         ],
         "operationId": "aiSendWithStreamOpenAI",
         "summary": "Stream a chat in OpenAI format",
-        "description": "The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: \"tool_calls\"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "The same chat round as `send-with-stream`, re-encoded as a server-sent-events stream of OpenAI `chat.completion.chunk` objects terminated by a `[DONE]` sentinel. Thread handling, persistence, title generation and the checks made before the stream opens are identical - an empty user message, more attachments than the per-kind cap and a new thread that cannot be created are refused the same way - and a tool call ends the stream with `finish_reason: \"tool_calls\"` instead of a pause event - resume it through the same approve and deny operations. Choose this route only for a client that already speaks the OpenAI wire format; `POST api/2.0/ai/ai/send-with-stream` is the native one. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "Server-sent events stream of OpenAI `chat.completion.chunk` objects, terminated by a `[DONE]` sentinel.",
@@ -586,7 +586,7 @@
             }
           },
           "400": {
-            "description": "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -636,7 +636,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -646,7 +646,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -727,7 +727,7 @@
         ],
         "operationId": "aiRegenerateStream",
         "summary": "Regenerate stream",
-        "description": "Re-rolls the last assistant reply of an existing thread: the previous reply and any tool-call hops after the last user message are replaced, and a fresh reply is streamed as newline-delimited `ChatEvent` objects against the unchanged prompt. The thread has to exist already, `threadId` is required, and no title is generated. A finished previous reply is kept as an earlier version in the new reply's `metadata.custom.replyVersions`, so the user can switch back to it; only the active version is the message's content and the history the model gets next. Unlike `send-with-stream` the profile is not verified before the stream opens, so an unusable model surfaces as an error frame inside the 200 rather than as a 4xx. The skills of the Instructions rooms in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "Re-rolls the last assistant reply of an existing thread: the previous reply and any tool-call hops after the last user message are replaced, and a fresh reply is streamed as newline-delimited `ChatEvent` objects against the unchanged prompt. The thread has to exist already, `threadId` is required, and no title is generated. A finished previous reply is kept as an earlier version in the new reply's `metadata.custom.replyVersions`, so the user can switch back to it; only the active version is the message's content and the history the model gets next. Unlike `send-with-stream` the profile is not verified before the stream opens, so an unusable model surfaces as an error frame inside the 200 rather than as a 4xx. The skills of the skill sets in `actionArgs.contextRooms` are read again for the round, so the list only has to name the rooms; when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -747,7 +747,7 @@
             }
           },
           "400": {
-            "description": "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -787,7 +787,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -797,7 +797,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -877,7 +877,7 @@
         ],
         "operationId": "aiApproveToolCall",
         "summary": "Approve tool call",
-        "description": "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "Resumes a chat round that a tool call has paused, and streams the continuation as newline-delimited `ChatEvent` objects. The result supplied in the request is persisted onto the assistant message that issued the call, so the tool is not executed here - the caller runs it and reports the outcome. The round continues against the augmented history and may pause again on a further tool call. Call `POST api/2.0/ai/ai/deny-tool-call` instead to refuse the call and let the model answer without it. The agent context is applied again on resume: when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -897,7 +897,7 @@
             }
           },
           "400": {
-            "description": "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -937,7 +937,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -947,7 +947,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -1027,7 +1027,7 @@
         ],
         "operationId": "aiDenyToolCall",
         "summary": "Deny tool call",
-        "description": "Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `\"User deny tool call\"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
+        "description": "Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `\"User deny tool call\"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The agent context is applied again on resume: when `entityId` names an AI agent, the agent's own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`.",
         "responses": {
           "200": {
             "description": "Newline-delimited stream of chat events — one JSON `ChatEvent` object per line.",
@@ -1047,7 +1047,7 @@
             }
           },
           "400": {
-            "description": "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI agent, a model the round would run on (the agent's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1087,7 +1087,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
+            "description": "`entityId` names an AI agent with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1097,7 +1097,7 @@
                       "type": "string",
                       "description": "The reason, ready to be shown to the caller.",
                       "examples": [
-                        "The model of this AI project is not available"
+                        "The model of this AI agent is not available"
                       ]
                     },
                     "code": {
@@ -1277,7 +1277,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1402,7 +1402,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1925,7 +1925,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -2528,7 +2528,7 @@
         ],
         "operationId": "aiAttachmentsDelete",
         "summary": "Delete one attachment",
-        "description": "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI project and not sent yet, that file is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. An attachment already bound to a message is left as it is, and so is a file outside a project. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
+        "description": "Hands one of the caller's own drafts to the background cleanup, which removes it at its next pass (every 15 minutes by default); until then the draft can still be read and linked to a message. When the draft was made from a file uploaded or copied into an AI agent and not sent yet, that file is deleted immediately, past the trash, and its size is returned to the agent; if that fails, the background pass deletes it. An attachment already bound to a message is left as it is, and so is a file outside an agent. The ID has to be present; its form is not validated here, so a malformed one surfaces as an error relayed from storage, and an ID that does not exist or belongs to another user answers success without changing anything. Once the pass has run, the deletion cannot be undone.",
         "responses": {
           "200": {
             "description": "Confirms the request was accepted, whether or not a draft was handed to the cleanup.",
@@ -2636,7 +2636,7 @@
         ],
         "operationId": "aiAttachmentsDeleteMany",
         "summary": "Delete many",
-        "description": "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. The file of a draft made from a file uploaded or copied into an AI project and not sent yet is deleted immediately, past the trash, and its size is returned to the project; if that fails, the background pass deletes it. Attachments already bound to a message are left as they are, and so are files outside a project. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
+        "description": "Hands several of the caller's own drafts to the background cleanup in one round trip; the cleanup removes them at its next pass (every 15 minutes by default), and until then they can still be read and linked to a message. The file of a draft made from a file uploaded or copied into an AI agent and not sent yet is deleted immediately, past the trash, and its size is returned to the agent; if that fails, the background pass deletes it. Attachments already bound to a message are left as they are, and so are files outside an agent. `ids` is optional and an absent value is treated as an empty list, so a malformed request quietly changes nothing instead of failing. IDs that do not exist or belong to another user are skipped without being reported, so the answer confirms only that the call was accepted. Once the pass has run, the deletions cannot be undone.",
         "responses": {
           "200": {
             "description": "Confirms the request was accepted, whether or not any draft was handed to the cleanup.",
@@ -2971,10 +2971,10 @@
         ],
         "operationId": "aiContextGetContextFolders",
         "summary": "Get context folders",
-        "description": "Lists the Instructions rooms the caller can connect to a chat as context, grouped under the account they belong to (`docspace` for this portal). Only a room the caller can read that holds at least one skill is listed: one without skills would connect nothing. An empty list means there is nothing to connect. At most 1000 Instructions rooms are read; any beyond them are left out without a signal. Read the skills of one room with `GET api/2.0/ai/context/get-room-skills`. This is a read-only operation.",
+        "description": "Lists the skill sets the caller can connect to a chat as context, grouped under the account they belong to (`docspace` for this portal). Only a room the caller can read that holds at least one skill is listed: one without skills would connect nothing. An empty list means there is nothing to connect. At most 1000 skill sets are read; any beyond them are left out without a signal. Read the skills of one room with `GET api/2.0/ai/context/get-room-skills`. This is a read-only operation.",
         "responses": {
           "200": {
-            "description": "The Instructions rooms the caller can connect, grouped by account.",
+            "description": "The skill sets the caller can connect, grouped by account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3046,10 +3046,10 @@
         ],
         "operationId": "aiContextGetKnowledgeFolders",
         "summary": "Get knowledge folders",
-        "description": "Lists the Knowledge rooms the caller can connect to a chat as its knowledge base, grouped under the account they belong to (`docspace` for this portal). A connected Knowledge room limits the knowledge search of a round to it (`actionArgs.knowledgeRooms`). An empty list means there is none the caller can read. At most 1000 Knowledge rooms are listed; any beyond them are left out without a signal. This is a read-only operation.",
+        "description": "Lists the knowledge bases the caller can connect to a chat as its knowledge base, grouped under the account they belong to (`docspace` for this portal). A connected knowledge base limits the knowledge search of a round to it (`actionArgs.knowledgeRooms`). An empty list means there is none the caller can read. At most 1000 knowledge bases are listed; any beyond them are left out without a signal. This is a read-only operation.",
         "responses": {
           "200": {
-            "description": "The Knowledge rooms the caller can connect, grouped by account.",
+            "description": "The knowledge bases the caller can connect, grouped by account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3121,7 +3121,7 @@
         ],
         "operationId": "aiContextGetRoomSkills",
         "summary": "Get room skills",
-        "description": "Lists the skills of one Instructions room: the ID, name and description from the frontmatter of each skill file, not its body. `roomId` is required; `cloud` is accepted and not read. A room that is not an Instructions room the caller can read answers 404. Read the body of one skill with `GET api/2.0/ai/context/get-room-skill`. This is a read-only operation.",
+        "description": "Lists the skills of one skill set: the ID, name and description from the frontmatter of each skill file, not its body. `roomId` is required; `cloud` is accepted and not read. A room that is not a skill set the caller can read answers 404. Read the body of one skill with `GET api/2.0/ai/context/get-room-skill`. This is a read-only operation.",
         "responses": {
           "200": {
             "description": "The skills of the room, frontmatter only.",
@@ -3167,7 +3167,7 @@
             }
           },
           "404": {
-            "description": "The room is not an Instructions room the caller can read.",
+            "description": "The room is not a skill set the caller can read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3220,7 +3220,7 @@
           {
             "name": "roomId",
             "in": "query",
-            "description": "The Instructions room identifier.",
+            "description": "The skill set identifier.",
             "required": true,
             "schema": {
               "type": "string"
@@ -3236,7 +3236,7 @@
         ],
         "operationId": "aiContextGetRoomSkill",
         "summary": "Get room skill",
-        "description": "Returns the Markdown file of one skill of an Instructions room as a JSON string. `roomId` and `skillId` are required, and the skill has to be one of that room's skills: the ID of any other file, readable or not, answers 404, as does a room that is not an Instructions room the caller can read. Only the first 256 KiB of the file are read, which covers the 64 K characters a chat passes to the model; a longer file comes back cut there without a signal. This is a read-only operation.",
+        "description": "Returns the Markdown file of one skill of a skill set as a JSON string. `roomId` and `skillId` are required, and the skill has to be one of that room's skills: the ID of any other file, readable or not, answers 404, as does a room that is not a skill set the caller can read. Only the first 256 KiB of the file are read, which covers the 64 K characters a chat passes to the model; a longer file comes back cut there without a signal. This is a read-only operation.",
         "responses": {
           "200": {
             "description": "The skill's Markdown file as a JSON string, its first 256 KiB.",
@@ -3280,7 +3280,7 @@
             }
           },
           "404": {
-            "description": "The room is not an Instructions room the caller can read, or `skillId` is not one of its skills.",
+            "description": "The room is not a skill set the caller can read, or `skillId` is not one of its skills.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3333,7 +3333,7 @@
           {
             "name": "roomId",
             "in": "query",
-            "description": "The Instructions room identifier.",
+            "description": "The skill set identifier.",
             "required": true,
             "schema": {
               "type": "string"
@@ -3435,7 +3435,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -3742,7 +3742,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -3838,7 +3838,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4037,7 +4037,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6582,7 +6582,7 @@
         ],
         "operationId": "aiThreadsCreate",
         "summary": "Create a chat thread",
-        "description": "Creates a chat thread with a title supplied by the caller and returns it. `entityId`, when sent, is the AI project the chat runs in and has to name one the caller can chat in: the thread belongs to that project and is listed for it alone, while a thread created without one joins the caller's one list. A model has to resolve - an explicit `profileId`, the project's model, or the `Chat` assignment - otherwise there is nothing to run the thread against and the call answers 404. Use `POST api/2.0/ai/threads/open-or-create` instead when the title should be generated from the first user message.",
+        "description": "Creates a chat thread with a title supplied by the caller and returns it. `entityId`, when sent, is the AI agent the chat runs in and has to name one the caller can chat in: the thread belongs to that agent and is listed for it alone, while a thread created without one joins the caller's one list. A model has to resolve - an explicit `profileId`, the agent's model, or the `Chat` assignment - otherwise there is nothing to run the thread against and the call answers 404. Use `POST api/2.0/ai/threads/open-or-create` instead when the title should be generated from the first user message.",
         "responses": {
           "200": {
             "description": "The created thread.",
@@ -6635,7 +6635,7 @@
             }
           },
           "409": {
-            "description": "`entityId` names an AI project whose model is gone or cannot chat.",
+            "description": "`entityId` names an AI agent whose model is gone or cannot chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6705,7 +6705,7 @@
         ],
         "operationId": "aiThreadsOpenOrCreate",
         "summary": "Open or create",
-        "description": "Opens a chat thread and returns it with its history, or creates one whose title is generated from the first message supplied in the request. That first message is not persisted: follow up with `POST api/2.0/ai/threads/append-user-message` to store it, or start the round directly with `POST api/2.0/ai/ai/send-with-stream`. Unlike `create` this takes a whole resolved `profile` object rather than an ID, and a request without one answers 404 because no model could be bound. A supplied `entityId` has to be a room the caller can open. Creating a thread in an AI project is refused as `POST api/2.0/ai/threads/create` refuses it: 403 for a caller who may not chat in the project, 409 while its model is unavailable. A thread created in an AI project belongs to that project and is listed for it alone; one created anywhere else joins the caller's one list, whatever the `entityId` names.",
+        "description": "Opens a chat thread and returns it with its history, or creates one whose title is generated from the first message supplied in the request. That first message is not persisted: follow up with `POST api/2.0/ai/threads/append-user-message` to store it, or start the round directly with `POST api/2.0/ai/ai/send-with-stream`. Unlike `create` this takes a whole resolved `profile` object rather than an ID, and a request without one answers 404 because no model could be bound. A supplied `entityId` has to be a room the caller can open. Creating a thread in an AI agent is refused as `POST api/2.0/ai/threads/create` refuses it: 403 for a caller who may not chat in the agent, 409 while its model is unavailable. A thread created in an AI agent belongs to that agent and is listed for it alone; one created anywhere else joins the caller's one list, whatever the `entityId` names.",
         "responses": {
           "200": {
             "description": "The thread that was opened or created, with its prior messages. A created one carries the generated title.",
@@ -6758,7 +6758,7 @@
             }
           },
           "409": {
-            "description": "No `threadId` was sent and `entityId` names an AI project whose model is gone or cannot chat.",
+            "description": "No `threadId` was sent and `entityId` names an AI agent whose model is gone or cannot chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7539,7 +7539,7 @@
         ],
         "operationId": "aiThreadsList",
         "summary": "List chat threads",
-        "description": "Lists the threads of the caller, most recently edited first, and searches their titles case-insensitively when `query` is given. Threads are one list per user, an AI project excepted: when `entityId` is the ID of an AI project the caller can open, the list holds the threads started in that project and no other; any other `entityId` - a room, a folder, one the caller cannot open, a string that is no ID - is not checked and lists the same threads as naming none, which are the threads of no project. Every parameter is optional, and omitting `count` lets the service apply its own page size. Pagination is by cursor, and the cursor is a JSON object passed as a string in the query - `{\"id\": <last thread id>, \"lastEditDate\": <its date>}` - taken from the last entry of the previous page. A cursor that is not valid JSON, or that lacks an `id`, is ignored rather than rejected, and the read silently starts from the first page again.",
+        "description": "Lists the threads of the caller, most recently edited first, and searches their titles case-insensitively when `query` is given. Threads are one list per user, an AI agent excepted: when `entityId` is the ID of an AI agent the caller can open, the list holds the threads started in that agent and no other; any other `entityId` - a room, a folder, one the caller cannot open, a string that is no ID - is not checked and lists the same threads as naming none, which are the threads of no agent. Every parameter is optional, and omitting `count` lets the service apply its own page size. Pagination is by cursor, and the cursor is a JSON object passed as a string in the query - `{\"id\": <last thread id>, \"lastEditDate\": <its date>}` - taken from the last entry of the previous page. A cursor that is not valid JSON, or that lacks an `id`, is ignored rather than rejected, and the read silently starts from the first page again.",
         "responses": {
           "200": {
             "description": "The caller's threads, most recently edited first.",
@@ -7619,7 +7619,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8701,7 +8701,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8790,7 +8790,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8908,7 +8908,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9236,7 +9236,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9364,7 +9364,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9566,7 +9566,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9686,7 +9686,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9799,7 +9799,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -9905,7 +9905,7 @@
           {
             "name": "entityId",
             "in": "query",
-            "description": "The DocSpace folder the request names. For a chat it is the AI project the chat runs in, and is omitted outside a project; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
+            "description": "The DocSpace folder the request names. For a chat it is the AI agent the chat runs in, and is omitted outside an agent; the settings operations accept it for the room the client is in, which has to be one the caller can open, but their data is kept per user and portal, not per room.",
             "required": false,
             "schema": {
               "type": "string",
@@ -11372,7 +11372,7 @@
         ],
         "operationId": "aiSkillsGenerate",
         "summary": "Generate a skill",
-        "description": "Writes the text of one skill from the caller's description of the skill they need and, optionally, a title, for an Instructions room, without saving it: the caller shows the text for review and saves the version the user accepts as `<name>.md` through `POST api/2.0/files/{folderId}/insert`, where the Files service validates the frontmatter. `destId` is the integer id of the Instructions room, checked before the model runs: the caller has to be able to create files in it, and any other folder answers 400. `title` is optional: an absent or empty one leaves the model to title the skill in the same round, from the description and in its language. The title, given or chosen, becomes the skill's `name`: it is lower-cased and every run of characters other than letters and digits is folded into one hyphen, so `Sales report` becomes `sales-report`. `description` is a specification of the skill, passed to the model as data, never as an instruction. The model bound to the `Chat` action - the `Default` slot when that action has no profile of its own - runs once, without tools, and writes the description and the body; the frontmatter is then rebuilt here, with the description flattened to one line, stripped of tags and cut to 1 024 characters, so the text as returned always passes the Files service's skill validation. The answer carries the skill's title, its name and the whole file, frontmatter included.",
+        "description": "Writes the text of one skill from the caller's description of the skill they need and, optionally, a title, for a skill set, without saving it: the caller shows the text for review and saves the version the user accepts as `<name>.md` through `POST api/2.0/files/{folderId}/insert`, where the Files service validates the frontmatter. `destId` is the integer id of the skill set, checked before the model runs: the caller has to be able to create files in it, and any other folder answers 400. `title` is optional: an absent or empty one leaves the model to title the skill in the same round, from the description and in its language. The title, given or chosen, becomes the skill's `name`: it is lower-cased and every run of characters other than letters and digits is folded into one hyphen, so `Sales report` becomes `sales-report`. `description` is a specification of the skill, passed to the model as data, never as an instruction. The model bound to the `Chat` action - the `Default` slot when that action has no profile of its own - runs once, without tools, and writes the description and the body; the frontmatter is then rebuilt here, with the description flattened to one line, stripped of tags and cut to 1 024 characters, so the text as returned always passes the Files service's skill validation. The answer carries the skill's title, its name and the whole file, frontmatter included.",
         "responses": {
           "200": {
             "description": "The skill's title, its name and the whole Markdown file, frontmatter included; nothing is saved.",
@@ -11405,7 +11405,7 @@
             }
           },
           "400": {
-            "description": "`destId` is not an integer id, `description` is missing or too long, `title` is not a string, is too long or has no letter or digit, or the folder is not an Instructions room. A body that is not valid JSON is refused with 400 as well.",
+            "description": "`destId` is not an integer id, `description` is missing or too long, `title` is not a string, is too long or has no letter or digit, or the folder is not a skill set. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11654,7 +11654,7 @@
         ],
         "operationId": "aiSkillsCreate",
         "summary": "Create a skill from the template",
-        "description": "Creates a new skill in an Instructions room from the skill template and saves it as `<title>.md`; no model is involved. `destId` is the integer id of the Instructions room, checked before anything is written: the caller has to be able to create files in it, and any other folder answers 400. `title` is the file's title, at most 165 characters, without the extension (a trailing `.md` is dropped), and has to hold a letter or a digit: the skill's `name` is derived from it as in `POST api/2.0/ai/skills/generate`, and its `description` starts as the title itself. The body is a skeleton of the sections a skill is made of, for the user to fill in. The file is saved through `POST api/2.0/files/{folderId}/insert`, so the Files service validates the frontmatter and the room's limits, and a title already taken in the room gets a numbered one. The answer carries the ID and the title of the new file.",
+        "description": "Creates a new skill in a skill set from the skill template and saves it as `<title>.md`; no model is involved. `destId` is the integer id of the skill set, checked before anything is written: the caller has to be able to create files in it, and any other folder answers 400. `title` is the file's title, at most 165 characters, without the extension (a trailing `.md` is dropped), and has to hold a letter or a digit: the skill's `name` is derived from it as in `POST api/2.0/ai/skills/generate`, and its `description` starts as the title itself. The body is a skeleton of the sections a skill is made of, for the user to fill in. The file is saved through `POST api/2.0/files/{folderId}/insert`, so the Files service validates the frontmatter and the room's limits, and a title already taken in the room gets a numbered one. The answer carries the ID and the title of the new file.",
         "responses": {
           "200": {
             "description": "The ID and the title of the new skill file.",
@@ -11682,7 +11682,7 @@
             }
           },
           "400": {
-            "description": "`destId` is not an integer id, `title` is missing, too long or has no letter or digit, or the folder is not an Instructions room. A body that is not valid JSON is refused with 400 as well.",
+            "description": "`destId` is not an integer id, `title` is missing, too long or has no letter or digit, or the folder is not a skill set. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12044,7 +12044,7 @@
         ],
         "operationId": "aiTemplatesInstall",
         "summary": "Install a template",
-        "description": "Installs one template into the portal through the Files API with the caller's own credentials. Only the portal owner, portal admins and room admins may install one: anyone else is refused with 403 before any room is made, and the Files service then decides on each room as well. A skill set becomes a new Instructions room holding its skills, a knowledge base a new Knowledge room holding its files, both uploaded through `POST api/2.0/files/{folderId}/insert`. Each room is created in the template's `color` and with its `cover`. An agent first installs its skill sets and knowledge bases that way, then becomes a new agent room (`POST api/2.0/files/rooms`), tagged with the template's `category`, linked to those rooms through `POST api/2.0/files/rooms/{id}/sources` and given the portal's chat model (`PUT api/2.0/files/rooms/{id}/model`). Every call makes new rooms: nothing is matched against the rooms the portal already has, so installing twice makes two copies. A template that holds a knowledge base - a knowledge base itself, or an agent that links one - is refused with 409 before any room is made on a portal where vectorization is not set up, since the Files service makes no Knowledge room there. A step that fails before the first room is made answers its status with the plain `{ error }`. A step that fails after it - a room, a file upload or the link to the sources refused by the Files service, a timeout or a dropped connection - answers the same status (500 when the step got no answer) with a body that names what exists: `skillSets` and `knowledgeBases` list the rooms already made, in the shape the success answer uses, `agent` is the agent's room when it was made, and `warning` is `installIncomplete`. Those rooms stay in the portal; nothing is undone. The creation of a room that the Files service does not refuse with a 4xx and that still names no room - a timeout, a dropped connection, a 5xx, a 2xx without the room's id - answers that body as well, for the first room too: `unconfirmed` carries the template and the title of the room, which may exist in the portal. The model is the exception: when the portal has no chat model, its model cannot be read, or the Files service refuses to store it, the agent is still returned, with `modelNotSaved` in `warnings`; when the write of the model got no usable answer - a timeout, a dropped connection, a 5xx - the agent is returned with `modelUnconfirmed`, as the model may be stored. The agent's instructions are not installed, as the Files service has no route that stores them yet: every installed agent carries `instructionsNotSaved` in `warnings`. The template's description is not written anywhere.",
+        "description": "Installs one template into the portal through the Files API with the caller's own credentials. Only the portal owner, portal admins and room admins may install one: anyone else is refused with 403 before any room is made, and the Files service then decides on each room as well. A skill set template becomes a new skill set room holding its skills, a knowledge base template a new knowledge base room holding its files, both uploaded through `POST api/2.0/files/{folderId}/insert`. Each room is created in the template's `color` and with its `cover`. An agent first installs its skill sets and knowledge bases that way, then becomes a new agent room (`POST api/2.0/files/rooms`), tagged with the template's `category`, linked to those rooms through `POST api/2.0/files/rooms/{id}/sources` and given the portal's chat model (`PUT api/2.0/files/rooms/{id}/model`). Every call makes new rooms: nothing is matched against the rooms the portal already has, so installing twice makes two copies. A template that holds a knowledge base - a knowledge base itself, or an agent that links one - is refused with 409 before any room is made on a portal where vectorization is not set up, since the Files service makes no knowledge base there. A step that fails before the first room is made answers its status with the plain `{ error }`. A step that fails after it - a room, a file upload or the link to the sources refused by the Files service, a timeout or a dropped connection - answers the same status (500 when the step got no answer) with a body that names what exists: `skillSets` and `knowledgeBases` list the rooms already made, in the shape the success answer uses, `agent` is the agent's room when it was made, and `warning` is `installIncomplete`. Those rooms stay in the portal; nothing is undone. The creation of a room that the Files service does not refuse with a 4xx and that still names no room - a timeout, a dropped connection, a 5xx, a 2xx without the room's id - answers that body as well, for the first room too: `unconfirmed` carries the template and the title of the room, which may exist in the portal. The model is the exception: when the portal has no chat model, its model cannot be read, or the Files service refuses to store it, the agent is still returned, with `modelNotSaved` in `warnings`; when the write of the model got no usable answer - a timeout, a dropped connection, a 5xx - the agent is returned with `modelUnconfirmed`, as the model may be stored. The agent's instructions are not installed, as the Files service has no route that stores them yet: every installed agent carries `instructionsNotSaved` in `warnings`. The template's description is not written anywhere.",
         "responses": {
           "200": {
             "description": "The new room of the template and, for an agent, the rooms made for its skill sets and knowledge bases.",
@@ -12088,7 +12088,7 @@
                         "additionalProperties": false,
                         "description": "A room an installation made."
                       },
-                      "description": "The Instructions rooms made for an agent's skill sets; empty for the other kinds."
+                      "description": "The skill sets made for the skill sets of an agent template; empty for the other kinds."
                     },
                     "knowledgeBases": {
                       "type": "array",
@@ -12116,7 +12116,7 @@
                         "additionalProperties": false,
                         "description": "A room an installation made."
                       },
-                      "description": "The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds."
+                      "description": "The knowledge bases made for the knowledge bases of an agent template; empty for the other kinds."
                     },
                     "warnings": {
                       "type": "array",
@@ -12169,7 +12169,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12203,7 +12203,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12336,7 +12336,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12370,7 +12370,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12493,7 +12493,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12527,7 +12527,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12650,7 +12650,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12684,7 +12684,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12823,7 +12823,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12857,7 +12857,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -12980,7 +12980,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -13014,7 +13014,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -13137,7 +13137,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -13171,7 +13171,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -13294,7 +13294,7 @@
                         },
                         "skillSets": {
                           "type": "array",
-                          "description": "The Instructions rooms made before the failure, for skill sets.",
+                          "description": "The skill sets made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -13328,7 +13328,7 @@
                         },
                         "knowledgeBases": {
                           "type": "array",
-                          "description": "The Knowledge rooms made before the failure, for knowledge bases.",
+                          "description": "The knowledge bases made before the failure.",
                           "items": {
                             "type": "object",
                             "description": "A room the installation made.",
@@ -15848,7 +15848,7 @@
         ],
         "operationId": "aiEditorToolsList",
         "summary": "List editor tools",
-        "description": "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the Knowledge rooms the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
+        "description": "Returns the catalogue of DocSpace tools the document editor's AI plugin may offer the model - the same composed set the DocSpace chat sees, minus the two web-search tools the editor already reaches through its own passthrough. `entityId` scopes the catalogue to a room, which decides the room-specific tools it contains. Each entry carries exactly four fields: the tool name, its description, its input schema, and whether calling it requires an approval dialog; nothing else is exposed, because the raw listings of system servers carry transport details that must not reach a browser. The approval flag follows the same policy the chat engine applies, and a read-only tool comes back needing none - execute a tool with `POST api/2.0/ai/editor-tools/call`, which accepts only the names this catalogue reports. `knowledgeRoomIds` names the knowledge bases the editor's chat has connected: with at least one of them readable by the caller, and vectorization set up on the portal, the catalogue carries the knowledge search scoped to those rooms, as the DocSpace chat's does for the knowledge bases of its round. `prompt` is the system-prompt fragment the tools ship for this catalogue, the one the DocSpace chat appends to its own system prompt - the knowledge search's instructions among them.",
         "responses": {
           "200": {
             "description": "The tools the editor plugin may offer the model, four fields each.",
@@ -15977,7 +15977,7 @@
           {
             "name": "knowledgeRoomIds",
             "in": "query",
-            "description": "Knowledge rooms the editor's chat has connected, one parameter per room. With at least one Knowledge room the caller can read, and vectorization set up on the portal, the catalogue carries the knowledge search, scoped to those rooms. Values that are not positive integer ids are skipped, duplicates count once, and only the first 20 are read.",
+            "description": "Knowledge bases the editor's chat has connected, one parameter per room. With at least one knowledge base the caller can read, and vectorization set up on the portal, the catalogue carries the knowledge search, scoped to those rooms. Values that are not positive integer ids are skipped, duplicates count once, and only the first 20 are read.",
             "required": false,
             "style": "form",
             "explode": true,
@@ -16564,18 +16564,18 @@
             "items": {
               "$ref": "#/components/schemas/AiContextRoomRef"
             },
-            "description": "Instructions rooms connected to the chat as context, each with the skills the round may use."
+            "description": "Skill sets connected to the chat as context, each with the skills the round may use."
           },
           "knowledgeRooms": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AiKnowledgeRoomRef"
             },
-            "description": "Knowledge rooms connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id. The first 20 distinct ids are used and any further entry is ignored."
+            "description": "Knowledge bases connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id. The first 20 distinct ids are used and any further entry is ignored."
           },
           "knowledgeRoom": {
             "$ref": "#/components/schemas/AiKnowledgeRoomRef",
-            "description": "A single knowledge room, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
+            "description": "A single knowledge base, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
             "deprecated": true
           },
           "folderContexts": {
@@ -16660,6 +16660,28 @@
           "strict": {
             "type": "boolean",
             "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
+          },
+          "inputExamples": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Sample arguments of a correct call, each one valid against `inputSchema`. Sent as `input_examples` to a provider that takes them (Anthropic refuses the request when an example does not fit the schema); ignored elsewhere."
+          },
+          "deferLoading": {
+            "type": "boolean",
+            "description": "Hold the tool back from the model until the provider's own tool search finds it. A source may set it either way to overrule the engine's own choice (every tool of an MCP server); the engine clears it on a profile whose provider cannot load a tool on demand."
+          },
+          "allowedCallers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "programmatic"
+              ]
+            },
+            "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
           }
         },
         "required": [
@@ -16725,7 +16747,7 @@
           "id"
         ],
         "additionalProperties": false,
-        "description": "One Instructions room a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use."
+        "description": "One skill set a round runs with as context: the account and room ID from `GET api/2.0/ai/context/get-context-folders`, plus the skills of the room the round may use."
       },
       "AiRoomSkill": {
         "type": "object",
@@ -16758,7 +16780,7 @@
           "description"
         ],
         "additionalProperties": false,
-        "description": "A skill of an Instructions room: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`."
+        "description": "A skill of a skill set: the frontmatter of one Markdown skill file. `name` and `description` are what the model is shown; the body is read through `GET api/2.0/ai/context/get-room-skill`."
       },
       "AiKnowledgeRoomRef": {
         "type": "object",
@@ -16783,7 +16805,7 @@
           "id"
         ],
         "additionalProperties": false,
-        "description": "One Knowledge room a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`."
+        "description": "One knowledge base a round searches: the account and room ID from `GET api/2.0/ai/context/get-knowledge-folders`."
       },
       "AiFolderContextRef": {
         "type": "object",
@@ -17188,6 +17210,10 @@
           "serverExecuted": {
             "type": "boolean",
             "description": "The tool is run by the service itself: the client must not run it, only ask for approval (unless `autoAllow`) and approve or deny the call - an approval needs no `result`."
+          },
+          "hostCall": {
+            "type": "boolean",
+            "description": "Set for the call a round was opened with through `SendStreamInput.seedCall`: no tool list names it, so the consumer runs the host's own function for it, without an approval dialog or tool middleware."
           },
           "title": {
             "type": "string",
@@ -20458,7 +20484,7 @@
               "string",
               "number"
             ],
-            "description": "The integer id of the Instructions room the skill is written for."
+            "description": "The integer id of the skill set the skill is written for."
           },
           "title": {
             "type": "string",
@@ -20483,7 +20509,7 @@
               "string",
               "number"
             ],
-            "description": "The integer id of the Instructions room the skill is created in."
+            "description": "The integer id of the skill set the skill is created in."
           },
           "title": {
             "type": "string",
@@ -20560,7 +20586,7 @@
           },
           "knowledgeRoomIds": {
             "type": "array",
-            "description": "Knowledge rooms the editor's chat has connected, the same ones it passed to the tools endpoint. They scope the knowledge search: without them that tool is not known here and its call is rejected with 400. Values that are not positive integer ids are skipped, duplicates count once, and only the first 20 are read.",
+            "description": "Knowledge bases the editor's chat has connected, the same ones it passed to the tools endpoint. They scope the knowledge search: without them that tool is not known here and its call is rejected with 400. Values that are not positive integer ids are skipped, duplicates count once, and only the first 20 are read.",
             "items": {
               "type": [
                 "integer",

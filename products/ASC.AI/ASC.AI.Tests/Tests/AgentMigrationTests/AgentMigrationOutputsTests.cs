@@ -35,8 +35,8 @@
 namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 
 /// <summary>
-/// Requirement "Chat outputs of a converted agent move to My documents": the Chat outputs folder of an agent goes,
-/// with its content and the ids of its files, into the My documents of the agent's owner under the title
+/// Requirement "Chat outputs of a converted legacy agent move to My documents": the Chat outputs folder of a legacy agent goes,
+/// with its content and the ids of its files, into the My documents of its owner under the title
 /// <c>&lt;agent title&gt; (&lt;title of the Chat outputs folder&gt;)</c>; an empty one is deleted.
 /// </summary>
 [Trait("Category", "Migration")]
@@ -48,12 +48,12 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
     {
         // Arrange
         var title = NewTitle("Sales bot");
-        var agent = await CreateAgentAsync(title);
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
-        var file = await AddOutputsFileAsync(agent.Id, "autotest-output.txt");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
+        var file = await AddOutputsFileAsync(legacyAgent.Id, "autotest-output.txt");
 
         var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
-        await ShareRoomAsync(agent.Id, member.Id, FileShare.Read);
+        await ShareRoomAsync(legacyAgent.Id, member.Id, FileShare.Read);
 
         // The member reads the file while it lies in the agent: the 403 below is the move, not a missing right.
         (await FileReadStatusAsync(file.Id, member)).Should().Be(200, "a member of the agent reads its Chat outputs");
@@ -81,8 +81,8 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
     {
         // Arrange
         var title = NewTitle("Empty outputs");
-        var agent = await CreateAgentAsync(title);
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
 
         // Act
         var result = await ConvertAgentsAsync();
@@ -102,9 +102,9 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
         // Arrange - the agent belongs to a Room admin, the lowest account that creates one, with a quota of one byte
         var author = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
         var title = NewTitle("Quota bot");
-        var agent = await CreateAgentAsync(title, author);
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
-        var file = await AddOutputsFileAsync(agent.Id, "autotest-quota-output.txt", author);
+        var legacyAgent = await CreateLegacyAgentAsync(title, author);
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
+        var file = await AddOutputsFileAsync(legacyAgent.Id, "autotest-quota-output.txt", author);
 
         await EnableUserQuotaAsync(100 * 1024 * 1024);
         await PeopleHttpClient.Authenticate(Owner);
@@ -136,9 +136,9 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
         // Arrange
         var author = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
         var title = NewTitle("Orphan bot");
-        var agent = await CreateAgentAsync(title, author);
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
-        var file = await AddOutputsFileAsync(agent.Id, "autotest-orphan-output.txt", author);
+        var legacyAgent = await CreateLegacyAgentAsync(title, author);
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
+        var file = await AddOutputsFileAsync(legacyAgent.Id, "autotest-orphan-output.txt", author);
 
         await PeopleHttpClient.Authenticate(Owner);
         await UserStatusApi.UpdateUserStatusAsync(
@@ -162,9 +162,9 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
     {
         // Arrange
         var title = NewTitle("Twice bot");
-        var agent = await CreateAgentAsync(title);
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
-        var file = await AddOutputsFileAsync(agent.Id, "autotest-twice-output.txt");
+        var legacyAgent = await CreateLegacyAgentAsync(title);
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
+        var file = await AddOutputsFileAsync(legacyAgent.Id, "autotest-twice-output.txt");
 
         await ConvertAgentsAsync();
 
@@ -188,8 +188,8 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
     public async Task Convert_ChatOutputsFiles_MovesTheirModifiedOn()
     {
         // Arrange
-        var agent = await CreateAgentAsync(NewTitle("Outputs index bot"));
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
+        var legacyAgent = await CreateLegacyAgentAsync(NewTitle("Outputs index bot"));
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
 
         var direct = await UploadAsync(outputs.Id, "autotest-direct-output.txt");
         var folder = (await FoldersApi.CreateFolderAsync(outputs.Id, new CreateFolderRequest("Nested"), TestContext.Current.CancellationToken)).Response;
@@ -263,8 +263,8 @@ public class AgentMigrationOutputsTests(AspireAppFixture fixture) : AgentMigrati
     public async Task Convert_ChatOutputs_PublishesIndexEventsForItsSubtree()
     {
         // Arrange
-        var agent = await CreateAgentAsync(NewTitle("Outputs events bot"));
-        var outputs = await AgentFolderAsync(agent.Id, FolderType.ChatOutputs);
+        var legacyAgent = await CreateLegacyAgentAsync(NewTitle("Outputs events bot"));
+        var outputs = await LegacyAgentFolderAsync(legacyAgent.Id, FolderType.LegacyChatOutputs);
 
         var direct = await UploadAsync(outputs.Id, "autotest-direct-output.txt");
         var folder = (await FoldersApi.CreateFolderAsync(outputs.Id, new CreateFolderRequest("Nested"), TestContext.Current.CancellationToken)).Response;

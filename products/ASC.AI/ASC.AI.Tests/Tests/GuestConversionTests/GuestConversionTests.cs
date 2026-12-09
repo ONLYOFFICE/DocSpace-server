@@ -42,16 +42,16 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task ConvertMemberToGuest_RemovesTheMemberAndDeletesTheThreadFiles()
     {
-        var projectId = await CreateProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var member = await InviteMemberAsync(projectId);
-        var thread = await CreateMemberThreadAsync(projectId, member);
-        var membersBefore = await MemberIdsAsync(projectId);
+        var agentId = await CreateAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var member = await InviteMemberAsync(agentId);
+        var thread = await CreateMemberThreadAsync(agentId, member);
+        var membersBefore = await MemberIdsAsync(agentId);
 
         var progress = await ConvertAsync(member, EmployeeType.Guest);
 
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
-        var membersAfter = await MemberIdsAsync(projectId);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var membersAfter = await MemberIdsAsync(agentId);
 
         progress.Error.Should().BeNullOrEmpty();
         progress.IsCompleted.Should().BeTrue();
@@ -65,9 +65,9 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task ConvertMemberToGuest_ClosesTheThreadWhenTheJobCompletes()
     {
-        var projectId = await CreateProjectAsync();
-        var member = await InviteMemberAsync(projectId);
-        var thread = await CreateMemberThreadAsync(projectId, member);
+        var agentId = await CreateAgentAsync();
+        var member = await InviteMemberAsync(agentId);
+        var thread = await CreateMemberThreadAsync(agentId, member);
         var readBefore = await ThreadStatusAsync(member, thread.ThreadId);
 
         var toGuest = await ConvertAsync(member, EmployeeType.Guest);
@@ -84,16 +84,16 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
     [Fact]
     public async Task ConvertMemberToGuest_KeepsTheThreadsOfTheOtherMembers()
     {
-        var projectId = await CreateProjectAsync();
-        var kept = await CreateMemberThreadAsync(projectId, await InviteMemberAsync(projectId));
-        var spaceAfterKept = await UsedSpaceAsync(projectId);
-        var converted = await CreateMemberThreadAsync(projectId, await InviteMemberAsync(projectId));
+        var agentId = await CreateAgentAsync();
+        var kept = await CreateMemberThreadAsync(agentId, await InviteMemberAsync(agentId));
+        var spaceAfterKept = await UsedSpaceAsync(agentId);
+        var converted = await CreateMemberThreadAsync(agentId, await InviteMemberAsync(agentId));
 
         await ConvertAsync(converted.Member, EmployeeType.Guest);
 
-        var state = await WaitForCleanupAsync(projectId, converted.Artifact.Id, converted.Attachment.Id, spaceAfterKept);
+        var state = await WaitForCleanupAsync(agentId, converted.Artifact.Id, converted.Attachment.Id, spaceAfterKept);
         var keptRead = await ThreadStatusAsync(kept.Member, kept.ThreadId);
-        var keptArtifacts = await ListArtifactsAsAsync(kept.Member, projectId, kept.ThreadId);
+        var keptArtifacts = await ListArtifactsAsAsync(kept.Member, agentId, kept.ThreadId);
 
         state.ArtifactStatus.Should().Be(404);
         state.UsedSpace.Should().Be(spaceAfterKept);
@@ -102,23 +102,23 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
     }
 
     [Fact]
-    public async Task ConvertProjectOwnerToGuest_PassesTheProjectOnAndRemovesTheFormerOwner()
+    public async Task ConvertAgentOwnerToGuest_PassesTheAgentOnAndRemovesTheFormerOwner()
     {
-        var projectOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
-        await FilesHttpClient.Authenticate(projectOwner);
-        var projectId = await CreateAiProjectAsync();
-        var spaceBefore = await UsedSpaceAsync(projectId);
-        var thread = await CreateMemberThreadAsync(projectId, projectOwner);
+        var agentOwner = await InviteContact(EmployeeType.RoomAdmin, TestContext.Current.CancellationToken);
+        await FilesHttpClient.Authenticate(agentOwner);
+        var agentId = await CreateAiAgentAsync();
+        var spaceBefore = await UsedSpaceAsync(agentId);
+        var thread = await CreateMemberThreadAsync(agentId, agentOwner);
 
-        var progress = await ConvertAsync(projectOwner, EmployeeType.Guest);
+        var progress = await ConvertAsync(agentOwner, EmployeeType.Guest);
 
-        var state = await WaitForCleanupAsync(projectId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
-        var project = (await RoomsApi.GetRoomInfoAsync(projectId, TestContext.Current.CancellationToken)).Response;
-        var members = await MemberIdsAsync(projectId);
+        var state = await WaitForCleanupAsync(agentId, thread.Artifact.Id, thread.Attachment.Id, spaceBefore);
+        var agent = (await RoomsApi.GetRoomInfoAsync(agentId, TestContext.Current.CancellationToken)).Response;
+        var members = await MemberIdsAsync(agentId);
 
         progress.Error.Should().BeNullOrEmpty();
-        project.CreatedBy.Id.Should().Be(Owner.Id);
-        members.Should().NotContain(projectOwner.Id);
+        agent.CreatedBy.Id.Should().Be(Owner.Id);
+        members.Should().NotContain(agentOwner.Id);
         state.ArtifactStatus.Should().Be(404);
     }
 
@@ -165,14 +165,14 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
         }
     }
 
-    private async Task<MemberThread> CreateMemberThreadAsync(int projectId, User member)
+    private async Task<MemberThread> CreateMemberThreadAsync(int agentId, User member)
     {
         await _aiClient.Authenticate(member);
         await FilesHttpClient.Authenticate(member);
 
-        var thread = await CreateThreadInternalAsync(entityId: projectId.ToString());
+        var thread = await CreateThreadInternalAsync(entityId: agentId.ToString());
         var artifact = await UploadArtifactAsync(thread.Id, "report.txt");
-        var attachment = await SendAsync(projectId, thread.Id, "notes.txt");
+        var attachment = await SendAsync(agentId, thread.Id, "notes.txt");
 
         await _aiClient.Authenticate(Owner);
         await FilesHttpClient.Authenticate(Owner);
@@ -189,19 +189,19 @@ public class GuestConversionTests(AspireAppFixture fixture) : ThreadFilesTestBas
         return response.StatusCode;
     }
 
-    private async Task<ThreadFilesPage> ListArtifactsAsAsync(User author, int projectId, Guid threadId)
+    private async Task<ThreadFilesPage> ListArtifactsAsAsync(User author, int agentId, Guid threadId)
     {
         await FilesHttpClient.Authenticate(author);
-        var page = await ListArtifactsAsync(projectId, threadId);
+        var page = await ListArtifactsAsync(agentId, threadId);
         await FilesHttpClient.Authenticate(Owner);
 
         return page;
     }
 
-    private async Task<List<Guid?>> MemberIdsAsync(int projectId)
+    private async Task<List<Guid?>> MemberIdsAsync(int agentId)
     {
         await FilesHttpClient.Authenticate(Owner);
-        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(projectId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var shares = (await RoomsApi.GetRoomSecurityInfoAsync(agentId, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         return shares.Select(s => s.SharedToUser?.Id).ToList();
     }

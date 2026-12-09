@@ -58,7 +58,7 @@ import {
 
 // The real Files API client over a stubbed network. Routes of products/ASC.Files/Server:
 // GET api/2.0/files/rooms (VirtualRoomsController, the rooms listing), GET api/2.0/files/rooms/skills
-// (Api/AiHubController.cs GetRoomsSkills), GET api/2.0/files/file/{fileId}/presigneduri
+// (Api/AiChatController.cs GetRoomsSkills), GET api/2.0/files/file/{fileId}/presigneduri
 // (Api/FilesController.cs), and the download address it mints.
 const upstream = useUpstream();
 
@@ -200,7 +200,7 @@ describe("the rooms listings", () => {
   const page = (folders: unknown[], total?: number) =>
     HttpResponse.json({ response: total === undefined ? { folders } : { folders, total } });
 
-  it("pages through the Instructions rooms of the AI rooms root and offers the ones with a skill", async () => {
+  it("pages through the skill sets of the AI Chat root and offers the ones with a skill", async () => {
     upstream.use(
       http.get("*/api/2.0/files/rooms", ({ request }) => {
         const start = Number(new URL(request.url).searchParams.get("startIndex"));
@@ -227,7 +227,7 @@ describe("the rooms listings", () => {
     ]);
   });
 
-  // A portal with a thousand Instructions rooms: 9 more pages and 50 catalog reads, which went
+  // A portal with a thousand skill sets: 9 more pages and 50 catalog reads, which went
   // out all at once with the caller's session. Each answer waits a turn of the event loop, so
   // every request the code starts together is in flight at the same time.
   it("keeps at most 4 requests to the Files API in flight for a listing of a thousand rooms", async () => {
@@ -270,13 +270,13 @@ describe("the rooms listings", () => {
     expect(most).toBe(4);
   });
 
-  it("offers nothing and reads no catalog when there is no Instructions room", async () => {
+  it("offers nothing and reads no catalog when there is no skill set", async () => {
     upstream.use(http.get("*/api/2.0/files/rooms", () => page([], 0)));
     await expect(getContextFolders()).resolves.toEqual([]);
     expect(upstream.seen).toHaveLength(1);
   });
 
-  it("offers nothing when no Instructions room holds a skill", async () => {
+  it("offers nothing when no skill set holds a skill", async () => {
     upstream.use(
       http.get("*/api/2.0/files/rooms", () => page([{ id: 8, title: "Empty" }])),
       http.get("*/api/2.0/files/rooms/skills", () => envelope({ rooms: [{ id: 8, skills: [] }] })),
@@ -617,7 +617,7 @@ describe("downloadHeaders", () => {
 });
 
 describe("getRoomSkills and getRoomSkill", () => {
-  it("answers the skills of an Instructions room from the catalog", async () => {
+  it("answers the skills of a skill set from the catalog", async () => {
     upstream.use(http.get("*/api/2.0/files/rooms/skills", () => envelope(skillsDto())));
     await expect(getRoomSkills("17001")).resolves.toEqual([
       { id: "5001", name: "tone", description: "Write in the brand's tone." },

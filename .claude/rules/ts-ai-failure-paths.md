@@ -49,7 +49,7 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
   does not exist" while the AI service was down (written in 465e9381df, fixed in 6ac1fdd726);
   2945e945ad wrote `.catch(() => null)` on the portal's model and 668748269b removed it the same
   day; f6ad0a839a then removed it from thread creation, the round's profile check and the model of an
-  AI project.
+  AI agent.
 - Guard: for every read with an "absent" branch, a test where the upstream answers 500 and one
   where it times out; the route answers 5xx, not 404, 400, 409 or an empty list.
 
@@ -150,8 +150,8 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
   image whose attachment record got an unknown answer is kept (`recordWasRefused` in
   `attachmentsStorage.ts`); an upload that got one logs where the file may lie (`uploadFile`,
   `uploadInChunks`, `uploadToolImage`), and the document agent is told not to save again.
-- Seen in review: installing a template left an agent's Instructions rooms behind when the Files
-  service refused the Knowledge room (c373d83b5e); a model write that timed out failed the whole
+- Seen in review: installing a template left an agent's skill sets behind when the Files
+  service refused the knowledge base (c373d83b5e); a model write that timed out failed the whole
   installation instead of being one of its warnings (9a9cf905cc).
 - Guard: make step N fail for each N, and assert what exists afterwards and what the answer names.
 

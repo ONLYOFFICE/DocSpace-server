@@ -1359,7 +1359,7 @@ public sealed class SaasRoomInviteNotifyAction(StudioNotifyHelper studioNotifyHe
 }
 
 [Scope]
-public sealed class SaasAgentInviteNotifyAction(StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
+public sealed class SaasLegacyAgentInviteNotifyAction(StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
 {
     public override string ID => "saas_agent_invite";
 
@@ -1434,7 +1434,7 @@ public sealed class SaasRoomInviteExistingUserNotifyAction(StudioNotifyHelper st
 }
 
 [Scope]
-public sealed class SaasAgentInviteExistingUserNotifyAction(StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
+public sealed class SaasLegacyAgentInviteExistingUserNotifyAction(StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
 {
     public override string ID => "saas_agent_invite_existing_user";
 
@@ -3683,7 +3683,7 @@ public sealed class UserRoleChangedNotifyAction(ExternalResourceSettingsHelper e
 }
 
 [Scope]
-public sealed class UserAgentRoleChangedNotifyAction(ExternalResourceSettingsHelper externalResourceSettingsHelper, StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
+public sealed class UserLegacyAgentRoleChangedNotifyAction(ExternalResourceSettingsHelper externalResourceSettingsHelper, StudioNotifyHelper studioNotifyHelper, TenantManager tenantManager) : NotifyAction(tenantManager)
 {
     public override string ID => "user_agent_role_changed";
 

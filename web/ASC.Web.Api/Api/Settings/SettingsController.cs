@@ -438,7 +438,7 @@ public partial class SettingsController(
     }
 
     /// <remarks>
-    /// Sets the default storage quota of the AI rooms section. It limits each AI agent, knowledge base and skill set
+    /// Sets the default storage quota of the AI Chat section. It limits each AI agent, knowledge base and skill set
     /// without a limit of its own. Requires the EditPortalSettings permission, which the portal owner and DocSpace
     /// admins have. Other callers get 403. If the plan of a SaaS portal lacks the statistics feature, the call
     /// returns 402. The call changes data. You can repeat it with the same body. If `enableQuota` is false, the
@@ -1079,7 +1079,7 @@ public partial class SettingsController(
     {
         List<FolderType> allowedFolderTypes =
         [
-            FolderType.AiAgents,
+            FolderType.LegacyAiAgents,
             FolderType.USER,
             FolderType.VirtualRooms,
             FolderType.SHARE,
@@ -1087,7 +1087,7 @@ public partial class SettingsController(
             FolderType.Recent,
             FolderType.Forms,
             FolderType.PrivateRooms,
-            FolderType.AiHub,
+            FolderType.AiChat,
             FolderType.DEFAULT
         ];
 

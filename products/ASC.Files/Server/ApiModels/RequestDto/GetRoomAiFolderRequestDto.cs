@@ -34,13 +34,13 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// The query that reads one page of the root contents of an Instructions room: the Markdown files that are the skills
+/// The query that reads one page of the root contents of a skill set: the Markdown files that are the skills
 /// of the AI chat.
 /// </summary>
 public class GetRoomAiFolderRequestDto
 {
     /// <summary>
-    /// The Instructions room whose skills are listed, named by the identifier that `GET api/2.0/files/rooms` reports
+    /// The skill set whose skills are listed, named by the identifier that `GET api/2.0/files/rooms` reports
     /// for it.
     /// </summary>
     /// <example>1</example>

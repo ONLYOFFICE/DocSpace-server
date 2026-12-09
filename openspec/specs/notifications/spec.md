@@ -112,7 +112,7 @@ Badges off SHALL hide the new-item counters of the Files responses. Room activit
 stop the hourly room digest and the letters and pushes a room or a document sends at once
 (sharing, mention, room invitation, role change, archive, new document, upload, folder, room
 deleted). Daily feed off SHALL stop the daily digest. Useful tips off SHALL stop only the
-after-registration marketing letters. A muted room, AI rooms included, SHALL be left out of its
+after-registration marketing letters. A muted room, AI Chat included, SHALL be left out of its
 at-once letters, pushes and mentions.
 
 #### Scenario: Room activity switched off
@@ -281,7 +281,7 @@ no letter.
 
 #### Scenario: Skill set or knowledge base created or renamed
 
-- **WHEN** another member created an Instructions room or a Knowledge room yesterday and the recipient is a DocSpace admin, or renamed one that the recipient manages
+- **WHEN** another member created a skill set or a knowledge base yesterday and the recipient is a DocSpace admin, or renamed one that the recipient manages
 - **THEN** the digest lists it as "created a new skill set" or "created a new knowledge base", or as "renamed the skill set" or "renamed the knowledge base", with a link to `/ai-rooms/<id>/filter?folder=<id>`
 - **AND** a recipient who is not a DocSpace admin gets no line for the creation, and a member who may only read the room or is not in it none for the rename
 
@@ -303,15 +303,15 @@ Telegram.
 - **WHEN** the portal's tariff is not paid
 - **THEN** no hourly digest is sent either, while the letters a room sends at once still go out
 
-### Requirement: AI projects in the digests
+### Requirement: AI agents in the digests
 
-The daily feed digest and the hourly room activity digest SHALL list no event of an AI project or of an
-entry inside it, for every recipient, the project's owner and DocSpace admins included (`ai-agents`,
-"Activity digests leave out AI projects").
+The daily feed digest and the hourly room activity digest SHALL list no event of an AI agent or of an
+entry inside it, for every recipient, the agent's owner and DocSpace admins included (`ai-agents`,
+"Activity digests leave out AI agents").
 
-#### Scenario: Activity in a project
+#### Scenario: Activity in an agent
 
-- **WHEN** a member uploads or creates a file in an AI project, or the project is created, renamed or gets a new member
+- **WHEN** a member uploads or creates a file in an AI agent, or the agent is created, renamed or gets a new member
 - **THEN** neither digest of any recipient lists the event
 
 ### Requirement: SMTP settings of the portal
@@ -456,7 +456,7 @@ User data removal completed" / "failed" or "<brand>. User data reassignment is c
 ### Requirement: Type and role change letters
 
 When a member's portal type is changed the system SHALL send them "<brand>: Your user type has
-changed" naming the new type; when their role in a room or an AI agent is changed through the
+changed" naming the new type; when their role in a room or a legacy AI agent is changed through the
 sharing operation it SHALL send "<brand>: Your role in the room has changed" or "<brand>: Your
 role in the AI agent has changed" naming the room (HTML-escaped) and the role, with a link to the
 access-rights article. These go by e-mail only and ignore the subscription settings.
@@ -515,7 +515,7 @@ stopped) SHALL send "<brand> notification." to the participants concerned by e-m
 
 ### Requirement: Room deleted letter
 
-When a room or an AI agent is deleted the system SHALL send "<brand> notification. Room deleted"
+When a room or a legacy AI agent is deleted the system SHALL send "<brand> notification. Room deleted"
 or "… AI agent deleted" with the room title to its owner and every Room manager, except the
 member who deleted it; group members are skipped.
 

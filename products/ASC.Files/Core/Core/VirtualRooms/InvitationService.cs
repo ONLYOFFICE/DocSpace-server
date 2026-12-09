@@ -82,7 +82,7 @@ public class InvitationService(
 
         var isAuth = authContext.IsAuthenticated;
 
-        (validation.RoomId, validation.Title, validation.IsAgent) = data.LinkType switch
+        (validation.RoomId, validation.Title, validation.IsLegacyAgent) = data.LinkType switch
         {
             InvitationLinkType.Individual when !string.IsNullOrEmpty(roomId) => await GetRoomDataAsync(roomId, async entry =>
             {
@@ -367,7 +367,7 @@ public class InvitationService(
                 return (null, null, false);
             }
 
-            return (internalRoom.Id.ToString(), internalRoom.Title, internalRoom.FolderType is FolderType.AiRoom);
+            return (internalRoom.Id.ToString(), internalRoom.Title, internalRoom.FolderType is FolderType.LegacyAiRoom);
         }
 
         var provider = await daoFactory.ProviderDao.GetProviderInfoByEntryIdAsync(roomId);
@@ -407,12 +407,12 @@ public class InvitationService(
             return true;
         }
 
-        if (folder.FolderType == FolderType.AiProjectRoom)
+        if (folder.FolderType == FolderType.AiAgent)
         {
             return false;
         }
 
-        if (folder.FolderType == FolderType.AiRoom &&
+        if (folder.FolderType == FolderType.LegacyAiRoom &&
             data.Share is FileShare.RoomManager or FileShare.ContentCreator)
         {
             data.Share = FileShare.Read;
@@ -425,7 +425,7 @@ public class InvitationService(
     {
         data.Share = FileSecurity.GetHighFreeRole(folder.FolderType);
 
-        var subjectType = folder.FolderType == FolderType.AiProjectRoom ? SubjectType.User : SubjectType.InvitationLink;
+        var subjectType = folder.FolderType == FolderType.AiAgent ? SubjectType.User : SubjectType.InvitationLink;
 
         return data.Share != FileShare.None && FileSecurity.IsAvailableAccess(data.Share, subjectType, folder.FolderType);
     }
@@ -469,7 +469,7 @@ public class Validation
     public string RoomId { get; set; }
     public string Title { get; set; }
     public string Email { get; set; }
-    public bool IsAgent { get; set; }
+    public bool IsLegacyAgent { get; set; }
 }
 
 public class InvitationLinkData

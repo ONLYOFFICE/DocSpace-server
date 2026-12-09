@@ -98,15 +98,15 @@ public enum FilterType
     [Description("Diagrams only")]
     [EnumMember] DiagramsOnly = 25,
     
-    [Description("Ai rooms")]
-    [EnumMember] AiRooms = 26,
+    [Description("Legacy AI agents")]
+    [EnumMember] LegacyAiRooms = 26,
 
-    [Description("Instructions rooms")]
-    [EnumMember] InstructionsRooms = 27,
+    [Description("Skill sets")]
+    [EnumMember] SkillSets = 27,
 
-    [Description("Knowledge rooms")]
-    [EnumMember] KnowledgeRooms = 28,
+    [Description("Knowledge bases")]
+    [EnumMember] KnowledgeBases = 28,
 
-    [Description("AI project rooms")]
-    [EnumMember] AiProjectRooms = 29
+    [Description("AI agents")]
+    [EnumMember] AiAgents = 29
 }

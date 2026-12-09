@@ -78,7 +78,7 @@ public class FoldersControllerInternal(
     /// user who did it. The records of one action form one entry, and its other records are in `related`. The list
     /// starts with the most recent entry. Paging with `startIndex` and `count` counts records, so a page can hold
     /// fewer entries. The response headers carry the total number of records, and the body does not. Requires read
-    /// access to the folder. Other callers get 403. An AI project and the folders inside it have no history. For them
+    /// access to the folder. Other callers get 403. An AI agent and the folders inside it have no history. For them
     /// the call returns 403 to everyone. A caller who only fills forms in a form-filling folder sees only
     /// the entries available to them. The call is read-only. If the folder does not exist,
     /// the call returns 404. The call returns 400 if `count` is out of range or a date has a wrong format. To get
@@ -92,7 +92,7 @@ public class FoldersControllerInternal(
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "One page of the folder history, the most recent record first", typeof(IAsyncEnumerable<HistoryDto>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, or `fromDate` or `toDate` is not a date and time ending in `Z` or a UTC offset")]
-    [SwaggerResponse(403, "The caller may not read this folder, or the folder is an AI project or lies inside one")]
+    [SwaggerResponse(403, "The caller may not read this folder, or the folder is an AI agent or lies inside one")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpGet("folder/{folderId:int}/log")]
     public IAsyncEnumerable<HistoryDto> GetFolderHistory(HistoryFolderRequestDto inDto)
@@ -104,7 +104,7 @@ public class FoldersControllerInternal(
     /// Starts a job that saves the history of a folder as a report file in the caller's "My documents". The file is
     /// an XLSX spreadsheet, or a CSV file if `format` is `Csv`. If both `from` and `to` are left out, the report
     /// covers the whole history. Any user with read access to the folder can call it, except a guest. Other callers
-    /// get 403. An AI project and the folders inside it have no history, so the call returns 403 for them. The call
+    /// get 403. An AI agent and the folders inside it have no history, so the call returns 403 for them. The call
     /// queues work and returns the task, not the report. Repeat
     /// `GET api/2.0/files/folder/{folderId}/log/report` until `isCompleted` is true. Then take the file from
     /// `resultFileId` and `resultFileUrl`. For a CSV file too large for the editor, the URL downloads the file. You can
@@ -123,7 +123,7 @@ public class FoldersControllerInternal(
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The queued report task", typeof(DocumentBuilderTaskDto))]
     [SwaggerResponse(402, "The login history and audit trail section is turned off for this portal")]
-    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI project or lies inside one")]
+    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI agent or lies inside one")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpPost("folder/{folderId:int}/log/report")]
     public async Task<DocumentBuilderTaskDto> CreateReportFolderHistoryAsync(FolderHistoryReportRequestDto inDto)
@@ -154,7 +154,7 @@ public class FoldersControllerInternal(
     /// <remarks>
     /// Returns the state of the history report that the caller started for a folder. Each caller sees only their own
     /// report. Any user with read access to the folder can call it, except a guest. Other callers get 403. For an AI
-    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll
+    /// agent and the folders inside it, the call returns 403. The call is read-only. This is the call to poll
     /// after `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it
     /// until `isCompleted` is true. It becomes true however the job ends. If the job fails, `error` gives the reason.
     /// After a success, `resultFileId`, `resultFileName`, and `resultFileUrl` name the file in "My
@@ -171,7 +171,7 @@ public class FoldersControllerInternal(
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The state of the report task, or nothing when there is none", typeof(DocumentBuilderTaskDto))]
     [SwaggerResponse(402, "The login history and audit trail section is turned off for this portal")]
-    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI project or lies inside one")]
+    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI agent or lies inside one")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpGet("folder/{folderId:int}/log/report")]
     public async Task<DocumentBuilderTaskDto> GetReportFolderHistoryAsync(int folderId)
@@ -189,7 +189,7 @@ public class FoldersControllerInternal(
     /// <remarks>
     /// Stops the history report that the caller started for a folder with
     /// `POST api/2.0/files/folder/{folderId}/log/report`. Each caller can stop only their own report. Any user with
-    /// read access to the folder can call it, except a guest. Other callers get 403. For an AI project and the
+    /// read access to the folder can call it, except a guest. Other callers get 403. For an AI agent and the
     /// folders inside it, the call returns 403. The call only queues a request to stop the job and returns no body. To see the task end as cancelled, use
     /// `GET api/2.0/files/folder/{folderId}/log/report`. If no report runs, the call changes nothing, so you can
     /// repeat it. A finished report stays, and its file remains in "My documents". If the folder does not exist, the
@@ -204,7 +204,7 @@ public class FoldersControllerInternal(
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The request to stop the report was accepted")]
     [SwaggerResponse(402, "The login history and audit trail section is turned off for this portal")]
-    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI project or lies inside one")]
+    [SwaggerResponse(403, "The caller may not export the history of this folder, or the folder is an AI agent or lies inside one")]
     [SwaggerResponse(404, "The folder does not exist")]
     [HttpDelete("folder/{folderId:int}/log/report")]
     public async Task TerminateReportFolderHistoryAsync(int folderId)
@@ -329,8 +329,8 @@ public abstract class FoldersController<T>(
     /// notifies the room members about each new folder. Take the ID of the new folder from `id`. To upload files into
     /// it, use `POST api/2.0/files/{folderId}/upload`. To create a room, use `POST api/2.0/files/rooms`. The call
     /// returns 400 if the title is empty, has only spaces, or is too long. It returns 403 if the parent does not exist
-    /// or is in the archive. It also returns 403 in the Rooms, Forms, and AI agents section roots, which hold only
-    /// rooms. For a string ID that is not a folder of a connected storage, the call returns 404.
+    /// or is in the archive. It also returns 403 in the section roots that hold only rooms. These are Rooms, Forms,
+    /// Private rooms, AI Chat, and legacy AI agents. For a string ID that is not a folder of a connected storage, the call returns 404.
     /// If the folder is in a full connected storage other than SharePoint, the call can return 400.
     /// The user has to free up space there first.
     /// </remarks>
@@ -426,8 +426,8 @@ public abstract class FoldersController<T>(
     /// to the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The
     /// call changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`
     /// and `sortOrder` as the default order of the account. You can repeat it. With a filter, the call searches the
-    /// whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub, list rooms only. An AI
-    /// project lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.
+    /// whole subtree by default. The AI Chat root, and the rooms root with `searchArea` AiHub, list rooms only. An AI
+    /// agent lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.
     /// Indexing runs in the background, so a new file can be missing from the results at first. Use `count` and
     /// `startIndex` to page through the result. The `total` field counts all matching entries. To filter by metadata
     /// with a typed body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type,
@@ -480,7 +480,7 @@ public abstract class FoldersController<T>(
     /// data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the
     /// default order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of
     /// `metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder
-    /// unfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`
+    /// unfiltered. By default, the search covers the whole subtree. The AI Chat root lists rooms only. Use `count`
     /// and `startIndex` to page through the result. The `total` field counts all matches. Take the template and
     /// field IDs from
     /// `GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there
@@ -1022,15 +1022,15 @@ public class FoldersControllerCommon(
     /// Returns every top-level section that the caller can see, each with its first page of content. Sections come
     /// in this order: "Favorites", "Recent", "Shared with me", "My documents", "Trash", "Rooms", "Forms", and
     /// "Archive". While the private rooms app is on, "Private rooms" comes before "Archive". While AI access is on for
-    /// the portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller
-    /// created or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,
+    /// the portal, the legacy AI agents and AI Chat sections follow. AI Chat lists at most five AI agents that the caller
+    /// created or was invited to. Pinned agents come first, then the others. Each group is sorted by `updated`,
     /// newest first. The list has
     /// "Recent" only after `PUT api/2.0/files/displayrecent` turns it on. It skips "My documents" if the account has
     /// none, which is usual for a guest. To skip "Trash", set `withoutTrash` to `true`. Any signed-in user can call
     /// it. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear
-    /// new-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`
-    /// returns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed
-    /// projects. This is the most expensive listing of the module. When you
+    /// new-item marks. The filters, `count`, and `startIndex` apply to each section except AI Chat. So `count=1`
+    /// returns one entry per other section, each with its own `total`. For AI Chat, `total` is the number of listed
+    /// agents. This is the most expensive listing of the module. When you
     /// need one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`
     /// is outside its allowed range.
     /// </remarks>
@@ -1045,11 +1045,11 @@ public class FoldersControllerCommon(
     {
         var foldersIds = GetRootFoldersIdsAsync(inDto.WithoutTrash ?? false);
 
-        await foreach (var (folder, isAiHub) in foldersIds)
+        await foreach (var (folder, isAiChat) in foldersIds)
         {
-            if (isAiHub)
+            if (isAiChat)
             {
-                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true);
+                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiChatRootAgents: true);
                 continue;
             }
 
@@ -1181,7 +1181,7 @@ public class FoldersControllerCommon(
         return await folderContentDtoHelper.GetAsync(await globalFolderHelper.FolderPrivateRoomsAsync, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter: metadataFilter);
     }
 
-    private async IAsyncEnumerable<(int Id, bool IsAiHub)> GetRootFoldersIdsAsync(bool withoutTrash)
+    private async IAsyncEnumerable<(int Id, bool IsAiChat)> GetRootFoldersIdsAsync(bool withoutTrash)
     {
         var aiAccessSettingsTask = settingsManager.LoadAsync<TenantAiAccessSettings>();
         var isOutsider = await userManager.IsOutsiderAsync(securityContext.CurrentAccount.ID);
@@ -1223,8 +1223,8 @@ public class FoldersControllerCommon(
         var aiAccessSettings = await aiAccessSettingsTask;
         if (aiAccessSettings.Enabled)
         {
-            yield return (await globalFolderHelper.FolderAiAgentsAsync, false);
-            yield return (await globalFolderHelper.FolderAiHubAsync, true);
+            yield return (await globalFolderHelper.FolderLegacyAiAgentsAsync, false);
+            yield return (await globalFolderHelper.FolderAiChatAsync, true);
         }
     }
 }

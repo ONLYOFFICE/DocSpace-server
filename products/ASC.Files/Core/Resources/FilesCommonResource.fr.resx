@@ -628,20 +628,20 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
   <data name="IndexTitleFolderMetadata" xml:space="preserve">
     <value>Rechercher dans les métadonnées du dossier</value>
   </data>
-  <data name="ErrorMessage_AiProjectInstructionsRoomsLimit" xml:space="preserve">
-    <value>Un projet IA peut être lié à {0} salles d'instructions au maximum</value>
+  <data name="ErrorMessage_AiAgentSkillSetsLimit" xml:space="preserve">
+    <value>Un agent IA peut être lié à {0} ensembles de compétences au maximum</value>
   </data>
-  <data name="ErrorMessage_AiProjectKnowledgeRoomsLimit" xml:space="preserve">
-    <value>Un projet IA peut être lié à {0} salles de connaissances au maximum</value>
+  <data name="ErrorMessage_AiAgentKnowledgeBasesLimit" xml:space="preserve">
+    <value>Un agent IA peut être lié à {0} bases de connaissances au maximum</value>
   </data>
-  <data name="ErrorMessage_AiProjectRoomsNotLinkable" xml:space="preserve">
-    <value>Ces salles ne peuvent pas être liées au projet IA : {0}</value>
+  <data name="ErrorMessage_AiAgentRoomsNotLinkable" xml:space="preserve">
+    <value>Ces salles ne peuvent pas être liées à l'agent IA : {0}</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomMarkdownOnly" xml:space="preserve">
-    <value>Seuls les fichiers Markdown (.md) peuvent être ajoutés à une salle d'instructions</value>
+  <data name="ErrorMessage_SkillSetMarkdownOnly" xml:space="preserve">
+    <value>Seuls les fichiers Markdown (.md) peuvent être ajoutés à un ensemble de compétences</value>
   </data>
-  <data name="ErrorMessage_InstructionsRoomSkillsLimit" xml:space="preserve">
-    <value>Une salle d'instructions peut contenir au maximum {0} compétences</value>
+  <data name="ErrorMessage_SkillSetSkillsLimit" xml:space="preserve">
+    <value>Un ensemble de compétences peut contenir au maximum {0} compétences</value>
   </data>
   <data name="ErrorMessage_SkillDescriptionInvalid" xml:space="preserve">
     <value>La description de la compétence doit comporter de 1 à 1024 caractères et ne doit pas contenir de balises XML</value>

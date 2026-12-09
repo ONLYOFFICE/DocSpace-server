@@ -430,29 +430,29 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An AI project can link no more than {0} Instructions rooms.
+        ///   Looks up a localized string similar to An AI agent can link no more than {0} skill sets.
         /// </summary>
-        public static string ErrorMessage_AiProjectInstructionsRoomsLimit {
+        public static string ErrorMessage_AiAgentSkillSetsLimit {
             get {
-                return ResourceManager.GetString("ErrorMessage_AiProjectInstructionsRoomsLimit", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_AiAgentSkillSetsLimit", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An AI project can link no more than {0} Knowledge rooms.
+        ///   Looks up a localized string similar to An AI agent can link no more than {0} knowledge bases.
         /// </summary>
-        public static string ErrorMessage_AiProjectKnowledgeRoomsLimit {
+        public static string ErrorMessage_AiAgentKnowledgeBasesLimit {
             get {
-                return ResourceManager.GetString("ErrorMessage_AiProjectKnowledgeRoomsLimit", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_AiAgentKnowledgeBasesLimit", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to These rooms cannot be linked to the AI project: {0}.
+        ///   Looks up a localized string similar to These rooms cannot be linked to the AI agent: {0}.
         /// </summary>
-        public static string ErrorMessage_AiProjectRoomsNotLinkable {
+        public static string ErrorMessage_AiAgentRoomsNotLinkable {
             get {
-                return ResourceManager.GetString("ErrorMessage_AiProjectRoomsNotLinkable", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_AiAgentRoomsNotLinkable", resourceCulture);
             }
         }
         
@@ -637,20 +637,20 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Only Markdown files (.md) can be added to an instructions room.
+        ///   Looks up a localized string similar to Only Markdown files (.md) can be added to a skill set.
         /// </summary>
-        public static string ErrorMessage_InstructionsRoomMarkdownOnly {
+        public static string ErrorMessage_SkillSetMarkdownOnly {
             get {
-                return ResourceManager.GetString("ErrorMessage_InstructionsRoomMarkdownOnly", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_SkillSetMarkdownOnly", resourceCulture);
             }
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An instructions room can contain at most {0} skills.
+        ///   Looks up a localized string similar to A skill set can contain at most {0} skills.
         /// </summary>
-        public static string ErrorMessage_InstructionsRoomSkillsLimit {
+        public static string ErrorMessage_SkillSetSkillsLimit {
             get {
-                return ResourceManager.GetString("ErrorMessage_InstructionsRoomSkillsLimit", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_SkillSetSkillsLimit", resourceCulture);
             }
         }
         

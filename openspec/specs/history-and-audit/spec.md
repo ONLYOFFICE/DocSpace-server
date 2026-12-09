@@ -74,8 +74,8 @@ backwards, and `fromDate` / `toDate`, read in the time zone of the portal, to na
 ### Requirement: Who may read an entry history
 
 The system SHALL return the history of an entry to every caller who can read the entry (the Read right
-on the entry), regardless of user type and room role, and SHALL refuse everyone else. An AI project and the
-entries inside it have no history (see "An AI project has no history"). The
+on the entry), regardless of user type and room role, and SHALL refuse everyone else. An AI agent and the
+entries inside it have no history (see "An AI agent has no history"). The
 initiator of an entry is rendered as an account DTO: a caller without access to Contacts (a User or a
 Guest) SHALL receive it without a `profileUrl`.
 
@@ -105,7 +105,7 @@ The system SHALL write a history entry for a fixed set of tracked actions and fo
 event whose action is not tracked SHALL never appear in an entry history even when it references the
 entry. The entry is written by the initiator of the action. The tracked set covers files, folders, room
 lifecycle and settings, room links, room members, forms (see `form-filling-workflow`), AI agents, skill sets
-and knowledge bases; an AI project and the entries inside it have no history.
+and knowledge bases; an AI agent and the entries inside it have no history.
 
 #### Scenario: The complete tracked set
 
@@ -116,7 +116,7 @@ and knowledge bases; an AI project and the entries inside it have no history.
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
 - **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
-- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated`, `SkillSetRenamed` and `SkillSetCopied` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated`, `KnowledgeBaseRenamed` and `KnowledgeBaseCopied` (a Knowledge room)
+- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI agent writes them to the audit trail only), the skill set actions `SkillSetCreated`, `SkillSetRenamed` and `SkillSetCopied` (a skill set) and the knowledge base actions `KnowledgeBaseCreated`, `KnowledgeBaseRenamed` and `KnowledgeBaseCopied` (a knowledge base)
 
 #### Scenario: Room creation, rename, archive and restore
 
@@ -238,7 +238,7 @@ caller is joined instead of duplicated.
 
 The system SHALL allow the report to every caller who can read the folder except a Guest, and SHALL
 refuse the report when the portal is a SaaS portal whose login history and audit trail section is
-hidden (402). An AI project and the folders inside it have no report (see "An AI project has no history").
+hidden (402). An AI agent and the folders inside it have no report (see "An AI agent has no history").
 
 #### Scenario: Readers of the room may export
 
@@ -256,37 +256,37 @@ hidden (402). An AI project and the folders inside it have no report (see "An AI
 - **THEN** the system answers 403
 - **AND** an unauthenticated caller is answered with 401 on starting, reading and stopping a report
 
-### Requirement: An AI project has no history
+### Requirement: An AI agent has no history
 
-The system SHALL keep no history for an AI project and the entries inside it. `getFileHistory`,
+The system SHALL keep no history for an AI agent and the entries inside it. `getFileHistory`,
 `getFolderHistory`, `createReportFolderHistory`, `getReportFolderHistory` and `terminateReportFolderHistory`
-SHALL answer 403 for them to every caller, the project's owner and DocSpace admins included, and the project's
+SHALL answer 403 for them to every caller, the agent's owner and DocSpace admins included, and the agent's
 `security.HistoryExport` SHALL be false. Actions on them SHALL send no `update-history` event; the audit trail
 still records them.
 
-#### Scenario: History of a project is refused
+#### Scenario: History of an agent is refused
 
-- **WHEN** the owner of an AI project, a member of it or a DocSpace admin reads `folder/{id}/log` of the project
+- **WHEN** the owner of an AI agent, a member of it or a DocSpace admin reads `folder/{id}/log` of the agent
 - **THEN** the system answers 403
 
-#### Scenario: History of an own entry inside a project is refused
+#### Scenario: History of an own entry inside an agent is refused
 
-- **WHEN** a member uploads a file into an AI project and reads `file/{id}/log` of that file
+- **WHEN** a member uploads a file into an AI agent and reads `file/{id}/log` of that file
 - **THEN** the system answers 403
 
-#### Scenario: Report of a project is refused
+#### Scenario: Report of an agent is refused
 
-- **WHEN** the owner of an AI project starts, reads or stops the history report of the project
+- **WHEN** the owner of an AI agent starts, reads or stops the history report of the agent
 - **THEN** the system answers 403 to each call
 
-#### Scenario: Project reports no history export right
+#### Scenario: Agent reports no history export right
 
-- **WHEN** the owner of an AI project reads it with `getRoomInfo`
+- **WHEN** the owner of an AI agent reads it with `getRoomInfo`
 - **THEN** `security.HistoryExport` is false
 
 #### Scenario: The other side of a copy keeps its history
 
-- **WHEN** the owner of an AI project copies a file from a folder of their My documents into the project, or their file from the project into that folder
+- **WHEN** the owner of an AI agent copies a file from a folder of their My documents into the agent, or their file from the agent into that folder
 - **THEN** the history of that folder contains `FileCopied` for each copy
 
 ### Requirement: Version list and editing revisions of a file
@@ -363,8 +363,8 @@ in these events is in `private-rooms`.
 
 The system SHALL set an audit event's `context` from its action's module — Files, Folders, Rooms,
 Settings, Contacts, AI Chat — and, for Documents events with room information, SHALL replace it with
-`<module>: <room title>` (on a rename, the old title): AI Chat for an AI agent, and for an AI project,
-Instructions or Knowledge room whose event carries the AI Chat mark, otherwise Rooms; outside rooms, the
+`<module>: <room title>` (on a rename, the old title): AI Chat for a legacy AI agent, and for an AI agent, a
+skill set or a knowledge base whose event carries the AI Chat mark, otherwise Rooms; outside rooms, the
 root folder title (My documents or Trash). No product or "General" prefix is written.
 
 #### Scenario: Action inside a room
@@ -379,13 +379,13 @@ root folder title (My documents or Trash). No product or "General" prefix is wri
 
 #### Scenario: AI Chat entries
 
-- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, or an Instructions or a Knowledge room is duplicated
+- **WHEN** an AI agent, a skill set or a knowledge base is created, renamed and deleted, or a skill set or a knowledge base is duplicated
 - **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted`, and for a duplicate `SkillSetCopied` or `KnowledgeBaseCopied` ("AI agent created", "Skill set created", "Skill set copied: <title of the copy>" …), in the AI Chat location (`location` `Agents`), never `RoomCreated` or `RoomCopied`
 - **AND** their `context` is `AI Chat: <title>` — for a rename the title before it
 
 #### Scenario: A file event in an AI Chat room
 
-- **WHEN** a file is uploaded to an Instructions room
+- **WHEN** a file is uploaded to a skill set
 - **THEN** the event's `context` is `AI Chat: <title of the room>` and its `location` stays `Files`
 
 ### Requirement: Reading the audit trail

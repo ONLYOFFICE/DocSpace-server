@@ -1041,15 +1041,15 @@ metadata.
 - **WHEN** the Templates section is listed by identifier, by `@templates` or searched by `searchFolder` with a `metadataTemplateId`
 - **THEN** the system answers 400
 
-### Requirement: The AI rooms root is searched flat
+### Requirement: The AI Chat root is searched flat
 
-`getFolderByFolderId` and `searchFolder` of the AI rooms root SHALL search its rooms only, whatever
+`getFolderByFolderId` and `searchFolder` of the AI Chat root SHALL search its rooms only, whatever
 `withSubFolders` says: no folder or file inside a room of that section is matched (`ai-agents`, "The rooms
-roots list nothing inside a project").
+roots list nothing inside an agent").
 
-#### Scenario: Filter on the AI rooms root
+#### Scenario: Filter on the AI Chat root
 
-- **WHEN** the AI rooms root is listed with a `filterValue` that only a folder inside an AI project matches
+- **WHEN** the AI Chat root is listed with a `filterValue` that only a folder inside an AI agent matches
 - **THEN** the answer holds no folder and no file
 
 ### Requirement: Typed metadata search

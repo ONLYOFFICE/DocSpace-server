@@ -95,7 +95,7 @@ public class ShareKeyLinkSubjectsTests
     [InlineData(SubjectType.User, false)]
     [InlineData(SubjectType.Group, false)]
     [InlineData(SubjectType.InvitationLink, false)]
-    [InlineData(SubjectType.AiProject, false)]
+    [InlineData(SubjectType.AiAgent, false)]
     public void ShareKeyLink_OnlyExternalLinks(SubjectType subjectType, bool isShareKeyLink)
     {
         ShareKeyLink.Is(subjectType).Should().Be(isShareKeyLink);
@@ -106,7 +106,7 @@ public class ShareKeyLinkSubjectsTests
     public void ShareKeyLink_CoversEverySubjectType()
     {
         Enum.GetValues<SubjectType>().Should().BeEquivalentTo(
-            [SubjectType.User, SubjectType.ExternalLink, SubjectType.Group, SubjectType.InvitationLink, SubjectType.PrimaryExternalLink, SubjectType.AiProject],
+            [SubjectType.User, SubjectType.ExternalLink, SubjectType.Group, SubjectType.InvitationLink, SubjectType.PrimaryExternalLink, SubjectType.AiAgent],
             "a new subject type has to be decided here: may a share key name a record of it?");
     }
 }

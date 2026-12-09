@@ -79,11 +79,11 @@ public class FilesMappingAction(TenantUtil tenantUtil)
             case FolderType.InProcessFormFolder:
                 destination.Title = FilesUCResource.InProcessFormFolder;
                 break;
-            case FolderType.AiAgents:
+            case FolderType.LegacyAiAgents:
                 destination.Title = FilesUCResource.AiAgents;
                 break;
-            case FolderType.AiHub:
-                destination.Title = FilesUCResource.AiHub;
+            case FolderType.AiChat:
+                destination.Title = FilesUCResource.AiChat;
                 break;
             case FolderType.Forms:
                 destination.Title = FilesUCResource.Forms;
@@ -91,7 +91,7 @@ public class FilesMappingAction(TenantUtil tenantUtil)
             case FolderType.PrivateRooms:
                 destination.Title = FilesUCResource.PrivateRooms;
                 break;
-            case FolderType.ChatOutputs:
+            case FolderType.LegacyChatOutputs:
                 destination.Title = FilesCommonResource.ChatOutputsFolder;
                 break;
             case FolderType.BUNCH:

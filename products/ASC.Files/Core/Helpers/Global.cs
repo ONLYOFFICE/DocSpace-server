@@ -533,13 +533,13 @@ public class GlobalFolder(
         return result;
     }
 
-    public async ValueTask<int> GetFolderAiAgentsAsync(IDaoFactory daoFactory)
+    public async ValueTask<int> GetFolderLegacyAiAgentsAsync(IDaoFactory daoFactory)
     {
         var key = $"aiagents/{tenantManager.GetCurrentTenantId()}";
 
         if (!DocSpaceFolderCache.TryGetValue(key, out var result))
         {
-            result = await daoFactory.GetFolderDao<int>().GetFolderIDAiAgentsAsync(true);
+            result = await daoFactory.GetFolderDao<int>().GetFolderIDLegacyAiAgentsAsync(true);
 
             DocSpaceFolderCache[key] = result;
         }
@@ -547,13 +547,13 @@ public class GlobalFolder(
         return result;
     }
 
-    public async ValueTask<int> GetFolderAiHubAsync(IDaoFactory daoFactory)
+    public async ValueTask<int> GetFolderAiChatAsync(IDaoFactory daoFactory)
     {
         var key = $"aihub/{tenantManager.GetCurrentTenantId()}";
 
         if (!DocSpaceFolderCache.TryGetValue(key, out var result))
         {
-            result = await daoFactory.GetFolderDao<int>().GetFolderIDAiHubAsync(true);
+            result = await daoFactory.GetFolderDao<int>().GetFolderIDAiChatAsync(true);
 
             DocSpaceFolderCache[key] = result;
         }
@@ -980,8 +980,8 @@ public class GlobalFolderHelper(IDaoFactory daoFactory, GlobalFolder globalFolde
     public ValueTask<int> FolderRoomTemplatesAsync => globalFolder.GetFolderRoomTemplatesAsync(daoFactory);
     public ValueTask<int> FolderDefaultTemplatesAsync => globalFolder.GetFolderDefaultTemplatesAsync(daoFactory);
     public ValueTask<int> FolderArchiveAsync => globalFolder.GetFolderArchiveAsync(daoFactory);
-    public ValueTask<int> FolderAiAgentsAsync => globalFolder.GetFolderAiAgentsAsync(daoFactory);
-    public ValueTask<int> FolderAiHubAsync => globalFolder.GetFolderAiHubAsync(daoFactory);
+    public ValueTask<int> FolderLegacyAiAgentsAsync => globalFolder.GetFolderLegacyAiAgentsAsync(daoFactory);
+    public ValueTask<int> FolderAiChatAsync => globalFolder.GetFolderAiChatAsync(daoFactory);
     public ValueTask<int> FolderFormsAsync => globalFolder.GetFolderFormsAsync(daoFactory);
     public ValueTask<int> FolderPrivateRoomsAsync => globalFolder.GetFolderPrivateRoomsAsync(daoFactory);
 
@@ -1010,14 +1010,14 @@ public class GlobalFolderHelper(IDaoFactory daoFactory, GlobalFolder globalFolde
         return await FolderArchiveAsync;
     }
 
-    public async ValueTask<int> GetFolderAiAgentsAsync()
+    public async ValueTask<int> GetFolderLegacyAiAgentsAsync()
     {
-        return await FolderAiAgentsAsync;
+        return await FolderLegacyAiAgentsAsync;
     }
 
-    public async ValueTask<int> GetFolderAiHubAsync()
+    public async ValueTask<int> GetFolderAiChatAsync()
     {
-        return await FolderAiHubAsync;
+        return await FolderAiChatAsync;
     }
 
     public async ValueTask<int> GetFolderFormsAsync()

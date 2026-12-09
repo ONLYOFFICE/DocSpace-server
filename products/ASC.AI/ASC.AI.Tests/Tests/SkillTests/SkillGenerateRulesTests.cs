@@ -118,7 +118,7 @@ public class SkillGenerateRulesTests(AspireAppFixture fixture) : SkillTestBase(f
     public async Task GenerateSkill_MemberWhoCannotCreateInTheRoom_ThrowsForbidden()
     {
         // Arrange
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         var user = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
         await ShareAsync(roomId, user.Id, FileShare.Read);
         await _aiChatClient.Authenticate(user);
@@ -171,7 +171,7 @@ public class SkillGenerateRulesTests(AspireAppFixture fixture) : SkillTestBase(f
         // Arrange
         using var provider = new StubModelProvider();
         await UseProviderForGenerationAsync(provider);
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         AnswerGeneration(provider, 200, new { id = "chatcmpl-stub", @object = "chat.completion", created = 0, model = StubModelProvider.ModelId, choices = new[] { new { index = 0, message = new { role = "assistant", content = "  " }, finish_reason = "stop" } } });
 
         // Act
@@ -188,7 +188,7 @@ public class SkillGenerateRulesTests(AspireAppFixture fixture) : SkillTestBase(f
         // Arrange
         using var provider = new StubModelProvider();
         await UseProviderForGenerationAsync(provider);
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         AnswerGeneration(provider, 401, ProviderError("Incorrect API key provided: sk-sec***cret"));
 
         // Act
@@ -207,7 +207,7 @@ public class SkillGenerateRulesTests(AspireAppFixture fixture) : SkillTestBase(f
         // Arrange: every attempt, retries included, gets the 429
         using var provider = new StubModelProvider();
         await UseProviderForGenerationAsync(provider);
-        var roomId = await CreateInstructionsRoomAsync();
+        var roomId = await CreateSkillSetAsync();
         const string limit = "Rate limit reached for requests per minute";
         AnswerGeneration(provider, 429, ProviderError(limit));
 

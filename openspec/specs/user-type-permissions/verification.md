@@ -19,7 +19,7 @@ Conventions that apply to every row: a refusal is asserted as an `ApiException` 
 message only where the row says so; "Guest" and "User" are the user types (`EmployeeType` Guest / User),
 "Room admin" is `EmployeeType.RoomAdmin`. The message "The role is not available for this user type" is the
 resource `FilesCommonResource.resx:331` and is thrown by `products/ASC.Files/Core/Utils/FileSharing.cs:180,
-181-189, 206, 266-289`; the AI-project guest tests assert the text (`03_Rooms/AiHub/AiProjectGuestInviteTests.cs:57, 78`),
+181-189, 206, 266-289`; the AI agent guest tests assert the text (`03_Rooms/AiChat/AiAgentGuestInviteTests.cs::DirectInvite_Guest_Returns403AndGuestIsNotAdded, EmailInvite_Returns403`),
 every other row only the 403. The user-type → room-role table is
 `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableUserAccesses` (`AvailableUserAccesses`: User and Guest
 without Room manager).
@@ -35,8 +35,8 @@ target type", "Accounts matrix by user type", "Sharing matrix by user type" are 
 that already existed).
 
 Revision 2026-11-04 (release/v4.1.0, `d58816bece..3533ad8a89`): no type right changed. The range adds the AI
-rooms section, whose rooms a User cannot create either (`03_Rooms/AiHub/AiProjectRoomTests.cs:62-74`) and
-whose AI projects refuse Guests (`03_Rooms/AiHub/AiProjectGuestInviteTests.cs`, stated in
+rooms section, whose rooms a User cannot create either (`03_Rooms/AiChat/AiAgentTests.cs:62-74`) and
+whose AI agents refuse Guests (`03_Rooms/AiChat/AiAgentGuestInviteTests.cs`, stated in
 `room-role-permissions`); the People and Settings controllers changed only in their webhook declarations.
 Line references refreshed: `FileSecurity.cs` role tables `::AvailableRoomAccesses` / `::AvailableUserAccesses`, the `FileSharing.cs`
 throws after line 272 moved by +8 (`:283-289` for the user-type check). D7, D10 and R3
@@ -65,7 +65,7 @@ are unchanged (verdicts below).
 | Same rules in the Archive section | `03_Rooms/Archive/ArchiveListingByTypeTests.cs:46-95` (DocSpace admin sees a foreign archived room; Room admin sees own and joined, User / Guest joined only, none of them the foreign one) | TEST-CONFIRMED [run: PASS] |
 | Private room hidden from a non-member Owner / DocSpace admin | `08_Private/PrivateRoomSectionTests.cs:141-153` (the Owner in the `PrivateRooms` area, then the creator); `08_Private/PrivateRoomSectionTests.cs:155-180` (Owner and DocSpace admin outside an active and an archived private room: absent from Active, `PrivateRooms`, `Any` and Archive, while the creator sees the archived one); `products/ASC.Files/Core/Core/Security/FileSecurity.cs::GetAllVirtualRoomsAsync`. `PrivateRoomVisibilityTests.cs:53-92` no longer proves it: it calls the default Active area, which leaves private rooms out for everyone | TEST-CONFIRMED [run: PASS] |
 | **Room creation and management in the Rooms section** | | |
-| Create rooms: Owner, DocSpace admin, Room admin succeed; User, Guest → 403 ("You don't have enough permission to create"); a User → 403 for an AI project too | `03_Rooms/Permissions/RoomCreatePermissionsTests.cs:41-107, 182-236`; `03_Rooms/AiHub/AiProjectRoomTests.cs:62-74` | TEST-CONFIRMED [run: PASS] |
+| Create rooms: Owner, DocSpace admin, Room admin succeed; User, Guest → 403 ("You don't have enough permission to create"); a User → 403 for an AI agent too | `03_Rooms/Permissions/RoomCreatePermissionsTests.cs:41-107, 182-236`; `03_Rooms/AiChat/AiAgentTests.cs:62-74` | TEST-CONFIRMED [run: PASS] |
 | Pin: every invited member of every type pins; non-member User / Guest → 403 | `RoomPinPermissionsTests.cs:50-71, 90-109`; `RoomPinInvitedMemberPermissionsTests.cs:41-59` | TEST-CONFIRMED [run: PASS] |
 | View member list: Owner, invited Room admin, invited User; non-members 403 | `RoomShareReadPermissionsTests.cs:46-152` (bugs 81787, 81788); invited Guest / DocSpace admin not asserted separately | TEST-CONFIRMED [run: PASS] |
 | View room history: Owner, DocSpace admin, Room admin (Room manager), User (Read); non-members 403 | `02_Folders/History/FolderHistoryPermissionsTests.cs:48-144` | TEST-CONFIRMED [run: PASS] |
@@ -81,7 +81,7 @@ are unchanged (verdicts below).
 | User / Guest who are members cannot invite, member list unchanged | the 403 is asserted for non-members only (`RoomSharePermissionsTests.cs:104-145`); the check is role-based (`FileSharing.cs::CanSetAccessAsync`), a member with any non-manager role fails it; live run `deviations.md` row above | LIVE-CONFIRMED |
 | Room admin makes another Room admin a Room manager, who then invites | `04_Security/RoomShareTests.cs:1099-1126` | TEST-CONFIRMED [run: PASS] |
 | Room manager role refused for a User / Guest, by the Owner too → 403, member absent | `RoomSharePermissionsTests.cs:248-270`; `RoomShareAccessLevelTests.cs:56-59`; message `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
-| Room admin hands out any role but Room manager to a User / Guest; a Guest gets no role in an AI project (403, message) | `03_Rooms/Sharing/RoomShareByRoomAdminTests.cs:58-86` (a Room admin on own room grants Read, Comment, Review, Editing, Content creator to a User and to own Guest; Room manager → 403 "The role is not available for this user type", member absent); AI project: `03_Rooms/AiHub/AiProjectGuestInviteTests.cs:45-79`, `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
+| Room admin hands out any role but Room manager to a User / Guest; a Guest gets no role in an AI agent (403, message) | `03_Rooms/Sharing/RoomShareByRoomAdminTests.cs:58-86` (a Room admin on own room grants Read, Comment, Review, Editing, Content creator to a User and to own Guest; Room manager → 403 "The role is not available for this user type", member absent); AI agent: `03_Rooms/AiChat/AiAgentGuestInviteTests.cs::DirectInvite_Guest_Returns403AndGuestIsNotAdded, EmailInvite_Returns403`, `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
 | **Actions on rooms owned by someone else** | | |
 | Non-member DocSpace admin: view member list, history, info | `RoomShareReadTests.cs:208-221`; `FolderHistoryPermissionsTests.cs:62-76`; `RoomReadPermissionsTests.cs:43-63` | TEST-CONFIRMED [run: PASS] |
 | Non-member DocSpace admin pins a foreign room | `RoomPinPermissionsTests.cs:73-88` | TEST-CONFIRMED [run: PASS] |

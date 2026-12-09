@@ -143,7 +143,7 @@ public class FileMoveTests(
         await _filesClient.Authenticate(Owner);
         var sourceFile = await CreateFileInMy("source_file.docx", Owner);
 
-        var aiAgentsRootId = await GetFolderIdAsync(FolderType.AiAgents, Owner);
+        var aiAgentsRootId = await GetFolderIdAsync(FolderType.LegacyAiAgents, Owner);
 
         // Act
         var moveParams = new BatchRequestDto

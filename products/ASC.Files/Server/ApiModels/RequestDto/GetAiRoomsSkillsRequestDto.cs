@@ -44,6 +44,6 @@ public class GetAiRoomsSkillsRequestDto
     /// <example>[17001, 17002]</example>
     [FromQuery(Name = "roomIds")]
     [MinLength(1)]
-    [MaxLength(AiHubService.MaxRoomsPerType)]
+    [MaxLength(AiChatService.MaxRoomsPerType)]
     public HashSet<int> RoomIds { get; set; } = [];
 }

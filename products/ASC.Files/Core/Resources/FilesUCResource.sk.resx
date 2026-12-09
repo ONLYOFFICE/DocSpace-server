@@ -120,8 +120,8 @@
   <data name="AiAgents" xml:space="preserve">
     <value>AI agenti</value>
   </data>
-  <data name="AiHub" xml:space="preserve">
-    <value>AI rooms</value>
+  <data name="AiChat" xml:space="preserve">
+    <value>AI Chat</value>
   </data>
   <data name="Archive" xml:space="preserve">
     <value>Archív</value>

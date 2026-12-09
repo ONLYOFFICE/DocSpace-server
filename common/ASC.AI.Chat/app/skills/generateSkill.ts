@@ -33,7 +33,7 @@
 /**
  * Skill generation: turn the user's description of the skill they need,
  * and the title they gave it, into the text of one Markdown skill file for
- * an Instructions room. A skill asked for without a title is titled by the
+ * a skill set. A skill asked for without a title is titled by the
  * model in the same round. One model round, no tools, nothing saved: the caller shows the text
  * for review and saves what the user accepts through the Files API. The
  * text follows the format the Files service validates on save
@@ -61,9 +61,9 @@ export const MAX_DESCRIPTION_LENGTH = 1_024;
 /** Length of the user's description of the skill. */
 export const MAX_REQUEST_CHARS = 2_000;
 
-/** `FolderType.InstructionsRoom` and `RoomType.InstructionsRoom` on the C# side. */
-const INSTRUCTIONS_FOLDER_TYPE = 38;
-const INSTRUCTIONS_ROOM_TYPE = 10;
+/** `FolderType.SkillSet` and `RoomType.SkillSet` on the C# side. */
+const SKILL_SET_FOLDER_TYPE = 38;
+const SKILL_SET_ROOM_TYPE = 10;
 
 // `SkillFrontmatter.XmlTagRegex`: a description carrying a tag is refused.
 const XML_TAG = /<\/?[A-Za-z][^>]*>/g;
@@ -294,19 +294,19 @@ async function resolveSkillProfile(): Promise<Profile | undefined> {
 // in a description and could break the user message apart.
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
-/** Whether the folder is an Instructions room, by either of the two types its DTO carries. */
-export function isInstructionsRoom(info: DocspaceFolderInfo): boolean {
-  return info.folderType === INSTRUCTIONS_FOLDER_TYPE || info.roomType === INSTRUCTIONS_ROOM_TYPE;
+/** Whether the folder is a skill set, by either of the two types its DTO carries. */
+export function isSkillSet(info: DocspaceFolderInfo): boolean {
+  return info.folderType === SKILL_SET_FOLDER_TYPE || info.roomType === SKILL_SET_ROOM_TYPE;
 }
 
-/** The folder is an Instructions room the caller may create files in, or the matching 4xx. */
-export async function assertInstructionsRoom(destId: string): Promise<void> {
+/** The folder is a skill set the caller may create files in, or the matching 4xx. */
+export async function assertSkillSet(destId: string): Promise<void> {
   const info = await getFolderInfo(destId);
   if (!info) {
     throw clientFault(404, "The folder does not exist");
   }
-  if (!isInstructionsRoom(info)) {
-    throw clientFault(400, "Skills are created in an Instructions room only");
+  if (!isSkillSet(info)) {
+    throw clientFault(400, "Skills are created in a skill set only");
   }
   if (info.canCreate === false) {
     throw clientFault(403, "The caller cannot create files in this room");
@@ -318,7 +318,7 @@ export async function generateSkill(input: GenerateSkillInput): Promise<Generate
   if (givenTitle && !toSkillName(givenTitle)) {
     throw clientFault(400, "title must contain a letter or a digit");
   }
-  await assertInstructionsRoom(input.destId);
+  await assertSkillSet(input.destId);
 
   markForwardHeadersToProvider();
   const profile = await resolveSkillProfile();

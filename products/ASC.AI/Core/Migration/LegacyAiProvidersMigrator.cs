@@ -66,10 +66,10 @@ public class LegacyAiProvidersMigrator(
 
         var providersById = providers.ToDictionary(p => p.Id);
 
-        List<AiAgentChatBinding> agents;
+        List<LegacyAiAgentChatBinding> agents;
         await using (var filesContext = await filesDbContextFactory.CreateDbContextAsync())
         {
-            agents = await filesContext.AiAgentChatBindingsAsync(tenantId).ToListAsync();
+            agents = await filesContext.LegacyAiAgentChatBindingsAsync(tenantId).ToListAsync();
         }
 
         ModelTarget? defaultTarget = null;

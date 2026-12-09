@@ -34,8 +34,8 @@
 namespace ASC.Notify.Tests.Rooms;
 
 /// <summary>
-/// The daily feed digest names a skill set (an Instructions room) and a knowledge base (a Knowledge room) as such and
-/// links them to the AI rooms section, not to Rooms. The events are read from the audit trail the way
+/// The daily feed digest names a skill set and a knowledge base as such and
+/// links them to the AI Chat section, not to Rooms. The events are read from the audit trail the way
 /// <c>ProductEntryPoint.GetAuditEventsAsync</c> reads them; a created event is listed for a DocSpace admin only. A created
 /// event is written by <see cref="FilesMessageService"/>, with a <see cref="MessageInitiator"/>: the overload the product
 /// calls writes nothing without an HTTP request, which this stack has not. A renamed event is inserted: this stack runs no
@@ -45,8 +45,8 @@ namespace ASC.Notify.Tests.Rooms;
 public class AiRoomsDigestTests
 {
     [Theory]
-    [InlineData(MessageAction.SkillSetCreated, FolderType.InstructionsRoom, "created a new skill set", "ai-rooms/{0}/filter?folder={0}")]
-    [InlineData(MessageAction.KnowledgeBaseCreated, FolderType.KnowledgeRoom, "created a new knowledge base", "ai-rooms/{0}/filter?folder={0}")]
+    [InlineData(MessageAction.SkillSetCreated, FolderType.SkillSet, "created a new skill set", "ai-rooms/{0}/filter?folder={0}")]
+    [InlineData(MessageAction.KnowledgeBaseCreated, FolderType.KnowledgeBase, "created a new knowledge base", "ai-rooms/{0}/filter?folder={0}")]
     [InlineData(MessageAction.RoomCreated, FolderType.CustomRoom, "created a new room", "rooms/shared/{0}/filter?withSubfolders=false&folder={0}&")]
     public async Task CreatedEvent_IsListedWithItsTextAndTheLinkOfItsSection(MessageAction action, FolderType roomType, string verb, string link)
     {
@@ -54,7 +54,7 @@ public class AiRoomsDigestTests
 
         var actor = await CreateMemberAsync(scope);
         var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
-        var parentId = roomType == FolderType.CustomRoom ? await globalFolder.GetFolderVirtualRooms() : await globalFolder.GetFolderAiHubAsync();
+        var parentId = roomType == FolderType.CustomRoom ? await globalFolder.GetFolderVirtualRooms() : await globalFolder.GetFolderAiChatAsync();
         var room = NewFolder(scope, roomType, parentId, actor.Id);
         var roomId = room.Id;
         var title = room.Title;
@@ -79,30 +79,30 @@ public class AiRoomsDigestTests
     }
 
     /// <summary>
-    /// The created event of an AI project deleted before the digest was built is left out, for a DocSpace admin too,
+    /// The created event of an AI agent deleted before the digest was built is left out, for a DocSpace admin too,
     /// while that of a deleted ordinary room is listed: the digest takes the type of the room from the stored description
     /// once the room itself is gone. Both actions are tracked by the history; that the type is stored for an action the
     /// history does not track is <see cref="UntrackedActionOfARoom_StoresTheTypeOfTheRoom"/>.
     /// </summary>
     [Fact]
-    public async Task CreatedEventOfDeletedAiProject_IsLeftOut()
+    public async Task CreatedEventOfDeletedAiAgent_IsLeftOut()
     {
         using var scope = await OpenScopeAsync();
 
         var actor = await CreateMemberAsync(scope);
         var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
         var room = NewFolder(scope, FolderType.CustomRoom, await globalFolder.GetFolderVirtualRooms(), actor.Id);
-        var project = NewFolder(scope, FolderType.AiProjectRoom, await globalFolder.GetFolderAiHubAsync(), actor.Id);
+        var agent = NewFolder(scope, FolderType.AiAgent, await globalFolder.GetFolderAiChatAsync(), actor.Id);
 
         await AuthenticateAsync(scope, actor.Id);
 
         var filesMessageService = scope.Services.GetRequiredService<FilesMessageService>();
         await filesMessageService.SendAsync(MessageAction.RoomCreated, room, MessageInitiator.System, room.Title);
-        await filesMessageService.SendAsync(MessageAction.AgentCreated, project, MessageInitiator.System, project.Title);
+        await filesMessageService.SendAsync(MessageAction.AgentCreated, agent, MessageInitiator.System, agent.Title);
 
         await AuthenticateAsync(scope, scope.Tenant.OwnerId);
 
-        var dates = await WaitForAuditEventsAsync(scope, [room.Id, project.Id]);
+        var dates = await WaitForAuditEventsAsync(scope, [room.Id, agent.Id]);
         dates.Should().HaveCount(2);
         dates.Select(d => d.Date).Distinct().Should().ContainSingle();
 
@@ -110,7 +110,7 @@ public class AiRoomsDigestTests
             .GetAuditEventsAsync(dates[0].Date.AddDays(1), scope.Tenant.OwnerId, scope.Tenant, WhatsNewType.DailyFeed, scope.Culture);
 
         activities.Should().ContainSingle(a => a.RoomTitle == room.Title);
-        activities.Should().NotContain(a => a.RoomTitle == project.Title);
+        activities.Should().NotContain(a => a.RoomTitle == agent.Title);
     }
 
     /// <summary>
@@ -119,8 +119,8 @@ public class AiRoomsDigestTests
     /// are stored, and each digest is read as the recipient, as <see cref="StudioWhatsNewNotify"/> reads it.
     /// </summary>
     [Theory]
-    [InlineData(MessageAction.SkillSetRenamed, FolderType.InstructionsRoom, "renamed the skill set")]
-    [InlineData(MessageAction.KnowledgeBaseRenamed, FolderType.KnowledgeRoom, "renamed the knowledge base")]
+    [InlineData(MessageAction.SkillSetRenamed, FolderType.SkillSet, "renamed the skill set")]
+    [InlineData(MessageAction.KnowledgeBaseRenamed, FolderType.KnowledgeBase, "renamed the knowledge base")]
     public async Task RenamedEvent_ReachesAManagerOfTheRoom_NotAReaderOrAnOutsider(MessageAction action, FolderType roomType, string verb)
     {
         using var scope = await OpenScopeAsync();
@@ -131,7 +131,7 @@ public class AiRoomsDigestTests
         var outsider = await CreateMemberAsync(scope);
 
         var globalFolder = scope.Services.GetRequiredService<GlobalFolderHelper>();
-        var room = NewFolder(scope, roomType, await globalFolder.GetFolderAiHubAsync(), actor.Id);
+        var room = NewFolder(scope, roomType, await globalFolder.GetFolderAiChatAsync(), actor.Id);
         room.Id = 0;
         room.Id = await scope.Services.GetRequiredService<IDaoFactory>().GetFolderDao<int>().SaveFolderAsync(room);
 

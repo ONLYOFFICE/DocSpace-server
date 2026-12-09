@@ -34,14 +34,14 @@
 
 namespace ASC.Files.Core.Core.AI;
 
-public record AiAgentConversion(int ProjectId, int? KnowledgeFolderId, IReadOnlyList<int> KnowledgeFileIds)
+public record AiAgentConversion(int AgentId, int? KnowledgeFolderId, IReadOnlyList<int> KnowledgeFileIds)
 {
     public bool HasKnowledge => KnowledgeFolderId.HasValue;
 }
 
 public static class AiAgentMigrationAccess
 {
-    public static FileShare? ToProjectRole(FileShare agentRole)
+    public static FileShare? ToAgentRole(FileShare agentRole)
     {
         return agentRole switch
         {

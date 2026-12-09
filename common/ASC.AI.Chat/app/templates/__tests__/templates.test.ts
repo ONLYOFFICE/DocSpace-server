@@ -55,7 +55,7 @@ vi.mock("../../storage/httpClient.js", () => ({
 }));
 
 const portalChatProfileId = vi.fn();
-vi.mock("../../storage/aiProjectChatContext.js", () => ({ portalChatProfileId }));
+vi.mock("../../storage/aiAgentChatContext.js", () => ({ portalChatProfileId }));
 
 const { uploadFile } = await import("../../storage/docspaceFileTransfer.js");
 const { DocspaceApiHttpError, filesApiSend } = await import("../../storage/docspaceFilesApi.js");
@@ -173,7 +173,7 @@ describe("installTemplate", () => {
     expect(filesApiSend).not.toHaveBeenCalled();
   });
 
-  it("installs a skill set as an Instructions room with its skills", async () => {
+  it("installs a skill set template as a skill set room with its skills", async () => {
     const template = catalog.skillSets[0]!;
     const result = await installTemplate(catalog, template.id);
     expect(filesApiSend).toHaveBeenCalledExactlyOnceWith("POST", "rooms", {
@@ -196,7 +196,7 @@ describe("installTemplate", () => {
     });
   });
 
-  it("installs a knowledge base as a Knowledge room with its files", async () => {
+  it("installs a knowledge base template as a knowledge base room with its files", async () => {
     const template = catalog.knowledgeBases[0]!;
     const result = await installTemplate(catalog, template.id);
     expect(filesApiSend).toHaveBeenCalledExactlyOnceWith("POST", "rooms", {
@@ -274,8 +274,8 @@ describe("installTemplate", () => {
     }
   });
 
-  // Regression: the Files service refuses a Knowledge room on a portal
-  // without vectorization, and an agent's Instructions rooms were made
+  // Regression: the Files service refuses a knowledge base on a portal
+  // without vectorization, and an agent's skill sets were made
   // before it, so every try left one more room behind.
   it("refuses a template with a knowledge base before any room where vectorization is off", async () => {
     aiConfig.mockResolvedValue({ vectorizationEnabled: false, vectorizationNeedReset: false });

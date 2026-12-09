@@ -90,8 +90,8 @@ public class FileEntryWebhookDtoHelper(
     /// Cuts a payload built by <see cref="GetAsync{T}"/> from <paramref name="source"/> for one subscription owner, as
     /// the REST API shows the entry to them: a User or a Guest gets the author and the last editor without the profile
     /// link and the user name, the quota of a room goes only to an owner the REST API shows it to
-    /// (<see cref="CanSeeRoomQuotaAsync{T}"/>), the used space of an AI project only to an owner who may edit the
-    /// project, as the REST API shows it, and the origins of an entry in the trash only to an owner who may read
+    /// (<see cref="CanSeeRoomQuotaAsync{T}"/>), the used space of an AI agent only to an owner who may edit the
+    /// agent, as the REST API shows it, and the origins of an entry in the trash only to an owner who may read
     /// the folder or the room it was deleted from.
     /// </summary>
     public async Task<FileEntryWebhookDto<T>> RestrictForSubscriberAsync<T>(FileEntryWebhookDto<T> entry, FileEntry<T> source, Guid? subscriberId)
@@ -113,11 +113,11 @@ public class FileEntryWebhookDtoHelper(
             result = withoutQuota;
         }
 
-        if (result is RoomWebhookDto<T> { UsedSpace: not null } project &&
-            source is Folder<T> { FolderType: FolderType.AiProjectRoom } &&
+        if (result is RoomWebhookDto<T> { UsedSpace: not null } agent &&
+            source is Folder<T> { FolderType: FolderType.AiAgent } &&
             !await CanEditRoomAsync(source, subscriberId.Value))
         {
-            var withoutUsedSpace = (RoomWebhookDto<T>)(ReferenceEquals(project, entry) ? project.Clone() : project);
+            var withoutUsedSpace = (RoomWebhookDto<T>)(ReferenceEquals(agent, entry) ? agent.Clone() : agent);
 
             withoutUsedSpace.UsedSpace = null;
             result = withoutUsedSpace;
@@ -437,7 +437,7 @@ public class FileEntryWebhookDtoHelper(
             return;
         }
 
-        if (entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents))
+        if (entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.LegacyAiAgents))
         {
             return;
         }

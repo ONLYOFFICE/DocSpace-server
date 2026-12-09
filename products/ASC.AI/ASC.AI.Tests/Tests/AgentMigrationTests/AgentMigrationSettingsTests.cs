@@ -35,12 +35,12 @@
 namespace ASC.AI.Tests.Tests.AgentMigrationTests;
 
 /// <summary>
-/// Requirement "Conversion of an AI agent into an AI project": the settings of an agent that the project takes over
+/// Requirement "Conversion of a legacy AI agent into an AI agent": the settings of a legacy agent that the agent takes over
 /// (tool preferences, MCP servers, chat preferences, colour, cover, custom tags) and the marks it does not (Recent,
 /// New).
 /// </summary>
 /// <remarks>
-/// Tool preferences, MCP servers and chat preferences scoped to an agent have no public route: the chat service
+/// Tool preferences, MCP servers and chat preferences scoped to a legacy agent have no public route: the chat service
 /// stores them under no entity. They are arranged and read through the internal storage API of ASC.AI, as the
 /// chat service reads them.
 /// </remarks>
@@ -53,26 +53,26 @@ public class AgentMigrationSettingsTests(AspireAppFixture fixture) : AgentMigrat
     private const int FolderEntryType = 1;
 
     [Fact]
-    public async Task Convert_AgentWithToolPreferences_MovesThemToTheProject()
+    public async Task Convert_LegacyAgentWithToolPreferences_MovesThemToTheAgent()
     {
         // Arrange
         var title = NewTitle("Tools agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
 
         await _aiClient.Authenticate(Owner);
-        await UpsertDisabledToolPrefsInternalAsync(new Dictionary<string, HashSet<string>> { ["server-1"] = ["tool-a"] }, agent.Id.ToString());
-        await UpsertAllowAlwaysToolPrefsInternalAsync(new Dictionary<string, HashSet<string>> { ["server-1"] = ["tool-b"] }, agent.Id.ToString());
+        await UpsertDisabledToolPrefsInternalAsync(new Dictionary<string, HashSet<string>> { ["server-1"] = ["tool-a"] }, legacyAgent.Id.ToString());
+        await UpsertAllowAlwaysToolPrefsInternalAsync(new Dictionary<string, HashSet<string>> { ["server-1"] = ["tool-b"] }, legacyAgent.Id.ToString());
 
-        (await ReadToolPrefsInternalAsync(agent.Id.ToString())).Should().ContainKey("server-1", "the agent has tool preferences before the conversion");
+        (await ReadToolPrefsInternalAsync(legacyAgent.Id.ToString())).Should().ContainKey("server-1", "the agent has tool preferences before the conversion");
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
         await _aiClient.Authenticate(Owner);
-        var prefs = await ReadToolPrefsInternalAsync(project.Id.ToString());
+        var prefs = await ReadToolPrefsInternalAsync(agent.Id.ToString());
 
         prefs.Should().ContainKey("server-1");
         prefs["server-1"].Disabled.Should().BeEquivalentTo(["tool-a"]);
@@ -80,70 +80,70 @@ public class AgentMigrationSettingsTests(AspireAppFixture fixture) : AgentMigrat
     }
 
     [Fact]
-    public async Task Convert_AgentWithAnMcpServer_MovesItToTheProject()
+    public async Task Convert_LegacyAgentWithAnMcpServer_MovesItToTheAgent()
     {
         // Arrange
         var title = NewTitle("Mcp agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
         var name = $"autotest-{Guid.NewGuid():N}";
 
         await _aiClient.Authenticate(Owner);
-        await CreateMcpServerInternalAsync(name, entityId: agent.Id.ToString());
+        await CreateMcpServerInternalAsync(name, entityId: legacyAgent.Id.ToString());
 
-        (await ReadAllMcpServersInternalAsync(agent.Id.ToString())).Select(server => server.Name).Should().Contain(name);
+        (await ReadAllMcpServersInternalAsync(legacyAgent.Id.ToString())).Select(server => server.Name).Should().Contain(name);
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
         await _aiClient.Authenticate(Owner);
-        (await ReadAllMcpServersInternalAsync(project.Id.ToString())).Select(server => server.Name).Should().Equal(name);
-        (await ReadAllMcpServersInternalAsync()).Select(server => server.Name).Should().NotContain(name, "the server stays scoped to the project");
+        (await ReadAllMcpServersInternalAsync(agent.Id.ToString())).Select(server => server.Name).Should().Equal(name);
+        (await ReadAllMcpServersInternalAsync()).Select(server => server.Name).Should().NotContain(name, "the server stays scoped to the agent");
     }
 
     [Fact]
-    public async Task Convert_AgentWithPreferences_MovesThemToTheProject()
+    public async Task Convert_LegacyAgentWithPreferences_MovesThemToTheAgent()
     {
         // Arrange
         var title = NewTitle("Preferences agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
 
         await _aiClient.Authenticate(Owner);
         await UpsertPreferencesInternalAsync(ReasoningDepth.Low);
-        await UpsertPreferencesInternalAsync(ReasoningDepth.High, agent.Id.ToString());
+        await UpsertPreferencesInternalAsync(ReasoningDepth.High, legacyAgent.Id.ToString());
 
-        (await ReadPreferencesInternalAsync(agent.Id.ToString()))!.Depth.Should().Be(ReasoningDepth.High);
+        (await ReadPreferencesInternalAsync(legacyAgent.Id.ToString()))!.Depth.Should().Be(ReasoningDepth.High);
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
         await _aiClient.Authenticate(Owner);
-        (await ReadPreferencesInternalAsync(project.Id.ToString()))!.Depth.Should().Be(ReasoningDepth.High);
+        (await ReadPreferencesInternalAsync(agent.Id.ToString()))!.Depth.Should().Be(ReasoningDepth.High);
         (await ReadPreferencesInternalAsync())!.Depth.Should().Be(ReasoningDepth.Low, "the preferences without an entity are not touched");
     }
 
     [Fact]
-    public async Task Convert_AgentWithAColourACoverAndACustomTag_GivesThemToTheProject()
+    public async Task Convert_LegacyAgentWithAColourACoverAndACustomTag_GivesThemToTheAgent()
     {
         // Arrange
         var title = NewTitle("Styled agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
         var tag = $"autotest-{Guid.NewGuid().ToString("N")[..10]}";
 
         await FilesHttpClient.Authenticate(Owner);
         var cover = (await RoomsApi.GetRoomCoversAsync(TestContext.Current.CancellationToken)).Response[0].Id;
-        await RoomsApi.ChangeRoomCoverAsync(agent.Id, new CoverRequestDto("1A2B3C", cover), TestContext.Current.CancellationToken);
+        await RoomsApi.ChangeRoomCoverAsync(legacyAgent.Id, new CoverRequestDto("1A2B3C", cover), TestContext.Current.CancellationToken);
         await RoomsApi.CreateRoomTagAsync(new CreateTagRequestDto(tag), TestContext.Current.CancellationToken);
-        await RoomsApi.AddRoomTagsAsync(agent.Id, new BatchTagsRequestDto([tag]), TestContext.Current.CancellationToken);
+        await RoomsApi.AddRoomTagsAsync(legacyAgent.Id, new BatchTagsRequestDto([tag]), TestContext.Current.CancellationToken);
 
-        await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
+        await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
 
-        var before = await RoomInfoAsync(agent.Id);
+        var before = await RoomInfoAsync(legacyAgent.Id);
         before.Logo.Color.Should().Be("1A2B3C");
         before.Tags.Should().Contain(tag);
 
@@ -151,33 +151,33 @@ public class AgentMigrationSettingsTests(AspireAppFixture fixture) : AgentMigrat
         await ConvertAgentsAsync();
 
         // Assert
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
-        project.Logo.Color.Should().Be("1A2B3C");
-        project.Logo.Cover.Id.Should().Be(cover);
-        project.Tags.Should().Equal(tag);
-        (await RoomInfoAsync(agent.Id)).Tags.Should().BeNullOrEmpty("the custom tags move from the room to the project");
+        agent.Logo.Color.Should().Be("1A2B3C");
+        agent.Logo.Cover.Id.Should().Be(cover);
+        agent.Tags.Should().Equal(tag);
+        (await RoomInfoAsync(legacyAgent.Id)).Tags.Should().BeNullOrEmpty("the custom tags move from the room to the agent");
     }
 
     [Fact]
-    public async Task Convert_AgentWithRoomSettings_DropsTheOnesAKnowledgeRoomRefuses()
+    public async Task Convert_LegacyAgentWithRoomSettings_DropsTheOnesAKnowledgeBaseRefuses()
     {
         // Arrange
         var title = NewTitle("Restricted agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
 
         await FilesHttpClient.Authenticate(Owner);
         await RoomsApi.UpdateRoomAsync(
-            agent.Id,
+            legacyAgent.Id,
             new UpdateRoomRequest(
                 denyDownload: true,
                 lifetime: new RoomDataLifetimeDto(deletePermanently: false, period: RoomDataLifetimePeriod.Day, value: 30, enabled: true),
                 watermark: new WatermarkRequestDto(enabled: true, additions: WatermarkAdditions.UserName, text: "Conf", rotate: 0, imageScale: 100)),
             TestContext.Current.CancellationToken);
-        await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
-        await TurnRoomSettingsOnBySqlAsync(agent.Id);
+        await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
+        await TurnRoomSettingsOnBySqlAsync(legacyAgent.Id);
 
-        var before = await RoomInfoAsync(agent.Id);
+        var before = await RoomInfoAsync(legacyAgent.Id);
         before.Private.Should().BeTrue();
         before.Indexing.Should().BeTrue();
         before.DenyDownload.Should().BeTrue();
@@ -188,44 +188,44 @@ public class AgentMigrationSettingsTests(AspireAppFixture fixture) : AgentMigrat
         await ConvertAgentsAsync();
 
         // Assert
-        var room = await RoomInfoAsync(agent.Id);
+        var room = await RoomInfoAsync(legacyAgent.Id);
 
-        room.RoomType.Should().Be(RoomType.KnowledgeRoom);
+        room.RoomType.Should().Be(RoomType.KnowledgeBase);
         room.Indexing.Should().BeFalse();
         room.DenyDownload.Should().BeFalse();
         room.Lifetime.Should().BeNull("the lifetime would go on deleting the knowledge files");
         room.Watermark.Should().BeNull();
         room.Private.Should().BeFalse();
-        (await FormFlagsAsync(agent.Id)).Should().Be((false, false));
+        (await FormFlagsAsync(legacyAgent.Id)).Should().Be((false, false));
     }
 
     [Fact]
-    public async Task Convert_AgentWithNewAndRecentMarks_DropsThem()
+    public async Task Convert_LegacyAgentWithNewAndRecentMarks_DropsThem()
     {
         // Arrange - a member gets a "new" mark on the agent when the owner adds a file to it; no route marks a room
         // as recent, so that mark is written into the database
         var title = NewTitle("Marked agent");
-        var agent = await CreateAgentAsync(title);
+        var legacyAgent = await CreateLegacyAgentAsync(title);
         var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
-        await ShareRoomAsync(agent.Id, member.Id, FileShare.ContentCreator);
+        await ShareRoomAsync(legacyAgent.Id, member.Id, FileShare.ContentCreator);
 
-        await AddKnowledgeFileAsync(agent.Id, "autotest-knowledge.txt");
-        await AddOutputsFileAsync(agent.Id, "autotest-output.txt");
-        await AddRecentMarkAsync(agent.Id, member.Id);
+        await AddKnowledgeFileAsync(legacyAgent.Id, "autotest-knowledge.txt");
+        await AddOutputsFileAsync(legacyAgent.Id, "autotest-output.txt");
+        await AddRecentMarkAsync(legacyAgent.Id, member.Id);
 
-        (await WaitForMarksAsync(agent.Id, NewTagType)).Should().BeGreaterThan(0, "the member has a new mark on the agent");
-        (await MarksOnAsync(agent.Id, RecentTagType)).Should().BeGreaterThan(0);
+        (await WaitForMarksAsync(legacyAgent.Id, NewTagType)).Should().BeGreaterThan(0, "the member has a new mark on the agent");
+        (await MarksOnAsync(legacyAgent.Id, RecentTagType)).Should().BeGreaterThan(0);
 
         // Act
         await ConvertAgentsAsync();
 
         // Assert - the room keeps the id of the agent, so a mark left on it would still be read
-        var project = await ProjectOfAsync(title);
+        var agent = await AgentOfAsync(title);
 
-        (await MarksOnAsync(agent.Id, NewTagType)).Should().Be(0);
+        (await MarksOnAsync(legacyAgent.Id, NewTagType)).Should().Be(0);
+        (await MarksOnAsync(legacyAgent.Id, RecentTagType)).Should().Be(0);
+        (await MarksOnAsync(agent.Id, NewTagType)).Should().Be(0, "a mark of the legacy agent is not moved to the agent");
         (await MarksOnAsync(agent.Id, RecentTagType)).Should().Be(0);
-        (await MarksOnAsync(project.Id, NewTagType)).Should().Be(0, "a mark of the agent is not moved to the project");
-        (await MarksOnAsync(project.Id, RecentTagType)).Should().Be(0);
     }
 
     /// <summary>The marks of one type linked to a folder, for any user.</summary>

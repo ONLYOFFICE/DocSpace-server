@@ -131,7 +131,7 @@ public class FoldersMoveTests(
         await _filesClient.Authenticate(Owner);
         var sourceFolder = await CreateFolderInMy("source_folder", Owner);
 
-        var aiAgentsRootId = await GetFolderIdAsync(FolderType.AiAgents, Owner);
+        var aiAgentsRootId = await GetFolderIdAsync(FolderType.LegacyAiAgents, Owner);
 
         // Act
         var moveParams = new BatchRequestDto

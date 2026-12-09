@@ -305,25 +305,25 @@ entries of the named subjects.
 - **WHEN** a User or a Guest is invited with the Room manager role
 - **THEN** the system rejects the request (403) and the member is not in the room
 
-#### Scenario: Guest invited to an AI agent with a creator role
+#### Scenario: Guest invited to a legacy AI agent with a creator role
 
-- **WHEN** a Guest is invited to an AI agent room as Room manager or Content creator
+- **WHEN** a Guest is invited to a legacy AI agent as Room manager or Content creator
 - **THEN** the system rejects the request (403, role not available)
 
-#### Scenario: Guest invited to an AI project
+#### Scenario: Guest invited to an AI agent
 
-- **WHEN** a Guest is invited to an AI project (v4.1) by account id with any access, or an email entry names an address that belongs to a Guest
-- **THEN** the system rejects the whole request (403, "The role is not available for this user type") and the guest is not a member; an AI project accepts Content creator only
+- **WHEN** a Guest is invited to an AI agent (v4.1) by account id with any access, or an email entry names an address that belongs to a Guest
+- **THEN** the system rejects the whole request (403, "The role is not available for this user type") and the guest is not a member; an AI agent accepts Content creator only
 
 #### Scenario: Group as subject
 
 - **WHEN** an entry names a group id that is not an existing share of the room
 - **THEN** the share is recorded for the group and every member of the group gets that access
 
-#### Scenario: Group invited to an AI project
+#### Scenario: Group invited to an AI agent
 
-- **WHEN** an entry names a group and the room is an AI project, with any access
-- **THEN** the system rejects the request (403, "The role is not available for this user type") and the group is not in the project's member list
+- **WHEN** an entry names a group and the room is an AI agent, with any access
+- **THEN** the system rejects the request (403, "The role is not available for this user type") and the group is not in the agent's member list
 
 ### Requirement: Everyone system group as a share subject
 
@@ -467,7 +467,7 @@ SHALL carry the access level that a person joining through it receives.
 
 - **WHEN** an invitation link is created, updated and deleted in a Custom, Public, Collaboration or Virtual data room
 - **THEN** every step succeeds
-- **AND** an AI project has no invitation link: creating one with any access answers 403 and no link is created
+- **AND** an AI agent has no invitation link: creating one with any access answers 403 and no link is created
 
 #### Scenario: Form filling room accepts only its own roles
 
@@ -529,9 +529,9 @@ the registration is completed, which SHALL set the type the link grants, ignorin
 - **WHEN** a User or a Guest follows a room link that grants a paid role
 - **THEN** the access is lowered to the highest free role of that room type, and `result` is `QuotaFailed` when the room type has none
 
-#### Scenario: Guest joining an AI agent
+#### Scenario: Guest joining a legacy AI agent
 
-- **WHEN** a Guest follows a link into an AI agent room that grants Room manager or Content creator
+- **WHEN** a Guest follows a link into a legacy AI agent that grants Room manager or Content creator
 - **THEN** the guest is added with Viewer access
 
 #### Scenario: Individual email link already accepted

@@ -508,7 +508,7 @@ describe("templatesController.install", () => {
   });
 
   // The agent's install, step by step: 1 people/@self, 2 ai/config, 3 skill set room,
-  // 4-5 its skills, 6 knowledge room, 7-8 its files, 9 agent room, 10 sources, 11 model.
+  // 4-5 its skills, 6 knowledge base, 7-8 its files, 9 agent room, 10 sources, 11 model.
   const STEPS = [
     "GET people/@self",
     "GET ai/config",
@@ -541,7 +541,7 @@ describe("templatesController.install", () => {
     id: "101",
     title: "Contract review",
   };
-  const KNOWLEDGE_ROOM = {
+  const KNOWLEDGE_BASE = {
     templateId: "knowledge-bases/contract-standards",
     id: "102",
     title: "Contract standards",
@@ -562,11 +562,11 @@ describe("templatesController.install", () => {
     [3, [], [], undefined, unconfirmed(SKILL_ROOM)],
     [4, [SKILL_ROOM], [], undefined, undefined],
     [5, [SKILL_ROOM], [], undefined, undefined],
-    [6, [SKILL_ROOM], [], undefined, unconfirmed(KNOWLEDGE_ROOM)],
-    [7, [SKILL_ROOM], [KNOWLEDGE_ROOM], undefined, undefined],
-    [8, [SKILL_ROOM], [KNOWLEDGE_ROOM], undefined, undefined],
-    [9, [SKILL_ROOM], [KNOWLEDGE_ROOM], undefined, unconfirmed(AGENT_ROOM)],
-    [10, [SKILL_ROOM], [KNOWLEDGE_ROOM], AGENT_ROOM, undefined],
+    [6, [SKILL_ROOM], [], undefined, unconfirmed(KNOWLEDGE_BASE)],
+    [7, [SKILL_ROOM], [KNOWLEDGE_BASE], undefined, undefined],
+    [8, [SKILL_ROOM], [KNOWLEDGE_BASE], undefined, undefined],
+    [9, [SKILL_ROOM], [KNOWLEDGE_BASE], undefined, unconfirmed(AGENT_ROOM)],
+    [10, [SKILL_ROOM], [KNOWLEDGE_BASE], AGENT_ROOM, undefined],
   ])(
     "names the rooms already made when step %i fails with 500",
     async (n, skillSets, knowledgeBases, agent, maybe) => {
@@ -620,7 +620,7 @@ describe("templatesController.install", () => {
         error,
         skillSets: [SKILL_ROOM],
         knowledgeBases: [],
-        unconfirmed: unconfirmed(KNOWLEDGE_ROOM),
+        unconfirmed: unconfirmed(KNOWLEDGE_BASE),
         warning: "installIncomplete",
       });
       expect(responseViolations("aiTemplatesInstall", status, later.body)).toEqual([]);
@@ -637,7 +637,7 @@ describe("templatesController.install", () => {
     expect(reply.body).toEqual({
       error: "Internal server error",
       skillSets: [SKILL_ROOM],
-      knowledgeBases: [KNOWLEDGE_ROOM],
+      knowledgeBases: [KNOWLEDGE_BASE],
       warning: "installIncomplete",
     });
     expect(responseViolations("aiTemplatesInstall", 500, reply.body)).toEqual([]);

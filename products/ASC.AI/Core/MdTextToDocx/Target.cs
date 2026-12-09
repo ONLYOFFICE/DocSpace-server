@@ -84,9 +84,9 @@ internal class Target<TFolder>(IFolderDao<TFolder> folderDao, TFolder folderId) 
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
-        if (_folder.FolderType is FolderType.AiRoom)
+        if (_folder.FolderType is FolderType.LegacyAiRoom)
         {
-            var folder = await folderDao.GetFoldersAsync(_folder.Id, FolderType.ChatOutputs)
+            var folder = await folderDao.GetFoldersAsync(_folder.Id, FolderType.LegacyChatOutputs)
                 .FirstOrDefaultAsync() ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
             _folder = folder;

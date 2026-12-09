@@ -85,13 +85,13 @@ public class RoomLetterRecipientsTests
 
         var deleter = await CreateMemberAsync(scope);
         var manager = await CreateMemberAsync(scope);
-        var agent = NewRoom(scope, FolderType.AiRoom);
+        var agent = NewRoom(scope, FolderType.LegacyAiRoom);
 
         await Client(scope).SendRoomRemovedAsync(agent, [new AceWrapper { Id = manager.Id, Access = FileShare.RoomManager }], deleter.Id);
 
         var letter = (await DeliveredAsync(scope, agent.UniqID)).Should().ContainSingle().Subject;
 
-        letter.NotifyAction.Should().BeOfType<AgentRemovedNotifyAction>();
+        letter.NotifyAction.Should().BeOfType<LegacyAgentRemovedNotifyAction>();
         letter.Recipient.ID.Should().Be(manager.Id.ToString());
     }
 

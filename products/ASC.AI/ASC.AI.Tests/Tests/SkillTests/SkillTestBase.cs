@@ -39,7 +39,7 @@ namespace ASC.AI.Tests.Tests.SkillTests;
 /// <remarks>
 /// The TypeScript suite put skill files in a <c>.ai</c> folder of a custom room and handed the catalogue to
 /// <c>send-with-stream</c> as <c>actionArgs.contextRoom.skills</c>. The AI concept replaced that: a skill is a Markdown
-/// file in the root of an Instructions room (<see cref="RoomType.InstructionsRoom"/>), the composer connects such rooms
+/// file in the root of a skill set (<see cref="RoomType.SkillSet"/>), the composer connects such rooms
 /// to a chat as <c>actionArgs.contextRooms</c> (<c>{cloud, id}</c>), and the chat service reads each room's current
 /// skills itself with the caller's credentials (<c>GET files/rooms/skills</c>). The model reads a body with the
 /// built-in <c>read_skill</c> tool, whose result is the file text. The catalogue of the Files service itself is covered
@@ -68,13 +68,13 @@ public abstract class SkillTestBase(AspireAppFixture fixture) : BaseTest(fixture
 
     protected sealed record SkillFile(int Id, string Name, string Description);
 
-    /// <summary>An Instructions room of the owner's: the room whose root Markdown files are skills.</summary>
-    protected async Task<int> CreateInstructionsRoomAsync(string? title = null)
+    /// <summary>A skill set of the owner's: the room whose root Markdown files are skills.</summary>
+    protected async Task<int> CreateSkillSetAsync(string? title = null)
     {
         await FilesHttpClient.Authenticate(Owner);
 
         var room = await RoomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto(title ?? $"Autotest Skills {Guid.NewGuid():N}", roomType: RoomType.InstructionsRoom),
+            new CreateRoomRequestDto(title ?? $"Autotest Skills {Guid.NewGuid():N}", roomType: RoomType.SkillSet),
             TestContext.Current.CancellationToken);
 
         return room.Response.Id;
@@ -116,7 +116,7 @@ public abstract class SkillTestBase(AspireAppFixture fixture) : BaseTest(fixture
     ];
 
     /// <summary>
-    /// Sends one chat round with Instructions rooms connected as <c>actionArgs.contextRooms</c>, as whoever
+    /// Sends one chat round with skill sets connected as <c>actionArgs.contextRooms</c>, as whoever
     /// <see cref="BaseTest._aiChatClient"/> is signed in as. <paramref name="clientSkills"/> are the skills the widget
     /// would have read when the room was connected; the server replaces them with the room's current ones whenever it can
     /// read the room.

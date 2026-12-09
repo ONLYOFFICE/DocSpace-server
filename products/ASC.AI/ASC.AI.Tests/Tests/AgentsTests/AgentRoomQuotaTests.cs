@@ -34,20 +34,20 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// <c>PUT files/rooms/roomquota</c> on an AI project: the route the web client sets the limit of an AI agent with. The
-/// project follows the AI agent quota settings, not the room ones.
+/// <c>PUT files/rooms/roomquota</c> on an AI agent: the route the web client sets the limit of an AI agent with. The
+/// agent follows the AI agent quota settings, not the room ones.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AI/Agents")]
 public class AgentRoomQuotaTests(AspireAppFixture fixture) : AgentTestBase(fixture)
 {
     /// <summary>
-    /// The TypeScript test expected the route to refuse a project (deviation A39, 2026-11-28). The product decision of
-    /// 2026-11-30 made the rooms of the AI rooms section the AI agents of the quotas: the route sets the limit of a
-    /// project under the AI agent quota switch, and refuses it while only the room quota is on.
+    /// The TypeScript test expected the route to refuse an agent (deviation A39, 2026-11-28). The product decision of
+    /// 2026-11-30 made the rooms of the AI Chat section the AI agents of the quotas: the route sets the limit of a
+    /// agent under the AI agent quota switch, and refuses it while only the room quota is on.
     /// </summary>
     [Fact]
-    public async Task UpdateRoomsQuota_OnAProject_SetsItUnderTheAgentQuota()
+    public async Task UpdateRoomsQuota_OnAnAgent_SetsItUnderTheAgentQuota()
     {
         // Arrange: the room quota on, the AI agent quota off
         const long quota = 100 * 1024 * 1024;
@@ -59,21 +59,21 @@ public class AgentRoomQuotaTests(AspireAppFixture fixture) : AgentTestBase(fixtu
             new QuotaSettingsRequestDto(false, new QuotaSettingsRequestDtoDefaultQuota(500 * 1024 * 1024)),
             TestContext.Current.CancellationToken);
 
-        var projectId = await CreateProjectAsync();
+        var agentId = await CreateAgentAsync();
         await ActAsync(Owner);
 
         // Act: refused while the AI agent quota is off, then set once it is on
         var refused = await Assert.ThrowsAsync<ApiException>(async () => await FilesQuotaApi.UpdateRoomsQuotaAsync(
-            new UpdateRoomsQuotaRequestDto([new(projectId)], quota), TestContext.Current.CancellationToken));
+            new UpdateRoomsQuotaRequestDto([new(agentId)], quota), TestContext.Current.CancellationToken));
 
         await WebApiHttpClient.Authenticate(Owner);
         await SettingsQuotaApi.SaveAiAgentQuotaSettingsAsync(
             new QuotaSettingsRequestDto(true, new QuotaSettingsRequestDtoDefaultQuota(500 * 1024 * 1024)),
             TestContext.Current.CancellationToken);
-        await FilesQuotaApi.UpdateRoomsQuotaAsync(new UpdateRoomsQuotaRequestDto([new(projectId)], quota), TestContext.Current.CancellationToken);
+        await FilesQuotaApi.UpdateRoomsQuotaAsync(new UpdateRoomsQuotaRequestDto([new(agentId)], quota), TestContext.Current.CancellationToken);
 
         // Assert
         refused.ErrorCode.Should().Be(403, refused.ErrorContent!.ToString());
-        (await RoomInfoAsOwnerAsync(projectId)).QuotaLimit.Should().Be(quota);
+        (await RoomInfoAsOwnerAsync(agentId)).QuotaLimit.Should().Be(quota);
     }
 }

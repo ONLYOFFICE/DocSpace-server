@@ -227,12 +227,12 @@ internal abstract class ThirdPartyProviderDao
         return Task.FromResult<string>(null);
     }
 
-    public Task<string> GetFolderIDAiAgentsAsync(bool createIfNotExists)
+    public Task<string> GetFolderIDLegacyAiAgentsAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
 
-    public Task<string> GetFolderIDAiHubAsync(bool createIfNotExists)
+    public Task<string> GetFolderIDAiChatAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }

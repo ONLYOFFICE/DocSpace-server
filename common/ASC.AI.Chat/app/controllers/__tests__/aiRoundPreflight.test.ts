@@ -72,8 +72,8 @@ vi.mock("../../storage/chatContext.js", () => ({
   primeChatContext: vi.fn(async () => {}),
   describeChatContextUsage: vi.fn(() => ""),
 }));
-vi.mock("../../storage/aiProjectChatContext.js", () => ({
-  applyAiProjectChatContext: vi.fn(async () => null),
+vi.mock("../../storage/aiAgentChatContext.js", () => ({
+  applyAiAgentChatContext: vi.fn(async () => null),
 }));
 vi.mock("../../storage/contextFolders.js", () => ({
   buildContextFoldersLines: vi.fn(() => []),
@@ -266,8 +266,8 @@ describe("regenerateStream", () => {
   });
 });
 
-// The entry a round is billed to: where the user chats. Inside an AI project
-// that is the project, not the folder the project context set as the round's
+// The entry a round is billed to: where the user chats. Inside an AI agent
+// that is the agent, not the folder the agent context set as the round's
 // location (the picked folder, else My documents); elsewhere the folder or
 // room the user is in, and a composer-picked context folder only without one.
 const { primeSourceMeta } = await import("../../storage/docspaceFilesApi.js");
@@ -282,7 +282,7 @@ describe("source attribution", () => {
     pickedFolders.mockReset().mockReturnValue([]);
   });
 
-  it("bills a round in an AI project to the project, not to its folder", async () => {
+  it("bills a round in an AI agent to the agent, not to its folder", async () => {
     pickedFolders.mockReturnValue(["555"]);
     await run("sendWithStream", {
       threadId: "t1",
@@ -293,7 +293,7 @@ describe("source attribution", () => {
     expect(prime).toHaveBeenCalledWith("42");
   });
 
-  it("bills a round outside a project to the room the user is in", async () => {
+  it("bills a round outside an agent to the room the user is in", async () => {
     pickedFolders.mockReturnValue(["555"]);
     await run("sendWithStream", { threadId: "t1", contextEntityId: "10", userMessage: text("hi") });
     expect(prime).toHaveBeenCalledWith("10");
