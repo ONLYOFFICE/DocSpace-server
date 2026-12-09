@@ -619,6 +619,33 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The room has no file that a knowledge base accepts.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNoEligibleFiles {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNoEligibleFiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No file of the room could be copied into the knowledge base.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNothingCopied {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNothingCopied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseProtectedRoom {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseProtectedRoom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The required folder was not found.
         /// </summary>
         public static string ErrorMessage_FolderNotFound {

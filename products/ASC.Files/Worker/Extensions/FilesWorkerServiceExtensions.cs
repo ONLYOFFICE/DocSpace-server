@@ -100,6 +100,7 @@ public static class FilesWorkerServiceExtensions
         services.RegisterQueue<FormRecoveryTask>(2);
         services.RegisterQueue<CreateRoomTemplateOperation>();
         services.RegisterQueue<CreateRoomFromTemplateOperation>();
+        services.RegisterQueue<CreateKnowledgeBaseOperation>();
         // the folder move runs here and stamps the moved subtree through the same queue
         services.RegisterQueue<MetadataCascadeOperation>();
         services.RegisterQueue<EncryptionOperation>(timeUntilUnregisterInSeconds: 60 * 60 * 24);
@@ -181,6 +182,8 @@ public static class FilesWorkerServiceExtensions
                 RoomTemplatesIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CreateRoomFromTemplateIntegrationEvent,
                 RoomTemplatesIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<CreateKnowledgeBaseIntegrationEvent,
+                CreateKnowledgeBaseIntegrationEventHandler>(),
             eventBus.SubscribeAsync<DataStorageEncryptionIntegrationEvent,
                 DataStorageEncryptionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CustomerOperationsReportIntegrationEvent,

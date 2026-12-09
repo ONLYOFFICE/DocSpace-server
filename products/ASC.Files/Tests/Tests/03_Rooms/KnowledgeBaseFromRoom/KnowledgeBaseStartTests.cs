@@ -1,0 +1,240 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
+
+/// <summary>
+/// <c>POST /files/rooms/{id}/knowledgebase</c>: what the start checks before it queues the job.
+/// </summary>
+[Trait("Category", "Rooms")]
+[Trait("Feature", "KnowledgeBaseFromRoom")]
+public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFromRoomTestBase(fixture)
+{
+    [Fact]
+    public async Task Start_SourceRoomWithEligibleFiles_ReturnsTheStatusOfTheJob()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start");
+        await CreateFile("document.docx", room.Id);
+
+        var started = await StartAsync(room.Id, "Contracts");
+
+        started.Error.Should().BeNull();
+        var ended = await WaitForJobAsync();
+        ended.Error.Should().BeNull();
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("title").GetString().Should().Be("Contracts");
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"title\": null}")]
+    [InlineData("{\"title\": \"\"}")]
+    [InlineData("{\"title\": \"   \"}")]
+    public async Task Start_MissingOrBlankTitle_Returns400AndCreatesNoRoom(string body)
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start blank title");
+        await CreateFile("document.docx", room.Id);
+
+        using var response = await Files.PostRawAsync($"api/2.0/files/rooms/{room.Id}/knowledgebase", body, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await NoJobAndNoRoomAsync();
+    }
+
+    [Fact]
+    public async Task Start_TitleOf171Characters_Returns400_AndOf170IsAccepted()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start long title");
+        await CreateFile("document.docx", room.Id);
+
+        using var tooLong = await StartResponseAsync(room.Id, new { title = new string('t', 171) });
+
+        tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await NoJobAndNoRoomAsync();
+
+        var status = await RunJobAsync(room.Id, new string('t', 170));
+
+        status.Error.Should().BeNull();
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("title").GetString().Should().Be(new string('t', 170));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Start_NothingEligible_Returns400AndCreatesNoRoom(bool withPictures)
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start nothing eligible");
+        if (withPictures)
+        {
+            await UploadAsync(room.Id, "one.png");
+            await UploadAsync(room.Id, "two.png");
+        }
+
+        using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB nothing eligible base" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await NoJobAndNoRoomAsync();
+    }
+
+    [Fact]
+    public async Task Start_ByAUser_Returns403()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start user");
+        await CreateFile("document.docx", room.Id);
+        var user = await InviteContact(EmployeeType.User);
+        await InviteToRoom(room.Id, user, FileShare.ContentCreator);
+
+        await _filesClient.Authenticate(user);
+        using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB user base" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await _filesClient.Authenticate(Owner);
+        (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Start_ForAPrivateRoomOrAKnowledgeRoom_Returns403()
+    {
+        await SetUpVectorizationAsync();
+        var privateRoom = await CreatePrivateRoom("Autotest KB start private", RoomType.CustomRoom);
+        var knowledgeRoomId = (await CreateHubRoomAsync(KnowledgeRoomType, "Autotest KB start knowledge")).GetProperty("id").GetInt32();
+
+        using var forPrivate = await StartResponseAsync(privateRoom.Id, new { title = "Autotest KB private base" });
+        using var forKnowledge = await StartResponseAsync(knowledgeRoomId, new { title = "Autotest KB knowledge base" });
+
+        forPrivate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        forKnowledge.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle("only the Knowledge room of the arrangement");
+    }
+
+    [Fact]
+    public async Task Start_NoSuchRoom_Returns404_AndAnonymous401()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start anonymous");
+        await CreateFile("document.docx", room.Id);
+
+        using var missing = await StartResponseAsync(int.MaxValue, new { title = "Autotest KB missing base" });
+        await _filesClient.Authenticate(null);
+        using var anonymous = await StartResponseAsync(room.Id, new { title = "Autotest KB anonymous base" });
+
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        anonymous.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        await _filesClient.Authenticate(Owner);
+        await NoJobAndNoRoomAsync();
+    }
+
+    [Fact]
+    public async Task Start_WhileTheCallersJobRuns_StartsNoSecondOne()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB start twice");
+        await Task.WhenAll(Enumerable.Range(0, 30).Select(i => UploadAsync(room.Id, $"note {i}.md")));
+
+        var responses = await Task.WhenAll(
+            StartResponseAsync(room.Id, new { title = "Autotest KB twice base" }),
+            StartResponseAsync(room.Id, new { title = "Autotest KB twice base" }));
+
+        try
+        {
+            responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK);
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+
+        var status = await WaitForJobAsync();
+        status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 30 });
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("id").GetInt32().Should().Be(status.RoomId);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task Start_VirtualDataRoomWithoutConfirmation_Returns400AndCreatesNoRoom(bool? confirmProtected)
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateVirtualRoom("Autotest KB start VDR");
+        await CreateFile("document.docx", room.Id);
+
+        using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB VDR base", confirmProtected });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await NoJobAndNoRoomAsync();
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, null)]
+    public async Task Start_ProtectedAndConfirmed_OrNotProtected_StartsTheJob(bool denyDownload, bool? confirmProtected)
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateRoom(new CreateRoomRequestDto("Autotest KB start protection", roomType: RoomType.CustomRoom, denyDownload: denyDownload));
+        await CreateFile("document.docx", room.Id);
+
+        var status = await RunJobAsync(room.Id, "Autotest KB protection base", confirmProtected);
+
+        status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 1 });
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Start_VectorizationNotSetUp_AnswersAsCreateRoomDoesForAKnowledgeRoom()
+    {
+        var room = await CreateCustomRoom("Autotest KB start no vectorization");
+        await CreateFile("document.docx", room.Id);
+
+        using var createRoom = await CreateHubRoomResponseAsync(new { title = "Autotest KB plain knowledge", roomType = KnowledgeRoomType });
+        using var start = await StartResponseAsync(room.Id, new { title = "Autotest KB no vectorization base" });
+
+        createRoom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        start.StatusCode.Should().Be(createRoom.StatusCode);
+        await NoJobAndNoRoomAsync();
+    }
+
+    private async Task NoJobAndNoRoomAsync()
+    {
+        using var status = await GetStatusResponseAsync();
+
+        (await status.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().NotContain("isCompleted", "nothing was queued");
+        (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
+    }
+}

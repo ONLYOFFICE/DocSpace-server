@@ -19,10 +19,10 @@ regenerated (group 6).
 
 ## 4. The job
 
-- [ ] 4.1 Add the background operation with its queue and per-caller record: create the Knowledge room through the existing creation path, walk the source tree, copy eligible files into the root, count copied and skipped, delete the room on failure or when nothing was copied; verify with integration tests for "Nested folders are flattened", "Nothing carried over", "Counted as an AI room", "Some files skipped" and "A file removed meanwhile"
-- [ ] 4.2 Add `createKnowledgeBaseFromRoom` with its request model, the checks before queueing and remarks; verify with integration tests for "Started", "Title boundaries" (missing, empty, whitespace, 170 and 171 characters), "Nothing eligible", "No right or no room", "A second start", and the three scenarios of "Protected source rooms"
+- [x] 4.1 Add the background operation with its queue and per-caller record: create the Knowledge room through the existing creation path, walk the source tree, copy eligible files into the root, count copied and skipped, delete the room on failure or when nothing was copied; verify with integration tests for "Nested folders are flattened", "Nothing carried over", "Counted as an AI room", "Some files skipped" and "A file removed meanwhile"
+- [x] 4.2 Add `createKnowledgeBaseFromRoom` with its request model, the checks before queueing and remarks; verify with integration tests for "Started", "Title boundaries" (missing, empty, whitespace, 170 and 171 characters), "Nothing eligible", "No right or no room", "A second start", and the three scenarios of "Protected source rooms"
 - [ ] 4.3 Verify the refusals shared with `createRoom`: an integration test that the start answers as `createRoom` does for a Knowledge room when vectorization is not set up and when the `aiagent` limit is reached
-- [ ] 4.4 Add `getKnowledgeBaseCreatingStatus` with its response model and remarks; verify with integration tests for "Polling to the end", "Another account" and "Anonymous"
+- [x] 4.4 Add `getKnowledgeBaseCreatingStatus` with its response model and remarks; verify with integration tests for "Polling to the end", "Another account" and "Anonymous"
 
 ## 5. Side effects
 

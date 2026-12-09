@@ -101,6 +101,77 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         return await Files.ReadAsync<SourceSummary>(response, TestContext.Current.CancellationToken);
     }
 
+    protected Task<HttpResponseMessage> StartResponseAsync(int roomId, object body)
+    {
+        return Files.PostAsync($"api/2.0/files/rooms/{roomId}/knowledgebase", body, TestContext.Current.CancellationToken);
+    }
+
+    protected async Task<JobStatus> StartAsync(int roomId, string title, bool? confirmProtected = null)
+    {
+        using var response = await StartResponseAsync(roomId, new { title, confirmProtected });
+
+        return await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
+    }
+
+    protected Task<HttpResponseMessage> GetStatusResponseAsync()
+    {
+        return Files.GetAsync("api/2.0/files/rooms/knowledgebase/status", TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Polls the status of the job of the account signed in on the files client until the job ends.</summary>
+    protected async Task<JobStatus> WaitForJobAsync()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            using var response = await GetStatusResponseAsync();
+            var status = await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
+
+            if (status.IsCompleted)
+            {
+                return status;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                status.IsCompleted.Should().BeTrue("the job must end within 60 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
+            }
+
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>Starts the job, waits for its end and returns the last status.</summary>
+    protected async Task<JobStatus> RunJobAsync(int roomId, string title, bool? confirmProtected = null)
+    {
+        await StartAsync(roomId, title, confirmProtected);
+
+        return await WaitForJobAsync();
+    }
+
+    /// <summary>The Knowledge rooms of the AI rooms section, as the account signed in on the files client lists them.</summary>
+    protected async Task<List<JsonElement>> GetKnowledgeRoomsAsync()
+    {
+        var section = await GetAiHubSectionAsync();
+
+        return section.GetProperty("folders").EnumerateArray().Where(f => f.GetProperty("roomType").GetInt32() == KnowledgeRoomType).ToList();
+    }
+
+    protected async Task<JsonElement> GetFolderContentAsync(int folderId)
+    {
+        using var response = await Files.GetAsync($"api/2.0/files/{folderId}", TestContext.Current.CancellationToken);
+
+        return await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+    }
+
+    protected static List<string> TitlesOf(JsonElement content, string kind = "files")
+    {
+        return content.GetProperty(kind).EnumerateArray().Select(f => f.GetProperty("title").GetString()!).ToList();
+    }
+
+    protected record JobStatus(int RoomId, double Progress, string? Error, bool IsCompleted, int CopiedCount, int SkippedCount);
+
     protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected);
 
     protected record SkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
