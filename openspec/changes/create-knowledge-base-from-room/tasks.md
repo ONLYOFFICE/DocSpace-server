@@ -33,5 +33,5 @@ regenerated (group 6).
 
 - [ ] 6.1 Regenerate the API documents and SDKs; verify that `sdk/docspace-api-spec/docspace-backend.yaml` holds `getKnowledgeBaseSourceSummary`, `createKnowledgeBaseFromRoom` and `getKnowledgeBaseCreatingStatus`
 - [ ] 6.2 Add the rows of the seven new requirements to `openspec/specs/room-types/verification.md` at archive, each citing its test as `File.cs::Method`; until then list here every new operationId with the test that calls it: `getKnowledgeBaseSourceSummary` (3.1), `createKnowledgeBaseFromRoom` (4.2, 4.3), `getKnowledgeBaseCreatingStatus` (4.4)
-- [ ] 6.3 Run `python .claude/skills/review-branch/scan.py --worktree` and keep every added requirement under 500 characters; verify that it lists none
+- [x] 6.3 Run `python .claude/skills/review-branch/scan.py --worktree` and keep every added requirement under 500 characters; verify that it lists none
 - [ ] 6.4 Re-check the specs with `openspec validate --specs --no-interactive` and run `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec room-types`; verify that no operation of this change is left uncalled, against the list of 6.2
