@@ -52,7 +52,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         started.Error.Should().BeNull();
         var ended = await WaitForJobAsync();
         ended.Error.Should().BeNull();
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("title").GetString().Should().Be("Contracts");
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Title.Should().Be("Contracts");
     }
 
     [Theory]
@@ -87,7 +87,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         var status = await RunJobAsync(room.Id, new string('t', 170));
 
         status.Error.Should().BeNull();
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("title").GetString().Should().Be(new string('t', 170));
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Title.Should().Be(new string('t', 170));
     }
 
     [Theory]
@@ -106,6 +106,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB nothing eligible base" });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorMessageAsync(response)).Should().Be(NoEligibleFilesMessage);
         await NoJobAndNoRoomAsync();
     }
 
@@ -122,6 +123,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB user base" });
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
         await _filesClient.Authenticate(Owner);
         (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
     }
@@ -131,13 +133,15 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
     {
         await SetUpVectorizationAsync();
         var privateRoom = await CreatePrivateRoom("Autotest KB start private", RoomType.CustomRoom);
-        var knowledgeRoomId = (await CreateHubRoomAsync(KnowledgeRoomType, "Autotest KB start knowledge")).GetProperty("id").GetInt32();
+        var knowledgeRoomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, "Autotest KB start knowledge")).Id;
 
         using var forPrivate = await StartResponseAsync(privateRoom.Id, new { title = "Autotest KB private base" });
         using var forKnowledge = await StartResponseAsync(knowledgeRoomId, new { title = "Autotest KB knowledge base" });
 
         forPrivate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(forPrivate)).Should().Be(NoRightMessage);
         forKnowledge.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(forKnowledge)).Should().Be(NoRightMessage);
         (await GetKnowledgeRoomsAsync()).Should().ContainSingle("only the Knowledge room of the arrangement");
     }
 
@@ -153,6 +157,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var anonymous = await StartResponseAsync(room.Id, new { title = "Autotest KB anonymous base" });
 
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ErrorMessageAsync(missing)).Should().Be(NoRoomMessage);
         anonymous.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         await _filesClient.Authenticate(Owner);
         await NoJobAndNoRoomAsync();
@@ -183,7 +188,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
 
         var status = await WaitForJobAsync();
         status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 30 });
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("id").GetInt32().Should().Be(status.RoomId);
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Id.Should().Be(status.RoomId);
     }
 
     [Theory]
@@ -198,6 +203,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB VDR base", confirmProtected });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorMessageAsync(response)).Should().Be(ProtectedRoomMessage);
         await NoJobAndNoRoomAsync();
     }
 
@@ -222,11 +228,12 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         var room = await CreateCustomRoom("Autotest KB start no vectorization");
         await CreateFile("document.docx", room.Id);
 
-        using var createRoom = await CreateHubRoomResponseAsync(new { title = "Autotest KB plain knowledge", roomType = KnowledgeRoomType });
+        using var createRoom = await CreateHubRoomResponseAsync(new { title = "Autotest KB plain knowledge", roomType = (int)RoomType.KnowledgeRoom });
         using var start = await StartResponseAsync(room.Id, new { title = "Autotest KB no vectorization base" });
 
         createRoom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         start.StatusCode.Should().Be(createRoom.StatusCode);
+        (await ErrorMessageAsync(start)).Should().Be(NoRightMessage, "the room is not a source while vectorization is not set up");
         await NoJobAndNoRoomAsync();
     }
 
@@ -234,7 +241,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
     {
         using var status = await GetStatusResponseAsync();
 
-        (await status.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().NotContain("isCompleted", "nothing was queued");
+        (await HasNoRecordAsync(status)).Should().BeTrue("nothing was queued");
         (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
     }
 }

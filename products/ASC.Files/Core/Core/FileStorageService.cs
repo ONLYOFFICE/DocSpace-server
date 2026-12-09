@@ -674,7 +674,8 @@ public class FileStorageService //: IFileStorageService
 
     public async Task<Folder<int>> CreateRoomAsync(string title, RoomType roomType, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        Action<Folder<int>> onCreated = null)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
@@ -707,7 +708,12 @@ public class FileStorageService //: IFileStorageService
                 await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
                 {
                     await countAIAgentChecker.CheckAppend();
-                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    // told to the caller before the announcements below: a caller that undoes its work has to know of a
+                    // room whose announcement failed
+                    var created = await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    onCreated?.Invoke(created);
+
+                    return created;
                 }
             });
         }
@@ -719,7 +725,10 @@ public class FileStorageService //: IFileStorageService
             await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId)))
             {
                 await countRoomChecker.CheckAppend();
-                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                var created = await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                onCreated?.Invoke(created);
+
+                return created;
             }
         });
     }

@@ -51,8 +51,8 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
         var status = await WaitForJobAsync();
 
         status.Should().BeEquivalentTo(new { IsCompleted = true, Progress = 100d, Error = (string?)null, CopiedCount = 1, SkippedCount = 0 });
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("id").GetInt32().Should().Be(status.RoomId);
-        (await WaitForJobAsync()).Should().Be(status, "the record stays after the job ends");
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Id.Should().Be(status.RoomId);
+        (await WaitForJobAsync()).Should().Be(status, "the record is still there right after the job ends");
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
         using var response = await GetStatusResponseAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().NotContain("isCompleted");
+        (await HasNoRecordAsync(response)).Should().BeTrue();
 
         await _filesClient.Authenticate(Owner);
         (await WaitForJobAsync()).Error.Should().BeNull();
@@ -80,7 +80,7 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
         using var response = await GetStatusResponseAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().NotContain("isCompleted");
+        (await HasNoRecordAsync(response)).Should().BeTrue();
     }
 
     [Fact]

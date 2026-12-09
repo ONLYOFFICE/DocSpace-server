@@ -36,11 +36,19 @@ namespace ASC.Files.Core.KnowledgeBases;
 /// <summary>
 /// Creates a Knowledge room and copies into its root every file of a source room that
 /// <see cref="KnowledgeBaseSourceReader"/> gives no skip reason. The room is created only when there is a file to
-/// copy, and is deleted again when no file was copied or the job fails as a whole.
+/// copy. When no file was copied or the job fails as a whole, the job deletes the room again; a room it could not
+/// delete stays, and <see cref="RoomId"/> keeps naming it.
 /// </summary>
 [Transient]
 public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 {
+    /// <summary>
+    /// How long the queue keeps the record of a job after its last publish, in seconds: one hour. The record is not
+    /// published while the job waits for the one reader of the queue or reads the source room, and the status is
+    /// read from it after the job ends.
+    /// </summary>
+    public const int TimeUntilUnregisterInSeconds = 60 * 60;
+
     private const double CopyStart = 5;
     private const double CopyShare = 90;
 
@@ -67,7 +75,10 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     public int SourceRoomId { get; set; }
 
-    /// <summary>The created Knowledge room, or -1 while there is none.</summary>
+    /// <summary>
+    /// The created Knowledge room, or -1 while there is none. A failed job that deleted its room has -1 again; one
+    /// that could not delete it keeps the id.
+    /// </summary>
     public int RoomId { get; set; }
 
     public int CopiedCount { get; set; }
@@ -109,7 +120,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         try
         {
             Percentage = 0;
-            await PublishChanges();
+            await PublishProgressAsync(logger);
 
             await tenantManager.SetCurrentTenantAsync(TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(UserId);
@@ -124,11 +135,23 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_KnowledgeBaseNoEligibleFiles);
             }
 
-            room = await fileStorageService.CreateRoomAsync(_title, RoomType.KnowledgeRoom, false, null, null, null, null, null, null, null, null, null);
-            RoomId = room.Id;
+            try
+            {
+                room = await fileStorageService.CreateRoomAsync(_title, RoomType.KnowledgeRoom, false, null, null, null, null, null, null, null, null, null, onCreated: created =>
+                {
+                    room = created;
+                    RoomId = created.Id;
+                });
+            }
+            catch (Exception ex) when (room != null && ex is not OperationCanceledException)
+            {
+                // the room is saved: what failed is one of the announcements that follow it, and the job goes on
+                logger.WarningCanNotAnnounceRoom(ex, room.Id);
+            }
+
             await RecordRoomCreatedAsync(scope.ServiceProvider, room, headers, logger);
             Percentage = CopyStart;
-            await PublishChanges();
+            await PublishProgressAsync(logger);
 
             var roomParents = await folderDao.GetParentFoldersAsync(room.Id).ToListAsync(CancellationToken);
             var sourceFolders = new Dictionary<int, Folder<int>> { [source.Id] = source };
@@ -148,18 +171,12 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                     CopiedCount++;
                     copiedIds.Add(copy.Id);
 
-                    if (!sourceFolders.TryGetValue(file.ParentId, out var sourceFolder))
-                    {
-                        sourceFolder = await folderDao.GetFolderAsync(file.ParentId);
-                        sourceFolders.Add(file.ParentId, sourceFolder);
-                    }
-
-                    await AnnounceCopyAsync(scope.ServiceProvider, copy, sourceFolder, room, roomParents, headers, logger);
+                    await AnnounceCopyAsync(scope.ServiceProvider, folderDao, copy, sourceFolders, file.ParentId, room, roomParents, headers, logger);
                 }
 
                 done++;
                 Percentage = CopyStart + CopyShare * done / eligible.Count;
-                await PublishChanges();
+                await PublishProgressAsync(logger);
             }
 
             if (CopiedCount == 0)
@@ -174,16 +191,31 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             logger.ErrorCreateKnowledgeBase(ex, SourceRoomId);
             Exception = ex;
 
-            if (room != null)
+            if (room != null && await RollbackAsync(scope.ServiceProvider, room, copiedIds, headers, logger))
             {
-                await RollbackAsync(scope.ServiceProvider, room, copiedIds, headers, logger);
                 RoomId = -1;
             }
         }
         finally
         {
             IsCompleted = true;
+            await PublishProgressAsync(logger);
+        }
+    }
+
+    /// <summary>
+    /// Publishes the record of the job. The record is what the status shows, not what the job does: a failure to
+    /// write it is logged and the job goes on, and the queue publishes the record once more when the job ends.
+    /// </summary>
+    private async Task PublishProgressAsync(ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        try
+        {
             await PublishChanges();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotPublishProgress(ex, SourceRoomId);
         }
     }
 
@@ -225,12 +257,15 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     /// <summary>
     /// The audit record, the webhook and the socket event of a copied file, as a file copy produces them. The copy is
-    /// already made, so a failure here is logged and does not make the file a skipped one.
+    /// already made, so a failure of one of them is logged, leaves the other two alone and does not make the file a
+    /// skipped one.
     /// </summary>
     private static async Task AnnounceCopyAsync(
         IServiceProvider serviceProvider,
+        IFolderDao<int> folderDao,
         File<int> copy,
-        Folder<int> sourceFolder,
+        Dictionary<int, Folder<int>> sourceFolders,
+        int sourceFolderId,
         Folder<int> room,
         List<Folder<int>> roomParents,
         IDictionary<string, StringValues> headers,
@@ -238,47 +273,138 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     {
         try
         {
-            await serviceProvider.GetService<FilesMessageService>().SendCopyMessageAsync(copy, sourceFolder, room, roomParents, false, headers, [copy.Title, sourceFolder.Title, room.Title, room.Id.ToString()]);
+            if (!sourceFolders.TryGetValue(sourceFolderId, out var sourceFolder))
+            {
+                sourceFolder = await folderDao.GetFolderAsync(sourceFolderId);
+                sourceFolders.Add(sourceFolderId, sourceFolder);
+            }
+
+            await serviceProvider.GetService<FilesMessageService>().SendCopyMessageAsync(copy, sourceFolder, room, roomParents, false, headers, [copy.Title, sourceFolder.Title, room.Title, room.Id.ToString(CultureInfo.InvariantCulture)]);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotRecordCopy(ex, copy.Id);
+        }
+
+        try
+        {
             await serviceProvider.GetService<WebhookManager>().PublishAsync(WebhookTrigger.FileCopied, copy);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotPublishCopyWebhook(ex, copy.Id);
+        }
+
+        try
+        {
             await serviceProvider.GetService<SocketManager>().CreateFileAsync(copy);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.WarningCanNotAnnounceCopy(ex, copy.Id);
+            logger.WarningCanNotSendCopyEvent(ex, copy.Id);
         }
     }
 
     /// <summary>
-    /// Takes back what the job made: the copies first, so that their storage and quota are released, then the room,
-    /// announced as a deleted room is. A failure here is logged: the error of the job is the one the caller reads.
+    /// Takes back what the job made and says whether the room is gone. The copies go first, so that their storage
+    /// and quota are released; while one of them could not be deleted the room is kept, since it still holds that
+    /// file. The deleted room is announced as a deleted room is, each announcement on its own. A failure here is
+    /// logged: the error of the job is the one the caller reads.
     /// </summary>
-    private static async Task RollbackAsync(
+    private static async Task<bool> RollbackAsync(
         IServiceProvider serviceProvider,
         Folder<int> room,
         List<int> copiedIds,
         IDictionary<string, StringValues> headers,
         ILogger<CreateKnowledgeBaseOperation> logger)
     {
-        try
-        {
-            var daoFactory = serviceProvider.GetService<IDaoFactory>();
-            var fileDao = daoFactory.GetFileDao<int>();
-            var folderDao = daoFactory.GetFolderDao<int>();
+        var daoFactory = serviceProvider.GetService<IDaoFactory>();
+        var fileDao = daoFactory.GetFileDao<int>();
+        var folderDao = daoFactory.GetFolderDao<int>();
+        var copiesDeleted = true;
 
-            foreach (var fileId in copiedIds)
+        foreach (var fileId in copiedIds)
+        {
+            try
             {
                 await fileDao.DeleteFileAsync(fileId);
             }
+            catch (Exception ex)
+            {
+                copiesDeleted = false;
+                logger.ErrorRollbackKnowledgeBaseCopy(ex, fileId, room.Id);
+            }
+        }
 
-            var publishWebhook = await serviceProvider.GetService<WebhookManager>().TryPrepareAsync(room.FolderType.RoomDeletedWebhook(), room);
+        if (!copiesDeleted)
+        {
+            return false;
+        }
 
-            await serviceProvider.GetService<SocketManager>().DeleteFolder(room, action: async () => await folderDao.DeleteFolderAsync(room.Id));
-            await serviceProvider.GetService<FilesMessageService>().SendAsync(room.FolderType.RoomDeletedAction(), room, headers, room.Title);
-            await publishWebhook();
+        Func<Task> publishWebhook = null;
+
+        try
+        {
+            publishWebhook = await serviceProvider.GetService<WebhookManager>().TryPrepareAsync(room.FolderType.RoomDeletedWebhook(), room);
         }
         catch (Exception ex)
         {
-            logger.ErrorRollbackKnowledgeBase(ex, room.Id);
+            logger.WarningCanNotAnnounceRollback(ex, room.Id);
         }
+
+        var deleted = false;
+
+        try
+        {
+            // the socket event of a delete needs its recipients read before the room goes, so it wraps the delete
+            await serviceProvider.GetService<SocketManager>().DeleteFolder(room, action: async () =>
+            {
+                await folderDao.DeleteFolderAsync(room.Id);
+                deleted = true;
+            });
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotAnnounceRollback(ex, room.Id);
+        }
+
+        if (!deleted)
+        {
+            try
+            {
+                // the delete did not run or failed under the event: it is tried once without the event
+                await folderDao.DeleteFolderAsync(room.Id);
+                deleted = true;
+            }
+            catch (Exception ex)
+            {
+                logger.ErrorRollbackKnowledgeBase(ex, room.Id);
+
+                return false;
+            }
+        }
+
+        try
+        {
+            await serviceProvider.GetService<FilesMessageService>().SendAsync(room.FolderType.RoomDeletedAction(), room, headers, room.Title);
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotAnnounceRollback(ex, room.Id);
+        }
+
+        if (publishWebhook != null)
+        {
+            try
+            {
+                await publishWebhook();
+            }
+            catch (Exception ex)
+            {
+                logger.WarningCanNotAnnounceRollback(ex, room.Id);
+            }
+        }
+
+        return true;
     }
 }

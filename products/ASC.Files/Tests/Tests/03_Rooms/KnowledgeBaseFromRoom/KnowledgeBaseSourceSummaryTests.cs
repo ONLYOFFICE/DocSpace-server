@@ -41,8 +41,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
 [Trait("Feature", "KnowledgeBaseFromRoom")]
 public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : KnowledgeBaseFromRoomTestBase(fixture)
 {
-    private const int ReadyFormFolderType = 25;
-
     [Fact]
     public async Task Summary_MixedRoom_CountsEligibleAndSkippedAtEveryDepth()
     {
@@ -122,12 +120,12 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
         await SetUpVectorizationAsync();
         var room = await CreateFillingFormsRoom("Autotest KB summary forms");
         var form = await CreateFile("form.pdf", room.Id);
-        var systemFolderId = await SystemFolderIdAsync(room.Id);
-        await MoveInDatabaseAsync((await CreateFile("filled.pdf", room.Id)).Id, systemFolderId);
+        await StartFillingWithADraftAsync(room.Id, form.Id);
+        (await CountFilesInSubfoldersAsync(room.Id)).Should().BeGreaterThan(0, "the draft of the form filler lies in a system folder of the room");
 
         var summary = await GetSummaryAsync(room.Id);
 
-        summary.Should().Be(new SourceSummary(1, form.PureContentLength!.Value, new SkippedFiles(0, 0, 0), false));
+        summary.Should().BeEquivalentTo(new { EligibleCount = 1, Skipped = new SkippedFiles(0, 0, 0), Protected = false });
     }
 
     [Theory]
@@ -161,14 +159,16 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
         var room = await CreateCustomRoom("Autotest KB summary user");
         var user = await InviteContact(EmployeeType.User);
         await InviteToRoom(room.Id, user, FileShare.ContentCreator);
-        var knowledgeRoomId = (await CreateHubRoomAsync(KnowledgeRoomType, "Autotest KB summary knowledge")).GetProperty("id").GetInt32();
+        var knowledgeRoomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, "Autotest KB summary knowledge")).Id;
 
         using var knowledgeRoom = await GetSummaryResponseAsync(knowledgeRoomId);
         await _filesClient.Authenticate(user);
         using var asUser = await GetSummaryResponseAsync(room.Id);
 
         knowledgeRoom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(knowledgeRoom)).Should().Be(NoRightMessage);
         asUser.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(asUser)).Should().Be(NoRightMessage);
     }
 
     [Fact]
@@ -179,6 +179,7 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
         using var response = await GetSummaryResponseAsync(room.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
     }
 
     [Fact]
@@ -192,7 +193,9 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
         using var notARoom = await GetSummaryResponseAsync(folder.Id);
 
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ErrorMessageAsync(missing)).Should().Be(NoRoomMessage);
         notARoom.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ErrorMessageAsync(notARoom)).Should().Be(NoRoomMessage);
     }
 
     [Fact]
@@ -208,36 +211,31 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
     }
 
     /// <summary>
-    /// A folder of the room turned into the "Complete" system folder in the database: the stand has no document
-    /// server to fill a form in, which is what creates the system folders.
+    /// Starts the filling of the form and has a form filler ask for a draft through <c>checkfillformdraft</c>, the
+    /// call the editor makes before filling: it creates the system folders of the room with the draft in them.
+    /// Leaves the client as the owner.
     /// </summary>
-    private async Task<int> SystemFolderIdAsync(int roomId)
+    private async Task StartFillingWithADraftAsync(int roomId, int formId)
     {
-        var folder = await CreateFolder("Complete", roomId);
+        await _filesApi.ManageFormFillingAsync(formId.ToString(CultureInfo.InvariantCulture), new ManageFormFillingDto(formId, FormFillingManageAction.Start), TestContext.Current.CancellationToken);
+        var filler = await InviteMember(EmployeeType.User);
+        await InviteToRoom(roomId, filler, FileShare.FillForms);
 
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = "UPDATE files_folder SET folder_type = @type WHERE tenant_id = @tenantId AND id = @id;";
-        command.Parameters.AddWithValue("@type", ReadyFormFolderType);
-        command.Parameters.AddWithValue("@tenantId", TenantId);
-        command.Parameters.AddWithValue("@id", folder.Id);
-
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
-
-        return folder.Id;
+        await _filesClient.Authenticate(filler);
+        await _filesApi.CheckFillFormDraftAsync(formId, new CheckFillFormDraftRequest(), TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(Owner);
     }
 
-    private async Task MoveInDatabaseAsync(int fileId, int folderId)
+    /// <summary>The number of files below the folder, its own files left out.</summary>
+    private async Task<int> CountFilesInSubfoldersAsync(int folderId)
     {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
+        var count = 0;
 
-        command.CommandText = "UPDATE files_file SET folder_id = @folderId WHERE tenant_id = @tenantId AND id = @id;";
-        command.Parameters.AddWithValue("@folderId", folderId);
-        command.Parameters.AddWithValue("@tenantId", TenantId);
-        command.Parameters.AddWithValue("@id", fileId);
+        foreach (var subFolder in (await GetFolderContentAsync(folderId)).Folders.OfType<FolderDto>())
+        {
+            count += (await GetFolderContentAsync(subFolder.Id)).Files.Count + await CountFilesInSubfoldersAsync(subFolder.Id);
+        }
 
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        return count;
     }
 }

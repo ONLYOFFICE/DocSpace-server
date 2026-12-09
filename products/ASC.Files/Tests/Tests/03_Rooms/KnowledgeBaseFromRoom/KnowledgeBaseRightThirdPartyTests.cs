@@ -61,6 +61,7 @@ public class KnowledgeBaseRightThirdPartyTests(AspireAppFixture fixture) : Third
         Flag(await files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
+    /// <summary>Read over raw HTTP: the security model of the pinned SDK has no <c>CreateKnowledgeBase</c> member.</summary>
     private static bool Flag(JsonElement room)
     {
         return room.GetProperty("security").GetProperty("CreateKnowledgeBase").GetBoolean();

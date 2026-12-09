@@ -38,10 +38,15 @@ None. No existing requirement is modified or removed. Checked for each kind of c
 - The web client (`../client`): every room gets one more boolean in `security`; a client that does not know it
   ignores it. The client change of the same name reads it.
 - The published SDKs and the OpenAPI document: three operations and one `security` field are added; nothing is
-  renamed or removed. The documents and SDKs are regenerated in the tasks.
-- Webhooks: the job raises the webhook a created Knowledge room already raises, and the file webhooks a copy
-  already raises. No new trigger.
-- Socket events: the events of a created room and of created files, as today.
+  renamed or removed. The API document of the Files service and the webhook contract are regenerated in the
+  tasks; the SDKs follow at the release generation.
+- Webhooks: the job raises the webhook a created Knowledge room already raises, the file webhook a copy already
+  raises, and, when it takes its room back after a failure, the webhook a deleted Knowledge room already raises.
+  No new trigger.
+- Socket events: the events of a created room and of created files, and of a deleted room when a failed job takes
+  its room back, as today.
+- The audit trail: the records of a created Knowledge room and of a copied file, and of a deleted Knowledge room
+  when a failed job takes its room back, as today.
 - Backup and restore, the portal migration and stored data: no new table or column; the new room and its files are
   ordinary rows.
 
@@ -51,6 +56,7 @@ The change touches no row of `openspec/deviations.md`.
 
 - `products/ASC.Files`: the rooms controller, request and response models, a background operation with its queue,
   the room security rules, the OpenAPI remarks.
-- `sdk/`: regenerated API documents and SDKs.
+- `common/Tools/ASC.Api.Documentation` and `common/ASC.Webhooks.Core/Contract`: the regenerated API document of
+  the Files service and the webhook contract. The SDKs in `sdk/` follow at the release generation.
 - Tests: integration tests of the three operations and of the right.
 - The paired client change `create-knowledge-base-from-room` in `../client` is built against this contract.

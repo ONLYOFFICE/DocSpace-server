@@ -10,8 +10,9 @@ Existing behaviour the design relies on:
 - `room-types`, "Rooms of the AI rooms section": a Knowledge room is created under the AI rooms root, takes a title,
   colour, cover, tags, logo and a quota and no other setting, and counts toward the `aiagent` limit. The job creates
   its room through that same path (`FileStorageService.CreateRoomAsync`), so the limit, the vectorization check
-  (`CheckKnowledgeRoomCreationAsync`), the audit record and the webhook of a created Knowledge room are not
-  reimplemented.
+  (`CheckKnowledgeRoomCreationAsync`) and the webhook of a created Knowledge room are not reimplemented. The audit
+  record of the created room is the exception: that path takes the headers of the current request for it and a job
+  has none, so the job writes the record itself with the headers of the request that started it.
 - `room-types`, "Creating a room from a template": the pattern of a queued job with a per-caller status
   (`VirtualRoomsController.CreateRoomFromTemplate`, `RoomTemplatesWorker`, `CreateRoomFromTemplateOperation`,
   `RoomFromTemplateStatusDto`). The controller checks the caller before queueing, because a refusal found only by
@@ -32,7 +33,8 @@ Nothing listed under "Breaks current behaviour" exists, so there is no stored da
 - One job that makes the room and fills it, with every refusal the caller can cause answered before queueing.
 - The same file rules as `copyBatchItems` into a Knowledge room; no second definition of "a file a Knowledge room
   accepts".
-- No half-made room left behind by a failed job.
+- A failed job takes back the room it made. Where it cannot (see "What an interruption leaves"), the status keeps
+  naming the room.
 
 **Non-Goals:**
 
@@ -54,8 +56,9 @@ fails a check is skipped and counted; only a failure of the room creation or of 
 
 ### The job runs as the caller
 
-As the template job does, it authenticates as the account that started it, so the rights of that account at copy
-time decide, not those at start time. A caller who loses access midway gets the remaining files skipped.
+As the template job does, it authenticates as the account that started it. It checks the right on the source room
+and the access to every file once, when it starts reading the room, so the rights of that account when the job runs
+decide, not those at start time. Access is not asked again per copy; format and size are, when the copy is saved.
 
 ### Flattening
 
@@ -93,10 +96,36 @@ answers that.
   Knowledge room; out of scope.
 - [Content of a protected room reaches a wider audience] → explicit `confirmProtected`; the new room has the caller
   as its only member.
-- [The tree walk of a very large room is slow for the summary] → counts come from queries, not from loading every
-  file; measured in the tasks.
+- [The tree walk of a very large room is slow for the summary] → accepted by the owner (task 5.2): the summary reads
+  the files of the room and checks the caller's access to each, because the count of files left out for access
+  cannot come from a counting query. No measurement on a large room was taken.
+- [The record of a job is dropped by the queue when it is not published for a while] → this queue keeps a record for
+  an hour after its last publish (`CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds`), not the default
+  minute: a job publishes nothing while it waits for the one reader of the queue and while it reads the source room,
+  and the status is read from the record after the job ends. A job that waits longer than that loses its record.
 - [The job is the second writer of the `aiagent` count besides `createRoom`] → it creates the room through
   `CreateRoomAsync`, under the same lock.
+
+## What an interruption leaves
+
+The job cannot undo everything it does (webhooks sent, files queued for vectorization), so each step is listed with
+what is on record when it fails and when the worker process stops right after it. No step calls an external service
+with an answer that can stay unknown, and no other instance takes a job over: the event of the start is
+acknowledged when the worker accepts the job.
+
+| Step | The step throws | The process stops after it |
+|---|---|---|
+| The API publishes the record | the start answers an error, nothing is on record | as the next row |
+| The API publishes the event | the record is removed and the start answers the error, so a retry starts a job | the record is not accepted; after `KnowledgeBaseWorker.AcceptWindow` it no longer holds the account |
+| The worker accepts the job | the record stays not accepted, as above | the record says "running" until the queue drops it |
+| The job reads the source room | the job ends with an `error`; no room was made | as above |
+| The job creates the room | no room: the job ends with an `error`. Room saved but an announcement of it failed: the job goes on | the room stays, empty; the record says "running" until the queue drops it |
+| The job copies a file | the file is skipped and counted | the room stays with the files copied so far; the record as above |
+| The job announces a copy | logged; the other announcements of the copy are still made | as above |
+| The job publishes its progress | logged; the job goes on | as above |
+| The job takes its work back | a copy that is not deleted keeps the room; a room that is not deleted stays; `roomId` keeps naming it next to the `error` | the room stays; the record as above |
+
+A room left by a stopped worker is not found again by anything: the caller sees it in the AI section and deletes it.
 
 ## Migration Plan
 

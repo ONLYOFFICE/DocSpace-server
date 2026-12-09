@@ -43,11 +43,12 @@ public class KnowledgeBaseFromRoomService(
     CountAIAgentChecker countAIAgentChecker,
     TenantManager tenantManager,
     AuthContext authContext,
-    IEventBus eventBus)
+    IEventBus eventBus,
+    ILogger<KnowledgeBaseFromRoomService> logger)
 {
     /// <summary>
-    /// Queues the job and returns its record. While the caller's job runs, that job is returned and nothing is
-    /// checked or queued. The job is created by a background operation, so what would make it fail for sure is
+    /// Queues the job and returns its record. While the caller's job is queued or running, that job is returned and
+    /// nothing is checked or queued. The job is created by a background operation, so what would make it fail for sure is
     /// refused here: otherwise the caller is told the start succeeded and learns the opposite from the status.
     /// </summary>
     /// <exception cref="ItemNotFoundException">No room has this id.</exception>
@@ -59,7 +60,7 @@ public class KnowledgeBaseFromRoomService(
         var userId = authContext.CurrentAccount.ID;
 
         var running = await worker.GetStatusAsync(tenantId, userId);
-        if (running is { IsCompleted: false })
+        if (running != null && KnowledgeBaseWorker.IsInProgress(running.IsCompleted, running.Status, running.LastModifiedOn, DateTime.UtcNow))
         {
             return running;
         }
@@ -85,13 +86,30 @@ public class KnowledgeBaseFromRoomService(
         var taskId = await worker.PublishAsync(tenantId, userId, room.Id, title);
         if (taskId != null)
         {
-            await eventBus.PublishAsync(new CreateKnowledgeBaseIntegrationEvent(userId, tenantId)
+            try
             {
-                SourceRoomId = room.Id,
-                Title = title,
-                TaskId = taskId,
-                Headers = headers
-            });
+                await eventBus.PublishAsync(new CreateKnowledgeBaseIntegrationEvent(userId, tenantId)
+                {
+                    SourceRoomId = room.Id,
+                    Title = title,
+                    TaskId = taskId,
+                    Headers = headers
+                });
+            }
+            catch
+            {
+                // no worker will learn of the job: its record goes, so that the caller's retry starts one
+                try
+                {
+                    await worker.RemoveNotAcceptedAsync(tenantId, userId, taskId);
+                }
+                catch (Exception ex)
+                {
+                    logger.WarningCanNotRemoveRecord(ex, taskId);
+                }
+
+                throw;
+            }
         }
 
         return await worker.GetStatusAsync(tenantId, userId);

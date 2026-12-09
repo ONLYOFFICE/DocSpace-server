@@ -144,6 +144,7 @@ global using CspConfigSettings = ASC.Web.Api.Core.CspConfigSettings;
 global using CspSettingsHelper = ASC.Web.Api.Core.CspSettingsHelper;
 global using DbQuota = ASC.Core.Common.EF.DbQuota;
 global using DistributedTaskCancelation = ASC.Common.Threading.DistributedTaskCancelation;
+global using DistributedTaskStatus = ASC.Common.Threading.DistributedTaskStatus;
 global using DocsTrialCache = ASC.Files.Core.Helpers.DocsTrialCache;
 global using DocsTrialCacheOptions = ASC.Files.Core.Helpers.DocsTrialCacheOptions;
 global using DocsTrialCheck = ASC.Files.Core.Helpers.DocsTrialCheck;

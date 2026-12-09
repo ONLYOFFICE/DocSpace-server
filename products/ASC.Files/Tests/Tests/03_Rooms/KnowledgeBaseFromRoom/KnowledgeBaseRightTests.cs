@@ -55,16 +55,30 @@ public class KnowledgeBaseRightTests(AspireAppFixture fixture) : KnowledgeBaseFr
     }
 
     [Fact]
-    public async Task CreateKnowledgeBase_RoomAdminWhoIsAMember_IsTrue()
+    public async Task CreateKnowledgeBase_RoomAdminWithReadAccess_IsTrue()
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB right room admin");
         var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
-        await InviteToRoom(room.Id, roomAdmin, FileShare.RoomManager);
+        await InviteToRoom(room.Id, roomAdmin, FileShare.Read);
 
         await _filesClient.Authenticate(roomAdmin);
 
         (await CanCreateKnowledgeBaseAsync(room.Id)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Summary_RoomAdminWhoIsNotAMember_Returns403()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB right not a member");
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+
+        await _filesClient.Authenticate(roomAdmin);
+        using var response = await GetSummaryResponseAsync(room.Id);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
     }
 
     [Theory]
@@ -115,15 +129,15 @@ public class KnowledgeBaseRightTests(AspireAppFixture fixture) : KnowledgeBaseFr
     }
 
     [Theory]
-    [InlineData(InstructionsRoomType)]
-    [InlineData(KnowledgeRoomType)]
-    [InlineData(AiProjectRoomType)]
-    public async Task CreateKnowledgeBase_RoomOfTheAiSection_IsFalse(int roomType)
+    [InlineData(RoomType.InstructionsRoom)]
+    [InlineData(RoomType.KnowledgeRoom)]
+    [InlineData(RoomType.AiProjectRoom)]
+    public async Task CreateKnowledgeBase_RoomOfTheAiSection_IsFalse(RoomType roomType)
     {
         await SetUpVectorizationAsync();
-        var roomId = (await CreateHubRoomAsync(roomType, $"Autotest KB right hub {roomType}")).GetProperty("id").GetInt32();
+        var room = await CreateSectionRoomAsync(roomType, $"Autotest KB right hub {roomType}");
 
-        (await CanCreateKnowledgeBaseAsync(roomId)).Should().BeFalse();
+        (await CanCreateKnowledgeBaseAsync(room.Id)).Should().BeFalse();
     }
 
     [Fact]

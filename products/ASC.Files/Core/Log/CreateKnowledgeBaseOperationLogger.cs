@@ -47,6 +47,27 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} was created, but its audit record was not written")]
     public static partial void WarningCanNotRecordRoomCreated(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 
-    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was made, but its audit record, webhook or socket event was not sent")]
-    public static partial void WarningCanNotAnnounceCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} was created, but an announcement of it failed")]
+    public static partial void WarningCanNotAnnounceRoom(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was made, but its audit record was not written")]
+    public static partial void WarningCanNotRecordCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was made, but its webhook was not published")]
+    public static partial void WarningCanNotPublishCopyWebhook(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was made, but its socket event was not sent")]
+    public static partial void WarningCanNotSendCopyEvent(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the record of the job for the room {sourceRoomId} was not published")]
+    public static partial void WarningCanNotPublishProgress(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
+
+    [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the copy {fileId} in the Knowledge room {roomId} of a failed job was not deleted, the room is kept")]
+    public static partial void ErrorRollbackKnowledgeBaseCopy(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job was deleted, but an announcement of it failed")]
+    public static partial void WarningCanNotAnnounceRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "KnowledgeBaseFromRoomService: the record {taskId} of a job that was not queued was not removed")]
+    public static partial void WarningCanNotRemoveRecord(this ILogger<KnowledgeBaseFromRoomService> logger, Exception exception, string taskId);
 }

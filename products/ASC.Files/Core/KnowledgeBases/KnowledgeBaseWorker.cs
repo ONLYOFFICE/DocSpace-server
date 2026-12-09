@@ -45,11 +45,33 @@ public class KnowledgeBaseWorker(
 {
     private const string LockKey = "lock_knowledge_base_from_room";
 
+    /// <summary>
+    /// How long a published record waits for a worker to accept its job. The worker accepts it when the event of the
+    /// start arrives, and a record still not accepted after this time has lost its event.
+    /// </summary>
+    public static readonly TimeSpan AcceptWindow = TimeSpan.FromMinutes(1);
+
     private readonly DistributedTaskQueue<CreateKnowledgeBaseOperation> _queue = queueFactory.CreateQueue<CreateKnowledgeBaseOperation>();
 
     /// <summary>
-    /// Publishes the record of a new job and returns its id, or null when the account's job is still running: then
-    /// nothing is published and that job stays the account's one. The record of a finished job is replaced.
+    /// Whether the record is of a job that is queued or running. A finished job is not, and neither is a record no
+    /// worker accepted within <see cref="AcceptWindow"/>: the next start replaces it, and <see cref="EnqueueAsync"/>
+    /// drops the event of a replaced record.
+    /// </summary>
+    public static bool IsInProgress(bool isCompleted, DistributedTaskStatus status, DateTime lastModifiedOn, DateTime utcNow)
+    {
+        if (isCompleted)
+        {
+            return false;
+        }
+
+        return status != DistributedTaskStatus.Created || utcNow - lastModifiedOn <= AcceptWindow;
+    }
+
+    /// <summary>
+    /// Publishes the record of a new job and returns its id, or null when the account's job is still in progress:
+    /// then nothing is published and that job stays the account's one. The record of a finished job, and one no
+    /// worker accepted in time, is replaced.
     /// </summary>
     public async Task<string> PublishAsync(int tenantId, Guid userId, int sourceRoomId, string title)
     {
@@ -57,7 +79,7 @@ public class KnowledgeBaseWorker(
         {
             var item = await GetStatusAsync(tenantId, userId);
 
-            if (item is { IsCompleted: false })
+            if (item != null && IsInProgress(item.IsCompleted, item.Status, item.LastModifiedOn, DateTime.UtcNow))
             {
                 return null;
             }
@@ -76,14 +98,17 @@ public class KnowledgeBaseWorker(
         }
     }
 
-    /// <summary>Starts the published job in this process. A job that is already started is left alone.</summary>
+    /// <summary>
+    /// Starts the published job in this process. Nothing is started without its record, for a record another start
+    /// replaced, or for a job that is already started.
+    /// </summary>
     public async Task EnqueueAsync(int tenantId, Guid userId, int sourceRoomId, string title, IDictionary<string, string> headers, string taskId)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
             var item = await GetStatusAsync(tenantId, userId);
 
-            if (item != null && (item.Id != taskId || item.Status != DistributedTaskStatus.Created))
+            if (item == null || item.Id != taskId || item.Status != DistributedTaskStatus.Created)
             {
                 return;
             }
@@ -93,6 +118,23 @@ public class KnowledgeBaseWorker(
             item.Id = taskId;
 
             await _queue.EnqueueTask(item);
+        }
+    }
+
+    /// <summary>
+    /// Removes the record of a job that was published and never handed to a worker, so that the account can start
+    /// again at once. A record a worker has accepted, and another job's record, is left alone.
+    /// </summary>
+    public async Task RemoveNotAcceptedAsync(int tenantId, Guid userId, string taskId)
+    {
+        await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
+        {
+            var item = await GetStatusAsync(tenantId, userId);
+
+            if (item != null && item.Id == taskId && item.Status == DistributedTaskStatus.Created)
+            {
+                await _queue.DequeueTask(item.Id);
+            }
         }
     }
 

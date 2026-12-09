@@ -57,41 +57,61 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
 
         status.Should().BeEquivalentTo(new { Error = (string?)null, Progress = 100d, CopiedCount = 3, SkippedCount = 0 });
         var content = await GetFolderContentAsync(status.RoomId);
-        TitlesOf(content, "folders").Should().BeEmpty();
-        var titles = TitlesOf(content);
-        titles.Should().HaveCount(3).And.OnlyHaveUniqueItems().And.Contain(["a.docx", "b.md"]);
-        titles.Should().ContainSingle(t => t != "a.docx" && t.StartsWith("a", StringComparison.Ordinal) && t.EndsWith(".docx", StringComparison.Ordinal));
-        content.GetProperty("files").EnumerateArray().Select(HasVectorizationStatus).Should().Equal([true, true, true], "every copy is queued for vectorization");
+        content.Folders.Should().BeEmpty();
+        FileTitlesOf(content).Should().BeEquivalentTo("a.docx", "a (1).docx", "b.md");
+        content.Files.OfType<FileDto>().Select(f => f.VectorizationStatus.HasValue).Should().Equal([true, true, true], "every copy is queued for vectorization");
     }
 
     [Fact]
-    public async Task Job_PublicRoomWithMembersAndTags_CarriesNothingOverAndLeavesTheSourceAsItWas()
+    public async Task Job_PublicRoomWithMembersTagsLogoAndASetting_CarriesNothingOverAndLeavesTheSourceAsItWas()
     {
         await SetUpVectorizationAsync();
-        var room = await CreateRoom(new CreateRoomRequestDto("Autotest KB job public", roomType: RoomType.PublicRoom, tags: ["autotest-kb-tag"]));
+        var room = await CreateRoom(new CreateRoomRequestDto("Autotest KB job public", roomType: RoomType.PublicRoom, tags: ["autotest-kb-tag"], denyDownload: true));
         await InviteToRoom(room.Id, await InviteContact(EmployeeType.RoomAdmin), FileShare.RoomManager);
         await InviteToRoom(room.Id, await InviteContact(EmployeeType.User), FileShare.ContentCreator);
+        await SetLogoAsync(room.Id);
         await CreateFile("document.docx", room.Id);
         var sourceShare = await ShareOfAsync(room.Id);
+        var sourceLogo = (await GetRoomInfoAsync(room.Id)).Logo.Original;
+        sourceLogo.Should().NotBeNullOrEmpty("the source has a logo to carry over");
 
-        var status = await RunJobAsync(room.Id, "Autotest KB public base");
+        var status = await RunJobAsync(room.Id, "Autotest KB public base", confirmProtected: true);
 
         status.Error.Should().BeNull();
-        using var response = await GetRoomResponseAsync(status.RoomId);
-        var created = await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
-        created.GetProperty("title").GetString().Should().Be("Autotest KB public base");
-        created.GetProperty("roomType").GetInt32().Should().Be(KnowledgeRoomType);
-        created.GetProperty("createdBy").GetProperty("id").GetGuid().Should().Be(Owner.Id);
-        created.GetProperty("tags").EnumerateArray().Should().BeEmpty();
-        created.GetProperty("logo").GetProperty("original").GetString().Should().BeEmpty();
+        var created = await GetRoomInfoAsync(status.RoomId);
+        created.Title.Should().Be("Autotest KB public base");
+        created.RoomType.Should().Be(RoomType.KnowledgeRoom);
+        created.CreatedBy.Id.Should().Be(Owner.Id);
+        created.Tags.Should().BeEmpty();
+        created.Logo.Original.Should().BeEmpty();
+        created.DenyDownload.Should().BeFalse();
         (await ShareOfAsync(status.RoomId)).Should().Equal(Owner.Id.ToString());
         (await LinkCountAsync(status.RoomId)).Should().Be(0);
 
-        var source = (await _roomsApi.GetRoomInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var source = await GetRoomInfoAsync(room.Id);
         source.Tags.Should().Equal("autotest-kb-tag");
+        source.Logo.Original.Should().Be(sourceLogo);
+        source.DenyDownload.Should().BeTrue();
         (await ShareOfAsync(room.Id)).Should().Equal(sourceShare).And.HaveCount(3);
         (await LinkCountAsync(room.Id)).Should().Be(1, "the primary external link of a public room");
-        TitlesOf(await GetFolderContentAsync(room.Id)).Should().Equal("document.docx");
+        FileTitlesOf(await GetFolderContentAsync(room.Id)).Should().Equal("document.docx");
+    }
+
+    [Fact]
+    public async Task Job_StartedByARoomAdminWithReadAccess_MakesTheRoomOfThatAccount()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB job room admin");
+        await CreateFile("document.docx", room.Id);
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        await InviteToRoom(room.Id, roomAdmin, FileShare.Read);
+
+        await _filesClient.Authenticate(roomAdmin);
+        var status = await RunJobAsync(room.Id, "Autotest KB room admin base");
+
+        status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 1, SkippedCount = 0 });
+        (await GetRoomInfoAsync(status.RoomId)).CreatedBy.Id.Should().Be(roomAdmin.Id);
+        (await ShareOfAsync(status.RoomId)).Should().Equal(roomAdmin.Id.ToString());
     }
 
     [Fact]
@@ -105,7 +125,7 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
         var status = await RunJobAsync(room.Id, "Autotest KB counted base");
 
         status.Error.Should().BeNull();
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.GetProperty("id").GetInt32().Should().Be(status.RoomId);
+        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Id.Should().Be(status.RoomId);
         (await GetAiAgentCountAsync()).Should().Be(before + 1);
     }
 
@@ -123,7 +143,7 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
         var status = await RunJobAsync(room.Id, "Autotest KB skipped base");
 
         status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 3, SkippedCount = 2 });
-        TitlesOf(await GetFolderContentAsync(status.RoomId)).Should().BeEquivalentTo("one.docx", "two.docx", "three.docx");
+        FileTitlesOf(await GetFolderContentAsync(status.RoomId)).Should().BeEquivalentTo("one.docx", "two.docx", "three.docx");
     }
 
     [Fact]
@@ -137,7 +157,7 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
         var status = await RunJobAsync(room.Id, "Autotest KB broken copy base");
 
         status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 1, SkippedCount = 1 });
-        TitlesOf(await GetFolderContentAsync(status.RoomId)).Should().Equal("kept.docx");
+        FileTitlesOf(await GetFolderContentAsync(status.RoomId)).Should().Equal("kept.docx");
     }
 
     [Fact]
@@ -150,27 +170,30 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
 
         var status = await RunJobAsync(room.Id, "Autotest KB nothing copied base");
 
-        status.Error.Should().NotBeNullOrEmpty();
-        status.Should().BeEquivalentTo(new { RoomId = -1, CopiedCount = 0, SkippedCount = 1 });
+        status.Should().BeEquivalentTo(new { Error = "No file of the room could be copied into the knowledge base", RoomId = -1, CopiedCount = 0, SkippedCount = 1 });
         (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
         (await GetAiAgentCountAsync()).Should().Be(before);
-        TitlesOf(await GetFolderContentAsync(room.Id)).Should().Equal("only.docx");
-    }
-
-    private static bool HasVectorizationStatus(JsonElement file)
-    {
-        return file.TryGetProperty("vectorizationStatus", out var status) && status.ValueKind == JsonValueKind.Number;
+        FileTitlesOf(await GetFolderContentAsync(room.Id)).Should().Equal("only.docx");
     }
 
     private async Task<int> LinkCountAsync(int roomId)
     {
-        using var response = await Files.GetAsync($"api/2.0/files/rooms/{roomId}/links", TestContext.Current.CancellationToken);
-        var links = await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
-
-        return links.GetArrayLength();
+        return (await _roomsApi.GetRoomLinksAsync(roomId, cancellationToken: TestContext.Current.CancellationToken)).Response.Count;
     }
 
-    /// <summary>The ids of the accounts the room is shared with.</summary>
+    /// <summary>Gives the room a 1x1 PNG as its logo.</summary>
+    private async Task SetLogoAsync(int roomId)
+    {
+        await using var image = new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
+        var uploaded = await _roomsApi.UploadRoomLogoAsync(new FileParameter("logo.png", "image/png", image), TestContext.Current.CancellationToken);
+
+        await _roomsApi.CreateRoomLogoAsync(roomId, new LogoRequest(uploaded.Response.Data?.ToString() ?? string.Empty, 0, 0, 1, 1), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// The ids of the accounts the room is shared with. Read over raw HTTP: the SDK types <c>sharedTo</c> as an
+    /// untyped object, so the id is taken from the JSON.
+    /// </summary>
     private async Task<List<string>> ShareOfAsync(int roomId)
     {
         using var response = await Files.GetAsync($"api/2.0/files/rooms/{roomId}/share", TestContext.Current.CancellationToken);

@@ -35,13 +35,12 @@ namespace ASC.Files.Tests.Tests._03_Rooms.KnowledgeBaseFromRoom;
 
 /// <summary>
 /// Helpers for a Knowledge room made from a room. The stand has no embedding provider, so a test that needs
-/// vectorization set up writes the provider settings into the database before its first call. The operations and
-/// the <c>CreateKnowledgeBase</c> flag are read over raw HTTP: the pinned SDK predates them.
+/// vectorization set up writes the provider settings into the database before its first call. The three operations
+/// and the <c>CreateKnowledgeBase</c> flag are read over raw HTTP, since the pinned SDK predates them; everything else
+/// goes through the SDK.
 /// </summary>
 public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
-    protected const int KnowledgeRoomType = 11;
-
     /// <summary>Sets vectorization up on the portal. Call it before the first request of the test.</summary>
     protected Task SetUpVectorizationAsync()
     {
@@ -151,24 +150,45 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
     }
 
     /// <summary>The Knowledge rooms of the AI rooms section, as the account signed in on the files client lists them.</summary>
-    protected async Task<List<JsonElement>> GetKnowledgeRoomsAsync()
+    protected async Task<List<FolderDto>> GetKnowledgeRoomsAsync()
     {
-        var section = await GetAiHubSectionAsync();
-
-        return section.GetProperty("folders").EnumerateArray().Where(f => f.GetProperty("roomType").GetInt32() == KnowledgeRoomType).ToList();
+        return [.. (await GetAiHubFoldersAsync()).Where(f => f.RoomType == RoomType.KnowledgeRoom)];
     }
 
-    protected async Task<JsonElement> GetFolderContentAsync(int folderId)
+    protected async Task<FolderContentDto> GetFolderContentAsync(int folderId)
     {
-        using var response = await Files.GetAsync($"api/2.0/files/{folderId}", TestContext.Current.CancellationToken);
-
-        return await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+        return (await _foldersApi.GetFolderByFolderIdAsync(folderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
     }
 
-    protected static List<string> TitlesOf(JsonElement content, string kind = "files")
+    protected static List<string> FileTitlesOf(FolderContentDto content)
     {
-        return content.GetProperty(kind).EnumerateArray().Select(f => f.GetProperty("title").GetString()!).ToList();
+        return [.. content.Files.Select(f => f.Title)];
     }
+
+    /// <summary>The message of a refusal: several refusals of one operation share a status code.</summary>
+    protected static async Task<string?> ErrorMessageAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return body.RootElement.GetProperty("error").GetProperty("message").GetString();
+    }
+
+    /// <summary>Whether the answer of the status call carries no job record: the envelope has no <c>response</c>.</summary>
+    protected static async Task<bool> HasNoRecordAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return !body.RootElement.TryGetProperty("response", out var record) || record.ValueKind == JsonValueKind.Null;
+    }
+
+    // The text of a 403 for a refused right in these tests; it is not the message of the exception.
+    protected const string NoRightMessage = "Access denied";
+
+    protected const string NoRoomMessage = "The required folder was not found";
+
+    protected const string NoEligibleFilesMessage = "The room has no file that a knowledge base accepts";
+
+    protected const string ProtectedRoomMessage = "The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue";
 
     protected record JobStatus(int RoomId, double Progress, string? Error, bool IsCompleted, int CopiedCount, int SkippedCount);
 

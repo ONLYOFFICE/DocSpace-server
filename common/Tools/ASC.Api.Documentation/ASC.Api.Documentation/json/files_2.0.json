@@ -35747,8 +35747,8 @@
         "tags": [
           "Rooms / AI"
         ],
-        "summary": "Create a knowledge base from a room",
-        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nRepeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.\r\nA non-null `error` means that the job failed and deleted the knowledge base.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing, which spends AI credits.\r\nThe portal keeps one job record per account. While your job runs, the call returns that job and starts none.\r\nThe call returns 400 if `title` is blank or the room has no eligible file.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see both.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\n\r\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook after it, for each file the job copies. Raises the `knowledgeBase.deleted` webhook when the job fails after it created the knowledge base.",
+        "summary": "Create knowledge base from a room",
+        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nRepeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base again.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing, which spends AI credits.\r\nThe portal keeps one job record per account.\r\nWhile your job is queued or running, the call returns that job and starts none.\r\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\r\nIt also returns 400 if the room has no eligible file.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see the last two.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 402 if the tariff of the portal is restricted.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\n\r\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `knowledgeBase.deleted` webhook when the job fails after it created the knowledge base.",
         "operationId": "createKnowledgeBaseFromRoom",
         "parameters": [
           {
@@ -35879,7 +35879,7 @@
         "x-docspace-webhooks": [
           {
             "trigger": "file.copied",
-            "when": "after it, for each file the job copies"
+            "when": "for each file the queued job copies"
           },
           {
             "trigger": "knowledgeBase.created",
@@ -35898,7 +35898,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the knowledge base creation progress",
-        "description": "Returns the progress of the job that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nAny signed-in user can call it. The call shows only the job of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. Then no knowledge base is left.\r\nThe record stays after the job ends, until you start the next job.\r\nThe body is empty if your account has no record.\r\nIt returns 403 if AI features are turned off on the portal.",
+        "description": "Returns the progress of the job that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nAny signed-in user can call it. The call shows only the job of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\r\nIf `roomId` still names a room next to an `error`, the job could not delete that room.\r\nThe record is kept for at least an hour after the job ends, or until you start the next job.\r\nThe body is empty if your account has no record.\r\nIt returns 403 if AI features are turned off on the portal.",
         "operationId": "getKnowledgeBaseCreatingStatus",
         "responses": {
           "200": {
@@ -50705,7 +50705,7 @@
               456
             ],
             "type": "integer",
-            "description": "The knowledge base the job is creating. It is -1 until the room exists and after a failed job, which deletes\r\nthe room; the room is complete only once `isCompleted` is true and `error` is null.",
+            "description": "The knowledge base the job is creating. It is -1 until the room exists and after a failed job that deleted\r\nthe room; next to an `error` any other value names a room the job could not delete. The room is complete only\r\nonce `isCompleted` is true and `error` is null.",
             "format": "int32"
           },
           "progress": {
@@ -50724,7 +50724,7 @@
               "null",
               "string"
             ],
-            "description": "Why the job stopped. Null while the job runs and after a successful one. When it is filled, the half-built\r\nknowledge base is already deleted, so nothing is left to clean up."
+            "description": "Why the job stopped. Null while the job runs and after a successful one. When it is filled, the job has\r\ntried to delete the half-built knowledge base: `roomId` is -1 when it did."
           },
           "isCompleted": {
             "examples": [

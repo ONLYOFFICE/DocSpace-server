@@ -45,7 +45,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.CheckDestFolder;
 [Collection("Nextcloud")]
 public class CheckDestFolderThirdPartyFileTests(
     AspireAppFixture fixture)
-    : ASC.Files.Tests.Tests._03_Rooms.ThirdParty.ThirdPartyTestBase(fixture)
+    : ASC.Files.Tests.Tests._03_Rooms.ThirdPartyTestBase(fixture)
 {
     [Fact]
     public async Task CheckDestFolder_ThirdPartyFileToMyDocuments_ReturnsAllAllowedWithTheFile()

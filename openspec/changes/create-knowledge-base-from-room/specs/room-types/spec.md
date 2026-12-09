@@ -130,38 +130,39 @@ room is.
 
 #### Scenario: Nothing carried over
 
-- **WHEN** the source is a Public room with five members, an external link, tags and a logo
+- **WHEN** the source is a Public room with three members, an external link, a tag and a logo
 - **THEN** the new room lists only the caller in its members and has no link, tag or logo, and the source keeps all of them
 
 #### Scenario: Counted as an AI room
 
 - **WHEN** the job ends
-- **THEN** the new room is listed under `searchArea=AiHub` with `type=11` and counts toward the `aiagent` limit of the plan
+- **THEN** the new room is listed in the AI rooms section as a room of type 11 and counts toward the `aiagent` limit of the plan
 
 ### Requirement: Files the job skips
 
 The job SHALL skip, without failing, a file that a Knowledge room does not accept (format, size), a file the caller
 may not copy or download, and a file whose copy fails, and SHALL report the numbers in `copiedCount` and
-`skippedCount`. It applies these checks when it copies, whatever the summary said earlier. When no file was copied,
-or the job fails as a whole, the job SHALL delete the room it created and report an `error`.
+`skippedCount`. It decides when it runs, whatever the summary said earlier. When no file was copied, or the job
+fails as a whole, it SHALL report an `error` and delete its room: `roomId` is -1 then, and keeps the id of a room
+it could not delete.
 
 #### Scenario: Some files skipped
 
 - **WHEN** the job runs for a room with three `.docx` files and two `.png` files
 - **THEN** the status ends with `copiedCount` 3, `skippedCount` 2 and no `error`, and the new room holds three files
 
-#### Scenario: A file removed meanwhile
+#### Scenario: No file could be copied
 
-- **WHEN** the only eligible file is deleted after the start was accepted and before the job copies it
-- **THEN** the status ends with an `error`, and no Knowledge room of that title is left
+- **WHEN** the copy of the only eligible file fails
+- **THEN** the status ends with an `error` and `roomId` -1, and no Knowledge room of that title is left
 
 ### Requirement: Status of the job
 
-`getKnowledgeBaseCreatingStatus` SHALL return the job the caller started: `roomId`, `progress` from 0 to 100,
-`error`, `isCompleted`, `copiedCount` and `skippedCount`. It SHALL show only the caller's own job, SHALL be
-read-only, and SHALL return an empty body when the caller has no job record. The record stays after the job ends,
-until the caller starts the next one. The portal SHALL keep one job record per account: a start while the caller's job
-runs returns that job.
+`getKnowledgeBaseCreatingStatus` SHALL return the caller's own job: `roomId`, `progress` from 0 to 100, `error`,
+`isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an empty body when the
+caller has no job record. The record stays for at least an hour after the job ends, or until the caller starts the
+next one. The portal SHALL keep one job record per account: a start while the caller's job is queued or running
+returns that job.
 
 #### Scenario: Polling to the end
 

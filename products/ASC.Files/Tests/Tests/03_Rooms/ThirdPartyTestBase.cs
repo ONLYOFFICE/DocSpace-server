@@ -31,7 +31,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Files.Tests.Tests._03_Rooms.ThirdParty;
+namespace ASC.Files.Tests.Tests._03_Rooms;
 
 /// <summary>
 /// Shared setup for the third-party (WebDAV/Nextcloud) suites.

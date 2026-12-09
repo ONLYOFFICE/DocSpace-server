@@ -359,6 +359,7 @@ public class FileSecurity(
 
     private ConcurrentDictionary<string, FileShareRecord<int>> _cachedRecordsInternal;
     private ConcurrentDictionary<string, FileShareRecord<string>> _cachedRecordsThirdParty;
+    private bool? _knowledgeBaseAvailable;
     private readonly ConcurrentDictionary<string, Guid> _cachedRoomOwner = new();
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
@@ -425,6 +426,15 @@ public class FileSecurity(
     public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
     {
         return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up. The
+    /// answer is the same for every room of the portal, so it is read once per request and not for each listed room.
+    /// </summary>
+    private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
+    {
+        return _knowledgeBaseAvailable ??= await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
@@ -1316,8 +1326,7 @@ public class FileSecurity(
             if (folder is not { IsRoom: true } ||
                 !KnowledgeBaseSource.IsSourceRoom(folder.FolderType, folder.RootFolderType, folder.ProviderEntry, folder.SettingsPrivate) ||
                 !isAuthenticated || isOutsider || isGuest || isUser ||
-                !await aiAccessibility.IsAccessEnabledAsync() ||
-                !await aiAccessibility.IsVectorizationEnabledAsync())
+                !await IsKnowledgeBaseAvailableAsync())
             {
                 return false;
             }

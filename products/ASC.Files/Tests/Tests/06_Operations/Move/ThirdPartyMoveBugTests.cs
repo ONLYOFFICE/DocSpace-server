@@ -47,7 +47,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Move;
 [Trait("Feature", "Files")]
 public class ThirdPartyMoveBugTests(
     AspireAppFixture fixture)
-    : ASC.Files.Tests.Tests._03_Rooms.ThirdParty.ThirdPartyTestBase(fixture)
+    : ASC.Files.Tests.Tests._03_Rooms.ThirdPartyTestBase(fixture)
 {
     /// <remarks>
     /// BUG 83271: moving a folder from a Collaboration room to a third-party room used to fail
