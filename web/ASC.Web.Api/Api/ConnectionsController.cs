@@ -60,11 +60,12 @@ public class ConnectionsController(
 {
     /// <remarks>
     /// Returns the active connections of the calling user on this portal. Each item is an active sign-in from the last
-    /// year, except one case without a cookie. Any signed-in user can call it, including a guest. The list never shows
+    /// year. The one exception, for a request without a cookie, is described below.
+    /// Any signed-in user can call it, including a guest. The list never shows
     /// other users' connections, even to a DocSpace admin. The call is read-only. Items come newest first. If the
     /// request has a portal cookie, its connection comes first. That item shows the browser, platform, IP address, and
     /// location of this request. The `loginEvent` field holds the ID of that connection. Without the cookie, for
-    /// example with a token in the `Authorization` header, `loginEvent` is 0. Then, if the user has no active
+    /// example with a token in the `Authorization` header, `loginEvent` is 0. Without the cookie and with no active
     /// connections, the list has one item for this request. To end one connection, pass its `id` to `PUT
     /// api/2.0/security/activeconnections/logout/{loginEventId}`.
     /// </remarks>
@@ -156,7 +157,6 @@ public class ConnectionsController(
 
     /// <remarks>
     /// Ends all active connections of the calling user and returns a link to set a new password.
-    /// Use it after a suspicious sign-in.
     /// Any signed-in user can call it for their own account, including a guest.
     /// To end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.
     /// Every token and cookie issued to the user before the call stops working.
@@ -165,7 +165,7 @@ public class ConnectionsController(
     /// The call does not change the password or email the link.
     /// The link opens the page that sets the new password through `PUT api/2.0/people/{userId}/password`.
     /// You can repeat the call, but each call makes the earlier link invalid.
-    /// Repeat it with the new cookie, not with the first token.
+    /// The first token stops working after the call, so repeat it with the new cookie.
     /// If the call fails, it still returns 200 with an empty result, so call it again.
     /// </remarks>
     /// <summary>
@@ -253,7 +253,7 @@ public class ConnectionsController(
     /// This cannot be undone, but you can repeat the call.
     /// It returns the display name of the calling user.
     /// If the call fails, it still returns 200 with an empty result.
-    /// Then you cannot tell which connections it ended.
+    /// Then the response does not show which connections it ended.
     /// </remarks>
     /// <summary>
     /// Log out other connections
@@ -298,7 +298,6 @@ public class ConnectionsController(
     /// Other callers get 403.
     /// The call returns `true` when it ended the connection.
     /// It returns `false` if this portal has no such active connection or the call failed.
-    /// So a repeated call returns `false`.
     /// To end all other connections in one call, use `PUT api/2.0/security/activeconnections/logoutallexceptthis`.
     /// </remarks>
     /// <summary>

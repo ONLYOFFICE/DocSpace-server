@@ -36,12 +36,12 @@ using Constants = ASC.Core.Users.Constants;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Portal sign-in: exchanging an email and password, a confirmation link or a third-party account for the
-/// authentication token that every other operation of this API expects in the `Authorization` header, passing the
-/// second factor the portal may require of a user (an SMS code or an authenticator app), and ending the session
-/// again. Every operation here is open to unauthenticated callers and keeps working while the portal's payment has
-/// lapsed, except `POST api/2.0/authentication/setphone`, which is reached with the confirmation link the portal
-/// issues for phone activation.
+/// The operations here sign a user in to the portal. They exchange an email and password, a confirmation link or a
+/// third-party account for the authentication token that every other operation of this API expects in the
+/// `Authorization` header. They also pass the second factor the portal may require (an SMS code or an authenticator
+/// app) and end the session. Every operation here is open to unauthenticated callers and keeps working while the
+/// portal's payment has lapsed, except `POST api/2.0/authentication/setphone`, which is reached with the confirmation
+/// link the portal issues for phone activation.
 /// </remarks>
 /// <name>authentication</name>
 [Scope]
@@ -112,10 +112,10 @@ public class AuthenticationController(
     /// `token`, and `sms` or `tfa` shows the checked factor. To get a new SMS code, use `POST
     /// api/2.0/authentication/sendsms`. The call returns 401 for a wrong, empty, or expired code. It also returns 401
     /// if the user has no second factor. After too many wrong SMS codes, even a right one returns 401, by default for
-    /// up to 10 minutes. More app code attempts than the portal's login attempt limit return 401 until one minute
-    /// passes without attempts. A wrong password or an unknown user also returns 401. The call returns 403 for a
-    /// disabled user or too many failed password attempts. A rejected key in `confirmData` returns 404. If
-    /// `confirmData.email` is not an email address, the call returns 400.
+    /// up to 10 minutes. When the number of app code attempts exceeds the portal's login attempt limit, the call
+    /// returns 401 until one minute passes without attempts. A wrong password or an unknown user also returns 401.
+    /// The call returns 403 for a disabled user or too many failed password attempts. A rejected key in `confirmData`
+    /// returns 404. If `confirmData.email` is not an email address, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Authenticate a user by code
@@ -244,10 +244,11 @@ public class AuthenticationController(
     /// `tfa` and no `token`. Before the app is connected, the answer also has its setup key in `tfaKey`. To finish such
     /// a sign-in, send the code to `POST api/2.0/authentication/{code}`. The call returns 401 for a wrong password, an
     /// unknown user, or a rejected third-party account. It also returns 401 if the portal does not allow third-party
-    /// sign-in. A rejected `confirmData` key or its unknown user returns 404. The call returns 403 for a disabled user,
-    /// a wrong CAPTCHA, or too many failed attempts. Failed attempts count per user name and IP address. During a
-    /// block, a solved CAPTCHA in `recaptchaResponse` lets the call through. The portal's login settings set the
-    /// attempt limit and the block time. If `confirmData.email` is not an email address, the call returns 400.
+    /// sign-in. A rejected `confirmData` key, or a `confirmData.email` that matches no user, returns 404. The call
+    /// returns 403 for a disabled user, a wrong CAPTCHA, or too many failed attempts. Failed attempts count per user
+    /// name and IP address. During a block, a solved CAPTCHA in `recaptchaResponse` lets the call through. The
+    /// portal's login settings set the attempt limit and the block time. If `confirmData.email` is not an email
+    /// address, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Authenticate a user
@@ -479,10 +480,10 @@ public class AuthenticationController(
     /// caller, the call is read-only. It does not accept an invitation or sign anyone in. A signed-in caller with a
     /// room's shared invitation link joins that room with the link's role. The call also counts one use of that link.
     /// A repeated call changes nothing. For a signed-in caller, a valid invitation link returns `UserExisted` instead
-    /// of `Ok`. Follow only an `Ok` result with the action of the link. For an invitation, use `POST api/2.0/people`
-    /// with `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with `confirmData`. If the
-    /// portal's IP restrictions block the caller, an invitation link returns 403. The call returns 400 if `email` is
-    /// not a valid email address.
+    /// of `Ok`. Perform the action of the link only when the result is `Ok`. For an invitation, use
+    /// `POST api/2.0/people` with `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with
+    /// `confirmData`. If the portal's IP restrictions block the caller, an invitation link returns 403. The call
+    /// returns 400 if `email` is not a valid email address.
     /// </remarks>
     /// <summary>
     /// Check a confirmation link

@@ -36,10 +36,9 @@ using ASC.Core.Common.Data;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Portal applications: the feature modules declared in the installation configuration, such as `ai-rooms` or
-/// `docs-cloud`, together with the enabled flag and the JSON settings document that every portal stores for them.
-/// Reading an application is open to any authenticated portal member, while changing one requires an administrator
-/// allowed to edit the portal settings.
+/// Portal applications are the feature modules declared in the installation configuration, such as `ai-rooms` or
+/// `docs-cloud`. Every portal stores an enabled flag and a JSON settings document for each of them.
+/// Any signed-in user can read an application. Changing one requires the EditPortalSettings permission.
 /// </remarks>
 [Scope]
 [ApiEndpoint("apps")]
@@ -176,7 +175,7 @@ public class AppsController(
     /// </summary>
     /// <path>api/2.0/apps/{id}/settings</path>
     [Tags("Apps")]
-    [SwaggerResponse(200, "The application in its new state, with the stored settings document", typeof(AppDto))]
+    [SwaggerResponse(200, "The application in its new state, with the saved settings document", typeof(AppDto))]
     [SwaggerResponse(400, "The request body is not a valid JSON document, so no settings are stored")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [SwaggerResponse(404, "No application with this identifier is configured on this installation")]

@@ -227,8 +227,9 @@ public class DocsCloudController(
 
     /// <remarks>
     /// Returns the Docs Connect tenant of the current portal. It describes the Docs Connect server assigned to the
-    /// portal. It also gives the subscription end date and the payment. A tenant exists only after a Docs Connect
-    /// trial from `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings
+    /// portal. It also gives the subscription end date and the payment details: status,
+    /// interval, quantity, and currency. A tenant exists only after a Docs Connect trial from
+    /// `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only. The
     /// portal caches the tenant for an hour, and the absence of a tenant for a minute. So after a subscription change,
     /// pass `refresh=true` to read the current state from Docs Connect. The `address` field is the full address of
@@ -242,7 +243,7 @@ public class DocsCloudController(
     /// Get the Docs Connect tenant
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant</path>
-    /// <param name="refresh">Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.</param>
+    /// <param name="refresh">Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one. With the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.</param>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The Docs Connect tenant of the portal, or an empty result if no Docs Connect tenant is assigned to it", typeof(DocsCloudTenantDto))]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
@@ -405,7 +406,7 @@ public class DocsCloudController(
     /// `isCompleted` is true. Then take the file from `resultFileId` or `resultFileUrl`. To cancel a running job, use
     /// `DELETE api/2.0/settings/docscloud/tenant/quota/report`. Each caller has one report job at a time. While it
     /// runs, a repeated call returns that job and starts no second one. After the job ends, a repeated call builds a
-    /// new report and saves another file. A new job comes back with `percentage` 0, not the report. The report shows
+    /// new report and saves another file. A new job comes back with `percentage` 0 and no file yet. The report shows
     /// the quota at the moment of the build, and its file name has the build date. To read the same data as JSON, use
     /// `GET api/2.0/settings/docscloud/tenant/quota`.
     /// </remarks>
@@ -490,7 +491,7 @@ public class DocsCloudController(
     /// the caller stays there. To delete it, use `DELETE api/2.0/files/file/{fileId}`.
     /// </remarks>
     /// <summary>
-    /// Terminate the Docs Connect quota report
+    /// Cancel the Docs Connect quota report
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant/quota/report</path>
     [Tags("Settings / DocsCloud")]
@@ -523,7 +524,7 @@ public class DocsCloudController(
     /// Get the Docs Connect tenant usage
     /// </summary>
     /// <path>api/2.0/settings/docscloud/tenant/usage</path>
-    /// <param name="refresh">Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to a minute old.</param>
+    /// <param name="refresh">Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one. With the default `false`, the answer may be up to a minute old.</param>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The number of active Docs Connect users of the portal and the date the count starts from", typeof(DocsCloudUsageDto))]
     [SwaggerResponse(400, "The portal has no activated Docs Connect tenant, so there is no usage information to return")]

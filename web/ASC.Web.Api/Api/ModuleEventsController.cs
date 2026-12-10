@@ -34,8 +34,8 @@
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// The entry point through which integration modules - the server side of a mail, chat or task application embedded
-/// in DocSpace - push real-time events to the portal's browsers over the socket connection they already have.
+/// Lets integration modules - the server side of a mail, chat or task application embedded in DocSpace - push
+/// real-time events to the portal's browsers over the socket connection they already have.
 /// A module authenticates with its own key, not with a user's credentials, and reaches only the portals its key is
 /// configured for.
 /// </remarks>
@@ -78,10 +78,10 @@ public partial class ModuleEventsController(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Portal / Module events")]
     [SwaggerResponse(200, "The event was handed to the socket service for delivery")]
-    [SwaggerResponse(400, "The body is missing, the event or room name is invalid, or there is not exactly one addressee")]
+    [SwaggerResponse(400, "The body is missing, the event or room name is invalid, or there isn't exactly one addressee")]
     [SwaggerResponse(401, "The X-Module-Key header is missing or matches no configured module")]
     [SwaggerResponse(402, "The portal's payment has lapsed")]
-    [SwaggerResponse(403, "The module key is not allowed for this portal")]
+    [SwaggerResponse(403, "The module key isn't allowed for this portal")]
     [SwaggerResponse(404, "No active user of this portal has the given e-mail")]
     [SwaggerResponse(413, "The body is larger than 64 KB")]
     [HttpPost]

@@ -42,14 +42,14 @@ using Microsoft.AspNetCore.Cors;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Portal security: the audit trail and the login history the portal records, the reports built out of them and the
-/// lifetimes that bound the reports and the recent events, the Content Security Policy the portal serves to browsers,
-/// and the JWT that identifies the caller to the identity service. Every audit operation needs the portal-settings right of a DocSpace
-/// administrator, and in a cloud installation the matching section has to be enabled for the portal as well: the two
-/// operations ending in `last` need nothing more, while filtering, reports and lifetime changes also need the audit
-/// option of the portal's pricing plan, and the filtering operations quietly fall back to the twenty most recent
-/// events when that option is missing. Reports are built in the background, one per caller and kind, and land in the
-/// caller's My documents section. The connections a user currently has open live under
+/// Portal security: the audit trail and login history the portal records, the reports built from them, the lifetimes
+/// that limit the reports and the recent events, the Content Security Policy the portal serves to browsers,
+/// and the JWT that identifies the caller to the identity service. Every audit operation needs the portal-settings
+/// right of a DocSpace administrator. In a cloud installation the matching section also has to be enabled for the
+/// portal. The two operations that return the most recent events need nothing more. Filtering, reports and lifetime
+/// changes also need the audit option of the portal's pricing plan. Without that option, the filtering operations
+/// fall back to the twenty most recent events. Reports are built in the background, one per caller and kind, and land
+/// in the caller's My documents section. The connections a user currently has open live under
 /// `api/2.0/security/activeconnections`, and every other portal setting under `api/2.0/settings`.
 /// </remarks>
 /// <name>security</name>
@@ -184,8 +184,8 @@ public class SecurityController(
     /// off. The call is read-only. To get the filter values, use `GET api/2.0/security/audit/types` and
     /// `GET api/2.0/security/audit/mappers`. If `action` is set, the call matches only that action and ignores
     /// `moduleType` and `actionType`. With `action`, the call matches `target` exactly. With `entryType`, it keeps
-    /// the events whose `target` contains the value. It ignores `entryType` without `target`, and `target` without
-    /// `action` or `entryType`. The call applies the filters first and the page
+    /// the events whose `target` contains the value. It ignores `entryType` when `target` is missing, and ignores
+    /// `target` when neither `action` nor `entryType` is set. The call applies the filters first and the page
     /// window after them. So a full page means more matching events may exist, and there is no total count. The audit
     /// trail lifetime does not limit this call. Without `from`, it returns events back to the oldest one the portal
     /// stores. The call returns 400 for a parameter of the wrong type, a `count` out of range, or an invalid date.
@@ -692,12 +692,14 @@ public class SecurityController(
     /// policy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly
     /// as you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the
     /// `asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.
-    /// A personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would
+    /// A personal plugin that clashes with a portal or installation-wide plugin adds no domains. A header that would
     /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
-    /// 304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over
-    /// the size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call
-    /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to
-    /// `POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.
+    /// 304. Newly loaded pages may get a member's earlier header for up to a day. The call returns 403 if the
+    /// portal's own policy header is over the size limit when the call caches it again. The `domains` field and
+    /// `privateLinkHeader` stay the portal's. The list call
+    /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie.
+    /// `POST api/2.0/settings/webplugins` with `personal`, and `PUT` or `DELETE api/2.0/settings/webplugins/{name}`
+    /// with `personal`, also set or clear the cookie.
     /// To change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings
     /// permission.
     /// </remarks>
@@ -799,9 +801,9 @@ public class SecurityController(
     /// another user. The installation signs it with its own key, and it expires after five minutes. The token
     /// carries the user ID, name, and email, and the portal ID and address. It also says if the caller is a DocSpace
     /// admin or a guest. Last, it says if the developer tools setting opens OAuth2 apps to all users. Send the token
-    /// to the identity service in the `x-signature` header. This API does not accept it instead of the token of
-    /// `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string. Request a new
-    /// token before each exchange instead of storing it.
+    /// to the identity service in the `x-signature` header. The DocSpace API does not accept this token in place of
+    /// the one from `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string.
+    /// Request a new token before each exchange instead of storing it.
     /// </remarks>
     /// <summary>
     /// Generate JWT token

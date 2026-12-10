@@ -38,13 +38,13 @@ using Constants = ASC.Core.Users.Constants;
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// Portal-wide information and lifecycle: what this portal is - its name, alias, owner, status, time zone and
-/// creation date - how much space it has used, which tariff and quota it runs on and what the next payments for them
-/// will be, the invitation links that let new members join it, and the operations that deactivate, restore or remove
-/// the portal itself. Most reading operations here need the portal-settings right, held by a DocSpace administrator:
+/// The operations here cover portal-wide information and lifecycle: the portal's name, alias, owner, status, time
+/// zone and creation date; the space it has used; the tariff and quota it runs on and the next payments for them; the
+/// invitation links that let new members join; and deactivating, restoring or removing the portal.
+/// Most reading operations here need the portal-settings right, held by a DocSpace administrator:
 /// `GET api/2.0/portal` answers a caller without it with the portal ID alone, the used-space, user-count and quota
-/// operations refuse such a caller, and `GET api/2.0/portal/tariff` answers everyone but fills the fewer fields the
-/// fewer rights the caller has. Invitation links live under `api/2.0/portal/users/invitationlink`, one link per
+/// operations refuse such a caller, and `GET api/2.0/portal/tariff` answers every caller and fills fewer fields
+/// for a caller with fewer rights. Invitation links live under `api/2.0/portal/users/invitationlink`, one link per
 /// invited role, and work only while inviting members is allowed by the portal setting that
 /// `GET api/2.0/settings/invitationsettings` reports. Deactivating and removing the portal is a two-step flow: an
 /// operation here mails a confirmation link to the portal owner, and that link, not an authentication token,
@@ -550,8 +550,9 @@ public class PortalController(
     /// other fields. The portal owner and DocSpace admins have this permission. The call is read-only and also works
     /// while the portal is unpaid. With `refresh` set to `true`, the call reads the tariff from billing, not from the
     /// cache. If the tariff is in the grace period, the call also reads the billing customer again. Without
-    /// `refresh`, `restricted` follows the billing customer as the portal last read it. The portal reads the customer
-    /// again after its 10-minute cache, when a call needs it. Until then, a change of the payment method does not
+    /// `refresh`, `restricted` follows the customer record that the portal last read from billing. When a call
+    /// needs that record after its 10-minute cache, the portal reads it again.
+    /// Until then, a change of the payment method does not
     /// show. To see what the next period costs, use `GET api/2.0/portal/tariff/upcoming`.
     /// </remarks>
     /// <summary>
@@ -728,8 +729,8 @@ public class PortalController(
     /// Any signed-in user can call it, including a guest. The call is read-only. It does not check the path or the
     /// access of the caller to it. An empty `virtualPath` returns the portal root. The call adds a path that starts
     /// with `/` to the root and resolves `~/` against the virtual root. It returns a value that starts with
-    /// `http://`, `https://`, or `mailto:` unchanged. The answer is a JSON string. It has the current domain, so
-    /// after a rename the call returns the new domain.
+    /// `http://`, `https://`, or `mailto:` unchanged. The answer is a JSON string. The URL uses the
+    /// current domain, so after a rename the call returns the new domain.
     /// </remarks>
     /// <summary>
     /// Get a path to the portal
@@ -969,7 +970,7 @@ public class PortalController(
     /// </summary>
     /// <path>api/2.0/portal/suspend</path>
     [Tags("Portal / Settings")]
-    [SwaggerResponse(200, "The request is accepted: the deactivation letter is queued and the request recorded in the audit trail, unless the same letter already went out within the repeat period; the portal itself is still active and the response carries no content")]
+    [SwaggerResponse(200, "The deactivation letter is queued and the request is recorded in the audit trail. If the same letter already went out within the repeat period, neither happens. The portal stays active, and the response carries no content.")]
     [SwaggerResponse(403, "The caller is not the portal owner or has no portal-settings right")]
     [AllowNotPayment]
     [HttpPost("suspend")]
@@ -1070,10 +1071,12 @@ public class PortalController(
     }
 
     /// <remarks>
-    /// Unblocks the portal after the retention policy blocked it for a long time without use. Its users can then sign
-    /// in again. Sign the request with the confirmation token from the unblocking link in the retention email to the
-    /// owner. An ordinary sign-in token gets 403. The call changes data and makes the portal active. It also restarts
-    /// the retention count. A repeated call returns 401. It also returns 401 for an invalid link, an earlier block's
+    /// Unblocks the portal after the retention policy blocked it because it had gone unused for a long time. Its
+    /// users can then sign in again.
+    /// Sign the request with the confirmation token from the unblocking link in the retention email to the
+    /// owner. An ordinary sign-in token gets 403. The call changes data and makes the portal active. The retention
+    /// policy then counts the time without use from this call.
+    /// A repeated call returns 401. It also returns 401 for an invalid link, an earlier block's
     /// link, or a portal that is not blocked. The call returns no data. To check the status, read `tenantStatus` from
     /// `GET api/2.0/settings`, which a blocked portal still answers. A lapsed paid tariff stays unpaid, so renew it
     /// next. The emails of a free portal have no such link, and support unblocks it. The call does not bring back a
@@ -1258,9 +1261,10 @@ public class PortalController(
 
     /// <remarks>
     /// Mails the portal owner the confirmation link that removes this portal; nothing about the portal changes until
-    /// that link is used. The call needs no authentication token: it works only on a server installation, for the
-    /// portal owner's ID, with a key issued for that ID and the removal, valid for an hour - anything else answers
-    /// 403. The letter goes to the owner's address as it is, without waiting for the address to be activated. A repeat
+    /// that link is used. The call needs no authentication token. It works only on a
+    /// server installation, and only for the portal owner's ID with a key issued for that ID and the removal. The key
+    /// is valid for an hour. Anything else answers 403.
+    /// The letter goes to the owner's address even if that address is not activated yet. A repeat
     /// shortly after the letter went out sends nothing, and the link of that letter stays valid.
     /// </remarks>
     /// <summary>Send removal instructions to the user</summary>
