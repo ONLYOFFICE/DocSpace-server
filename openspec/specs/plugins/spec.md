@@ -245,11 +245,11 @@ The call SHALL answer 200 with no body and record the change in the audit trail.
 
 ### Requirement: Stored state of a plugin
 
-A portal SHALL keep one state row per plugin name while the plugin is on or has settings, and for an
-installation-wide plugin also once switched off; a portal or personal plugin switched off with no
-settings SHALL lose its row. Deleting a plugin SHALL remove the deleting portal's row. With no row, an
-installation-wide plugin SHALL read as its manifest declares, a portal or personal plugin as off with no
-settings. Settings that cannot be decrypted SHALL read as off with empty settings.
+A state row SHALL be kept per plugin name, by the portal or for a personal plugin by its member, while
+the plugin is on or has settings, and for an installation-wide one also while off; any other plugin
+switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's row, or the
+member's for a personal plugin. With no row, an installation-wide plugin SHALL read as its manifest
+declares, any other as off without settings; undecryptable settings SHALL read off and empty.
 
 #### Scenario: Installation-wide plugin never touched
 
