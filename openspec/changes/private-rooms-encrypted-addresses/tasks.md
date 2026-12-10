@@ -7,7 +7,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 - [x] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`
   (the section root only, see design.md). Verify with the build of `ASC.Files.Core`; no test reads the address of the section root
-- [ ] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
+- [x] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
   `PrivateLinkAddressTests.cs::FileLink_IsTheVisitorsPage_WithoutAFragment_InTheAnswer_TheListing_AndTheShortAddress`,
   `::FolderLink_IsTheVisitorsPage_WithTheFolder`, `::RoomLink_IsTheVisitorsPage` and
   `::UnknownShortAddress_RedirectsToTheRoot_WithAnEmptyFragment` to the new path, and the class comment
