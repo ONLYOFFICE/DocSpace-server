@@ -34,12 +34,14 @@
 namespace ASC.People.Tests.ApiFactories;
 
 /// <summary>
-/// The People suite's Aspire host: People itself, plus Files for the room an existing guest is
-/// invited into.
+/// The People suite's Aspire host: People itself, Files for the room an existing guest is invited into, and the two
+/// identity containers: deleting a member deletes their OAuth clients there, and a run that started before identity
+/// answered got 502 "The OAuth service failed" on every deletion.
 /// </summary>
 public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
-    protected override IEnumerable<string> Resources => [ResourceNames.People, ResourceNames.Files];
+    protected override IEnumerable<string> Resources =>
+        [ResourceNames.People, ResourceNames.Files, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
 
     protected override PortalClients CreateClients(PortalContext context)
     {
