@@ -430,15 +430,37 @@ public class FileBuilderOperationsManager(
 {
     public async Task<string> Publish(string script, int? folderId, Dictionary<string, FileBuilderOutputData> outputs, JsonElement? argument, string baseUri)
     {
+        var (fileIds, folderIds) = DocumentBuilderScriptRunner.GetEntries(script, folderId, outputs);
+
+        return await PublishAsync((tenantId, userId, headers, sessionSnapshot) =>
+            new FileBuilderOperationData<int>(folderIds, fileIds, script, folderId, outputs, argument?.GetRawText(), baseUri, tenantId, userId, headers, sessionSnapshot));
+    }
+
+    /// <summary>
+    /// Queues the fill of a form with field values, and its submission when asked, on the same queue as the scripts: a
+    /// caller runs one at a time.
+    /// </summary>
+    public async Task<string> PublishFormFilling(int fileId, Dictionary<string, string> fields, bool submit, string baseUri)
+    {
+        var argument = DocumentBuilderFormFiller.SerializeFields(fields);
+
+        return await PublishAsync((tenantId, userId, headers, sessionSnapshot) =>
+            new FileBuilderOperationData<int>([], [fileId], null, null, null, argument, baseUri, tenantId, userId, headers, sessionSnapshot)
+            {
+                FormId = fileId,
+                Submit = submit
+            });
+    }
+
+    private async Task<string> PublishAsync(Func<int, Guid, IDictionary<string, string>, ExternalSessionSnapshot, FileBuilderOperationData<int>> createData)
+    {
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = _authContext.CurrentAccount.ID;
         var sessionSnapshot = await _externalShare.TakeSessionSnapshotAsync();
 
-        await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(userId, FileOperationType.Build, "A document builder script of yours is already queued or running; wait until it finishes");
+        await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(userId, FileOperationType.Build, "A document builder script or form fill of yours is already queued or running; wait until it finishes");
 
-        var (fileIds, folderIds) = DocumentBuilderScriptRunner.GetEntries(script, folderId, outputs);
-
-        var data = new FileBuilderOperationData<int>(folderIds, fileIds, script, folderId, outputs, argument?.GetRawText(), baseUri, tenantId, userId, GetHttpHeaders(), sessionSnapshot);
+        var data = createData(tenantId, userId, GetHttpHeaders(), sessionSnapshot);
         var thirdPartyData = new FileBuilderOperationData<string>([], [], null, null, null, null, null, tenantId, userId, GetHttpHeaders(), sessionSnapshot);
 
         var permissionsCheck = _serviceProvider.GetService<BuilderPermissionsCheck<int>>();
@@ -451,7 +473,7 @@ public class FileBuilderOperationsManager(
         op.Init(true);
         var taskId = await _fileOperationsManagerHolder.Publish(op);
 
-        await _eventBus.PublishAsync(new FileBuilderIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await _eventBus.PublishAsync(new FileBuilderIntegrationEvent(userId, tenantId)
         {
             TaskId = taskId,
             Data = data,

@@ -176,6 +176,8 @@
     <EmbeddedResource Include="Services\DocumentBuilderService\ScriptTemplates\RoomIndexExport.docbuilder" />
     <EmbeddedResource Include="Services\DocumentBuilderService\ScriptTemplates\AuditReport.docbuilder" />
     <EmbeddedResource Include="Services\DocumentBuilderService\ScriptTemplates\ExtractFormFieldsData.docbuilder" />
+    <EmbeddedResource Include="Services\DocumentBuilderService\ScriptTemplates\FillFormFields.docbuilder" />
+    <EmbeddedResource Include="Services\DocumentBuilderService\ScriptTemplates\ListFormFields.docbuilder" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Update="Resources\FilesCommonResource.de.resx">
