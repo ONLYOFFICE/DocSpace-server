@@ -61,7 +61,7 @@ public class GroupsController(
     /// <path>api/2.0/files/group</path>
     [Tags("Rooms / Groups")]
     [SwaggerResponse(200, "The created room group with the rooms that were linked to it", typeof(RoomGroupDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `name`, `icon` or `rooms`, the name is blank or longer than 128 characters, the icon is not a built-in cover, `searchArea` names a section other than `Active`, `Forms` and `PrivateRooms`, a room identifier is neither a positive number nor a non-numeric string, a third-party room identifier refers to a storage account that is not connected, or none of the listed rooms can be added and the existing ones all belong to the other section than `searchArea`")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `name`, `icon` or `rooms`, the name is blank or longer than 128 characters, the icon is not a built-in cover, `searchArea` names a section other than `Active`, `Forms` and `PrivateRooms`, a room identifier is neither a positive number nor a non-numeric string, a third-party room identifier refers to a storage account that is not connected, or none of the listed rooms can be added and the existing ones all belong to a section other than `searchArea`")]
     [SwaggerResponse(403, "The `rooms` list is empty, the listed rooms exist but none of them is a room the caller can read, or only some of them could be added - the group is then created with those")]
     [SwaggerResponse(404, "None of the listed rooms exists, or a string room identifier does not name a third-party storage")]
     [HttpPost("")]
@@ -103,15 +103,15 @@ public class GroupsController(
     /// Returns one room group of the caller with its rooms. Any signed-in user can call it, including a guest. A
     /// missing group or a group of another account returns 404, even for a DocSpace admin. The call is read-only. With `includeMembers` set to false, `rooms` is null, but `totalRooms` is still filled. The
     /// `rooms` list skips archived rooms, rooms of the other section, and rooms the caller can no longer read. The
-    /// `totalRooms` count uses the same rule. A skipped room returns after it leaves the archive or the caller gets
-    /// access again. Rooms stored in the portal come before rooms of third-party storages.
+    /// `totalRooms` count uses the same rule. A skipped room appears in the list again after it leaves the archive or
+    /// the caller regains access. Rooms stored in the portal come before rooms of third-party storages.
     /// </remarks>
     /// <summary>
     /// Get room group info
     /// </summary>
     /// <path>api/2.0/files/group/{id}</path>
     [Tags("Rooms / Groups")]
-    [SwaggerResponse(200, "The room group with the rooms it gathers", typeof(RoomGroupDto))]
+    [SwaggerResponse(200, "The room group with its rooms", typeof(RoomGroupDto))]
     [SwaggerResponse(404, "The group does not exist or belongs to another account")]
     [HttpGet("{id:int}")]
     public async Task<RoomGroupDto> GetRoomGroupInfo(RoomGroupIdRequestDto inDto)
@@ -140,7 +140,7 @@ public class GroupsController(
     /// <path>api/2.0/files/group/{id}</path>
     [Tags("Rooms / Groups")]
     [SwaggerResponse(200, "The room group as stored after the change", typeof(RoomGroupDto))]
-    [SwaggerResponse(400, "The request body cannot be read or names its members with every one of them null, the new name is blank or longer than 128 characters, a room identifier is neither a positive number nor a non-numeric string, a third-party room identifier refers to a storage account that is not connected, or none of the rooms of `roomsToAdd` can be added and the existing ones all belong to the other section than the group")]
+    [SwaggerResponse(400, "The request body cannot be read or names its members with every one of them null, the new name is blank or longer than 128 characters, a room identifier is neither a positive number nor a non-numeric string, a third-party room identifier refers to a storage account that is not connected, or none of the rooms of `roomsToAdd` can be added and the existing ones all belong to a section other than the group's")]
     [SwaggerResponse(403, "The rooms of `roomsToAdd`, or the rooms of `roomsToRemove` that are not in the group, exist but none of them is a room the caller can read, or only some of the rooms could be applied - the earlier steps stay applied")]
     [SwaggerResponse(404, "The group does not exist or belongs to another account, none of the rooms of `roomsToAdd` or of the rooms of `roomsToRemove` that are not in the group exists, or a string room identifier does not name a third-party storage")]
     [HttpPut("{id:int}")]
@@ -216,8 +216,8 @@ public class GroupsController(
     /// call is read-only. The list has no paging or total, and its order is not fixed. An empty array means the caller
     /// has no groups in this section. With `includeMembers` set to false, `rooms` is null in every entry, but
     /// `totalRooms` is still filled. Each `rooms` list skips archived rooms, rooms of the other section, and rooms the
-    /// caller can no longer read. The `totalRooms` count uses the same rule. A skipped room returns after it leaves the
-    /// archive or the caller gets access again. If `searchArea` is not `Active`, `Forms`, or `PrivateRooms`, the call
+    /// caller can no longer read. The `totalRooms` count uses the same rule. A skipped room appears in the list again after it
+    /// leaves the archive or the caller regains access. If `searchArea` is not `Active`, `Forms`, or `PrivateRooms`, the call
     /// returns 400. To get one group, use `GET api/2.0/files/group/{id}`.
     /// </remarks>
     /// <summary>

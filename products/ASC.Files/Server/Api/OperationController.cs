@@ -121,7 +121,7 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for every copied file, and for files inside copied folders only within one storage")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The copy operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it, cannot copy one of the listed items, the destination is a listed folder or lies inside one, a folder is listed for an AI project, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it; the caller cannot copy one of the listed items; the destination is a listed folder or lies inside one; a folder is listed for an AI project; a listed folder would exceed the room or user quota; a file that is not a PDF form goes to a form-filling room; a file is too large for a knowledge folder; or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, one a knowledge folder cannot index, or, for an AI project, is neither a picture nor a document with readable text")]
     [HttpPut("copy")]
@@ -241,7 +241,7 @@ public class OperationController(
 
     /// <remarks>
     /// Returns the background file operations of the caller that still run or have an unread result. The list starts
-    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and builder runs. Anyone
+    /// with duplications, then moves and copies, deletions, downloads, mark-as-read jobs, and document builder jobs. Anyone
     /// can call it without signing in. Each caller sees only their own operations. An anonymous caller sees the
     /// operations of their external link session. This is the call to poll. Repeat it until `finished` is true. A
     /// finished operation appears in one answer only, here or in the answer of the call that started it. So an empty
@@ -273,8 +273,8 @@ public class OperationController(
     /// Returns the background file operations of the caller of one kind, named by `operationType`. Anyone can call it
     /// without signing in. Each caller sees only their own operations. As in `GET api/2.0/files/fileops`, a finished
     /// operation appears in one answer and then leaves the list. A kind without a queue of its own, such as an import
-    /// or a conversion, returns an empty list. To read moves, use `GET api/2.0/files/fileops` and pick the move
-    /// records. The path `api/2.0/files/fileops/move` belongs to another operation. If `operationType` is not a known
+    /// or a conversion, returns an empty list. To read moves, use `GET api/2.0/files/fileops` and pick the records
+    /// whose `Operation` is `Move`. The path `api/2.0/files/fileops/move` belongs to another operation. If `operationType` is not a known
     /// kind, the call returns 400.
     /// </remarks>
     /// <summary>Get file operations by type</summary>
@@ -342,8 +342,8 @@ public class OperationController(
     /// to remove the items from their source. Other callers get 403. In a room, room managers and content creators
     /// have the right to create content. In a room, a content creator can move only the items they created. The call
     /// queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true. What a repeated call does depends on
-    /// `conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds to each listed file a new
-    /// version of itself. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the
+    /// `conflictResolveType`. With `Skip`, it changes nothing. With `Overwrite`, it adds a new version to each
+    /// listed file. With `Duplicate`, it gives each listed folder a new name and a new id. The call returns the
     /// move operations of the caller, including the new one. An empty selection queues nothing and returns the
     /// existing operations. A room can move only between the Rooms section and the archive. Moving into an AI project
     /// returns 403. To archive a room, use
@@ -371,7 +371,7 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FileRestored, When = "instead for a file moved out of the trash")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The move operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, is a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, or one a knowledge folder cannot index")]
     [HttpPut("move")]
@@ -391,7 +391,7 @@ public class OperationController(
     /// name of the original with a number added. The call copies a folder with its content. Requires the right to
     /// create content in the folder that holds each item. Other callers get 403. In a room, a member with the Editing
     /// or Read role also gets 403. The call queues work. Repeat `GET api/2.0/files/fileops` until `finished` is true.
-    /// Do not repeat the call. Each call adds one more copy of every item. The call returns the duplicate operations
+    /// Do not repeat this call. Each call adds one more copy of every item. The call returns the duplicate operations
     /// of the caller, including the new one. An empty selection queues nothing and returns the existing operations.
     /// To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item
     /// in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call
@@ -500,7 +500,7 @@ public class OperationController(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The listed items that already have a same-named entry in the destination folder", typeof(IAsyncEnumerable<FileEntryBaseDto>))]
     [SwaggerResponse(400, "`destFolderId` is not given")]
-    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is offered to the Rooms, Forms or AI agents section root, or a room is offered anywhere but the Rooms root or the archive")]
+    [SwaggerResponse(403, "The caller cannot create items in the destination folder, the destination is a listed folder or lies inside one, a file or a folder that is not a room is sent to the Rooms, Forms or AI agents section root, or a room is sent anywhere but the Rooms root or the archive")]
     [SwaggerResponse(404, "The destination folder does not exist")]
     [HttpGet("move")]
     public async IAsyncEnumerable<FileEntryBaseDto> CheckMoveOrCopyBatchItems([ModelBinder(BinderType = typeof(BatchModelBinder))] BatchRequestDto inDto)

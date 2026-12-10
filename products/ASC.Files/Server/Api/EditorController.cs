@@ -129,7 +129,7 @@ public abstract class EditorController<T>(
     [RaisesWebhook(WebhookTrigger.FileUpdated, When = "for the saved file, also for a renamed copy in third-party storage, never `file.created`")]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file is saved and the stored version is returned", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "A form field has the wrong type, or a third-party file identifier refers to a storage account that is not connected, or the connected storage other than SharePoint that holds the file has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "A form field has the wrong type, or a third-party file identifier refers to a storage account that is not connected, or the connected storage other than SharePoint that holds the file has no free space left in its own account. In the last case, free up space there and repeat the call")]
     [SwaggerResponse(402, "The content does not fit into the portal's storage quota, even with the overshoot allowed for editor saves")]
     [SwaggerResponse(403, "The caller cannot edit the file, or it is locked, in Trash, or open in somebody else's editing session")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
@@ -175,7 +175,7 @@ public abstract class EditorController<T>(
 
     /// <remarks>
     /// Starts filling of a PDF form in a form-filling room and returns the form. The portal saves the room, the
-    /// title, the starting account, and the original form id on the file. The portal then collects later submissions
+    /// title, the account that started filling, and the original form id on the file. The portal then collects later submissions
     /// for this form. For any other file, the call changes nothing and returns the file. A caller who cannot read the
     /// file gets 403, whatever the file is. Requires a role in the room other than `FillForms`, or the right to edit
     /// the room. Other callers get 403. The call changes data, and you can repeat it. A repeated call makes the caller
@@ -201,13 +201,13 @@ public abstract class EditorController<T>(
 
     /// <remarks>
     /// Keeps an editing session on the file alive, or ends it. An editor app calls it repeatedly while a document is
-    /// open. Pass in `docKeyForTrack` the key that `POST api/2.0/files/file/{fileId}/startedit` returned. If the key
+    /// open. In `docKeyForTrack`, pass the key that `POST api/2.0/files/file/{fileId}/startedit` returned. If the key
     /// matches neither the current revision nor the edited one, the call returns 403. The call tracks each `tabId`
-    /// separately, so several tabs and users can edit one file. With `isFinish` false, the call refreshes the entry,
+    /// separately, so several tabs and users can edit one file. With `isFinish` false, the call refreshes the entry of this tab,
     /// and the file stays marked as edited. With `isFinish` true, the call deletes the entry of this tab. A refresh
     /// requires the right to edit, review, comment, fill forms, or edit filters. Other callers get 403. An
     /// anonymous caller needs an external link. Without a link, it gets 401. A refresh through a link that does not
-    /// allow editing also returns 401. The call changes data of the session, not the document. You can repeat it. On
+    /// allow editing also returns 401. The call changes the session, not the document. You can repeat it. On
     /// success, `key` is true and `value` is empty. A failure returns an error code, not a false `key`. If the file
     /// does not exist, the call returns 404. A refresh of a file that another user locked returns 403.
     /// </remarks>
@@ -519,7 +519,7 @@ public abstract class EditorController<T>(
     /// task, the original form, and whether the report file is new. Pass the id of the original form, or of an XLSX
     /// or CSV result file in the Complete folder. For a result file, the portal finds the form behind it. Before this
     /// call, start filling the form with `PUT api/2.0/files/file/{fileId}/startfilling`. The form must still be in
-    /// the room that started it. Requires a DocSpace admin, or the room role room manager or content creator. Other
+    /// the room that started it. Requires a DocSpace admin, or the room manager or content creator role in the room. Other
     /// callers get 403. It also returns 403 if form filling has not started or the room is not a form-filling room.
     /// The call changes data and queues work. A repeated call during a run returns that run. After the run, a repeated
     /// call rebuilds the spreadsheet in the same file. If that file was deleted or moved, the call creates a new one.
@@ -551,7 +551,7 @@ public abstract class EditorController<T>(
     /// <remarks>
     /// Returns the state of the form answers spreadsheet that `POST api/2.0/files/file/{fileId}/xlsx` queued. Pass
     /// the id of the original form, not of the spreadsheet. The portal keeps one run per portal, caller, and form. So
-    /// the call returns only the own run of the caller. The response has the completion flag, the progress, and the
+    /// the call returns only the caller's own run. The response has the completion flag, the progress, and the
     /// error text of a failed run. Once the file exists, it also has its id, name, and URL. If no run exists for this
     /// caller and form, the response is empty. This is normal before the first run. Any signed-in user can call it.
     /// The portal checks access when it queues the run, not here. The call is read-only. This is the call to poll.

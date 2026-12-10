@@ -68,7 +68,7 @@ public class MetadataController(
     /// after the fields with one, in the order of the request. The response is the created template with the generated
     /// option IDs. The values of `PUT api/2.0/files/metadata/file/{fileId}/values` refer to these IDs. To add fields
     /// later, use `POST api/2.0/files/metadata/templates/{templateId}/fields`. The call compares names regardless of case.
-    /// It returns 400 if `fields` is empty, or the name is empty, `System`, or taken. It also returns 400 for a name
+    /// It returns 400 if `fields` is empty, or if the name is empty, taken, or equal to `System`. It also returns 400 for a name
     /// over 255 characters, repeated field names, an unknown field type, or wrong options. A choice field needs at least
     /// one option, and its options must be unique. Other field types take no options. If any field is invalid, the call
     /// creates nothing.
@@ -112,10 +112,10 @@ public class MetadataController(
     /// callers get 403. The call changes data, and you can repeat it with the same body. A property left out keeps its
     /// value. This call does not change the fields. To change a field, use
     /// `PUT api/2.0/files/metadata/templates/{templateId}/fields/{fieldId}`. With `visible` false, the template keeps its
-    /// assignments and values. Its fields leave the pickers, the filling, and the default text search. An entry with the
+    /// assignments and values. Its fields leave the pickers, the filling of values, and the default text search. An entry with the
     /// template then has `hasMetadataFields` false if no other visible template or custom field gives it fields. With
     /// `visible` true, the call reverses this. The response is the whole template with its fields. If no template has
-    /// this ID, the call returns 404. The call returns 400 if another template has the new name in any case. It also
+    /// this ID, the call returns 404. The call returns 400 if another template has the new name, ignoring case. It also
     /// returns 400 for a name over 255 characters.
     /// </remarks>
     /// <summary>Update a metadata template</summary>
@@ -158,7 +158,7 @@ public class MetadataController(
     /// repeated call returns 400, since the field name is then taken. A field without `order` goes after the last field
     /// of the template. Entries with the template get the field without a value. The response is the created field with
     /// the generated option IDs. If no template has this ID, the call returns 404. The call returns 400 if the name is
-    /// empty, over 255 characters, or taken in any case. It also returns 400 for an unknown type or wrong options. A
+    /// empty, over 255 characters, or taken, ignoring case. It also returns 400 for an unknown type or wrong options. A
     /// choice field needs at least one option, and its options must be unique. Other field types take no options.
     /// </remarks>
     /// <summary>Add a metadata field</summary>
@@ -180,9 +180,9 @@ public class MetadataController(
     /// Changes the name, the type, the options, or the display order of a metadata field. Requires a DocSpace admin.
     /// Other callers get 403. The call changes data. A property left out keeps its value. The `options` list replaces
     /// all options of the field. Send a new option without an ID. The response gives it a new ID. So a repeat replaces
-    /// the options of the first call with new options and new IDs. If an entry has selected one of them by then, the
-    /// repeat returns 400. To repeat safely, send the options with the IDs from the response. The values already written
-    /// stay as they are. The call returns 400 if another field of the template has the new name in any case. It also
+    /// the options of the first call with new options and new IDs. If an entry has selected one of the options of the first
+    /// call by then, the repeat returns 400. To repeat safely, send the options with the IDs from the response. The values already written
+    /// stay as they are. The call returns 400 if another field of the template has the new name, ignoring case. It also
     /// returns 400 if you change the type of a field with values. It also returns 400 if you remove an option that an
     /// entry has selected, or if the field is invalid. If the template has no field with this ID, the call returns 404.
     /// A field of another template also returns 404.
@@ -304,9 +304,9 @@ public class MetadataController(
 
     /// <remarks>
     /// Assigns metadata templates to a folder or a room. With `cascade` true, it also passes them down to the content.
-    /// Requires the right to create content in the folder, or a room manager for a room itself. Other callers
+    /// Requires the right to create content in the folder or, for a room itself, the room manager role. Other callers
     /// get 403. The root folders of sections also return 403. The call changes data but writes no values.
-    /// With `cascade` false, the assignment ends in the request. The response is then a completed operation without an
+    /// With `cascade` false, the call finishes the assignment within the request. The response is then a completed operation without an
     /// ID. With `cascade` true, the call also queues a pass over all folders and files below. The pass assigns the
     /// templates and copies the values of the folder. The response is that pass with the `templateIds` it passes down.
     /// Repeat `GET api/2.0/files/metadata/folder/{folderId}/templates/progress` until `isCompleted` is true. A failed
@@ -380,7 +380,7 @@ public class MetadataController(
     /// Removes a metadata template from a folder or a room, together with the values of its fields. Requires the right to
     /// create content in the folder, or a room manager for a room itself. Other callers get 403. The root folders
     /// of sections also return 403. The deletion of the values cannot be undone. If this folder cascaded the
-    /// template, the cascade stops here. A running pass also stops for this template. The folders and files below keep
+    /// template, the cascade stops here. A running cascade operation for this template also stops. The folders and files below keep
     /// the template and their values as direct assignments. To remove it from them, call this operation or
     /// `DELETE api/2.0/files/metadata/file/{fileId}/templates/{templateId}` on each entry. To stop the cascade but keep
     /// the template and values on the folder, use `PUT api/2.0/files/metadata/folder/{folderId}/templates/{templateId}`.
@@ -405,7 +405,7 @@ public class MetadataController(
     /// above. Requires the right to create content in the folder, or a room manager for a room itself. Other
     /// callers get 403. The root folders of sections also return 403. The call changes data. With `cascade` true, the
     /// template cascades with the given `conflictResolveType`. An inherited assignment becomes the folder's own. The call
-    /// queues a pass, even if the cascade was already on. The response is that pass. Repeat
+    /// queues a cascade operation, even if the cascade was already on. The response is the status of that operation. Repeat
     /// `GET api/2.0/files/metadata/folder/{folderId}/templates/progress` until `isCompleted` is true. With `cascade`
     /// false or left out, the call turns the cascade off. The folder then keeps the template and its values. The entries
     /// below keep them as their own assignments. New entries no longer inherit the template from this folder. A running

@@ -84,14 +84,14 @@ public class AiHubController(
     /// It returns 400 if `roomIds` is empty or too long.
     /// It also returns 400 if the project would hold more than 20 rooms of one kind.
     /// If the ID is not an AI project, the call returns 404.
-    /// AI features turned off on the portal also return 403.
+    /// The call also returns 403 if AI features are turned off on the portal.
     /// To see the linked rooms, use `GET api/2.0/files/rooms/{id}/sources`.
     /// </remarks>
     /// <summary>Link sources to an AI project</summary>
     /// <path>api/2.0/files/rooms/{id}/sources</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(204, "The rooms are linked")]
-    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room the caller can read other than through another project, or the project would hold more than 20 rooms of one kind")]
+    [SwaggerResponse(400, "`roomIds` is empty or longer than 40 items, a room is not an active Instructions or Knowledge room that the caller can read (read access through another project does not count), or the project would hold more than 20 rooms of one kind")]
     [SwaggerResponse(403, "The caller may not edit the project, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No AI project has this id")]
     [HttpPost("{id}/sources")]
@@ -252,11 +252,11 @@ public class AiHubController(
     /// The new choice replaces the previous one for every project member.
     /// Requires the right to manage the project. Other callers get 403, including members with read access only.
     /// The call changes data, and you can repeat it with the same body.
-    /// No call clears the selection and returns the project to the portal-wide model.
+    /// Once selected, the model stays: no call clears the selection or returns the project to the portal-wide model.
     /// The call returns 400 for an invalid body or an unknown `profileId`.
     /// It also returns 400 if the profile serves only other tasks, such as image generation.
     /// If the ID is not an AI project, the call returns 404.
-    /// AI features turned off on the portal also return 403.
+    /// The call also returns 403 if AI features are turned off on the portal.
     /// </remarks>
     /// <summary>Set the AI project model</summary>
     /// <path>api/2.0/files/rooms/{id}/model</path>

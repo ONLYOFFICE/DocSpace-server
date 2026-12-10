@@ -73,7 +73,7 @@ public class DocsController(
     [SwaggerResponse(200, "The converted file, as it was saved in the portal", typeof(FileDto<int>))]
     [SwaggerResponse(400, "`outputtype` is missing or the file cannot be converted to it, `folderId` is missing for a caller without \"My documents\", or the document service rejects the source: a wrong or missing password, or a file too large")]
     [SwaggerResponse(402, "The result does not fit the storage quota of the portal, the room or the caller")]
-    [SwaggerResponse(403, "You cannot read or copy the file or create files in the folder, the file lies in a private room or in a room with a watermark, or the folder lies in a private room or in a room with a watermark")]
+    [SwaggerResponse(403, "You cannot read or copy the file or create files in the folder, or the file or the folder lies in a private room or in a room with a watermark")]
     [SwaggerResponse(404, "The file or the folder does not exist")]
     [SwaggerResponse(502, "The document service is unreachable or failed the conversion without naming the reason; the source may be damaged")]
     [HttpPost("converter")]
@@ -110,14 +110,14 @@ public class DocsController(
     /// saved files, including those saved before a failure. A replaced file appears with its new version. On a failure,
     /// `error` gives the reason. The portal stops a build after 10 minutes and reports it as failed. The portal saves
     /// files missing from `outputs` in `folderId` or the folder of the opened file. A script can call SaveFile in a loop
-    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a name of its own, or only
-    /// one file keeps it. A loop cannot create or close a document. So create one before the loop and clear it with
+    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a different name: of
+    /// files saved under one name, only one is stored. A loop cannot create or close a document. So create one before the loop and clear it with
     /// `Api.GetDocument().RemoveAllElements()`. A run that saves more than 20 files fails and stores none. To only change
     /// the format of a file, use `POST api/2.0/docs/converter`. The call returns 400 if the script has more than 20
     /// OpenFile or SaveFile calls. It also returns 400 for an `outputs` key that the script never saves. It also returns 400 if an `outputs`
     /// entry has both `fileId` and `folderId`, or neither. A replaced file keeps its title, so an entry with `fileId`
     /// and `title` returns 400. It also returns 400 if the saved name has another extension than the file at `fileId`. A
-    /// malformed script or argument also returns 400, and so does a saved file with nowhere to go. The call returns 404
+    /// malformed script or argument also returns 400, and so does a saved file with no target folder. The call returns 404
     /// if an opened or replaced file, or a target folder, does not exist. The call returns these codes before it queues
     /// the script.
     /// </remarks>
@@ -127,8 +127,8 @@ public class DocsController(
     [RaisesWebhook(WebhookTrigger.FileUpdated, When = "for each existing file the queued script replaces")]
     [Tags("Docs")]
     [SwaggerResponse(200, "The queued document builder operation to poll", typeof(FileOperationDto))]
-    [SwaggerResponse(400, "The script or the argument is malformed or too long, the script calls OpenFile or SaveFile too often, a file is addressed by an address, an `outputs` entry breaks the rules above, or a saved file has nowhere to go")]
-    [SwaggerResponse(403, "You cannot edit or copy a file the script opens or write a result, a file the script opens lies in a private room or in a room with a watermark, the file to replace or a target folder lies in a private room or in a room with a watermark, the file to replace is locked, being edited or in the trash, or another script of yours is still queued or running")]
+    [SwaggerResponse(400, "The script or the argument is malformed or too long, the script calls OpenFile or SaveFile too often, the script or the argument contains an `http` or `https` address, an `outputs` entry breaks the rules above, or a saved file has no target folder")]
+    [SwaggerResponse(403, "You cannot edit or copy a file the script opens or write a result, a file the script opens, the file to replace or a target folder lies in a private room or in a room with a watermark, the file to replace is locked, being edited or in the trash, or another script of yours is still queued or running")]
     [SwaggerResponse(404, "A file the script opens or replaces, or a target folder, does not exist")]
     [HttpPost("builder")]
     public async Task<FileOperationDto> RunBuilderScript(RunBuilderScriptRequestDto inDto)

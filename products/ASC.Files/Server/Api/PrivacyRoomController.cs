@@ -153,7 +153,7 @@ public class PrivacyRoomControllerCommon(
     /// The private room whose access keys are read. Take it from the `id` of the room returned by
     /// `POST api/2.0/files/rooms` or listed by `GET api/2.0/files/rooms`.
     /// </param>
-    [SwaggerResponse(200, "The encryption keys associated with the privacy room", typeof(IEnumerable<EncryptionKeyDto>))]
+    [SwaggerResponse(200, "The encryption keys of the private room", typeof(IEnumerable<EncryptionKeyDto>))]
     [SwaggerResponse(400, "The room is not a private room")]
     [SwaggerResponse(403, "The caller has no read access to the room or holds no encryption key of their own")]
     [SwaggerResponse(404, "The room is not found")]
@@ -195,24 +195,24 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the encrypted files of a private room that each user cannot open yet, in all folders of the room. An app
-    /// then writes only the missing keys with `PUT api/2.0/files/{fileId}/access`. With `userIds`, the call checks
-    /// these users, members or not, and the links of the room named there. Without `userIds`, it checks the room owner,
-    /// the members, and every working external link in the room. A link is checked only for the files it opens, and its
-    /// entry has `isLink` true. Before you change the room owner with `POST api/2.0/files/owner`, check the new owner
-    /// here. That call refuses a new owner who misses a key. Requires the right to change the access of the room, which
-    /// the room owner and room managers have. Other callers get 403. A DocSpace admin who is not a member also gets
-    /// 403. It also returns 403 for an archived room. The call is read-only. The answer has one entry per user who
-    /// misses a key. An empty list means that no key is missing. The call skips files stored without encryption and IDs
-    /// of unknown users. The call returns 400 if the room is not private or `roomId` is a folder inside a room. A
-    /// malformed user ID also returns 400. If the room is unknown, the call returns 404.
+    /// Returns, for each user, the encrypted files of a private room that this user cannot open yet, in all folders of
+    /// the room. An app then writes only the missing keys with `PUT api/2.0/files/{fileId}/access`. With `userIds`, the
+    /// call checks these users, members or not, and the links of the room named there. Without `userIds`, it checks the
+    /// room owner, the members, and every working external link in the room. A link is checked only for the files it
+    /// opens, and its entry has `isLink` true. Before you change the room owner with `POST api/2.0/files/owner`, check
+    /// the new owner here. That call refuses a new owner who lacks a key. Requires the right to change the access of
+    /// the room, which the room owner and room managers have. Other callers get 403. A DocSpace admin who is not a
+    /// member also gets 403. It also returns 403 for an archived room. The call is read-only. The answer has one entry
+    /// per user who lacks a key. An empty list means that no key is missing. The call skips files stored without
+    /// encryption and IDs of unknown users. The call returns 400 if the room is not private or `roomId` is a folder
+    /// inside a room. A malformed user ID also returns 400. If the room is unknown, the call returns 404.
     /// </remarks>
     /// <summary>
     /// Get missing file keys of a room
     /// </summary>
     /// <path>api/2.0/privacyroom/{roomId}/access/missing</path>
     /// <collection>list</collection>
-    [SwaggerResponse(200, "The users who miss a file key and the files concerned", typeof(IEnumerable<RoomMissingFileKeysDto>))]
+    [SwaggerResponse(200, "The users who lack a file key and the files they cannot open", typeof(IEnumerable<RoomMissingFileKeysDto>))]
     [SwaggerResponse(400, "The room is not a private room, or a user ID is malformed")]
     [SwaggerResponse(403, "The caller has no read access to the room or cannot change its access")]
     [SwaggerResponse(404, "The room is not found")]
