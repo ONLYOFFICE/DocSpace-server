@@ -67,10 +67,12 @@ public class KnowledgeBaseSourceSummaryDto
     public required bool Protected { get; set; }
 
     /// <summary>
-    /// Every file the counts above are made of, at any depth of the room, each with the decision for it: the files
+    /// The files the counts above are made of, at any depth of the room, each with the decision for it: the files
     /// the knowledge base would take and those it would leave out. Lets a client name the files instead of only
-    /// counting them. The job decides again when it runs, so a file changed in between may land on the other side.
+    /// counting them. It holds at most the first 1000 of them; when the counts add up to more, the rest are counted
+    /// but not listed. The job decides again when it runs, so a file changed in between may land on the other side.
     /// </summary>
+    /// <example>[{"id": 10245, "title": "Annual report 2025.pdf", "reason": "None"}, {"id": 10246, "title": "Site plan.png", "reason": "UnsupportedFormat"}]</example>
     public required List<KnowledgeBaseSourceFileDto> Files { get; set; }
 }
 
@@ -93,7 +95,7 @@ public class KnowledgeBaseSourceFileDto
 
     /// <summary>
     /// `None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,
-    /// the first that applies in this order: `NoAccess` (the calling account may not copy or download it),
+    /// the first that applies in this order: `NoAccess` (the calling account may read it but not copy or download it),
     /// `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size limit of a
     /// knowledge base). Each file is counted under this reason in `skipped`.
     /// </summary>
@@ -120,8 +122,8 @@ public class KnowledgeBaseSkippedFilesDto
     public required int TooLarge { get; set; }
 
     /// <summary>
-    /// The number of files the calling account may not copy or download. They are counted here whatever their
-    /// format and size.
+    /// The number of files the calling account may read but not copy or download. They are counted here whatever
+    /// their format and size. A file the account may not read is not counted anywhere.
     /// </summary>
     /// <example>0</example>
     public required int NoAccess { get; set; }

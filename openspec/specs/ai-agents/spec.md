@@ -1811,8 +1811,7 @@ exports with different titles each land in their folder.
 otherwise) and answer 200 with no job handle: a missing file fails the whole request (404), a file outside an
 agent's Knowledge folder or a Knowledge room is refused even for its owner (403), a Guest 403, anonymous 401,
 AI off 403. Repeats and duplicates are accepted; an indexed file is skipped. `vectorizationStatus` and a
-socket update report progress; a file whose text cannot be extracted ends `Failed`, a file without text, such as
-a blank document, ends `Completed` with nothing indexed.
+socket update report progress; an unreadable file ends `Failed`.
 
 #### Scenario: Damaged file
 

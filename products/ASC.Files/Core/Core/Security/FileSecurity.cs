@@ -1163,30 +1163,47 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// For each file, whether the current user may both copy and download it: the two rights a copy of a file out of
-    /// its folder needs. One pass over the list, as <see cref="FilterDownloadAsync{T}"/> makes for one right.
+    /// The files of the list the current user may read, each with whether the user may also both copy and download
+    /// it: the two rights a copy of a file out of its folder needs. A file the user may not read is left out, so
+    /// nothing of it reaches the caller. The parent folders are read once per folder of the list, not once per file.
     /// </summary>
-    public async IAsyncEnumerable<(File<T> File, bool Allowed)> CanCopyAndDownloadAsync<T>(IAsyncEnumerable<File<T>> files)
+    public async IAsyncEnumerable<(File<T> File, bool MayCopy)> FilterReadWithCopyRightAsync<T>(IAsyncEnumerable<File<T>> files)
     {
         var userId = authContext.CurrentAccount.ID;
         var isOutsider = await userManager.IsOutsiderAsync(userId);
+
+        if (isOutsider)
+        {
+            yield break;
+        }
+
         var userType = await userManager.GetUserTypeAsync(userId);
         var isGuest = userType is EmployeeType.Guest;
         var isAuthenticated = authContext.IsAuthenticated;
         var isDocSpaceAdmin = userType is EmployeeType.DocSpaceAdmin;
         var isUser = userType is EmployeeType.User;
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
+        var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
 
         await foreach (var file in files)
         {
-            var parentFolders = await GetFileParentFolders(file.ParentId);
+            if (!parentFoldersOf.TryGetValue(file.ParentId, out var parentFolders))
+            {
+                parentFolders = await GetFileParentFolders(file.ParentId);
+                parentFoldersOf.Add(file.ParentId, parentFolders);
+            }
+
             var shares = new EntryShares<T>(shares: null);
 
-            var allowed = !isOutsider
-                          && await FilterEntryAsync(file, FilesSecurityActions.Copy, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao)
+            if (!await FilterEntryAsync(file, FilesSecurityActions.Read, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao))
+            {
+                continue;
+            }
+
+            var mayCopy = await FilterEntryAsync(file, FilesSecurityActions.Copy, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao)
                           && await FilterEntryAsync(file, FilesSecurityActions.Download, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
 
-            yield return (file, allowed);
+            yield return (file, mayCopy);
         }
     }
 

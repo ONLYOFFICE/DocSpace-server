@@ -143,4 +143,51 @@ public class KnowledgeBaseSourceTests
     {
         KnowledgeBaseSource.GetSkipReason(mayCopy: false, supportedFormat, contentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.NoAccess);
     }
+
+    [Fact]
+    public void SummaryBuilder_RoomOverTheListLimit_NamesTheFirstFilesAndCountsThemAll()
+    {
+        var builder = new KnowledgeBaseSummaryBuilder();
+
+        for (var id = 1; id <= KnowledgeBaseSummaryBuilder.MaxListedFiles + 1; id++)
+        {
+            builder.Add(id, $"{id}.docx", 10, KnowledgeBaseSkipReason.None);
+        }
+
+        builder.Add(0, "a.png", 10, KnowledgeBaseSkipReason.UnsupportedFormat);
+
+        var summary = builder.Build(isProtected: false);
+
+        summary.Files.Should().HaveCount(KnowledgeBaseSummaryBuilder.MaxListedFiles);
+        summary.Files[^1].Id.Should().Be(KnowledgeBaseSummaryBuilder.MaxListedFiles);
+        summary.EligibleCount.Should().Be(KnowledgeBaseSummaryBuilder.MaxListedFiles + 1);
+        summary.EligibleSize.Should().Be(10L * (KnowledgeBaseSummaryBuilder.MaxListedFiles + 1));
+        summary.Skipped.Should().Be(new KnowledgeBaseSkippedFiles(1, 0, 0));
+    }
+
+    [Fact]
+    public void SummaryBuilder_ListLimit_IsAThousandFiles()
+    {
+        KnowledgeBaseSummaryBuilder.MaxListedFiles.Should().Be(1000);
+    }
+
+    [Fact]
+    public void SummaryBuilder_RoomWithinTheListLimit_NamesEveryFileWithItsReason()
+    {
+        var builder = new KnowledgeBaseSummaryBuilder();
+        builder.Add(1, "a.docx", 10, KnowledgeBaseSkipReason.None);
+        builder.Add(2, "b.docx", 20, KnowledgeBaseSkipReason.NoAccess);
+        builder.Add(3, "c.pdf", 30, KnowledgeBaseSkipReason.TooLarge);
+
+        var summary = builder.Build(isProtected: true);
+
+        summary.Files.Should().Equal(
+            new KnowledgeBaseSourceFileSummary(1, "a.docx", KnowledgeBaseSkipReason.None),
+            new KnowledgeBaseSourceFileSummary(2, "b.docx", KnowledgeBaseSkipReason.NoAccess),
+            new KnowledgeBaseSourceFileSummary(3, "c.pdf", KnowledgeBaseSkipReason.TooLarge));
+        summary.EligibleCount.Should().Be(1);
+        summary.EligibleSize.Should().Be(10);
+        summary.Skipped.Should().Be(new KnowledgeBaseSkippedFiles(0, 1, 1));
+        summary.Protected.Should().BeTrue();
+    }
 }

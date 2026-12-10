@@ -50,7 +50,9 @@ public class KnowledgeBaseFromRoomController(
     /// It counts the files at every depth of the room.
     /// The system folders of a form filling room and the trash are left out.
     /// Each skipped file is counted under one reason.
-    /// A file the caller may not copy counts as `noAccess`, whatever its format and size.
+    /// A file the caller cannot read is neither counted nor listed.
+    /// A readable file the caller may not copy counts as `noAccess`, whatever its format and size.
+    /// The `files` list names at most 1000 files, while the counts cover all of them.
     /// The numbers describe the room at the moment of the call. The job counts again when it copies.
     /// It also returns 403 if AI features are turned off on the portal.
     /// If no room has this id, the call returns 404.
@@ -75,7 +77,8 @@ public class KnowledgeBaseFromRoomController(
     /// Requires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.
     /// The call queues work. The knowledge base does not exist yet when the response arrives.
     /// Repeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.
-    /// A non-null `error` means that the job failed or stopped. A failed job deletes the knowledge base again.
+    /// A non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.
+    /// It keeps the knowledge base if someone else added a file or a folder to it.
     /// The job copies the current version of every eligible file into the root of the knowledge base.
     /// Folders are not kept. A copy whose name is taken gets a free name.
     /// The source room is not changed. Its members, links, tags, logo, and settings are not carried over.
@@ -120,7 +123,8 @@ public class KnowledgeBaseFromRoomController(
     /// The call is read-only. This is the call to poll.
     /// Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.
     /// A non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.
-    /// If `roomId` still names a room next to an `error`, the job could not delete that room.
+    /// If `roomId` still names a room next to an `error`, the job kept that room.
+    /// It keeps a room it cannot delete, or one where someone else added a file or a folder.
     /// A job that stopped without finishing also returns `isCompleted` true with an `error`.
     /// Such a job deletes nothing, so `roomId` may name a room it made.
     /// The record is kept for at least an hour after the job ends, or until you start the next job.

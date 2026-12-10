@@ -60,8 +60,60 @@ public record KnowledgeBaseSourceFileSummary(int Id, string Title, KnowledgeBase
 public record KnowledgeBaseSkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
 
 /// <summary>
-/// Reads the files of a source room for the current user: every file at any depth, the system folders of a Form
-/// filling room left out, each with the decision of <see cref="KnowledgeBaseSource.GetSkipReason"/>. The summary and
+/// Counts the files of a summary by their decision and names the first <see cref="MaxListedFiles"/> of them, so that
+/// the answer for a room of any size stays bounded while the counts still cover every file.
+/// </summary>
+public class KnowledgeBaseSummaryBuilder
+{
+    /// <summary>The most files a summary names; the counts are not limited.</summary>
+    public const int MaxListedFiles = 1000;
+
+    private readonly List<KnowledgeBaseSourceFileSummary> _files = [];
+    private int _eligibleCount;
+    private long _eligibleSize;
+    private int _unsupportedFormat;
+    private int _tooLarge;
+    private int _noAccess;
+
+    public void Add(int id, string title, long contentLength, KnowledgeBaseSkipReason reason)
+    {
+        if (_files.Count < MaxListedFiles)
+        {
+            _files.Add(new KnowledgeBaseSourceFileSummary(id, title, reason));
+        }
+
+        switch (reason)
+        {
+            case KnowledgeBaseSkipReason.None:
+                _eligibleCount++;
+                _eligibleSize += contentLength;
+                break;
+            case KnowledgeBaseSkipReason.UnsupportedFormat:
+                _unsupportedFormat++;
+                break;
+            case KnowledgeBaseSkipReason.TooLarge:
+                _tooLarge++;
+                break;
+            case KnowledgeBaseSkipReason.NoAccess:
+                _noAccess++;
+                break;
+        }
+    }
+
+    public KnowledgeBaseSourceSummary Build(bool isProtected)
+    {
+        return new KnowledgeBaseSourceSummary(
+            _eligibleCount,
+            _eligibleSize,
+            new KnowledgeBaseSkippedFiles(_unsupportedFormat, _tooLarge, _noAccess),
+            isProtected,
+            _files);
+    }
+}
+
+/// <summary>
+/// Reads the files of a source room for the current user: every file at any depth that the user may read, the system
+/// folders of a Form filling room left out, each with the decision of <see cref="KnowledgeBaseSource.GetSkipReason"/>. The summary and
 /// the job both read through it, so they cannot decide differently.
 /// </summary>
 [Scope]
@@ -94,6 +146,10 @@ public class KnowledgeBaseSourceReader(
         return room;
     }
 
+    /// <summary>
+    /// The files of the room the current user may read, at any depth. A file the user may not read is not returned at
+    /// all, so neither the summary nor the job names or counts it.
+    /// </summary>
     public async IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(int roomId)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
@@ -106,7 +162,7 @@ public class KnowledgeBaseSourceReader(
         {
             var files = fileDao.GetFilesAsync(folderId, null, FilterType.None, false, Guid.Empty, string.Empty, null, false);
 
-            await foreach (var (file, mayCopy) in fileSecurity.CanCopyAndDownloadAsync(files))
+            await foreach (var (file, mayCopy) in fileSecurity.FilterReadWithCopyRightAsync(files))
             {
                 yield return new KnowledgeBaseSourceFile(file, GetSkipReason(file, mayCopy));
             }
@@ -121,43 +177,21 @@ public class KnowledgeBaseSourceReader(
         }
     }
 
+    /// <summary>
+    /// What a Knowledge room made from the room would take and leave out. The counts cover every file the current
+    /// user may read; <see cref="KnowledgeBaseSourceSummary.Files"/> names at most
+    /// <see cref="KnowledgeBaseSummaryBuilder.MaxListedFiles"/> of them.
+    /// </summary>
     public async Task<KnowledgeBaseSourceSummary> GetSummaryAsync(Folder<int> room)
     {
-        var eligibleCount = 0;
-        var eligibleSize = 0L;
-        var unsupportedFormat = 0;
-        var tooLarge = 0;
-        var noAccess = 0;
-        var files = new List<KnowledgeBaseSourceFileSummary>();
+        var builder = new KnowledgeBaseSummaryBuilder();
 
         await foreach (var (file, reason) in ReadAsync(room.Id))
         {
-            files.Add(new KnowledgeBaseSourceFileSummary(file.Id, file.Title, reason));
-
-            switch (reason)
-            {
-                case KnowledgeBaseSkipReason.None:
-                    eligibleCount++;
-                    eligibleSize += file.ContentLength;
-                    break;
-                case KnowledgeBaseSkipReason.UnsupportedFormat:
-                    unsupportedFormat++;
-                    break;
-                case KnowledgeBaseSkipReason.TooLarge:
-                    tooLarge++;
-                    break;
-                case KnowledgeBaseSkipReason.NoAccess:
-                    noAccess++;
-                    break;
-            }
+            builder.Add(file.Id, file.Title, file.ContentLength, reason);
         }
 
-        return new KnowledgeBaseSourceSummary(
-            eligibleCount,
-            eligibleSize,
-            new KnowledgeBaseSkippedFiles(unsupportedFormat, tooLarge, noAccess),
-            KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null),
-            files);
+        return builder.Build(KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null));
     }
 
     /// <summary>

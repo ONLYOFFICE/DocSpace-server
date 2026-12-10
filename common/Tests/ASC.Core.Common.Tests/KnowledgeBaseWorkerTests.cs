@@ -41,6 +41,7 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class KnowledgeBaseWorkerTests
 {
+    private const string CopyComment = "Copy";
     private static readonly DateTime _now = new(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc);
     private static readonly Guid _userId = Guid.NewGuid();
 
@@ -213,11 +214,85 @@ public class KnowledgeBaseWorkerTests
     }
 
     [Fact]
-    public void NotRecorded_FileSavedByAFailedCopy_IsTheOneTheJobDidNotRecord()
+    public void SavedByFailedCopies_CopyFileSavedDuringTheFailedCopy_IsTheJobs()
     {
-        CreateKnowledgeBaseOperation.NotRecorded([10, 11, 12], [10, 11]).Should().Equal(12);
-        CreateKnowledgeBaseOperation.NotRecorded([10, 11], [10, 11]).Should().BeEmpty("a copy that failed before its file was saved leaves nothing");
-        CreateKnowledgeBaseOperation.NotRecorded([], []).Should().BeEmpty();
+        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
+
+        CreateKnowledgeBaseOperation.SavedByFailedCopies(
+                [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(2))], [10], [failed], CopyComment)
+            .Should().Equal(12);
+    }
+
+    [Fact]
+    public void SavedByFailedCopies_FileTheJobRecorded_IsNotFoundAgain()
+    {
+        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
+
+        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(10, _now.AddSeconds(1))], [10], [failed], CopyComment)
+            .Should().BeEmpty("a copy that failed before its file was saved leaves nothing");
+        CreateKnowledgeBaseOperation.SavedByFailedCopies([], [], [failed], CopyComment).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SavedByFailedCopies_FileSomeoneUploaded_IsNotTheJobs()
+    {
+        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
+
+        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2), comment: "Uploaded")], [], [failed], CopyComment)
+            .Should().BeEmpty("only the copy call marks a file as a copy");
+        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2), length: 101)], [], [failed], CopyComment)
+            .Should().BeEmpty("a copy has the length of its source");
+        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2))], [], [], CopyComment)
+            .Should().BeEmpty("no copy failed");
+    }
+
+    [Fact]
+    public void SavedByFailedCopies_FileSavedOutsideTheFailedCopy_IsNotTheJobs()
+    {
+        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
+
+        CreateKnowledgeBaseOperation.SavedByFailedCopies(
+                [RoomFile(12, _now.AddTicks(-1)), RoomFile(13, _now.AddSeconds(5).AddTicks(1))], [], [failed], CopyComment)
+            .Should().BeEmpty();
+        CreateKnowledgeBaseOperation.SavedByFailedCopies(
+                [RoomFile(12, _now), RoomFile(13, _now.AddSeconds(5))], [], [failed], CopyComment)
+            .Should().Equal(12, 13);
+    }
+
+    [Fact]
+    public void PlanRollback_RoomWithOnlyTheJobsFiles_DeletesThemAndTheRoom()
+    {
+        var unresolved = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
+
+        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback(
+            [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(1))], [10], [unresolved], CopyComment, hasFolders: false);
+
+        toDelete.Should().BeEquivalentTo([10, 12]);
+        keepRoom.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PlanRollback_FileSomeoneElseUploaded_StaysWithTheRoom()
+    {
+        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback(
+            [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(1), comment: "Uploaded")], [10], [], CopyComment, hasFolders: false);
+
+        toDelete.Should().Equal(10);
+        keepRoom.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PlanRollback_FolderInTheRoom_KeepsTheRoom()
+    {
+        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback([RoomFile(10, _now)], [10], [], CopyComment, hasFolders: true);
+
+        toDelete.Should().Equal(10);
+        keepRoom.Should().BeTrue();
+    }
+
+    private static KnowledgeBaseRoomFile RoomFile(int id, DateTime createOn, string comment = CopyComment, long length = 100)
+    {
+        return new KnowledgeBaseRoomFile(id, comment, length, createOn);
     }
 
     private static CreateKnowledgeBaseOperation Record(

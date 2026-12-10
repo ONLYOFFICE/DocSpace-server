@@ -209,6 +209,7 @@ global using OpenApiResponse = Microsoft.OpenApi.OpenApiResponse;
 global using OpenApiResponses = Microsoft.OpenApi.OpenApiResponses;
 global using OpenApiSchema = Microsoft.OpenApi.OpenApiSchema;
 global using OpenApiSchemaReference = Microsoft.OpenApi.OpenApiSchemaReference;
+global using OpenSearchClientException = OpenSearch.Net.OpenSearchClientException;
 global using PortalWelcomeAccess = ASC.Security.Cryptography.PortalWelcomeAccess;
 global using QuotaSocketManager = ASC.Core.Common.Quota.QuotaSocketManager;
 global using RedisChannel = StackExchange.Redis.RedisChannel;

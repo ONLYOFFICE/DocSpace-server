@@ -33,8 +33,8 @@ Nothing listed under "Breaks current behaviour" exists, so there is no stored da
 - One job that makes the room and fills it, with every refusal the caller can cause answered before queueing.
 - The same file rules as `copyBatchItems` into a Knowledge room; no second definition of "a file a Knowledge room
   accepts".
-- A failed job takes back the room it made. Where it cannot (see "What an interruption leaves"), the status keeps
-  naming the room.
+- A failed job takes back the room it made, unless someone else added a file or a folder to it. Where it keeps the
+  room (see "What an interruption leaves"), the status keeps naming the room.
 
 **Non-Goals:**
 
@@ -137,7 +137,7 @@ acknowledged when the worker accepts the job.
 | The job copies a file | nothing saved: the file is skipped and counted. File saved, a later step of the copy failed: the job finds the file in the room and counts it as a copy; if the room cannot be read then, the file is counted as skipped and stays in the room | the room stays with the files copied so far; the record as above |
 | The job announces a copy | logged; the other announcements of the copy are still made | as above |
 | The job publishes its progress | logged; the job goes on. Its record is gone (a later start replaced it): the job stops and takes its work back | as above |
-| The job takes its work back | it deletes the files the room holds, not only the copies it recorded; a room whose files cannot be listed, a file that is not deleted and a room that is not deleted keep the room, and `roomId` keeps naming it next to the `error` | the room stays; the record as above |
+| The job takes its work back | it deletes the copies it recorded and the files its failed copies saved (a file with the copy comment, the source's size and a creation time within the copy call), not a file or folder someone else added; a room whose files cannot be listed, a file that is not deleted, a file or folder someone else added and a room that is not deleted keep the room, and `roomId` keeps naming it next to the `error` | the room stays; the record as above |
 
 A room left by a stopped worker is not found again by anything: the caller sees it in the AI section and deletes it.
 

@@ -126,6 +126,33 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
         (await GetSummaryAsync(room.Id)).Should().Be(new SourceSummary(0, 0, new SkippedFiles(0, 0, 3), true));
     }
 
+    /// <summary>
+    /// A form filler of a Form filling room lists only the forms whose filling has started; the summary names and counts
+    /// nothing more. It used to name every form of the room, the unstarted ones as <c>NoAccess</c>.
+    /// </summary>
+    [Fact]
+    public async Task Summary_FormFillerOfAFormFillingRoom_LearnsNothingOfFormsItCannotRead()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateFillingFormsRoom("Autotest KB summary form filler");
+        var started = await UploadFormAsync(room.Id, "Started form.pdf");
+        var unstarted = await UploadFormAsync(room.Id, "Unstarted form.pdf");
+        await _filesApi.StartFillingFileAsync(started, TestContext.Current.CancellationToken);
+        var filler = await InviteContact(EmployeeType.RoomAdmin);
+        await InviteToRoom(room.Id, filler, FileShare.FillForms);
+
+        (await GetSummaryFilesAsync(room.Id)).Select(f => f.Id).Should().BeEquivalentTo([started, unstarted], "the room manager sees both forms");
+
+        await _filesClient.Authenticate(filler);
+
+        var files = await GetSummaryFilesAsync(room.Id);
+        var summary = await GetSummaryAsync(room.Id);
+
+        files.Select(f => f.Id).Should().Equal(started);
+        files.Should().NotContain(f => f.Title == "Unstarted form.pdf");
+        (summary.EligibleCount + summary.Skipped.UnsupportedFormat + summary.Skipped.TooLarge + summary.Skipped.NoAccess).Should().Be(1);
+    }
+
     [Fact]
     public async Task Summary_EmptyRoom_IsAllZero()
     {

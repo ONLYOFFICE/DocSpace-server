@@ -38,8 +38,9 @@ create rooms under the AI rooms root, and vectorization is set up. Otherwise it 
 
 `getKnowledgeBaseSourceSummary` SHALL return, for a room whose `security.CreateKnowledgeBase` is true for the
 caller, `eligibleCount` and `eligibleSize` (bytes) of the files a Knowledge room would take, `skipped` counts by
-reason, `protected`, and `files`: each counted file with its `id`, `title` and `reason`. It SHALL count files at every
-depth, leave out the system folders of a Form filling room and the Trash, and change nothing.
+reason, `protected`, and `files`: up to 1000 counted files with `id`, `title` and `reason`. It SHALL count the files
+the caller may read at every depth, leave out the system folders of a Form filling room and the Trash, and change
+nothing.
 
 #### Scenario: A mixed room
 
@@ -54,7 +55,12 @@ depth, leave out the system folders of a Form filling room and the Trash, and ch
 #### Scenario: One reason per file
 
 - **WHEN** a file is both of an unsupported format and over the size limit
-- **THEN** it is counted once, under `unsupportedFormat`; a file the caller may not copy is counted under `noAccess` whatever its format and size
+- **THEN** it is counted once, under `unsupportedFormat`; a readable file the caller may not copy is counted under `noAccess` whatever its format and size
+
+#### Scenario: Files the caller cannot read
+
+- **WHEN** a Room admin invited to a Form filling room as Form filler asks for its summary while one form is started and another is not
+- **THEN** `files` and the counts hold the started form only
 
 #### Scenario: An empty room
 
@@ -150,11 +156,11 @@ room is.
 
 ### Requirement: Files the job skips
 
-The job SHALL skip, without failing, a file that a Knowledge room does not accept (format, size), a file the caller
-may not copy or download, and a file whose copy fails, and SHALL report the numbers in `copiedCount` and
-`skippedCount`. It decides when it runs, whatever the summary said earlier. When no file was copied, or the job
-fails as a whole, it SHALL report an `error` and delete its room: `roomId` is -1 then, and keeps the id of a room
-it could not delete.
+The job SHALL skip, without failing, a file a Knowledge room does not accept (format, size), a file the caller
+may not copy or download, and a file whose copy fails, and report the numbers in `copiedCount` and `skippedCount`.
+It decides when it runs, whatever the summary said. When no file was copied, or the job fails as a whole, it SHALL
+report an `error` and delete its copies and room: `roomId` is -1 then, or names a room it could not delete or that
+holds what someone else added.
 
 #### Scenario: Some files skipped
 
@@ -165,6 +171,11 @@ it could not delete.
 
 - **WHEN** the copy of the only eligible file fails
 - **THEN** the status ends with an `error` and `roomId` -1, and no Knowledge room of that title is left
+
+#### Scenario: A file someone else added
+
+- **WHEN** the job fails after the creator of the new room uploaded a file into it
+- **THEN** the job deletes only its own copies, keeps the room with that file, and `roomId` names the room
 
 ### Requirement: Status of the job
 

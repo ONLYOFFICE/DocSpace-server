@@ -89,6 +89,9 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the files of the Knowledge room {roomId} of a failed job could not be listed, the room is kept")]
     public static partial void ErrorRollbackKnowledgeBaseContent(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job holds a file or a folder the job did not make, so it is kept")]
+    public static partial void WarningRollbackKeepsForeignContent(this ILogger<CreateKnowledgeBaseOperation> logger, int roomId);
+
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job was deleted, but an announcement of it failed")]
     public static partial void WarningCanNotAnnounceRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 

@@ -39,6 +39,7 @@ public interface ITextExtractor
     /// <summary>
     /// The text of a document: <see langword="null"/> when the document could not be parsed, an empty string when it
     /// was parsed and holds no text, such as a blank document.
+    /// A request the extraction service fails throws; it is not read as a document without text.
     /// </summary>
     public Task<string?> ExtractAsync(Stream content, long contentLength);
 }

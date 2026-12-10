@@ -88,6 +88,23 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
+    /// <summary>
+    /// Uploads the shared <c>new.pdf</c> asset, a real ONLYOFFICE PDF form, into the room without starting its filling.
+    /// </summary>
+    protected async Task<int> UploadFormAsync(int roomId, string title)
+    {
+        await using var stream = typeof(KnowledgeBaseFromRoomTestBase).Assembly.GetManifestResourceStream("ASC.Files.Tests.Data.new.pdf")!;
+
+        var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(
+            roomId,
+            new SessionRequest(title, stream.Length),
+            cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        await _filesOperationsApi.UploadAsyncSessionAsync(roomId, session.Id, 1, new FileParameter(stream), TestContext.Current.CancellationToken);
+
+        return (await _filesOperationsApi.FinalizeSessionAsync(roomId, session.Id, TestContext.Current.CancellationToken)).Response.File.Id;
+    }
+
     protected Task<HttpResponseMessage> GetSummaryResponseAsync(int roomId)
     {
         return Files.GetAsync($"api/2.0/files/rooms/{roomId}/knowledgebase/summary", TestContext.Current.CancellationToken);

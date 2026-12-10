@@ -34,11 +34,20 @@
 namespace ASC.Files.Core.KnowledgeBases;
 
 /// <summary>
+/// A file directly in the Knowledge room, with what tells a copy of the job from a file someone else put there. The
+/// time it was saved (<c>CreateOn</c>) is the portal's time, as the file DAO reads it.
+/// </summary>
+public record KnowledgeBaseRoomFile(int Id, string Comment, long ContentLength, DateTime CreateOn);
+
+/// <summary>A copy that failed: the length of its source file and the portal's time before and after the copy call.</summary>
+public record KnowledgeBaseFailedCopy(long SourceLength, DateTime From, DateTime To);
+
+/// <summary>
 /// Creates a Knowledge room and copies into its root every file of a source room that
 /// <see cref="KnowledgeBaseSourceReader"/> gives no skip reason. The room is created only when there is a file to
-/// copy. When no file was copied or the job fails as a whole, the job deletes the room again; a room it could not
-/// delete or read stays, and <see cref="RoomId"/> keeps naming it. A worker that stops in the middle of the job takes
-/// nothing back.
+/// copy. When no file was copied or the job fails as a whole, the job deletes its copies and the room again; a room it
+/// could not delete or read, or one that holds a file or a folder the job did not make, stays, and <see cref="RoomId"/>
+/// keeps naming it. A worker that stops in the middle of the job takes nothing back.
 /// </summary>
 [Transient]
 public class CreateKnowledgeBaseOperation : DistributedTaskProgress
@@ -87,7 +96,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     /// <summary>
     /// The created Knowledge room, or -1 while there is none. A failed job that deleted its room has -1 again; one
-    /// that could not delete it keeps the id.
+    /// that kept it (it could not delete it, or the room holds what someone else put there) keeps the id.
     /// </summary>
     public int RoomId { get; set; }
 
@@ -145,12 +154,14 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         var daoFactory = scope.ServiceProvider.GetService<IDaoFactory>();
         var folderDao = daoFactory.GetFolderDao<int>();
         var fileDao = daoFactory.GetFileDao<int>();
+        var tenantUtil = scope.ServiceProvider.GetService<TenantUtil>();
 
         var headers = _headers is { Count: > 0 }
             ? _headers.ToDictionary(x => x.Key, x => new StringValues(x.Value))
             : null;
         var worker = scope.ServiceProvider.GetService<KnowledgeBaseWorker>();
         var copiedIds = new List<int>();
+        var unresolvedCopies = new List<KnowledgeBaseFailedCopy>();
         Folder<int> room = null;
 
         var start = await DecideStartAsync(worker, logger);
@@ -226,11 +237,23 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             {
                 CancellationToken.ThrowIfCancellationRequested();
 
+                var copyFrom = tenantUtil.DateTimeNow();
                 var copy = await CopyAsync(fileDao, file, room, logger);
 
-                // a copy can fail after its file is saved (an event of the new file is not published): that file is
-                // in the room, so it is a copy, not a skipped file
-                copy ??= await FindSavedCopyAsync(fileDao, room, copiedIds, file.Id, logger);
+                if (copy == null)
+                {
+                    // a copy can fail after its file is saved (an event of the new file is not published): that file
+                    // is in the room, so it is a copy, not a skipped file
+                    // a second on each side: the stored time has no fraction and may be rounded either way
+                    var failedCopy = new KnowledgeBaseFailedCopy(file.ContentLength, copyFrom.AddSeconds(-1), tenantUtil.DateTimeNow().AddSeconds(1));
+                    (copy, var roomRead) = await FindSavedCopyAsync(fileDao, room, copiedIds, file.Id, failedCopy, logger);
+
+                    if (!roomRead)
+                    {
+                        // the rollback looks for the file of this copy again
+                        unresolvedCopies.Add(failedCopy);
+                    }
+                }
 
                 if (copy == null)
                 {
@@ -264,7 +287,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             // a room saved by a create that failed afterwards is known by its id only
             room ??= await TryReadRoomAsync(folderDao, logger);
 
-            if (room != null && await RollbackAsync(scope.ServiceProvider, room, copiedIds, headers, logger, () => PublishProgressAsync(worker, logger, onlyIfDue: true, fenced: false)))
+            if (room != null && await RollbackAsync(scope.ServiceProvider, room, copiedIds, unresolvedCopies, headers, logger, () => PublishProgressAsync(worker, logger, onlyIfDue: true, fenced: false)))
             {
                 RoomId = -1;
             }
@@ -325,38 +348,80 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     }
 
     /// <summary>
-    /// The ids of the files in the room that the job has not recorded as its copies. The job is the only writer of
-    /// its room, so such a file was saved by a copy that failed afterwards.
+    /// The files of the room that failed copies of the job saved: a file the job has not recorded as its copy, that the
+    /// copy call marks as a copy (<paramref name="copyComment"/>), with the length of the source file and saved while
+    /// one of <paramref name="failedCopies"/> ran. Anything else in the room was put there by someone else (the room is
+    /// shown to its creator as soon as it is saved), and the job neither counts it nor deletes it.
     /// </summary>
-    public static List<int> NotRecorded(IEnumerable<int> roomFileIds, IReadOnlyCollection<int> copiedIds)
+    public static List<int> SavedByFailedCopies(
+        IEnumerable<KnowledgeBaseRoomFile> roomFiles,
+        IReadOnlyCollection<int> copiedIds,
+        IReadOnlyCollection<KnowledgeBaseFailedCopy> failedCopies,
+        string copyComment)
     {
-        return roomFileIds.Except(copiedIds).ToList();
+        return roomFiles
+            .Where(f => !copiedIds.Contains(f.Id) &&
+                        f.Comment == copyComment &&
+                        failedCopies.Any(c => f.ContentLength == c.SourceLength && f.CreateOn >= c.From && f.CreateOn <= c.To))
+            .Select(f => f.Id)
+            .ToList();
     }
 
     /// <summary>
-    /// The file a failed copy left in the room, or null when it left none or the room cannot be read: the rollback
-    /// reads the room again, so a file missed here is still taken back with the room.
+    /// What a rollback takes back: the job's copies, and the files failed copies of the job saved that it did not find
+    /// then. The room goes too only when nothing else is in it: a file or a folder someone else put there keeps it.
     /// </summary>
-    private static async Task<File<int>> FindSavedCopyAsync(IFileDao<int> fileDao, Folder<int> room, List<int> copiedIds, int sourceFileId, ILogger<CreateKnowledgeBaseOperation> logger)
+    public static (List<int> ToDelete, bool KeepRoom) PlanRollback(
+        IReadOnlyCollection<KnowledgeBaseRoomFile> roomFiles,
+        IReadOnlyCollection<int> copiedIds,
+        IReadOnlyCollection<KnowledgeBaseFailedCopy> unresolvedCopies,
+        string copyComment,
+        bool hasFolders)
+    {
+        var toDelete = copiedIds.Union(SavedByFailedCopies(roomFiles, copiedIds, unresolvedCopies, copyComment)).ToList();
+        var keepRoom = hasFolders || roomFiles.Any(f => !toDelete.Contains(f.Id));
+
+        return (toDelete, keepRoom);
+    }
+
+    /// <summary>
+    /// The file a failed copy left in the room, or null when it left none, and whether the room could be read: when it
+    /// could not, the rollback looks for that file again.
+    /// </summary>
+    private static async Task<(File<int> Copy, bool RoomRead)> FindSavedCopyAsync(
+        IFileDao<int> fileDao,
+        Folder<int> room,
+        List<int> copiedIds,
+        int sourceFileId,
+        KnowledgeBaseFailedCopy failedCopy,
+        ILogger<CreateKnowledgeBaseOperation> logger)
     {
         try
         {
-            var saved = NotRecorded(await fileDao.GetFilesAsync(room.Id).ToListAsync(), copiedIds);
+            var saved = SavedByFailedCopies(await ReadRoomFilesAsync(fileDao, room), copiedIds, [failedCopy], FilesCommonResource.CommentCopy);
             if (saved.Count == 0)
             {
-                return null;
+                return (null, true);
             }
 
             logger.WarningCopySavedByFailedCopy(sourceFileId, saved[^1], room.Id);
 
-            return await fileDao.GetFileAsync(saved[^1]);
+            return (await fileDao.GetFileAsync(saved[^1]), true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.WarningCanNotReadRoomAfterFailedCopy(ex, sourceFileId, room.Id);
 
-            return null;
+            return (null, false);
         }
+    }
+
+    /// <summary>The files directly in the room, as the rollback and the search for a saved copy compare them.</summary>
+    private static async Task<List<KnowledgeBaseRoomFile>> ReadRoomFilesAsync(IFileDao<int> fileDao, Folder<int> room)
+    {
+        return await fileDao.GetFilesAsync(room.Id, null, FilterType.None, false, Guid.Empty, string.Empty, null, false)
+            .Select(f => new KnowledgeBaseRoomFile(f.Id, f.Comment, f.ContentLength, f.CreateOn))
+            .ToListAsync();
     }
 
     /// <summary>
@@ -495,15 +560,17 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     }
 
     /// <summary>
-    /// Takes back what the job made and says whether the room is gone. The files of the room go first, so that their
-    /// storage and quota are released; while one of them could not be deleted, or the room could not be read, the room
-    /// is kept, since it still holds a file. The deleted room is announced as a deleted room is, each announcement on its own. A failure here is
-    /// logged: the error of the job is the one the caller reads.
+    /// Takes back what the job made and says whether the room is gone. The job's copies go first, so that their
+    /// storage and quota are released. The room is kept while one of them could not be deleted, while the room could
+    /// not be read, and while it holds a file or a folder the job did not make. The deleted room is announced as a
+    /// deleted room is, each announcement on its own. A failure here is logged: the error of the job is the one the
+    /// caller reads.
     /// </summary>
     private static async Task<bool> RollbackAsync(
         IServiceProvider serviceProvider,
         Folder<int> room,
         List<int> copiedIds,
+        IReadOnlyCollection<KnowledgeBaseFailedCopy> unresolvedCopies,
         IDictionary<string, StringValues> headers,
         ILogger<CreateKnowledgeBaseOperation> logger,
         Func<Task> heartbeat)
@@ -513,12 +580,13 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         var folderDao = daoFactory.GetFolderDao<int>();
         var copiesDeleted = true;
         List<int> toDelete;
+        bool keepRoom;
 
         try
         {
-            // what is in the room, not only what the job recorded: a copy that failed after its file was saved is
-            // in no list of the job
-            toDelete = copiedIds.Union(await fileDao.GetFilesAsync(room.Id).ToListAsync()).ToList();
+            var roomFiles = await ReadRoomFilesAsync(fileDao, room);
+            var hasFolders = await folderDao.GetFoldersAsync(room.Id).AnyAsync();
+            (toDelete, keepRoom) = PlanRollback(roomFiles, copiedIds, unresolvedCopies, FilesCommonResource.CommentCopy, hasFolders);
         }
         catch (Exception ex)
         {
@@ -545,6 +613,13 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
         if (!copiesDeleted)
         {
+            return false;
+        }
+
+        if (keepRoom)
+        {
+            logger.WarningRollbackKeepsForeignContent(room.Id);
+
             return false;
         }
 

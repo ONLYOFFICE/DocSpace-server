@@ -42,7 +42,7 @@ public enum KnowledgeBaseSkipReason
     [Description("Copied")]
     None,
 
-    /// <summary>The caller may not copy or download the file.</summary>
+    /// <summary>The caller may read the file but may not copy or download it.</summary>
     [Description("No access")]
     NoAccess,
 

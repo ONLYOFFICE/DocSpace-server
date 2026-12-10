@@ -35,7 +35,9 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// What the text extractor makes of the answers of the "attachments" ingest pipeline. The bodies are the answers a
-/// local OpenSearch 3.5 gave to <c>_simulate</c> for a truncated DOCX, an empty DOCX and a DOCX with one line of text.
+/// local OpenSearch 3.5 gave to <c>_simulate</c> for a truncated DOCX, an empty DOCX and a DOCX with one line of text,
+/// and, through <c>_ingest/pipeline/_simulate</c> with the processors of <c>AttachmentPipeline</c>, for the blank
+/// <c>new.pdf</c> template of <c>common/resources/DocStore/new/default</c> and its first third.
 /// </summary>
 [Trait("Bug", "85603")]
 public class OpenSearchTextExtractorTests
@@ -49,17 +51,35 @@ public class OpenSearchTextExtractorTests
     private const string DocxWithText =
         """{"docs":[{"doc":{"_index":"extract","_id":"_id","_source":{"document":{"attachment":{"language":"en","content_type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","content":"Hello knowledge base","content_length":21}}},"_ingest":{"timestamp":"2026-12-03T12:08:23.209418029Z"}}}]}""";
 
-    [Fact]
-    public async Task ExtractAsync_FileThePipelineCannotParse_LogsThePipelinesReasonAndReturnsNoText()
+    private const string DamagedPdf =
+        """{"docs":[{"doc":{"_index":"extract","_id":"_id","_source":{"document":{"attachmentError":"Missing root object specification in trailer."}},"_ingest":{"timestamp":"2026-12-10T09:53:03.10457768Z"}}}]}""";
+
+    private const string BlankPdf =
+        """{"docs":[{"doc":{"_index":"extract","_id":"_id","_source":{"document":{"attachment":{"date":"2024-03-18T12:23:30Z","language":"","content_type":"application/pdf","title":"652cf2ef-e7cd-4d5b-9bda-bbf3785290ab.pdf","content":"","content_length":2}}},"_ingest":{"timestamp":"2026-12-10T09:52:59.733211665Z"}}}]}""";
+
+    [Theory]
+    [InlineData(DamagedDocx, "Invalid OOXML Package received - expected 1 core document, found 0")]
+    [InlineData(DamagedPdf, "Missing root object specification in trailer.")]
+    public async Task ExtractAsync_FileThePipelineCannotParse_LogsThePipelinesReasonAndReturnsNoText(string answer, string reason)
     {
-        var (text, warnings) = await ExtractAsync(DamagedDocx);
+        var (text, warnings) = await ExtractAsync(answer);
 
         text.Should().BeNull();
-        warnings.Should().ContainSingle().Which.Should().Contain("Invalid OOXML Package received - expected 1 core document, found 0");
+        warnings.Should().ContainSingle().Which.Should().Contain(reason);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_PipelineAnswersWithAnError_Throws()
+    {
+        // the client is built with ThrowExceptions(): a service that fails the request is not a file without text
+        var extract = () => ExtractAsync("""{"error":"unavailable"}""", HttpStatusCode.ServiceUnavailable);
+
+        await extract.Should().ThrowAsync<OpenSearchClientException>();
     }
 
     [Theory]
     [InlineData(EmptyDocx, "")]
+    [InlineData(BlankPdf, "")]
     [InlineData(DocxWithText, "Hello knowledge base")]
     public async Task ExtractAsync_FileThePipelineParsed_ReturnsItsTextWithoutAWarning(string answer, string expected)
     {
@@ -69,10 +89,10 @@ public class OpenSearchTextExtractorTests
         warnings.Should().BeEmpty();
     }
 
-    private static async Task<(string? Text, List<string> Warnings)> ExtractAsync(string simulateAnswer)
+    private static async Task<(string? Text, List<string> Warnings)> ExtractAsync(string simulateAnswer, HttpStatusCode status = HttpStatusCode.OK)
     {
         using var openSearch = HttpStub.AtRoot(request => request.Path.EndsWith("/_simulate", StringComparison.Ordinal)
-            ? StubResponse.Json(HttpStatusCode.OK, simulateAnswer)
+            ? StubResponse.Json(status, simulateAnswer)
             : StubResponse.Json(HttpStatusCode.OK, """{"acknowledged":true}"""));
 
         var url = new Uri(openSearch.Url);
