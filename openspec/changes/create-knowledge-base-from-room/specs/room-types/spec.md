@@ -37,14 +37,19 @@ create rooms under the AI rooms root, and vectorization is set up. Otherwise it 
 ### Requirement: Summary of a room as a knowledge-base source
 
 `getKnowledgeBaseSourceSummary` SHALL return, for a room whose `security.CreateKnowledgeBase` is true for the
-caller, `eligibleCount` and `eligibleSize` (bytes) of the files a Knowledge room would take, `skipped` with the
-counts `unsupportedFormat`, `tooLarge` and `noAccess`, and `protected`. It SHALL count files at every depth, SHALL
-leave out the system folders of a Form filling room and the Trash, and SHALL change nothing.
+caller, `eligibleCount` and `eligibleSize` (bytes) of the files a Knowledge room would take, `skipped` counts by
+reason, `protected`, and `files`: each counted file with its `id`, `title` and `reason`. It SHALL count files at every
+depth, leave out the system folders of a Form filling room and the Trash, and change nothing.
 
 #### Scenario: A mixed room
 
 - **WHEN** the Owner asks for the summary of a room holding three `.docx` files in nested folders, two `.png` files and one `.pdf` over the size limit of a Knowledge room
 - **THEN** it reports `eligibleCount` 3, `eligibleSize` as the sum of the three, `skipped.unsupportedFormat` 2, `skipped.tooLarge` 1 and `skipped.noAccess` 0
+
+#### Scenario: The files are named
+
+- **WHEN** the Owner asks for the summary of a room holding a `.docx` in a nested folder, a `.png` and a `.pdf` over the size limit of a Knowledge room
+- **THEN** `files` lists the three, with `reason` `None`, `UnsupportedFormat` and `TooLarge`
 
 #### Scenario: One reason per file
 

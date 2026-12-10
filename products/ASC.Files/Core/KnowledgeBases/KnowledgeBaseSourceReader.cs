@@ -41,7 +41,18 @@ public record KnowledgeBaseSourceFile(File<int> File, KnowledgeBaseSkipReason Re
 /// <summary>
 /// What a Knowledge room made from a room would take and leave out.
 /// </summary>
-public record KnowledgeBaseSourceSummary(int EligibleCount, long EligibleSize, KnowledgeBaseSkippedFiles Skipped, bool Protected);
+public record KnowledgeBaseSourceSummary(
+    int EligibleCount,
+    long EligibleSize,
+    KnowledgeBaseSkippedFiles Skipped,
+    bool Protected,
+    IReadOnlyList<KnowledgeBaseSourceFileSummary> Files);
+
+/// <summary>
+/// One file of a source room as the summary lists it: taken when <paramref name="Reason"/> is
+/// <see cref="KnowledgeBaseSkipReason.None"/>, left out for that reason otherwise.
+/// </summary>
+public record KnowledgeBaseSourceFileSummary(int Id, string Title, KnowledgeBaseSkipReason Reason);
 
 /// <summary>
 /// The files a Knowledge room made from a room would leave out, counted by the reason, one reason per file.
@@ -117,9 +128,12 @@ public class KnowledgeBaseSourceReader(
         var unsupportedFormat = 0;
         var tooLarge = 0;
         var noAccess = 0;
+        var files = new List<KnowledgeBaseSourceFileSummary>();
 
         await foreach (var (file, reason) in ReadAsync(room.Id))
         {
+            files.Add(new KnowledgeBaseSourceFileSummary(file.Id, file.Title, reason));
+
             switch (reason)
             {
                 case KnowledgeBaseSkipReason.None:
@@ -142,7 +156,8 @@ public class KnowledgeBaseSourceReader(
             eligibleCount,
             eligibleSize,
             new KnowledgeBaseSkippedFiles(unsupportedFormat, tooLarge, noAccess),
-            KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null));
+            KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null),
+            files);
     }
 
     /// <summary>

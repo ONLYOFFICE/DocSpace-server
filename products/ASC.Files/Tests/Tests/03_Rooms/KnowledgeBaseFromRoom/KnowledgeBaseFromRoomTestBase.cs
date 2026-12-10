@@ -100,6 +100,13 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         return await Files.ReadAsync<SourceSummary>(response, TestContext.Current.CancellationToken);
     }
 
+    protected async Task<List<SourceFile>> GetSummaryFilesAsync(int roomId)
+    {
+        using var response = await GetSummaryResponseAsync(roomId);
+
+        return (await Files.ReadAsync<SourceSummaryFiles>(response, TestContext.Current.CancellationToken)).Files;
+    }
+
     protected Task<HttpResponseMessage> StartResponseAsync(int roomId, object body)
     {
         return Files.PostAsync($"api/2.0/files/rooms/{roomId}/knowledgebase", body, TestContext.Current.CancellationToken);
@@ -211,4 +218,8 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
     protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected);
 
     protected record SkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
+
+    protected record SourceSummaryFiles(List<SourceFile> Files);
+
+    protected record SourceFile(int Id, string Title, string Reason);
 }

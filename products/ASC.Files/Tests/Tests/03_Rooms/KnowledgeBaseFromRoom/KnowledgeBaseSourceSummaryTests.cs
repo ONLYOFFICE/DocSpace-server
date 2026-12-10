@@ -64,6 +64,27 @@ public class KnowledgeBaseSourceSummaryTests(AspireAppFixture fixture) : Knowled
     }
 
     [Fact]
+    public async Task Summary_MixedRoom_ListsEveryFileWithItsReason()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateCustomRoom("Autotest KB summary files");
+        var nested = await CreateFolder("nested", room.Id);
+        var document = await CreateFile("document.docx", nested.Id);
+        var picture = await UploadAsync(room.Id, "picture.png");
+        var large = await UploadAsync(nested.Id, "large.pdf");
+        await SetContentLengthAsync(large, MaxContentLength + 1);
+
+        var files = await GetSummaryFilesAsync(room.Id);
+
+        files.Should().BeEquivalentTo(
+        [
+            new SourceFile(document.Id, "document.docx", "None"),
+            new SourceFile(picture, "picture.png", "UnsupportedFormat"),
+            new SourceFile(large, "large.pdf", "TooLarge")
+        ]);
+    }
+
+    [Fact]
     public async Task Summary_FileOfExactlyTheSizeLimit_IsEligible()
     {
         await SetUpVectorizationAsync();

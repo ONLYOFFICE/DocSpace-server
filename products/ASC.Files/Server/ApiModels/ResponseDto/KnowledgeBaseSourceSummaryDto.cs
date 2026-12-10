@@ -65,6 +65,41 @@ public class KnowledgeBaseSourceSummaryDto
     /// </summary>
     /// <example>false</example>
     public required bool Protected { get; set; }
+
+    /// <summary>
+    /// Every file the counts above are made of, at any depth of the room, each with the decision for it: the files
+    /// the knowledge base would take and those it would leave out. Lets a client name the files instead of only
+    /// counting them. The job decides again when it runs, so a file changed in between may land on the other side.
+    /// </summary>
+    public required List<KnowledgeBaseSourceFileDto> Files { get; set; }
+}
+
+/// <summary>
+/// A file of the source room and whether a knowledge base made from the room would take it.
+/// </summary>
+public class KnowledgeBaseSourceFileDto
+{
+    /// <summary>
+    /// The ID of the file in the room.
+    /// </summary>
+    /// <example>10245</example>
+    public required int Id { get; set; }
+
+    /// <summary>
+    /// The title of the file, with its extension.
+    /// </summary>
+    /// <example>Annual report 2025.pdf</example>
+    public required string Title { get; set; }
+
+    /// <summary>
+    /// `None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,
+    /// the first that applies in this order: `NoAccess` (the calling account may not copy or download it),
+    /// `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size limit of a
+    /// knowledge base). Each file is counted under this reason in `skipped`.
+    /// </summary>
+    /// <example>TooLarge</example>
+    [JsonConverter(typeof(JsonStringEnumConverter<KnowledgeBaseSkipReason>))]
+    public required KnowledgeBaseSkipReason Reason { get; set; }
 }
 
 /// <summary>

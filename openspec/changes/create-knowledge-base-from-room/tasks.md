@@ -15,7 +15,7 @@ regenerated at the release (6.1).
 
 ## 3. Summary
 
-- [x] 3.1 Add `getKnowledgeBaseSourceSummary` with its response model and remarks; verify with integration tests for "A mixed room", "One reason per file", "An empty room", "Form filling room" and "No right or no room" (403, 404, 401)
+- [x] 3.1 Add `getKnowledgeBaseSourceSummary` with its response model and remarks; verify with integration tests for "A mixed room", "The files are named", "One reason per file", "An empty room", "Form filling room" and "No right or no room" (403, 404, 401)
 
 ## 4. The job
 
