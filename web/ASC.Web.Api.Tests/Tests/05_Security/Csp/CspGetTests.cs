@@ -127,7 +127,7 @@ public class CspGetTests(
         var frameAncestors = directives.SingleOrDefault(directive => directive.StartsWith("frame-ancestors ", StringComparison.Ordinal));
 
         frameSrc.Should().NotBeNull();
-        frameSrc.Split(' ').Should().Contain("blob:");
+        frameSrc!.Split(' ').Should().Contain("blob:");
         frameAncestors?.Split(' ').Should().NotContain("blob:");
     }
 }
