@@ -68,12 +68,16 @@ environment, which wins:
 
 ### Plugin agent
 
-The chat can build a DocSpace plugin and install it (`app/pluginAgent/`). The model of the owner
-and of a DocSpace admin gets two more tools: `plugin_agent` hands a description of a plugin to a
-sub-agent that runs inside this service, builds the plugin in a sandbox by the `apps-plugin-sdk`
-skill and saves two new files in the workspace, the package (`<name>.zip`) and its sources
-(`<name>-src.zip`); `install_plugin` installs a package into the portal. Without the
-configuration below, without the skill, or for any other member, neither tool is offered.
+The chat can build a DocSpace plugin and install it (`app/pluginAgent/`). The model gets two
+more tools: `plugin_agent` hands a description of a plugin to a sub-agent that runs inside this
+service, builds the plugin in a sandbox by the `apps-plugin-sdk` skill and saves two new files in
+the workspace, the package (`<name>.zip`) and its sources (`<name>-src.zip`); `install_plugin`
+installs a package. Where the installation switches plugins and their upload on, the owner and the
+DocSpace admins install it for the portal; any other member but a Guest installs it for themselves
+alone, when the installation switches personal plugins on too and the portal does not limit the
+developer tools to admins. Without the configuration below, without the skill, with plugins or
+their upload off, for a Guest, or for a member the installation or the portal does not allow,
+neither tool is offered.
 
 A client asks `GET api/2.0/ai/plugin-agent` whether the caller is offered them (`{ available }`)
 before it offers to build a plugin.
@@ -126,7 +130,10 @@ lead to the very instance that runs the task (the token is known to it alone); a
 requested. The cache of the sandbox image is not used then: npm keeps it by registry address. A redirect of the registry is
 not followed (a mirror has to serve its archives itself), at most four requests are served at a time, and
 a document or an archive is held in memory while it is served (up to 64 and 128 MiB). The limit of
-concurrent tasks is per instance of the service, for all its portals together.
+concurrent tasks is per instance of the service, for all its portals together; a task of a member
+who builds a plugin for themselves is refused while only one place is left, which stays for the
+admins (under a limit of 1 there is none to keep), and while that member runs a task already in
+the same instance.
 
 **The skill** is the git submodule `skills/agent-skills` (`ONLYOFFICE/agent-skills`), pinned by
 its commit: run `git submodule update --init` before `docker build`, as the image copies it. Its
@@ -134,8 +141,9 @@ its commit: run `git submodule update --init` before `docker build`, as the imag
 `templates/` are copied into the sandbox when a task starts.
 
 **Installing.** `install_plugin` uploads the package with `POST api/2.0/settings/webplugins`
-under the user's session, so the portal's own checks apply. The call needs the user's approval
-each time: under the "Allow" permission mode it installs nothing and says what to change, and
+under the user's session, so the portal's own checks apply; for a member who is neither the owner
+nor a DocSpace admin it adds `personal=true`, and the plugin is installed for that member alone.
+The call needs the user's approval each time: under the "Allow" permission mode it installs nothing and says what to change, and
 with the tool on the always-allowed list it installs nothing and takes the tool off the list, so
 that the next call asks. `plugin_agent` asks for approval too, but may be pre-approved.
 
@@ -210,6 +218,27 @@ needs nothing new. On by default; switched off with `ai.compaction.enabled: fals
 The window of a model comes from the library's id-based table, else the default above. The gateway
 catalogue's `context_length` reaches the model list, but a saved profile does not keep it yet (the
 C# side has no column for it).
+
+### Deferred tools and programs
+
+Both come with the chat engine and apply only on a profile whose provider has an API for them:
+Anthropic, and OpenAI over the Responses API. On every other profile, the ONLYOFFICE route
+included, nothing changes.
+
+- **Deferred tools.** Once a round carries 10 tools or more, the engine holds the tools of MCP
+  servers back, and the provider's own tool search finds and loads them on demand; the reply keeps
+  each search as a `search_tools` tool-call part. Here that is the
+  system MCP servers (`ai.mcp`), their read-only tools included (`deferLoading: true` in
+  `app/tools/systemTools.ts`, since `requireApproval: false` would otherwise keep them loaded), and
+  the custom servers of the portal. The DocSpace integration tools stay loaded
+  (`deferLoading: false` in `app/tools/httpToolsAdapter.ts`), as do the document agent, the form
+  analysis, the plugin agent and the sandbox tools.
+- **Programs.** `programmaticToolCalling` is always on: the model may write a program that calls
+  the round's tools, the provider runs it in its own sandbox, and only the output reaches the
+  context. A program can call only the tools that run without an approval dialog under the user's
+  permission mode, so under "ask" none is offered. The program is stored as a `run_program`
+  tool-call part of the reply; what resumes it lives on the parts' `artifact`, which `contents`
+  keeps whole.
 
 In the Docker install the two required values come from `DOCUMENT_AGENT_URL` and
 `DOCUMENT_AGENT_TOKEN` in `install/docker/.env`. For the URL and the token a variable that is set

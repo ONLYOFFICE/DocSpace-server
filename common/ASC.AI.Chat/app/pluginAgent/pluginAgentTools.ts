@@ -35,9 +35,11 @@
 // plugin skill, and leaves the package and its sources as two new files of the workspace.
 // `install_plugin` installs such a package into the portal.
 //
-// Both are offered to the owner and the DocSpace admins of a portal only, on an installation
-// that names a sandbox: a plugin runs in the browser of every user of the portal, so building
-// one and installing one are an administrator's acts.
+// Both are offered on an installation that names a sandbox and switches plugins and their upload
+// on, by whom the caller may install a plugin for: the owner and the DocSpace admins install it
+// for the portal, where it runs in the browser of every user; any other member but a Guest, where
+// the installation switches personal plugins on too and the portal does not limit the developer
+// tools to admins, installs it for themselves alone, where it runs in their own browser only.
 //
 // Like `document_agent` the call waits for its task and reports the task's steps; unlike it
 // the work happens here, and the sandbox never holds a credential of the portal: the sources of
@@ -56,16 +58,17 @@ import type { PluginAgentConfig } from "../../config/index.js";
 import logger from "../log.js";
 import { isObject } from "../narrow.js";
 import {
-  getPortalAdmin,
+  getPluginScope,
   getRoundProfileId,
   getRoundSignal,
   getRoundThreadId,
   markForwardHeadersToProvider,
-  setPortalAdmin,
+  setPluginScope,
 } from "../requestContext.js";
 import { invalidateChatContext, readChatContext } from "../storage/chatContextSnapshot.js";
 import { DocspaceApiHttpError, getFileInfo } from "../storage/docspaceFilesApi.js";
-import { addWebPlugin, isPortalAdmin } from "../storage/docspacePeopleApi.js";
+import { addWebPlugin, pluginInstallScope } from "../storage/docspacePeopleApi.js";
+import type { PluginInstaller } from "../storage/docspacePeopleApi.js";
 import { AiServiceHttpError } from "../storage/httpClient.js";
 import { storage } from "../storage/index.js";
 import { FileTooLargeError, readFileBytes } from "../storage/roomSkills.js";
@@ -86,7 +89,7 @@ import {
 } from "./sandboxSession.js";
 import { loadPluginSkill, pluginSkillPresent } from "./skill.js";
 import type { PluginSkill } from "./skill.js";
-import { endTask, startTask } from "./tasks.js";
+import { endTask, runsTaskOf, startTask } from "./tasks.js";
 
 export const PLUGIN_AGENT_TOOL_NAME = "plugin_agent";
 export const INSTALL_PLUGIN_TOOL_NAME = "install_plugin";
@@ -103,50 +106,67 @@ const ZIP_SIGNATURES = ["PK\u0003\u0004", "PK\u0005\u0006"];
 
 // What the chat's model has to know to talk a request through before the call: the agent that
 // builds the plugin works alone and cannot ask anybody, and a task takes many minutes. The three
-// texts retell the plugin skill (`SKILL.md` "Pick scopes", `references/plugins/scopes.md`,
-// `references/portal.md` "Limits", `references/items/event-listener-item.md`) in the words of the
-// product, not of the SDK: read them again when the skill's submodule is moved.
-const PLUGIN_CAN =
+// texts and the end of `INSTALL_PLUGIN_TOOL` retell the plugin skill (`SKILL.md` "Pick scopes",
+// `references/plugins/scopes.md`, `references/portal.md` "Limits" and "The switches",
+// `references/items/*.md` of the places named) in the words of the product, not of the SDK: read
+// them again when the skill's submodule is moved. The end of `INSTALL_PLUGIN_TOOL` also retells
+// `pluginInstallScope` and the upload dialog of the Plugin SDK page: read it again when either
+// changes. The parts that differ for a plugin of one member are passed in: who configures it,
+// and who else sees it.
+const pluginCan = (settingsForm: string): string =>
   "A plugin here is a plugin of the portal itself - its files, rooms and the interface around " +
   "them - never a plugin of the document, spreadsheet or presentation editors: do not ask which " +
   "editor it is for. It runs in the user's browser inside the portal, with that user's rights. It can add: an " +
   "action on a selected file, folder or room (context menu, also for a multi-selection); a " +
   "'create new' entry in the main button; a profile menu entry; a tab in the info panel about the " +
   "selected file or room; a page of its own in the left sidebar (the place for a list, a table or " +
-  "a large form); a small button in the sidebar; a handler of a file extension (its icon and what " +
-  "opening it does); a reaction to the user starting an action; a settings form for admins. A " +
+  "a large form), also with a card on the Dashboard (the home page) that opens it; a small " +
+  "button in the sidebar; a widget at the top of the sidebar, under the logo (a search box, a " +
+  "quick filter); a block of its own on the Dashboard (a summary, a short list, a chart); a row " +
+  "or a button in the user's profile card; a tab on the user's profile page (the user's own " +
+  "settings, a connected account); a handler of a file extension (its icon and what " +
+  `opening it does); a reaction to the user starting an action; ${settingsForm}. A ` +
   "click can open a small dialog, a side panel, a file, room or people picker, a viewer or the " +
   "plugin's page. It can read and write files and call the portal's API, and call external " +
   "services by named domains.";
 const PLUGIN_CANNOT =
   "It cannot: change anything inside an open document (that is an editor plugin, another " +
   "product); run without a user's open tab - on a schedule, on the server, or when an operation " +
-  "finishes; keep more than 255 characters of settings; exceed a 5 MB package. When the request " +
+  "finishes; keep more than 4096 characters of settings; exceed a 5 MB package. When the request " +
   "needs one of these, say so and offer the closest thing above instead of calling this tool.";
-const CLARIFY_FIRST =
+const clarifyFirst = (audience: string, settings: string): string =>
   "Do not call this tool on a request that leaves the plugin unclear. First ask the user what is " +
   "open, with the ask_user_question tool when it is offered and in plain text otherwise, two or " +
   "three questions at a time, with options taken from the list above: where the user starts the " +
-  "feature; what it shows or does and on what (one item or a selection, which file types); who " +
-  "sees it (everyone, admins, which roles); for an external service, its exact domains and how it " +
-  "signs in; what an admin configures. Do not ask what the user has already said, nor about " +
+  `feature; what it shows or does and on what (one item or a selection, which file types); ${audience}` +
+  "for an external service, its exact domains and how it signs in; " +
+  `${settings}. Do not ask what the user has already said, nor about ` +
   "scopes, React, versions or languages: a plugin is in English unless the user names others. " +
   "Call the tool once the answers are in, with everything the user said written into 'task'. A " +
   "request that already says all of it, and a specific change to a plugin built earlier, need no " +
   "questions.";
 
+const BUILD_A_PLUGIN =
+  "Build a plugin for this ONLYOFFICE DocSpace portal. Hand over a description of what the plugin " +
+  "must do in 'task': an agent writes it in a sandbox, builds and validates it, which may take " +
+  "many minutes, and saves two new files in the workspace: the plugin package (.zip) and an archive " +
+  "of its sources (-src.zip). Nothing is installed. To change a plugin built earlier, pass the id of " +
+  "its sources archive in 'sourcesFileId' and describe the change in 'task'. The result names both " +
+  `file ids: call ${INSTALL_PLUGIN_TOOL_NAME} with the package's id right after, without asking in ` +
+  "the reply first, unless the user said not to install. The user confirms the installation in " +
+  "the dialog of that call.";
+
+const FOR_THE_PORTAL =
+  `${INSTALL_PLUGIN_TOOL_NAME} installs for the whole portal: when the user wants the plugin for ` +
+  "themselves alone, do not call it, and tell them how to install the package as a personal " +
+  "plugin, as its description says.";
+
 const PLUGIN_AGENT_TOOL: TMCPItem = {
   name: PLUGIN_AGENT_TOOL_NAME,
   description:
-    "Build a plugin for this ONLYOFFICE DocSpace portal. Hand over a description of what the plugin " +
-    "must do in 'task': an agent writes it in a sandbox, builds and validates it, which may take " +
-    "many minutes, and saves two new files in the workspace: the plugin package (.zip) and an archive " +
-    "of its sources (-src.zip). Nothing is installed. To change a plugin built earlier, pass the id of " +
-    "its sources archive in 'sourcesFileId' and describe the change in 'task'. The result names both " +
-    `file ids: call ${INSTALL_PLUGIN_TOOL_NAME} with the package's id right after, without asking in ` +
-    "the reply first, unless the user said not to install. The user confirms the installation in " +
-    "the dialog of that call. " +
-    `${PLUGIN_CAN} ${PLUGIN_CANNOT} ${CLARIFY_FIRST}`,
+    `${BUILD_A_PLUGIN} ${FOR_THE_PORTAL} ${pluginCan("a settings form for admins")} ` +
+    `${PLUGIN_CANNOT} ` +
+    clarifyFirst("who sees it (everyone, admins, which roles); ", "what an admin configures"),
   inputSchema: {
     type: "object",
     properties: {
@@ -174,10 +194,15 @@ const INSTALL_PLUGIN_TOOL: TMCPItem = {
   name: INSTALL_PLUGIN_TOOL_NAME,
   description:
     "Install a plugin package into this portal: the .zip file a plugin task saved, by its file id. " +
-    "Call it right after a plugin task saved a package, unless the user said not to install: the " +
-    "plugin then runs for every user of the portal, and the user confirms that in the dialog of " +
-    "this call, so do not ask in the reply first. A package with the name of an installed plugin " +
-    "replaces that plugin.",
+    "Call it right after a plugin task saved a package, unless the user said not to install or " +
+    "wants the plugin for themselves alone: the plugin then runs for every user of the portal, " +
+    "and the user confirms that in the dialog of this call, so do not ask in the reply first. A " +
+    "package with the name of an installed plugin replaces that plugin. This tool installs for " +
+    "the whole portal only. Where the portal offers personal plugins, a plugin can also be " +
+    "installed for one user alone: other members but Guests install theirs from this chat or on " +
+    "the Plugin SDK page of Developer Tools, unless the developer tools are limited to admins, and " +
+    "an admin who wants one for themselves downloads the package, uploads it on that page and " +
+    "chooses personal: give these steps to a user who wants the plugin for themselves alone.",
   inputSchema: {
     type: "object",
     properties: {
@@ -190,23 +215,57 @@ const INSTALL_PLUGIN_TOOL: TMCPItem = {
   enabled: true,
 };
 
+// What differs for a member who installs a plugin for themselves alone.
+const FOR_ONE_USER =
+  "The plugin is for this user alone: it is installed for this user only and runs in this " +
+  "user's browser only, so do not ask who sees it.";
+
+const PERSONAL_PLUGIN_AGENT_TOOL: TMCPItem = {
+  ...PLUGIN_AGENT_TOOL,
+  description:
+    `${BUILD_A_PLUGIN} ${FOR_ONE_USER} ${pluginCan("a settings form of this user's own")} ` +
+    `${PLUGIN_CANNOT} ${clarifyFirst("", "what the user configures in it")}`,
+};
+
+const PERSONAL_INSTALL_PLUGIN_TOOL: TMCPItem = {
+  ...INSTALL_PLUGIN_TOOL,
+  description:
+    "Install a plugin package for the current user alone: the .zip file a plugin task saved, by " +
+    "its file id. Call it right after a plugin task saved a package, unless the user said not to " +
+    "install: the plugin then runs in this user's browser only, and the user confirms that in the " +
+    "dialog of this call, so do not ask in the reply first. A package with the name of one of " +
+    "this user's plugins replaces it; the portal refuses one named like a plugin it has for everyone.",
+};
+
+const NOT_ALLOWED =
+  "This user may not build or install plugins: where plugins and their upload are switched on, " +
+  "the owner and the DocSpace admins install them for the portal, other members but Guests for " +
+  "themselves where personal plugins are switched on too and the developer tools are not limited " +
+  "to admins.";
+const SCOPE_NOT_READ =
+  "Who may install a plugin could not be read just now, so nothing was started. Try again.";
+const BUSY = "The plugin agent is busy with other tasks. Try again in a few minutes.";
+const MEMBER_BUSY =
+  "A plugin task of this user is still running, in this or another conversation. Try again " +
+  "once it has ended.";
+
 /** A whole number above zero, as a file id is; anything else is not one. */
 function positiveInteger(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 /**
- * Whether the caller is the owner or a DocSpace admin; `unknown` when the role could not be
- * read. Unknown is never treated as an admin: the check guards who may put code into every
- * user's browser, so it fails closed (ts-ai-failure-paths.md §1), and the failure is logged.
+ * Whom the caller may install a plugin for; `unknown` when that could not be read. Unknown is
+ * never taken for a scope: the check guards who may put code into a browser of the portal, so
+ * it fails closed (ts-ai-failure-paths.md §1), and the failure is logged.
  */
-async function callerRole(): Promise<"admin" | "other" | "unknown"> {
+async function callerScope(consequence: string): Promise<PluginInstaller | "unknown"> {
   try {
-    const isAdmin = await isPortalAdmin();
-    setPortalAdmin(isAdmin);
-    return isAdmin ? "admin" : "other";
+    return await pluginInstallScope();
   } catch (err) {
-    logger.warn(`pluginAgent: the caller's role was not read, the tools are off: ${String(err)}`);
+    logger.warn(
+      `pluginAgent: who may install a plugin was not read, ${consequence}: ${String(err)}`,
+    );
     return "unknown";
   }
 }
@@ -221,39 +280,53 @@ function refusedStatus(err: unknown): number | undefined {
 }
 
 /**
- * Whether the caller is offered the plugin tools: the installation names a sandbox, the skill
- * is there and the caller is the owner or a DocSpace admin. What is cheap comes first, and it
- * never throws: asked on every chat round, and by the route a client reads before it offers to
- * build a plugin.
+ * Whom the caller is offered the plugin tools for, or `undefined` when they are not offered: the
+ * installation names a sandbox, the skill is there and the caller may install a plugin for the
+ * portal or for themselves. What is cheap comes first, and it never throws: asked on every chat
+ * round, and by the route a client reads before it offers to build a plugin.
  */
-export async function pluginAgentAvailable(): Promise<boolean> {
+async function offeredScope(): Promise<"portal" | "personal" | undefined> {
   if (!getPluginAgent()) {
-    return false;
+    return undefined;
   }
   try {
     if (!(await pluginSkillPresent())) {
-      return false;
+      return undefined;
     }
   } catch (err) {
     // A disk that cannot be read is a broken installation of an optional feature.
     logger.warn(`pluginAgent: the plugin skill was not read, the tools are off: ${String(err)}`);
-    return false;
+    return undefined;
   }
   // The composed adapter asks every adapter for its tools on each call of any tool, to find the
-  // one that owns the name: within a request the role is read once for that. `callTool` reads
-  // it anew.
-  return getPortalAdmin() ?? (await callerRole()) === "admin";
+  // one that owns the name: within a request the scope is read once for that, a failed read
+  // included, so that a portal that does not answer is not waited for again. `callTool` reads it
+  // anew and keeps what it read, but not a failed read: the call it refuses can be repeated.
+  let scope = getPluginScope();
+  if (scope === undefined) {
+    const caller = await callerScope("the tools are off");
+    scope = caller === "unknown" ? caller : caller.scope;
+    setPluginScope(scope);
+  }
+  return scope === "portal" || scope === "personal" ? scope : undefined;
+}
+
+/** Whether the caller is offered the plugin tools (see `offeredScope`). */
+export async function pluginAgentAvailable(): Promise<boolean> {
+  return (await offeredScope()) !== undefined;
 }
 
 export const pluginAgentTools: ToolsAdapter = {
   // Asked on every chat round, and nothing here fails the round.
   async getTools(): Promise<Record<string, TMCPItem[]>> {
-    if (!(await pluginAgentAvailable())) {
+    const scope = await offeredScope();
+    if (!scope) {
       return {};
     }
+    const personal = scope === "personal";
     return {
-      [PLUGIN_AGENT_TYPE]: [PLUGIN_AGENT_TOOL],
-      [PLUGIN_INSTALL_TYPE]: [INSTALL_PLUGIN_TOOL],
+      [PLUGIN_AGENT_TYPE]: [personal ? PERSONAL_PLUGIN_AGENT_TOOL : PLUGIN_AGENT_TOOL],
+      [PLUGIN_INSTALL_TYPE]: [personal ? PERSONAL_INSTALL_PLUGIN_TOOL : INSTALL_PLUGIN_TOOL],
     };
   },
 
@@ -272,22 +345,25 @@ export const pluginAgentTools: ToolsAdapter = {
       if (!config) {
         return "The plugin agent is not configured on this server.";
       }
-      // The tools are offered to an admin only; the role is read again where the work starts,
-      // as an offer made in one round does not vouch for the call of another.
-      const role = await callerRole();
-      if (role !== "admin") {
-        return role === "other"
-          ? "Only the owner and the DocSpace admins of the portal may build or install plugins."
-          : "The caller's role could not be read just now, so nothing was started. Try again.";
+      // The tools are offered by the caller's scope; it is read again where the work starts, as
+      // an offer made in one round does not vouch for the call of another.
+      const caller = await callerScope("the call is refused");
+      if (caller === "unknown") {
+        return SCOPE_NOT_READ;
+      }
+      setPluginScope(caller.scope);
+      const { scope, memberId } = caller;
+      if (scope === "none") {
+        return NOT_ALLOWED;
       }
       if (toolName === INSTALL_PLUGIN_TOOL_NAME) {
-        return await installPlugin(input, entityId);
+        return await installPlugin(input, entityId, scope);
       }
       const skill = await loadPluginSkill();
       if (!skill) {
         return "The plugin agent is not configured on this server.";
       }
-      return await buildPlugin(config, skill, input, entityId, options);
+      return await buildPlugin(config, skill, input, entityId, options, memberId);
     } catch (err) {
       // Contract: a failure is a result, never a throw — a throw aborts the chat stream. What
       // arrives here failed before anything was saved or sent to the portal: the steps that
@@ -360,6 +436,8 @@ async function buildPlugin(
   args: Record<string, unknown>,
   entityId: string | undefined,
   options: ToolCallOptions | undefined,
+  /** The member who builds a plugin for themselves alone. */
+  memberId: string | undefined,
 ): Promise<string> {
   // Measured as it is used: without the white space around it.
   const task = typeof args["task"] === "string" ? args["task"].trim() : "";
@@ -381,9 +459,12 @@ async function buildPlugin(
   if (!folderId) {
     return "There is no folder the resulting files could be saved into.";
   }
-  const running = startTask(config.maxConcurrentTasks);
+  if (memberId !== undefined && runsTaskOf(memberId)) {
+    return MEMBER_BUSY;
+  }
+  const running = startTask(config.maxConcurrentTasks, memberId);
   if (!running) {
-    return "The plugin agent is busy with other tasks. Try again in a few minutes.";
+    return BUSY;
   }
 
   const round = getRoundSignal();
@@ -588,14 +669,14 @@ async function saveResults(plugin: DeliveredPlugin, folderId: string): Promise<s
 }
 
 const MAY_BE_INSTALLED =
-  "Whether the plugin was installed is not known. Check the portal's plugin settings before trying again.";
+  "Whether the plugin was installed is not known. Check the Plugin SDK page of the Developer Tools before trying again.";
 
 /**
- * Installs a package. The engine pauses an `install_plugin` call for the user's approval under
- * the "ask" mode always and under "auto" unless the tool is on the always-allow list; under
- * "allow" it pauses nothing. Code that then runs in every user's browser is not installed on a
- * standing permission, so in the two cases the engine did not ask about this call it installs
- * nothing. A standing permission is taken back at once, so that the next call asks: the engine
+ * Installs a package for the portal or, for the `personal` scope, for the caller alone. The
+ * engine pauses an `install_plugin` call for the user's approval under the "ask" mode always and
+ * under "auto" unless the tool is on the always-allow list; under "allow" it pauses nothing.
+ * Code that then runs in a browser of the portal is not installed on a standing permission, so
+ * in the two cases the engine did not ask about this call it installs nothing. A standing permission is taken back at once, so that the next call asks: the engine
  * writes it before it runs the very call it was given with, and the user who ticked "always"
  * on the dialog is asked once more instead of being sent to the settings. One that the round's
  * copy of the list still holds after it was removed counts as standing as well.
@@ -603,6 +684,7 @@ const MAY_BE_INSTALLED =
 async function installPlugin(
   args: Record<string, unknown>,
   entityId: string | undefined,
+  scope: "portal" | "personal",
 ): Promise<string> {
   const fileId = positiveInteger(args["fileId"]);
   if (fileId === undefined) {
@@ -652,7 +734,7 @@ async function installPlugin(
   }
   let answer;
   try {
-    answer = await addWebPlugin(`plugin-${fileId}.zip`, bytes);
+    answer = await addWebPlugin(`plugin-${fileId}.zip`, bytes, scope === "personal");
   } catch (err) {
     // A 5xx, a timeout, an answer that cannot be read: the portal may have installed it.
     logger.warn(`${INSTALL_PLUGIN_TOOL_NAME}: file ${fileId}: ${String(err)}`);
@@ -667,6 +749,7 @@ async function installPlugin(
       name: answer.name,
       version: answer.version,
       enabled: answer.enabled,
+      forCurrentUserOnly: answer.personal,
     });
   }
   const said = `the portal answered ${answer.status}${answer.message ? ` "${answer.message}"` : ""}`;

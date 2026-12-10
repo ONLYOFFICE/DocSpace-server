@@ -614,7 +614,7 @@
     <value>A instrução de um agente de IA não pode ter mais de {0} caracteres</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Esta ação está disponível apenas em uma sala privada</value>
+    <value>Esta ação está disponível apenas em uma sala criptografada</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Saídas do chat</value>
@@ -656,6 +656,6 @@
     <value>O servidor de documentos conectado a este portal não consegue trabalhar com arquivos criptografados</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Não é possível criar uma sala privada em um armazenamento de terceiros</value>
+    <value>Não é possível criar uma sala criptografada em um armazenamento de terceiros</value>
   </data>
 </root>

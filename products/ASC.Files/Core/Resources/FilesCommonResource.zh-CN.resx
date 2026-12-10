@@ -614,7 +614,7 @@
     <value>表单已更改。此草稿已过时，无法提交。</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>此操作仅在私人房间中可用</value>
+    <value>此操作仅在加密房间中可用</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>聊天输出</value>
@@ -656,6 +656,6 @@
     <value>连接到此门户的文档服务器无法处理加密文件</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>无法在第三方存储上创建私密房间</value>
+    <value>无法在第三方存储上创建加密房间</value>
   </data>
 </root>

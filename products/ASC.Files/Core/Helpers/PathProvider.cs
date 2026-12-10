@@ -54,6 +54,8 @@ public class PathProvider(WebImageSupplier webImageSupplier,
 
     public string AgentUrlString => "/ai-agents/{0}/chat?folder={0}";
 
+    public string AiRoomUrlString => "/ai-rooms/{0}/filter?folder={0}";
+
     public string GetRoomsUrl(int roomId, bool withSubfolders = true)
     {
         return commonLinkUtility.GetFullAbsolutePath(string.Format(RoomUrlString, roomId, withSubfolders.ToString().ToLowerInvariant()));//ToDo
@@ -67,6 +69,11 @@ public class PathProvider(WebImageSupplier webImageSupplier,
     public string GetAgentUrl(string agentId)
     {
         return commonLinkUtility.GetFullAbsolutePath(string.Format(AgentUrlString, agentId));
+    }
+
+    public string GetAiRoomUrl(string roomId)
+    {
+        return commonLinkUtility.GetFullAbsolutePath(string.Format(AiRoomUrlString, roomId));
     }
 
     public string GetFolderUrl<T>(Folder<T> folder, string key = null)

@@ -254,9 +254,10 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserCreated, When = "after the portal saves the avatar from `files`, if any, but not if the download fails")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The new profile with its detailed information", typeof(EmployeeFullDto))]
-    [SwaggerResponse(400, "The password does not meet the portal password policy")]
-    [SwaggerResponse(402, "No user seat is left for the new account after a paid type fell back to a user, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
+    [SwaggerResponse(400, "The email is already used or the names are not valid, the password does not meet the portal password policy, or the image at `files` is empty, too large or not an image; for the image the account has already been created")]
+    [SwaggerResponse(402, "The account joins a room through the invitation link, but the portal already has as many room members as its plan allows, the portal has as many users as its plan allows, no user seat is left for the new account after a paid type fell back to a user, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "The invitation link is invalid or has expired, the portal does not allow inviting this kind of account, the caller may not create an account of the requested type, the `files` URL was refused, or the server behind it answered with an error status after the account had been created")]
+    [SwaggerResponse(502, "The address in `files` did not answer or timed out; the account has already been created")]
     [HttpPost]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "LinkInvite,Authenticated")]
     public async Task<EmployeeFullDto> AddMember(MemberRequestDto inDto)
@@ -444,10 +445,10 @@ public class UserController(
     /// address soon after the first sends no email. The first link still works. If the invitations need more paid seats
     /// than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if the tariff is
     /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a malformed or
-    /// punycode address, or for the address of a disabled account. The call handles the addresses in order. So a 400 or
-    /// 403 in the middle leaves the earlier invitations sent. The call returns every pending account that the caller
-    /// can see, not only the new ones. The portal limits the rate of these calls. To send an invitation again, use
-    /// `PUT api/2.0/people/invite`.
+    /// punycode address, or for the address of a disabled account. An address linked to a third-party profile of
+    /// another account also returns 400. The call handles the addresses in order. So a 400 or 403 in the middle leaves
+    /// the earlier invitations sent. The call returns every pending account that the caller can see, not only the new
+    /// ones. The portal limits the rate of these calls. To send an invitation again, use `PUT api/2.0/people/invite`.
     /// </remarks>
     /// <summary>
     /// Invite users
@@ -457,7 +458,7 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserInvited, When = "for every address without an account, not for an existing account whose type it raises")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "Every pending profile the caller may see, not only the ones just invited", typeof(List<EmployeeDto>))]
-    [SwaggerResponse(400, "An address is malformed or written in punycode, or it belongs to a disabled account")]
+    [SwaggerResponse(400, "An address is malformed or written in punycode, it belongs to a disabled account, or it is linked to a third-party profile of another account")]
     [SwaggerResponse(402, "The invitations would need more paid seats than the tariff has left, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpPost("invite")]
@@ -582,7 +583,7 @@ public class UserController(
     /// <path>api/2.0/people/{userId}/password</path>
     [Tags("People / Password")]
     [SwaggerResponse(200, "The profile whose password was changed", typeof(EmployeeFullDto))]
-    [SwaggerResponse(400, "The user ID is empty, no password was sent, or the password does not meet the portal policy")]
+    [SwaggerResponse(400, "The user ID is empty, no password was sent or it has only spaces, the password does not meet the portal policy, or it is the current password")]
     [SwaggerResponse(403, "The account is not active, or only its owner may change this password")]
     [SwaggerResponse(404, "No account has the specified ID")]
     [AllowNotPayment]
@@ -735,13 +736,14 @@ public class UserController(
     /// account or an LDAP account. If no account has the ID, the call returns 404. The call cannot be undone, and a
     /// repeated call returns 404. The account disappears immediately, with its avatar, group memberships, file shares,
     /// and OAuth apps. A queued job then deletes its data, including its chat threads in AI projects with their files.
-    /// To track the job, use
-    /// `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own section, the job moves
-    /// them to a new folder of the caller. A private room stays with the account if neither the caller nor the portal
-    /// owner holds an encryption key. Then `keptPrivateRoomIds` in the job progress lists it. To move rooms and shared
-    /// files to another user first, use
-    /// `POST api/2.0/people/reassign/start`. The call returns the profile as it was before the deletion. To delete
-    /// several accounts, use `PUT api/2.0/people/delete`.
+    /// To track the job, use `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own
+    /// section, the job moves them to a new folder of the caller. A private room stays with the account if neither the
+    /// caller nor the portal owner holds an encryption key. Then `keptPrivateRoomIds` in the job progress lists it. To
+    /// move rooms and shared files to another user first, use `POST api/2.0/people/reassign/start`. While a
+    /// reassignment of the account's data runs, the call returns 409. If the OAuth service does not answer or fails,
+    /// the call returns 502 and deletes nothing. If the data deletion queue is busy, the call returns 503 and keeps the
+    /// account. The call returns the profile as it was before the deletion. To delete several accounts, use
+    /// `PUT api/2.0/people/delete`.
     /// </remarks>
     /// <summary>
     /// Delete a user
@@ -753,6 +755,9 @@ public class UserController(
     [SwaggerResponse(200, "The profile as it was just before it was deleted", typeof(EmployeeFullDto))]
     [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace admin, or the OAuth service refused to remove the OAuth clients of the account")]
     [SwaggerResponse(404, "No user has the specified ID")]
+    [SwaggerResponse(409, "Data of the user is still being reassigned to another user")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of the user were deleted; the user is not deleted")]
+    [SwaggerResponse(503, "The data deletion queue is busy; the user is not deleted, repeat the call after the time in `Retry-After`")]
     [HttpDelete("{userId}")]
     public async Task<EmployeeFullDto> DeleteMember(GetMemberByIdRequestDto inDto)
     {
@@ -792,12 +797,25 @@ public class UserController(
             }
 
             await _userPhotoManager.RemovePhotoAsync(user.Id);
-            await _userManager.DeleteUserAsync(user.Id);
-            await fileSecurity.RemoveSubjectAsync(user.Id, true);
+
+            // The data deletion job is queued before the account row goes: queuing can fail (503 on a busy queue
+            // lock), and an account deleted without its job could not get one again, since the data deletion
+            // calls need an existing account. The job does not need the row to be gone: the data deletion of
+            // `POST api/2.0/people/remove/start` runs on an existing account too.
             var tenant = tenantManager.GetCurrentTenant();
             await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
+            await _userManager.DeleteUserAsync(user.Id);
 
-            messageService.Send(MessageAction.UserDeleted, MessageTarget.Create(user.Id), userName);
+            try
+            {
+                await fileSecurity.RemoveSubjectAsync(user.Id, true);
+            }
+            finally
+            {
+                // the row is gone, so the deletion is recorded even when the cleanup of its shares fails
+                messageService.Send(MessageAction.UserDeleted, MessageTarget.Create(user.Id), userName);
+            }
+
             if (isGuest)
             {
                 await socketManager.DeleteGuestAsync(user.Id);
@@ -850,9 +868,11 @@ public class UserController(
 
         var user = await GetUserInfoAsync(securityContext.CurrentAccount.ID.ToString());
 
+        // GetUserInfoAsync above already answers 404 for the same condition, so this cannot be reached; it says 404
+        // too rather than a plain Exception, which nothing maps and which would come back as 500.
         if (!_userManager.UserExists(user))
         {
-            throw new Exception(Resource.ErrorUserNotFound);
+            throw new ItemNotFoundException(Resource.ErrorUserNotFound);
         }
 
         var tenant = tenantManager.GetCurrentTenant();
@@ -1044,8 +1064,9 @@ public class UserController(
     /// Searches the accounts with the status from the route. The term in `query` must be in the name, user name, email,
     /// or contacts. Requires a DocSpace admin. Other callers get 403, including a room admin. The call is read-only. It
     /// matches the term as a substring and ignores case. If `query` is missing, the call returns 400. With `filterBy`
-    /// set to `group`, `filterValue` is a group ID. The call then keeps only the members of that group. The list has no
-    /// paging, no total, and no fixed order. For a page with a total, use `GET api/2.0/people/filter`.
+    /// set to `group`, `filterValue` is a group ID. The call then keeps only the members of that group. If it is not a
+    /// group ID, the call returns 400. The list has no paging, no total, and no fixed order. For a page with a total,
+    /// use `GET api/2.0/people/filter`.
     /// </remarks>
     /// <summary>
     /// Search users by status filter
@@ -1054,7 +1075,7 @@ public class UserController(
     /// <collection>list</collection>
     [Tags("People / Search")]
     [SwaggerResponse(200, "The full profiles of the matching accounts", typeof(IAsyncEnumerable<EmployeeFullDto>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, or `query` is missing")]
+    [SwaggerResponse(400, "A parameter has the wrong type, `query` is missing, or `filterValue` is not a group ID while `filterBy` is `group`")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator")]
     [HttpGet("status/{status}/search")]
     public async IAsyncEnumerable<EmployeeFullDto> SearchUsersByStatus(AdvancedSearchDto inDto)
@@ -1068,7 +1089,7 @@ public class UserController(
 
         if ("group".Equals(inDto.FilterBy, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(inDto.Text))
         {
-            var groupId = new Guid(inDto.Text);
+            var groupId = ParseGroupFilterValue(inDto.Text);
             //Filter by group
             list = list.Where(async (x, _) => await _userManager.IsUserInGroupAsync(x.Id, groupId));
         }
@@ -1259,11 +1280,12 @@ public class UserController(
 
     /// <remarks>
     /// Returns a page of the accounts with the status from the route, with full profiles. Requires a room admin, a
-    /// DocSpace admin, or an admin of the People module. Other callers get 403. The call is read-only. The response has
-    /// the total number of matches. If `count` is out of range, the call returns 400. The call filters the accounts by
-    /// name and email with `filterValue`. With `filterBy` set to `group`, `filterValue` is also a group ID. The call
-    /// then matches that ID against names and emails too, so it usually finds nothing. To filter by group, use
-    /// `GET api/2.0/people/filter` with `groupId`. For active accounts only, the same call is `GET api/2.0/people`.
+    /// DocSpace admin, or an admin of the People module. Other callers get 403. The call is read-only. The response
+    /// has the total number of matches. If `count` is out of range, the call returns 400. The call filters the
+    /// accounts by name and email with `filterValue`. If `filterBy` is `group` and `filterValue` is not a group ID,
+    /// the call returns 400. The call keeps the members of that group and also matches the ID against names
+    /// and emails. So it usually finds nothing. To filter by group, use `GET api/2.0/people/filter` with `groupId`.
+    /// For active accounts only, the same call is `GET api/2.0/people`.
     /// </remarks>
     /// <summary>
     /// Get profiles by status
@@ -1272,7 +1294,7 @@ public class UserController(
     /// <collection>list</collection>
     [Tags("People / User status")]
     [SwaggerResponse(200, "A page of accounts in the requested state, with their full profiles", typeof(IAsyncEnumerable<EmployeeFullDto>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, or the `count` is outside its allowed range")]
+    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, or `filterValue` is not a group ID while `filterBy` is `group`")]
     [SwaggerResponse(403, "The caller is a member or a guest")]
     [HttpGet("status/{status}")]
     public IAsyncEnumerable<EmployeeFullDto> GetByStatus(GetByStatusRequestDto inDto)
@@ -1280,7 +1302,7 @@ public class UserController(
         Guid? groupId = null;
         if ("group".Equals(inDto.FilterBy, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(inDto.Text))
         {
-            groupId = new Guid(inDto.Text);
+            groupId = ParseGroupFilterValue(inDto.Text);
         }
 
         var filter = new SimpleByFilterRequestDto
@@ -1394,14 +1416,15 @@ public class UserController(
     /// Searches the active accounts of the portal by the term in the path. Requires a DocSpace admin. Other callers get
     /// 403, including a room admin. The call skips pending and disabled accounts. The call is read-only. It returns all
     /// matches with full profiles, without paging or a total. With `filterBy` set to `group`, `filterValue` is a group
-    /// ID. The call then keeps only the members of that group. To search in all states, use
-    /// `GET api/2.0/people/filter`.
+    /// ID. The call then keeps only the members of that group. If it is not a group ID, the call returns 400. To
+    /// search in all states, use `GET api/2.0/people/filter`.
     /// </remarks>
     /// <summary>Search users</summary>
     /// <path>api/2.0/people/@search/{query}</path>
     /// <collection>list</collection>
     [Tags("People / Search")]
     [SwaggerResponse(200, "The full profiles of the matching active accounts", typeof(IAsyncEnumerable<EmployeeFullDto>))]
+    [SwaggerResponse(400, "`filterValue` is not a group ID while `filterBy` is `group`")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator")]
     [HttpGet("@search/{query}")]
     public async IAsyncEnumerable<EmployeeFullDto> GetSearch(GetMemberByQueryRequestDto inDto)
@@ -1414,7 +1437,7 @@ public class UserController(
         var groupId = Guid.Empty;
         if ("group".Equals(inDto.FilterBy, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(inDto.Text))
         {
-            groupId = new Guid(inDto.Text);
+            groupId = ParseGroupFilterValue(inDto.Text);
         }
 
         var users = await _userManager.SearchAsync(inDto.Query, EmployeeStatus.Active, groupId);
@@ -1423,6 +1446,20 @@ public class UserController(
         {
             yield return await employeeFullDtoHelper.GetFullAsync(user);
         }
+    }
+
+    /// <summary>
+    /// Reads the group ID that `filterValue` carries when `filterBy` is `group`.
+    /// </summary>
+    /// <remarks>
+    /// The value used to go to the Guid constructor, whose FormatException was a 500. It is the caller's input, so a value
+    /// that is not a GUID is refused with 400, as the other request values of the module are.
+    /// </remarks>
+    private static Guid ParseGroupFilterValue(string text)
+    {
+        return Guid.TryParse(text, out var groupId)
+            ? groupId
+            : throw new ArgumentException($"The filterValue is not a group ID: {text}");
     }
 
     /// <remarks>
@@ -1482,16 +1519,18 @@ public class UserController(
     /// status of `PUT api/2.0/people/status/{status}`. If any listed account is still active, the call returns 403 and
     /// deletes nothing. Requires a DocSpace admin. Other callers get 403. Only the portal owner can delete a DocSpace
     /// admin. For other callers, it skips DocSpace admins without an error. It ignores system and LDAP accounts and
-    /// leaves them out of the response. It does the same with the IDs of deleted and unknown accounts. The call cannot be undone. A
-    /// repeat deletes nothing more and returns only the listed accounts that still exist. The call returns the listed
-    /// accounts, including the skipped DocSpace admins. To check a deletion, read the account with `GET api/2.0/people/{userId}`.
-    /// A queued job deletes the data of each account, including its chat threads in AI projects. To track it, use
-    /// `GET api/2.0/people/remove/progress/{userId}`.
-    /// If an account shared files from its own section, the job moves them to a new folder of the caller. A private
-    /// room stays with the account if neither the caller nor the portal owner holds an encryption key. Then
-    /// `keptPrivateRoomIds` of the progress names it. To move rooms and shared files to another user first, use
-    /// `POST api/2.0/people/reassign/start`. If `userIds` is missing, the
-    /// call returns 400.
+    /// leaves them out of the response. It does the same with the IDs of deleted and unknown accounts. The call cannot
+    /// be undone. A repeat deletes nothing more and returns only the listed accounts that still exist. The call returns
+    /// the listed accounts, including the skipped DocSpace admins. To check a deletion, read the account with
+    /// `GET api/2.0/people/{userId}`. A queued job deletes the data of each account, including its chat threads in AI
+    /// projects. To track it, use `GET api/2.0/people/remove/progress/{userId}`. If an account shared files from its
+    /// own section, the job moves them to a new folder of the caller. A private room stays with the account if neither
+    /// the caller nor the portal owner holds an encryption key. Then `keptPrivateRoomIds` of the progress names it. To
+    /// move rooms and shared files to another user first, use `POST api/2.0/people/reassign/start`. While a
+    /// reassignment of the data of a listed account runs, the call returns 409. If `userIds` is missing, the call
+    /// returns 400. The call deletes the accounts one by one. If the OAuth service refuses, the call stops with 403. If
+    /// it fails, the call stops with 502. The accounts before that one in the list stay deleted. If the data deletion
+    /// queue is busy, the call returns 503 and keeps that account.
     /// </remarks>
     /// <summary>
     /// Delete users
@@ -1503,7 +1542,10 @@ public class UserController(
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The listed accounts, including the skipped DocSpace admins; system, LDAP, deleted and unknown accounts are left out", typeof(IAsyncEnumerable<EmployeeFullDto>))]
     [SwaggerResponse(400, "The userIds field is missing")]
-    [SwaggerResponse(403, "No permissions to perform this action, one of the listed accounts is not disabled, or the OAuth service refused to remove the OAuth clients of an account")]
+    [SwaggerResponse(403, "No permissions to perform this action, one of the listed accounts is not disabled, or the OAuth service refused to remove the OAuth clients of an account; the accounts before that one in the list stay deleted")]
+    [SwaggerResponse(409, "Data of the user is still being reassigned to another user")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of an account were deleted; that account is not deleted, the accounts before it in the list stay deleted")]
+    [SwaggerResponse(503, "The data deletion queue is busy; that account is not deleted, the accounts before it in the list stay deleted")]
     [HttpPut("delete", Order = -1)]
     public async IAsyncEnumerable<EmployeeFullDto> RemoveUsers(UpdateMembersRequestDto inDto)
     {
@@ -1529,30 +1571,59 @@ public class UserController(
         var currentUser = await _userManager.GetUsersAsync(authContext.CurrentAccount.ID);
         var currentUserType = await _userManager.GetUserTypeAsync(currentUser.Id);
 
-        foreach (var user in users)
+        // The accounts are deleted one by one, and a failure (the OAuth service with 403 or 502, a busy queue with 503)
+        // stops the loop. Every account whose row is already deleted, the failing one included once its row is gone,
+        // stays deleted with its data deletion job, so it gets its audit record before the failure reaches the caller.
+        var deleted = new List<UserInfo>();
+
+        try
         {
-            var userType = await _userManager.GetUserTypeAsync(user.Id);
-            switch (userType)
+            foreach (var user in users)
             {
-                case EmployeeType.RoomAdmin when currentUserType is not EmployeeType.DocSpaceAdmin:
-                case EmployeeType.DocSpaceAdmin when !currentUser.IsOwner(tenant):
-                    continue;
-            }
-
-            var isGuest = userType == EmployeeType.Guest;
-
-            await webhookManager.PublishAfterAsync(WebhookTrigger.UserDeleted, user, async () =>
-            {
-                if (!isGuest)
+                var userType = await _userManager.GetUserTypeAsync(user.Id);
+                switch (userType)
                 {
-                    await client.DeleteClientsAsync(user.Id);
+                    case EmployeeType.RoomAdmin when currentUserType is not EmployeeType.DocSpaceAdmin:
+                    case EmployeeType.DocSpaceAdmin when !currentUser.IsOwner(tenant):
+                        continue;
                 }
 
-                await _userPhotoManager.RemovePhotoAsync(user.Id);
-                await _userManager.DeleteUserAsync(user.Id);
-                await fileSecurity.RemoveSubjectAsync(user.Id, true);
-                await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
-            });
+                var isGuest = userType == EmployeeType.Guest;
+
+                await webhookManager.PublishAfterAsync(WebhookTrigger.UserDeleted, user, async () =>
+                {
+                    if (!isGuest)
+                    {
+                        await client.DeleteClientsAsync(user.Id);
+                    }
+
+                    await _userPhotoManager.RemovePhotoAsync(user.Id);
+
+                    // queued before the row goes, as in DeleteMember: an account deleted without its job could not get one again
+                    await queueWorkerRemove.StartAsync(tenant.Id, user, securityContext.CurrentAccount.ID, false, false, isGuest);
+                    await _userManager.DeleteUserAsync(user.Id);
+
+                    // the row is gone: the account gets its audit record even if the cleanup of its shares fails
+                    deleted.Add(user);
+
+                    await fileSecurity.RemoveSubjectAsync(user.Id, true);
+                });
+            }
+        }
+        catch (Exception) when (deleted.Count > 0)
+        {
+            try
+            {
+                messageService.Send(MessageAction.UsersDeleted, MessageTarget.Create(deleted.Select(x => x.Id)),
+                    deleted.Select(x => x.DisplayUserName(false, displayUserSettingsHelper)).ToList());
+            }
+            catch (Exception auditError)
+            {
+                // the failure of the deletion is the one the caller gets
+                logger.ErrorAuditAfterPartialDeletion(auditError);
+            }
+
+            throw;
         }
 
         messageService.Send(MessageAction.UsersDeleted, MessageTarget.Create(users.Select(x => x.Id)), userNames);
@@ -1591,9 +1662,11 @@ public class UserController(
         List<UserInfo> users;
 
         var currentUser = await _userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
+        // A caller without a profile of this portal is refused like the other callers below: 403. A plain Exception,
+        // which nothing maps, would come back as 500.
         if (currentUser == null || currentUser.Equals(Constants.LostUser))
         {
-            throw new Exception(Resource.ErrorAccessDenied);
+            throw new SecurityException(Resource.ErrorAccessDenied);
         }
 
         var currentUserType = await _userManager.GetUserTypeAsync(currentUser);
@@ -2168,10 +2241,11 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent or `isUser` changes the type")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
-    [SwaggerResponse(400, "The first and last name pair is not a valid user name")]
+    [SwaggerResponse(400, "The first and last name pair is not a valid user name, or the image at `files` is empty, too large or not an image")]
     [SwaggerResponse(402, "The tariff or the user quota does not allow the requested guest or member seat, or the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "The account is the portal owner or a system account, the caller may not edit it, only the portal owner may edit a DocSpace admin, or, on the caller's own profile, the `files` URL was refused or the server behind it answered with an error status, or `disable` is true, or `isUser` is true, for the owner of a private room")]
     [SwaggerResponse(404, "No user has the specified ID")]
+    [SwaggerResponse(502, "The address in `files` did not answer or timed out")]
     [HttpPut("{userId}", Order = 1)]
     public async Task<EmployeeFullDto> UpdateMember(UpdateMemberByIdRequestDto inDto)
     {
@@ -2635,6 +2709,8 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "once the queued type change succeeds, not when it is cancelled or fails")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every room of the account, once the job moves it to the recipient")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for an AI agent the account owns")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a skill set the account owns")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a knowledge base the account owns")]
     [Tags("People / User type")]
     [SwaggerResponse(200, "The state of the queued user type change", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The requested type is neither Guest nor User, the account is a system account, disabled or the caller, the recipient is the same account or is not an active admin, or a non-owner tried to convert a DocSpace admin")]
@@ -2985,7 +3061,9 @@ public class UserController(
 
             var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(displayUserSettingsHelper);
 
-            throw new Exception(string.Format(Resource.ReassignDataRemoveUserError, userName));
+            // A reassignment still running is a state the caller waits out, not a server fault: 409, as for a
+            // webhook retry or a migration in progress. A plain Exception, which nothing maps, came back as 500.
+            throw new CustomHttpException(HttpStatusCode.Conflict, string.Format(Resource.ReassignDataRemoveUserError, userName));
         }
     }
 

@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vettorizzazione</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Rimborso</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Ricarica del saldo</value>
   </data>

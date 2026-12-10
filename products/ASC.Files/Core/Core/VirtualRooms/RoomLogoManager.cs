@@ -106,9 +106,7 @@ public class RoomLogoManager(
         await SaveLogo(tempFile, x, y, width, height, room, folderDao);
 
         await webhookManager.PublishAsync(
-            room.IsAgent
-                ? WebhookTrigger.AgentUpdated
-                : WebhookTrigger.RoomUpdated,
+            room.FolderType.RoomUpdatedWebhook(),
             room);
 
         return room;
@@ -213,7 +211,7 @@ public class RoomLogoManager(
             if (EnableAudit)
             {
                 await filesMessageService.SendAsync(MessageAction.RoomLogoDeleted, room, room.Title);
-                await webhookManager.PublishAsync(room.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated, room);
+                await webhookManager.PublishAsync(room.FolderType.RoomUpdatedWebhook(), room);
             }
         }
         catch (Exception e)
@@ -461,7 +459,7 @@ public class RoomLogoManager(
                     await filesMessageService.SendAsync(MessageAction.RoomCoverChanged, room, room.Title);
                 }
 
-                await webhookManager.PublishAsync(room.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated, room);
+                await webhookManager.PublishAsync(room.FolderType.RoomUpdatedWebhook(), room);
             }
         }
 

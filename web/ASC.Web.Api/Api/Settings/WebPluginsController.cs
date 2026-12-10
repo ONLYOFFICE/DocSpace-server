@@ -68,6 +68,8 @@ public class WebPluginsController(
     /// from a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the
     /// session cookie.
     /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
+    /// A failure after the upload started to store the package returns 500. The plugin may or may not be installed
+    /// then, and the call can be repeated.
     /// </remarks>
     /// <summary>Add a web plugin</summary>
     /// <path>api/2.0/settings/webplugins</path>
@@ -76,6 +78,7 @@ public class WebPluginsController(
     [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, or the archive or its manifest is rejected. Another portal or installation-wide plugin uses its `pluginName`; for a personal upload, so does another personal plugin of the caller. A personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin, or its `cspDomains` lists an invalid address or is too long. `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
     [SwaggerResponse(403, "The caller has no portal-settings right. For a personal plugin, the caller is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin. The request is not a form, or it carries the session cookie or Basic credentials and does not come from a portal page. Web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
     [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
+    [SwaggerResponse(500, "The upload failed after it started to store the package; the plugin may or may not be installed, and the call can be repeated")]
     [HttpPost("")]
     public async Task<WebPluginDto> AddWebPluginFromFile(WebPluginFromFileRequestDto inDto)
     {

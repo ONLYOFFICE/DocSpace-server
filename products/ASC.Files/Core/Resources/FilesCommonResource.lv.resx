@@ -614,7 +614,7 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
     <value>MI aģenta instrukcija nevar būt garāka par {0} rakstzīmēm</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Šī darbība ir pieejama tikai privātā telpā</value>
+    <value>Šī darbība ir pieejama tikai šifrētā telpā</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Tērzēšanas izvades</value>
@@ -656,6 +656,6 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
     <value>Dokumentu serveris, kas savienots ar šo portālu, nevar strādāt ar šifrētiem failiem</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Privātu telpu nevar izveidot trešās puses krātuvē</value>
+    <value>Šifrētu telpu nevar izveidot trešās puses krātuvē</value>
   </data>
 </root>

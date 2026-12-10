@@ -73,6 +73,7 @@ public sealed class PortalClients : PortalClientsBase
     public SettingsApi PortalSettingsApi { get; }
     public SecurityApi SecurityApi { get; }
     public WebhooksApi WebhooksApi { get; }
+    public ActiveConnectionsApi ActiveConnectionsApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -107,6 +108,7 @@ public sealed class PortalClients : PortalClientsBase
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
         PortalSettingsApi = new SettingsApi(WebApiHttpClient, webApiConfig);
+        ActiveConnectionsApi = new ActiveConnectionsApi(WebApiHttpClient, webApiConfig);
         SecurityApi = new SecurityApi(WebApiHttpClient, webApiConfig);
 
         // Webhooks live in ASC.Web.Api (hence webApiConfig, which is what decides the request URI),

@@ -1730,7 +1730,7 @@ public class FileSecurity(
         }
 
         var inPrivateRoom = isRoom ? folder is { SettingsPrivate: true } : room is { SettingsPrivate: true };
-        var inAiProject = isRoom ? folder is { FolderType: FolderType.AiProjectRoom } : room is { FolderType: FolderType.AiProjectRoom };
+        var inAiHubRoom = isRoom ? folder.FolderType.IsAiHubRoom() : room != null && room.FolderType.IsAiHubRoom();
 
         // While the end-to-end encrypted rooms app is off, nothing of a private room is listed or served to anybody.
         if (inPrivateRoom && !await privateRoomsGate.IsEnabledAsync())
@@ -1853,7 +1853,7 @@ public class FileSecurity(
                 // cannot read anything in one and must not be handed access to it by role alone. This
                 // skips the bypass rather than denying outright: an administrator who *was* invited
                 // falls through to the ordinary share-based checks and keeps their access.
-                if (isDocSpaceAdmin && !inPrivateRoom && !inAiProject && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && !inAiHubRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -2057,7 +2057,7 @@ public class FileSecurity(
                         return false;
                     }
 
-                    if (isDocSpaceAdmin)
+                    if (isDocSpaceAdmin && !inAiHubRoom)
                     {
                         return true;
                     }
@@ -2635,7 +2635,7 @@ public class FileSecurity(
                             return true;
                         }
 
-                        if (isDocSpaceAdmin && isRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
+                        if (isDocSpaceAdmin && isRoom && !inAiHubRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
                         {
                             return true;
                         }
@@ -3169,7 +3169,7 @@ public class FileSecurity(
                 // holding a key, so an administrator who was never invited cannot read anything in one
                 // and has no business seeing it listed either.
                 .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
-                .Where(r => r.FolderType != FolderType.AiProjectRoom || r.CreateBy == currentUserId ||
+                .Where(r => !r.FolderType.IsAiHubRoom() || r.CreateBy == currentUserId ||
                             internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
                 .ToListAsync();
 

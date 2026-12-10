@@ -346,8 +346,16 @@ export class HttpToolsAdapter implements ToolsAdapter {
     // engine shows an approval dialog only for `APPROVAL_TOOL_NAMES`.
     const silent: TMCPItem[] = [];
     const approval: TMCPItem[] = [];
+    // `deferLoading: false` keeps every one of them loaded: carrying a
+    // serverType and no `requireApproval`, they look like the tools of an
+    // MCP server to the engine, which holds those back behind the
+    // provider's tool search once a round has enough tools. These are few, and the
+    // prompt the .NET side ships with them names them outright.
     for (const tool of tools) {
-      (APPROVAL_TOOL_NAMES.has(tool.name) ? approval : silent).push(tool);
+      (APPROVAL_TOOL_NAMES.has(tool.name) ? approval : silent).push({
+        ...tool,
+        deferLoading: false,
+      });
     }
     const grouped: Record<string, TMCPItem[]> = {};
     if (silent.length > 0) {

@@ -177,6 +177,9 @@
   <data name="AccountingCustomerOperationServiceDesc_fetch" xml:space="preserve">
     <value>Web crawling</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Refund</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_search" xml:space="preserve">
     <value>Web search</value>
   </data>

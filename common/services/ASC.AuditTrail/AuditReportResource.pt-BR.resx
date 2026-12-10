@@ -154,7 +154,7 @@
     <value>Agente renomeado: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agentes</value>
+    <value>Chat de IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Provedor de IA criado: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Pastas [{0}]. Marcadas como lidas</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} criada</value>
+    <value>Chave de criptografia {0} criada</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} excluída</value>
+    <value>Chave de criptografia {0} excluída</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Chave de criptografia da sala privada {0} atualizada</value>
+    <value>Chave de criptografia {0} atualizada</value>
   </data>
   <data name="MetadataCascadeStarted" xml:space="preserve">
     <value>Atribuição em cascata de metadados iniciada: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Aplicativo desativado: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Salas vinculadas ao projeto de IA {0}: [{1}]</value>
+    <value>Conjuntos de habilidades e bases de conhecimento vinculados ao agente de IA {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Salas desvinculadas do projeto de IA {0}: [{1}]</value>
+    <value>Conjuntos de habilidades e bases de conhecimento desvinculados do agente de IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modelo de IA do projeto de IA {0} alterado para {1}</value>
+    <value>Modelo de IA do agente de IA {0} alterado para {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Base de conhecimento copiada: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Base de conhecimento criada</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Base de conhecimento apagada</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Base de conhecimento renomeada: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Conjunto de habilidades copiado: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Conjunto de habilidades criado</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Conjunto de habilidades apagado</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Conjunto de habilidades renomeado: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega do webhook tentada novamente: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Chaves de arquivos emitidas para {0} a: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala criptografada</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Chaves de arquivos na sala {0} removidas para: {1}</value>

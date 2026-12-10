@@ -138,7 +138,7 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 
 ### Requirement: Deleting one disabled profile
 
-`deleteMember` SHALL delete only a disabled account and return its profile. An account that is not disabled SHALL answer 403, and an unknown ID 404. Who may delete which type is in `user-type-permissions`.
+`deleteMember` SHALL delete only a disabled account and return its profile. An account that is not disabled SHALL answer 403, and an unknown ID 404. Who may delete which type is in `user-type-permissions`. When the OAuth service fails or does not answer, the call SHALL answer 502 and keep the account; when the data deletion queue is busy, 503 with `Retry-After`, keeping the account. An account whose row is deleted SHALL get its audit record and its data deletion job.
 
 #### Scenario: Disabled member
 
@@ -152,7 +152,7 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 
 ### Requirement: Deleting several disabled profiles
 
-`removeUsers` (`PUT people/delete`) SHALL delete the disabled accounts listed in `userIds` and return them, SHALL answer 403 when an account is not disabled or the caller is not an administrator, and SHALL answer 400, not a server error, when the list is missing.
+`removeUsers` (`PUT people/delete`) SHALL delete the disabled accounts listed in `userIds` and return them, SHALL answer 403 when an account is not disabled or the caller is not an administrator, and SHALL answer 400, not a server error, when the list is missing. It deletes the accounts one by one: an OAuth refusal (403), an OAuth failure (502) or a busy data deletion queue (503) stops it at that account, and the accounts before it stay deleted with their audit record.
 
 #### Scenario: Two disabled members
 

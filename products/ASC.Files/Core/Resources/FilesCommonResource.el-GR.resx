@@ -614,7 +614,7 @@
     <value>Η φόρμα έχει αλλάξει. Αυτό το προσχέδιο είναι παρωχημένο και δεν μπορεί να υποβληθεί.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Αυτή η ενέργεια είναι διαθέσιμη μόνο σε ιδιωτικό δωμάτιο</value>
+    <value>Αυτή η ενέργεια είναι διαθέσιμη μόνο σε κρυπτογραφημένο δωμάτιο</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Έξοδοι συνομιλίας</value>
@@ -656,6 +656,6 @@
     <value>Ο διακομιστής εγγράφων που είναι συνδεδεμένος με αυτήν την πύλη δεν μπορεί να λειτουργήσει με κρυπτογραφημένα αρχεία</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Δεν είναι δυνατή η δημιουργία ιδιωτικού δωματίου σε αποθήκευση τρίτου μέρους</value>
+    <value>Δεν είναι δυνατή η δημιουργία κρυπτογραφημένου δωματίου σε αποθήκευση τρίτου μέρους</value>
   </data>
 </root>

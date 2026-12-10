@@ -614,7 +614,7 @@
     <value>Ձևը փոփոխվել է: Այս սևագիրն հնացած է և չի կարող ներկայացվել:</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Այս գործողությունը հասանելի է միայն մասնավոր սենյակում</value>
+    <value>Այս գործողությունը հասանելի է միայն կոդավորված սենյակում</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Չատի արդյունքներ</value>
@@ -656,6 +656,6 @@
     <value>Այս պորտալին միացված փաստաթղթերի սերվերը չի կարող աշխատել գաղտնագրված ֆայլերի հետ</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Մասնավոր սենյակը չի կարող ստեղծվել երրորդ կողմի պահոցում</value>
+    <value>Կոդավորված սենյակը չի կարող ստեղծվել երրորդ կողմի պահոցում</value>
   </data>
 </root>

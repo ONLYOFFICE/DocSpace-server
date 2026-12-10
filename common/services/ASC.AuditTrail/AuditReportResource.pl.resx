@@ -130,7 +130,7 @@
     <value>Dodane znaczniki: [{1}]</value>
   </data>
   <data name="AddedServerToAgent" xml:space="preserve">
-    <value>Dodano serwer MCP {0} do asystenta</value>
+    <value>Dodano serwer MCP {0} do agenta AI</value>
   </data>
   <data name="AdministratorAdded" xml:space="preserve">
     <value>Administrator Dodany: {0}</value>
@@ -145,16 +145,16 @@
     <value>Administratorzy [{0}]. Otwarty pełny dostęp</value>
   </data>
   <data name="AgentCreated" xml:space="preserve">
-    <value>Utworzono asystenta</value>
+    <value>Utworzono agenta AI</value>
   </data>
   <data name="AgentDeleted" xml:space="preserve">
-    <value>Usunięto asystenta</value>
+    <value>Usunięto agenta AI</value>
   </data>
   <data name="AgentRenamed" xml:space="preserve">
-    <value>Zmieniono nazwę asystenta: {0}</value>
+    <value>Zmieniono nazwę agenta AI: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Asystenci</value>
+    <value>Czat AI</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Utworzono dostawcę AI: {0}</value>
@@ -274,13 +274,13 @@
     <value>Zaktualizowano niestandardowe ustawienia nawigacji</value>
   </data>
   <data name="CustomQuotaPerAiAgentChanged" xml:space="preserve">
-    <value>Asystenci AI [{0}]. Ustaw niestandardowy limit pamięci dla asystentów AI : {1}</value>
+    <value>Agenci AI [{0}]. Ustaw niestandardowy limit pamięci dla agentów AI : {1}</value>
   </data>
   <data name="CustomQuotaPerAiAgentDefault" xml:space="preserve">
-    <value>Asystenci AI [{0}]. Ustaw domyślny limit pamięci dla asystentów AI: {1}</value>
+    <value>Agenci AI [{0}]. Ustaw domyślny limit pamięci dla agentów AI: {1}</value>
   </data>
   <data name="CustomQuotaPerAiAgentDisabled" xml:space="preserve">
-    <value>Asystenci AI [{0}]. Wyłączono limit pamięci dla asystentów AI</value>
+    <value>Agenci AI [{0}]. Wyłączono limit pamięci dla agentów AI</value>
   </data>
   <data name="CustomQuotaPerRoomChanged" xml:space="preserve">
     <value>Pokoje [{0}]. Ustaw niestandardowy limit pamięci dla pokoi: {1}</value>
@@ -316,7 +316,7 @@
     <value>Usunięte znaczniki: [{1}]</value>
   </data>
   <data name="DeletedServerFromAgent" xml:space="preserve">
-    <value>Usunięto serwer MCP {0} z asystenta</value>
+    <value>Usunięto serwer MCP {0} z agenta AI</value>
   </data>
   <data name="DetachActionType" xml:space="preserve">
     <value>Odłączyć</value>
@@ -787,10 +787,10 @@
     <value>Lista produktów została zaktualizowana</value>
   </data>
   <data name="QuotaPerAiAgentChanged" xml:space="preserve">
-    <value>Ustaw domyślny limit pamięci dla asystentów AI: {0}</value>
+    <value>Ustaw domyślny limit pamięci dla agentów AI: {0}</value>
   </data>
   <data name="QuotaPerAiAgentDisabled" xml:space="preserve">
-    <value>Wyłączono limit pamięci dla asystentów AI</value>
+    <value>Wyłączono limit pamięci dla agentów AI</value>
   </data>
   <data name="QuotaPerPortalChanged" xml:space="preserve">
     <value>Ustaw domyślny limit pamięci: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Foldery [{0}]. Oznaczono jako przeczytane</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został utworzony</value>
+    <value>Klucz szyfrowania {0} został utworzony</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został usunięty</value>
+    <value>Klucz szyfrowania {0} został usunięty</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Klucz szyfrowania prywatnego pokoju {0} został zaktualizowany</value>
+    <value>Klucz szyfrowania {0} został zaktualizowany</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Wykryto podejrzane logowanie: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Wyłączona aplikacja: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Pokoje powiązane z projektem AI {0}: [{1}]</value>
+    <value>Zestawy umiejętności i bazy wiedzy powiązane z agentem AI {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Pokoje odłączone od projektu AI {0}: [{1}]</value>
+    <value>Zestawy umiejętności i bazy wiedzy odłączone od agenta AI {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Model AI projektu AI {0} zmieniono na {1}</value>
+    <value>Model AI agenta AI {0} zmieniono na {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Skopiowano bazę wiedzy: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Utworzono bazę wiedzy</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Usunięto bazę wiedzy</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Zmieniono nazwę bazy wiedzy: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skopiowano zestaw umiejętności: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Utworzono zestaw umiejętności</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Usunięto zestaw umiejętności</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Zmieniono nazwę zestawu umiejętności: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Ponowiono dostarczenie webhooka: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Klucze plików wydano dla {0} użytkownikom: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Pokój prywatny</value>
+    <value>Zaszyfrowany pokój</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Klucze plików w pokoju {0} usunięto dla: {1}</value>

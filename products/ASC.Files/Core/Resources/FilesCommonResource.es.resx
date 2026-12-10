@@ -614,7 +614,7 @@
     <value>La instrucción de un agente de IA no puede tener más de {0} caracteres</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Esta acción solo está disponible en una sala privada</value>
+    <value>Esta acción solo está disponible en una sala cifrada</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Salidas del chat</value>
@@ -656,6 +656,6 @@
     <value>El servidor de documentos conectado a este portal no puede trabajar con archivos cifrados</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>No se puede crear una sala privada en un almacenamiento de terceros</value>
+    <value>No se puede crear una sala cifrada en un almacenamiento de terceros</value>
   </data>
 </root>

@@ -401,18 +401,20 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// 403 for a folder that is not a room, or a file outside the common section. A file that is locked or being edited
     /// also returns 403. If the new owner lacks keys to some encrypted files of a private room, the call returns 409.
     /// To find these files, use `GET api/2.0/privacyroom/{roomId}/access/missing`. After their keys are added, repeat
-    /// the call. Without `userId`, the call returns 400. It also returns 400 if a string file id points to a storage
-    /// account that is not connected.
+    /// the call. Without `userId`, the call returns 400. It also returns 400 for a numeric id that is not a 32-bit
+    /// integer. A string file id that points to a storage account that is not connected also returns 400.
     /// </remarks>
     /// <summary>Change the room or file owner</summary>
     /// <path>api/2.0/files/owner</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every listed room whose owner changes")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for a listed AI agent whose owner changes")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set whose owner changes")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base whose owner changes")]
     [RaisesWebhook(WebhookTrigger.FileUpdated, When = "for every file whose owner changes")]
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The rooms and files whose owner has been changed, as folder and file objects", typeof(IAsyncEnumerable<FileEntryBaseDto>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `userId`, or a third-party file identifier refers to a storage account that is not connected")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `userId`, a numeric identifier is not a 32-bit integer, or a third-party file identifier refers to a storage account that is not connected")]
     [SwaggerResponse(403, "The new owner is not an active account allowed to manage rooms or has not set up encryption keys for a listed private room, the caller may not change the owner of a listed entry, a listed folder lies outside the rooms and common sections, or a listed file is locked, being edited or lies outside the common section")]
     [SwaggerResponse(409, "The new owner holds no key for some encrypted files of a listed private room: `GET api/2.0/privacyroom/{roomId}/access/missing` names them, and the call can be repeated once their keys are written")]
     [HttpPost("owner")]
@@ -435,17 +437,18 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// Returns who has access to the listed files and folders, merged into one list. Each account or group appears
     /// once. To read the rights of one entry, use `GET api/2.0/files/file/{id}/share` or
     /// `GET api/2.0/files/rooms/{id}/share`. Requires read access to every listed entry. If the caller cannot read
-    /// one entry, the whole call returns 403, so filter the list first. The call is read-only. It skips IDs that
-    /// match nothing, and an empty list gives an empty answer. The caller's own record comes first, then the owner's
+    /// one entry, the whole call returns 403. So filter the list first. The call is read-only. It skips IDs that
+    /// match nothing. An empty list gives an empty answer. The caller's own record comes first, then the owner's
     /// record, then the rest by display name. If a subject has different rights on the entries, or none on some, its
     /// access is `Varies`. To see the difference, read the entries one by one. It shows external links only to a
-    /// caller who may read them.
+    /// caller who may read them. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Get sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
     /// <collection>list</collection>
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The merged sharing rights of the listed files and folders, one record per account or group", typeof(IAsyncEnumerable<FileShareDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller may not read one of the listed files or folders")]
     [HttpPost("share")]
     public async IAsyncEnumerable<FileShareDto> GetSecurityInfo(BaseBatchRequestDto inDto)
@@ -473,12 +476,14 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// favorite, recent, and new marks on the entry. In a private room, every account
     /// that loses access also loses its file keys. The call always returns `true` and skips IDs that match nothing.
     /// To check the result, use `POST api/2.0/files/share`. To delete the rights of one account, use
-    /// `PUT api/2.0/files/share` with the access `None`.
+    /// `PUT api/2.0/files/share` with the access `None`. If a number in `folderIds` or `fileIds` is not a 32-bit
+    /// integer, the call returns 400.
     /// </remarks>
     /// <summary>Remove sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "Always true: the accounts and groups that had access to the listed entries no longer have it", typeof(bool))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller may not change the access of a listed entry and cannot read it either, so the entry cannot be removed from their own list. A portal administrator outside a private room gets this as well")]
     [HttpDelete("share")]
     public async Task<bool> RemoveSecurityInfo(BaseBatchRequestDto inDto)
@@ -505,16 +510,16 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// nothing but returns the rights of the other listed subjects on that entry. In a listed room, a repeated `None`
     /// for an account emails a room invitation if `notify` is true. For one room, use
     /// `PUT api/2.0/files/rooms/{id}/share`. The call returns 400 for an invalid or too long `email`, too many email
-    /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access. In a
-    /// private room, the call also returns 403 for a new member without encryption keys and for a group.
-    /// Removing a group works.
+    /// invitations, or a too long `sharingMessage`. It also returns 400 for a numeric id that is not a 32-bit integer.
+    /// It returns 403 if a subject cannot get the access. In a private room, the call also returns 403 for a new
+    /// member without encryption keys and for a group. Removing a group works.
     /// </remarks>
     /// <summary>Set sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
     /// <collection>list</collection>
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The rights of the listed accounts and groups on every entry that was processed", typeof(IAsyncEnumerable<FileShareDto>))]
-    [SwaggerResponse(400, "The request body cannot be read, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, or `sharingMessage` is longer than 255 characters")]
+    [SwaggerResponse(400, "The request body cannot be read, a numeric identifier is not a 32-bit integer, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, or `sharingMessage` is longer than 255 characters")]
     [SwaggerResponse(403, "The caller may not change the sharing of a listed entry, a listed subject cannot be given the requested access on it, or, in a listed private room, `share` gives access to a group or, for the first time, to an account without encryption keys")]
     [HttpPut("share")]
     public async IAsyncEnumerable<FileShareDto> SetSecurityInfo(SecurityInfoRequestDto inDto)

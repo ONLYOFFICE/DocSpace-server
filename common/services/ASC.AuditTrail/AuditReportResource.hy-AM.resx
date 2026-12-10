@@ -154,7 +154,7 @@
     <value>Գործակալը վերանվանվել է՝ {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Գործակալներ</value>
+    <value>ԱԲ-չաթ</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>ԱԲ պրովայդերը ստեղծվել է՝ {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Թղթապանակներ [{0}]։ Նշված է որպես կարդացած</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} ստեղծված է</value>
+    <value>Կոդավորման բանալին {0} ստեղծված է</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} ջնջված է</value>
+    <value>Կոդավորման բանալին {0} ջնջված է</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Մասնավոր սենյակի գաղտնագրման բանալին {0} թարմացված է</value>
+    <value>Կոդավորման բանալին {0} թարմացված է</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Հայտնաբերվել է կասկածելի մուտք՝ {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Հավելվածը անջատվել է՝ {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>{0} ԱԲ նախագծին կապված սենյակներ՝ [{1}]</value>
+    <value>{0} ԱԲ-գործակալին կապված հմտությունների հավաքածուներ և գիտելիքների բազաներ՝ [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>{0} ԱԲ նախագծից անջատված սենյակներ՝ [{1}]</value>
+    <value>{0} ԱԲ-գործակալից անջատված հմտությունների հավաքածուներ և գիտելիքների բազաներ՝ [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>{0} ԱԲ նախագծի ԱԲ մոդելը փոխվել է՝ {1}</value>
+    <value>{0} ԱԲ-գործակալի ԱԲ մոդելը փոխվել է՝ {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Գիտելիքների բազան պատճենված է՝ {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Գիտելիքների բազան ստեղծվել է</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Գիտելիքների բազան ջնջվել է</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Գիտելիքների բազան վերանվանվել է՝ {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն պատճենված է՝ {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն ստեղծվել է</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն ջնջվել է</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Հմտությունների հավաքածուն վերանվանվել է՝ {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-ի առաքումը կրկին փորձարկվել է՝ {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Ֆայլի բանալիները տրվել են {0}-ի համար՝ {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Մասնավոր սենյակ</value>
+    <value>Կոդավորված սենյակ</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} սենյակում ֆայլի բանալիները հեռացվել են՝ {1}</value>

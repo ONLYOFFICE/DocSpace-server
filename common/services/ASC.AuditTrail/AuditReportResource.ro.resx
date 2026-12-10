@@ -154,7 +154,7 @@
     <value>Agentul a fost redenumit {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agenți</value>
+    <value>Chat cu IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Furnizorul de IA a fost creat: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Dosare [{0}]. Marcate ca citite</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost creată</value>
+    <value>Cheia de criptare {0} a fost creată</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost ștearsă</value>
+    <value>Cheia de criptare {0} a fost ștearsă</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Cheia de criptare a camerei private {0} a fost actualizată</value>
+    <value>Cheia de criptare {0} a fost actualizată</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Autentificare suspectă detectată: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Aplicația a fost dezactivată: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Camere asociate proiectului AI {0}: [{1}]</value>
+    <value>Seturi de abilități și baze de cunoștințe asociate agentului IA {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Camere disociate de proiectul AI {0}: [{1}]</value>
+    <value>Seturi de abilități și baze de cunoștințe disociate de agentul IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modelul AI al proiectului AI {0} a fost schimbat în {1}</value>
+    <value>Modelul IA al agentului IA {0} a fost schimbat în {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Baza de cunoștințe a fost copiată: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Baza de cunoștințe a fost creată</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Baza de cunoștințe a fost ștearsă</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Baza de cunoștințe a fost redenumită: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Setul de abilități a fost copiat: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Setul de abilități a fost creat</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Setul de abilități a fost șters</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Setul de abilități a fost redenumit: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Livrarea webhook-ului a fost reîncercată: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Cheile de fișier au fost emise pentru {0} către: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Cameră privată</value>
+    <value>Sală criptată</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Cheile de fișier din camera {0} au fost eliminate pentru: {1}</value>

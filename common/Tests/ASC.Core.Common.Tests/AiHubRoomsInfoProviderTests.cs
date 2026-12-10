@@ -150,6 +150,81 @@ public class AiHubRoomsInfoProviderTests
         names.Should().BeNull();
     }
 
+    [Fact]
+    public void AggregateVectorizationStatuses_OneFailedAmongInProgressAndCompleted_IsFailed()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
+            [Status(7, VectorizationStatus.Completed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Failed)]);
+
+        statuses[7].Should().Be(VectorizationStatus.Failed);
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_FailedFirst_StaysFailed()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
+            [Status(7, VectorizationStatus.Failed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Completed)]);
+
+        statuses[7].Should().Be(VectorizationStatus.Failed);
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_InProgressAndCompleted_IsInProgress()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
+            [Status(7, VectorizationStatus.Completed), Status(7, VectorizationStatus.InProgress), Status(7, VectorizationStatus.Completed)]);
+
+        statuses[7].Should().Be(VectorizationStatus.InProgress);
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_OnlyCompleted_IsCompleted()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses([Status(7, VectorizationStatus.Completed)]);
+
+        statuses[7].Should().Be(VectorizationStatus.Completed);
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_SeveralRooms_DecidesPerRoom()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses(
+            [Status(7, VectorizationStatus.Failed), Status(8, VectorizationStatus.Completed), Status(9, VectorizationStatus.InProgress)]);
+
+        statuses.Should().BeEquivalentTo(new Dictionary<int, VectorizationStatus>
+        {
+            [7] = VectorizationStatus.Failed,
+            [8] = VectorizationStatus.Completed,
+            [9] = VectorizationStatus.InProgress
+        });
+    }
+
+    [Fact]
+    public void AggregateVectorizationStatuses_NoRows_LeavesTheRoomOut()
+    {
+        var statuses = AiHubRoomsInfoProvider.AggregateVectorizationStatuses([]);
+
+        statuses.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(FolderType.KnowledgeRoom, FolderType.AiHub, true)]
+    [InlineData(FolderType.InstructionsRoom, FolderType.AiHub, false)]
+    [InlineData(FolderType.AiProjectRoom, FolderType.AiHub, false)]
+    [InlineData(FolderType.Knowledge, FolderType.AiAgents, false)]
+    [InlineData(FolderType.KnowledgeRoom, FolderType.Archive, false)]
+    public void CarriesVectorizationStatus_ByTypeAndSection(FolderType type, FolderType root, bool expected)
+    {
+        var folder = new Folder<int>(null!) { FolderType = type, RootFolderType = root };
+
+        AiHubRoomsInfoProvider.CarriesVectorizationStatus(folder).Should().Be(expected);
+    }
+
+    private static AiRoomVectorizationStatus Status(int roomId, VectorizationStatus status)
+    {
+        return new AiRoomVectorizationStatus { RoomId = roomId, Status = status };
+    }
+
     private static AiProjectLinkedRoom Linked(int roomId, string title, FolderType type = FolderType.InstructionsRoom)
     {
         return new AiProjectLinkedRoom { ProjectId = 1, RoomId = roomId, Title = title, FolderType = type };

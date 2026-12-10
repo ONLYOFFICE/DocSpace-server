@@ -316,6 +316,6 @@ $__AuthorName изтри AI агента: $RoomTitle</value>
     <value>Частна папка</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Частна стая</value>
+    <value>Криптирана стая</value>
   </data>
 </root>

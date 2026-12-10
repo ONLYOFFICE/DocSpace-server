@@ -166,6 +166,7 @@ public abstract class EditorController<T>(
     [SwaggerResponse(403, "The caller cannot edit the file, the file is locked or in Trash, somebody is already editing it and the session was claimed alone, or the document service did not accept the tracking request")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [SwaggerResponse(415, "The file is in a format the editors can neither edit nor open for viewing")]
+    [SwaggerResponse(502, "The third-party storage that holds the file could not deliver it")]
     [AllowAnonymous]
     [HttpPost("{fileId}/startedit")]
     public async Task<string> StartEditFile(StartEditRequestDto<T> inDto)
@@ -221,6 +222,7 @@ public abstract class EditorController<T>(
     [SwaggerResponse(401, "An anonymous caller has no external link, or refreshes the session through a link that does not grant editing")]
     [SwaggerResponse(403, "The document key does not match the revision being edited, the caller has none of the editing rights on the file, or the session is refreshed while the file is locked by somebody else")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
+    [SwaggerResponse(502, "The third-party storage that holds the file could not deliver it")]
     [AllowAnonymous]
     [HttpGet("{fileId}/trackeditfile")]
     public async Task<ItemKeyValuePair<bool, string>> TrackEditFile(TrackEditFileRequestDto<T> inDto)
@@ -253,6 +255,7 @@ public abstract class EditorController<T>(
     [SwaggerResponse(403, "The caller cannot read the file, asked for a past version without access to the file history, or the file is in Trash")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [SwaggerResponse(415, "The file is in a format the editors can neither edit nor open for viewing, or it is an encrypted file of a private room and the connected document server cannot work with encrypted files")]
+    [SwaggerResponse(502, "The third-party storage that holds the file could not deliver it")]
     [AllowAnonymous]
     [AllowNotPayment]
     [HttpGet("{fileId}/openedit")]
@@ -586,9 +589,9 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
     /// Changes the ONLYOFFICE Docs connection settings of the portal and checks them on the running Document Server.
     /// An empty address deletes the portal's own value, and the deployment default applies again. The portal adds
     /// `http://` to an address without a scheme. Requires the EditPortalSettings permission, which the portal owner
-    /// and DocSpace admins have. Other callers get 403. The call changes data, and you can repeat it with the same
+    /// and DocSpace admins have. Other callers get 403. The call changes data. You can repeat it with the same
     /// body. The check calls the editor api script, the healthcheck, the converter, the command service, and the
-    /// document builder. If one fails, the portal restores all previous settings. Then the call fails. On success,
+    /// document builder. If one fails, the portal restores all previous settings. The call then returns 502. On success,
     /// it returns what `GET api/2.0/files/docservice` returns without `version`. The call returns 400 if an address
     /// cannot be parsed or is an absolute address with a query string. It also returns 400 for a secret without a
     /// header. It also returns 400 for an `http` public address on a portal served over `https`.
@@ -601,6 +604,7 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
     [SwaggerResponse(200, "The settings are stored and the Document Server answered the verification requests", typeof(DocServiceUrlDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `docServiceUrl`, an address cannot be parsed or carries a query string, the signature secret is sent without its header, or an http address is given for a portal served over https")]
     [SwaggerResponse(403, "The caller is not the portal owner or a DocSpace administrator")]
+    [SwaggerResponse(502, "The Document Server at the new addresses did not answer, answered with an error, or failed the converter, command service or document builder check; the previous settings are restored")]
     //[SwaggerResponse(503, "Unable to establish a connection with the Document Server")]
     [HttpPut("docservice")]
     public async Task<DocServiceUrlDto> CheckDocServiceUrl(CheckDocServiceUrlRequestDto inDto)
@@ -652,7 +656,18 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
 
         try
         {
-            await documentServiceConnector.CheckDocServiceUrlAsync();
+            try
+            {
+                await documentServiceConnector.CheckDocServiceUrlAsync();
+            }
+            catch (Exception ex)
+            {
+                // The check failed on the Document Server at the new addresses; the connector has logged the failure.
+                // Wrapped in a plain exception it was a 500. It is a failure of the server behind the portal, a 502
+                // as in DocumentServiceConnector.GetConvertedFileAsync. The admin has just chosen the addresses, so it
+                // is not logged as critical; the step that failed stays in the log with the cause.
+                throw new UserAddressFailedException("Unable to establish a connection with the Document Server at the new addresses", ex);
+            }
 
             messageService.Send(MessageAction.DocumentServiceLocationSetting);
 
@@ -660,10 +675,10 @@ public class EditorController(FilesLinkUtility filesLinkUtility,
 
             _ = await cspSettingsHelper.SaveAsync(settings.Domains ?? []);
         }
-        catch (Exception ex)
+        catch
         {
             await RestoreSettingsAsync();
-            throw new Exception("Unable to establish a connection with the Document Server.", ex);
+            throw;
         }
 
         var version = new DocServiceUrlRequestDto { Version = false };

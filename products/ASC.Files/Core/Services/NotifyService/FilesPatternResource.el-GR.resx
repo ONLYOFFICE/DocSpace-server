@@ -316,6 +316,6 @@ $Message</value>
     <value>Ιδιωτικός φάκελος</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Ιδιωτικό δωμάτιο</value>
+    <value>Κρυπτογραφημένο δωμάτιο</value>
   </data>
 </root>

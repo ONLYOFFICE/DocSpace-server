@@ -154,7 +154,7 @@
     <value>Agent umbenannt: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agenten</value>
+    <value>KI-Chat</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>KI-Anbieter erstellt: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Ordner [{0}]. Als gelesen markiert</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} erstellt</value>
+    <value>Verschlüsselungsschlüssel {0} erstellt</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} gelöscht</value>
+    <value>Verschlüsselungsschlüssel {0} gelöscht</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Verschlüsselungsschlüssel für privaten Raum {0} aktualisiert</value>
+    <value>Verschlüsselungsschlüssel {0} aktualisiert</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Verdächtiger Anmeldeversuch erkannt: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>App deaktiviert: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Räume mit KI-Projekt {0} verknüpft: [{1}]</value>
+    <value>Skill-Sets und Wissensdatenbanken mit KI-Agent {0} verknüpft: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Verknüpfung von Räumen mit KI-Projekt {0} aufgehoben: [{1}]</value>
+    <value>Verknüpfung von Skill-Sets und Wissensdatenbanken mit KI-Agent {0} aufgehoben: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>KI-Modell des KI-Projekts {0} geändert in {1}</value>
+    <value>KI-Modell des KI-Agenten {0} geändert in {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Wissensdatenbank kopiert: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Wissensdatenbank erstellt</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Wissensdatenbank gelöscht</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Wissensdatenbank umbenannt: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skill-Set kopiert: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Skill-Set erstellt</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Skill-Set gelöscht</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Skill-Set umbenannt: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-Zustellung wiederholt: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Dateischlüssel für {0} ausgestellt an: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privater Raum</value>
+    <value>Verschlüsselter Raum</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>

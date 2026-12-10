@@ -154,7 +154,7 @@
     <value>Agente rinominato: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agenti</value>
+    <value>Chat IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Provider IA creato: {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Cartelle [{0}]. Contrassegnate come lette</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} creata</value>
+    <value>Chiave di cifratura {0} creata</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} eliminata</value>
+    <value>Chiave di cifratura {0} eliminata</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Chiave di crittografia della stanza privata {0} aggiornata</value>
+    <value>Chiave di cifratura {0} aggiornata</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Rilevato accesso sospetto: {0}</value>
@@ -1351,13 +1351,37 @@
     <value>App disattivata: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Stanze collegate al progetto IA {0}: [{1}]</value>
+    <value>Set di competenze e basi di conoscenza collegati all'agente IA {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Stanze scollegate dal progetto IA {0}: [{1}]</value>
+    <value>Set di competenze e basi di conoscenza scollegati dall'agente IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modello IA del progetto IA {0} cambiato in {1}</value>
+    <value>Modello IA dell'agente IA {0} cambiato in {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Base di conoscenza copiata: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Base di conoscenza creata</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Base di conoscenza eliminata</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Base di conoscenza rinominata: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Set di competenze copiato: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Set di competenze creato</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Set di competenze eliminato</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Set di competenze rinominato: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Consegna del webhook ritentata: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Chiavi dei file emesse per {0} a: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Stanza privata</value>
+    <value>Stanza crittografata</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Chiavi dei file nella stanza {0} rimosse per: {1}</value>

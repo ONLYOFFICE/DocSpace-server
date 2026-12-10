@@ -316,6 +316,6 @@ $__AuthorName がAIエージェントを削除しました： $RoomTitle</value>
     <value>プライベートフォルダー</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>プライベートルーム</value>
+    <value>暗号化ルーム</value>
   </data>
 </root>

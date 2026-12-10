@@ -315,6 +315,6 @@ $Message</value>
     <value>مجلد خاص</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>غرفة خاصة</value>
+    <value>غرفة مشفرة</value>
   </data>
 </root>

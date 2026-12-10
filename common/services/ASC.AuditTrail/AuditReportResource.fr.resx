@@ -154,7 +154,7 @@
     <value>Agent renommé : {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agents</value>
+    <value>Chat IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Fournisseur IA créé : {0}</value>
@@ -1297,13 +1297,13 @@
     <value>Profil de modèle IA mis à jour : {0}</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} créée</value>
+    <value>Clé de chiffrement {0} créée</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} supprimée</value>
+    <value>Clé de chiffrement {0} supprimée</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Clé de chiffrement de la salle privée {0} mise à jour</value>
+    <value>Clé de chiffrement {0} mise à jour</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Connexion suspecte détectée : {0}</value>
@@ -1351,13 +1351,37 @@
     <value>Application désactivée : {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Salles liées au projet IA {0} : [{1}]</value>
+    <value>Ensembles de compétences et bases de connaissances liés à l'agent IA {0} : [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Salles dissociées du projet IA {0} : [{1}]</value>
+    <value>Ensembles de compétences et bases de connaissances dissociés de l'agent IA {0} : [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modèle IA du projet IA {0} remplacé par {1}</value>
+    <value>Modèle IA de l'agent IA {0} remplacé par {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Base de connaissances copiée : {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Base de connaissances créée</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Base de connaissances supprimée</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Base de connaissances renommée : {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Ensemble de compétences copié : {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Ensemble de compétences créé</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Ensemble de compétences supprimé</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Ensemble de compétences renommé : {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Nouvelle tentative de livraison du webhook : {0}</value>
@@ -1369,7 +1393,7 @@
     <value>Clés de fichier émises pour {0} à : {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Salle privée</value>
+    <value>Salle chiffrée</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Clés de fichier de la salle {0} supprimées pour : {1}</value>

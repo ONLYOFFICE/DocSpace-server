@@ -316,6 +316,6 @@ $Message</value>
     <value>Privāta mape</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privāta telpa</value>
+    <value>Šifrētā telpa</value>
   </data>
 </root>

@@ -216,7 +216,7 @@ public static class FileOperationsManager
             switch (item.ValueKind)
             {
                 case JsonValueKind.Number:
-                    resultInt.Add(item.GetInt32());
+                    resultInt.Add(ReadInt32Id(item));
                     break;
                 case JsonValueKind.String:
                     {
@@ -251,7 +251,7 @@ public static class FileOperationsManager
         {
             if (item.Id.ValueKind == JsonValueKind.Number)
             {
-                resultInt.Add(new FilesDownloadOperationItem<int>(item.Id.GetInt32(), item.Ext, item.Password));
+                resultInt.Add(new FilesDownloadOperationItem<int>(ReadInt32Id(item.Id), item.Ext, item.Password));
             }
             else if (item.Id.ValueKind == JsonValueKind.String)
             {
@@ -267,8 +267,13 @@ public static class FileOperationsManager
             }
             else if (item.Id.ValueKind == JsonValueKind.Object)
             {
-                var key = item.Id.GetProperty("key");
-                var val = item.Id.GetProperty("value").GetString();
+                // GetProperty threw a KeyNotFoundException - a 500 - for an object without "key" or "value".
+                if (!item.Id.TryGetProperty("key", out var key) || !item.Id.TryGetProperty("value", out var value))
+                {
+                    throw new ArgumentException($"An ID object must have \"key\" and \"value\": {item.Id.GetRawText()}");
+                }
+
+                var val = value.GetString();
                 var password = "";
                 if (item.Id.TryGetProperty("password", out var p))
                 {
@@ -277,7 +282,7 @@ public static class FileOperationsManager
 
                 if (key.ValueKind == JsonValueKind.Number)
                 {
-                    resultInt.Add(new FilesDownloadOperationItem<int>(key.GetInt32(), val, password));
+                    resultInt.Add(new FilesDownloadOperationItem<int>(ReadInt32Id(key), val, password));
                 }
                 else
                 {
@@ -287,6 +292,22 @@ public static class FileOperationsManager
         }
 
         return (resultInt, resultString);
+    }
+
+    /// <summary>
+    /// Reads an ID sent as a JSON number. GetInt32 threw a FormatException - a 500 - for a number that is not a
+    /// 32-bit integer (a fraction, an exponent, a value out of range), which can name no file, folder or room.
+    /// Used by the batch operations, copyas and file templates. Other readers of an ID as a JsonElement (the text to
+    /// .docx conversion, the AI tools, the product entry point) still call GetInt32.
+    /// </summary>
+    public static int ReadInt32Id(JsonElement id)
+    {
+        if (!id.TryGetInt32(out var value))
+        {
+            throw new ArgumentException($"Invalid ID: {id.GetRawText()}");
+        }
+
+        return value;
     }
 }
 
@@ -409,15 +430,37 @@ public class FileBuilderOperationsManager(
 {
     public async Task<string> Publish(string script, int? folderId, Dictionary<string, FileBuilderOutputData> outputs, JsonElement? argument, string baseUri)
     {
+        var (fileIds, folderIds) = DocumentBuilderScriptRunner.GetEntries(script, folderId, outputs);
+
+        return await PublishAsync((tenantId, userId, headers, sessionSnapshot) =>
+            new FileBuilderOperationData<int>(folderIds, fileIds, script, folderId, outputs, argument?.GetRawText(), baseUri, tenantId, userId, headers, sessionSnapshot));
+    }
+
+    /// <summary>
+    /// Queues the fill of a form with field values, and its submission when asked, on the same queue as the scripts: a
+    /// caller runs one at a time.
+    /// </summary>
+    public async Task<string> PublishFormFilling(int fileId, Dictionary<string, string> fields, bool submit, string baseUri)
+    {
+        var argument = DocumentBuilderFormFiller.SerializeFields(fields);
+
+        return await PublishAsync((tenantId, userId, headers, sessionSnapshot) =>
+            new FileBuilderOperationData<int>([], [fileId], null, null, null, argument, baseUri, tenantId, userId, headers, sessionSnapshot)
+            {
+                FormId = fileId,
+                Submit = submit
+            });
+    }
+
+    private async Task<string> PublishAsync(Func<int, Guid, IDictionary<string, string>, ExternalSessionSnapshot, FileBuilderOperationData<int>> createData)
+    {
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = _authContext.CurrentAccount.ID;
         var sessionSnapshot = await _externalShare.TakeSessionSnapshotAsync();
 
-        await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(userId, FileOperationType.Build, "A document builder script of yours is already queued or running; wait until it finishes");
+        await using var startLock = await _fileOperationsManagerHolder.LockAndCheckRunning(userId, FileOperationType.Build, "A document builder script or form fill of yours is already queued or running; wait until it finishes");
 
-        var (fileIds, folderIds) = DocumentBuilderScriptRunner.GetEntries(script, folderId, outputs);
-
-        var data = new FileBuilderOperationData<int>(folderIds, fileIds, script, folderId, outputs, argument?.GetRawText(), baseUri, tenantId, userId, GetHttpHeaders(), sessionSnapshot);
+        var data = createData(tenantId, userId, GetHttpHeaders(), sessionSnapshot);
         var thirdPartyData = new FileBuilderOperationData<string>([], [], null, null, null, null, null, tenantId, userId, GetHttpHeaders(), sessionSnapshot);
 
         var permissionsCheck = _serviceProvider.GetService<BuilderPermissionsCheck<int>>();
@@ -430,7 +473,7 @@ public class FileBuilderOperationsManager(
         op.Init(true);
         var taskId = await _fileOperationsManagerHolder.Publish(op);
 
-        await _eventBus.PublishAsync(new FileBuilderIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await _eventBus.PublishAsync(new FileBuilderIntegrationEvent(userId, tenantId)
         {
             TaskId = taskId,
             Data = data,

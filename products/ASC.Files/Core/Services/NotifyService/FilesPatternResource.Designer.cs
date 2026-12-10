@@ -352,7 +352,7 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
+        ///   Looks up a localized string similar to Encrypted room.
         /// </summary>
         public static string PrivateRoomTitle {
             get {

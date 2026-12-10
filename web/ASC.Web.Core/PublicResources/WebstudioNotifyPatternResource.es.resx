@@ -2022,8 +2022,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; ha subido un nuevo documento: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; en: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; ha creado una nueva base de conocimientos: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; ha renombrado la base de conocimientos: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; ha añadido un nuevo comentario a la versión del documento: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; en: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; ha creado un nuevo conjunto de habilidades: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; ha renombrado el conjunto de habilidades: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Inicio de sesión sospechoso en su cuenta ${LetterLogoText}</value>
@@ -2061,6 +2073,6 @@ $TrulyYours</value>
     <value>Acción requerida: La recarga automática no está disponible para su ${LetterLogoText} Wallet</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala cifrada</value>
   </data>
 </root>

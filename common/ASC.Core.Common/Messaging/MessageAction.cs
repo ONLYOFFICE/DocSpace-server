@@ -669,6 +669,30 @@ public enum MessageAction
     /// </summary>
     PrivateLinkOpened = 5166,
 
+    [Description("Skill set created")]
+    SkillSetCreated = 5167,
+
+    [Description("Skill set renamed")]
+    SkillSetRenamed = 5168,
+
+    [Description("Skill set deleted")]
+    SkillSetDeleted = 5169,
+
+    [Description("Knowledge base created")]
+    KnowledgeBaseCreated = 5170,
+
+    [Description("Knowledge base renamed")]
+    KnowledgeBaseRenamed = 5171,
+
+    [Description("Knowledge base deleted")]
+    KnowledgeBaseDeleted = 5172,
+
+    [Description("Skill set copied")]
+    SkillSetCopied = 5173,
+
+    [Description("Knowledge base copied")]
+    KnowledgeBaseCopied = 5174,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

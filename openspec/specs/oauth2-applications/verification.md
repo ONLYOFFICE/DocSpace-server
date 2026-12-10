@@ -155,7 +155,7 @@ flow, and `authorization.permissions.spec.ts` is empty.
 | Claim | Source | Status |
 |---|---|---|
 | Signature carries the setting; loaded when the signature is issued | `JWTC:80` (`is_public` follows the setting) | TEST-CONFIRMED [run: NO-LINK] |
-| Only a DocSpace admin (the Owner reads as one) counts as administrator; a Room admin does not | `IdentityClient.cs:95`; `CQ/GetClientsTests.cs:186`, `CM/DeleteTenantClientsPermissionsTests.cs:87` | TEST-CONFIRMED [run: PASS] |
+| Only a DocSpace admin (the Owner reads as one) counts as administrator; a Room admin does not | `IdentityClient.cs::GenerateJwtTokenAsync`; `CQ/GetClientsTests.cs:186`, `CM/DeleteTenantClientsPermissionsTests.cs:87` | TEST-CONFIRMED [run: PASS] |
 | Restricted Room admin and User are treated as a Guest | `CQ/ClientReadContractTests.cs:197` (`createClient` 403 for both), DocSpace admin unaffected `:211`; other operations under the restriction not run | TEST-CONFIRMED [run: PASS] (partly; only `createClient`) |
 | Takes effect with the next signature; a signature issued earlier keeps its value up to five minutes | earlier signature still creates `CQ/ClientReadContractTests.cs:226`, a new one is refused `:197` | TEST-CONFIRMED [run: PASS] |
 
@@ -165,13 +165,13 @@ flow, and `authorization.permissions.spec.ts` is empty.
 |---|---|---|
 | Deleting a non-guest member deletes their clients | `CM/ClientWriteAccessTests.cs:305` (User terminated and deleted, client gone from the tenant list) | TEST-CONFIRMED [run: PASS-ON-RERUN] |
 | Reassign operation deletes them | `CM/ClientWriteAccessTests.cs:338` (reassign with `deleteProfile` true, client gone from the tenant list) | TEST-CONFIRMED [run: PASS-ON-RERUN] |
-| Portal removal: tenant clients deleted, failure surfaces unless automatic | `web/ASC.Web.Core/RemovePortal/PortalRemovalService.cs:68-71`, `IdentityClient.cs:155-173` | CODE-ONLY (unreachable: a removed portal's clients cannot be listed afterwards) |
+| Portal removal: tenant clients deleted, failure surfaces unless automatic | `web/ASC.Web.Core/RemovePortal/PortalRemovalService.cs:68-71`, `IdentityClient.cs::DeleteTenantClientsAsync`, `IdentityClient.cs::SendAsync` (`SendAsync`: no answer → 502) | CODE-ONLY (unreachable: a removed portal's clients cannot be listed afterwards) |
 
 ## Differences between the yaml and the server
 
 | Where | yaml says | Server / tests |
 |---|---|---|
-| `setTenantDevToolsAccessSettings` | Restricts the `User` role; `RoomAdmin` is never affected | The signature's administrator flag is true only for a DocSpace admin (`IdentityClient.cs:95`), so a Room admin is restricted too; `webhooks-and-api-keys` records the same for API keys |
+| `setTenantDevToolsAccessSettings` | Restricts the `User` role; `RoomAdmin` is never affected | The signature's administrator flag is true only for a DocSpace admin (`IdentityClient.cs::GenerateJwtTokenAsync`), so a Room admin is restricted too; `webhooks-and-api-keys` records the same for API keys |
 | `createClient` | The body "must carry" a description | `description` is not in `required` of `CreateClientRequest`, and the suite's default request has none (`08_OAuth2/OAuth2TestBase.cs`, `NewClientRequest`) and is accepted |
 | `getScopes` order | Alphabetical with `openid` first | `openid` comes last, the rest alphabetical (`CQ/ClientReadContractTests.cs:178-180`, run 2026-11-10) |
 | `ScopeResponse.group` | files, rooms, contacts, profiles or openid | `accounts:read` and `accounts:write` have group `accounts` (`SM:74`) |

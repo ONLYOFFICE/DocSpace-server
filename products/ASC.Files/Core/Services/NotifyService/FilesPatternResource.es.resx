@@ -316,6 +316,6 @@ $__AuthorName eliminó el agente de IA: $RoomTitle</value>
     <value>Carpeta privada</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Sala privada</value>
+    <value>Sala cifrada</value>
   </data>
 </root>

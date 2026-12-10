@@ -614,7 +614,7 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
     <value>AI-agentin ohje ei voi olla pidempi kuin {0} merkkiä</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Tämä toiminto on käytettävissä vain yksityisessä huoneessa</value>
+    <value>Tämä toiminto on käytettävissä vain salatussa huoneessa</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Chatin tulosteet</value>
@@ -656,6 +656,6 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
     <value>Tähän portaaliin yhdistetty asiakirjapalvelin ei voi käsitellä salattuja tiedostoja</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Yksityistä huonetta ei voi luoda kolmannen osapuolen tallennustilaan</value>
+    <value>Salattua huonetta ei voi luoda kolmannen osapuolen tallennustilaan</value>
   </data>
 </root>

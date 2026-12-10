@@ -316,6 +316,6 @@ $__AuthorName hat den KI-Agenten gelöscht: $RoomTitle</value>
     <value>Privater Ordner</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Privater Raum</value>
+    <value>Verschlüsselter Raum</value>
   </data>
 </root>

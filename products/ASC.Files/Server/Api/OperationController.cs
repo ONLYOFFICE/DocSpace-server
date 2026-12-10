@@ -72,7 +72,7 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FileDownloaded, When = "for each listed file when the job packs it, not for the files inside listed folders")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The download operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
-    [SwaggerResponse(400, "The request body cannot be read, or an item of `fileConvertIds` has no `key` or `value`, or a non-empty `value` that is not Latin letters and digits with an optional leading dot")]
+    [SwaggerResponse(400, "The request body cannot be read, an item of `fileConvertIds` has no `key` or `value` or has a non-empty `value` that is not Latin letters and digits with an optional leading dot, or a number in `folderIds`, `fileIds` or a `key` is not a 32-bit integer")]
     [SwaggerResponse(401, "The caller is not signed in and holds no external link")]
     [SwaggerResponse(403, "The caller can download none of the listed items that exist, counted separately for the portal's own items and for those on third-party accounts, or another download of theirs is still queued or running")]
     [SwaggerResponse(404, "None of the listed items exists, counted separately for the portal's own items and for those on third-party accounts")]
@@ -111,16 +111,20 @@ public class OperationController(
     /// editable by the caller. A file that is not a PDF form sent to a form-filling room also returns 403. A listed
     /// file too large for a knowledge folder also returns 403. If the destination or a listed file or folder does not
     /// exist, the call returns 404. The call returns 415 for a file format the portal does not accept for upload. It
-    /// also returns 415 for a format a knowledge folder cannot index.
+    /// also returns 415 for a format a knowledge folder cannot index. If a number in `folderIds` or `fileIds` is not a
+    /// 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Copy files and folders</summary>
     /// <path>api/2.0/files/fileops/copy</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.FolderCopied, When = "for every copied folder, and for its subfolders only within one storage")]
-    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room copied into its own section, an AI agent included")]
+    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room copied into its own section")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCopied, When = "instead for the copy of a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCopied, When = "instead for the copy of a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for every copied file, and for files inside copied folders only within one storage")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The copy operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller cannot create items in the destination folder or, for an AI project, cannot chat in it; the caller cannot copy one of the listed items; the destination is a listed folder or lies inside one; a folder is listed for an AI project; a listed folder would exceed the room or user quota; a file that is not a PDF form goes to a form-filling room; a file is too large for a knowledge folder; or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, one a knowledge folder cannot index, or, for an AI project, is neither a picture nor a document with readable text")]
@@ -149,7 +153,7 @@ public class OperationController(
     /// queues nothing and returns the existing operations. To empty the Trash, use `PUT
     /// api/2.0/files/fileops/emptytrash`. The call also returns 403 if an item is locked by another user or open for
     /// editing. It also returns 403 for a room when `immediately` is false. If a listed file or folder does not exist,
-    /// the call returns 404.
+    /// the call returns 404. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Delete files and folders</summary>
     /// <path>api/2.0/files/fileops/delete</path>
@@ -158,10 +162,13 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FolderDeleted, When = "instead for a listed folder deleted for good, not moved to the trash")]
     [RaisesWebhook(WebhookTrigger.RoomDeleted, When = "for every listed room")]
     [RaisesWebhook(WebhookTrigger.AgentDeleted, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileTrashed, When = "for every listed file moved to the trash, not for the files inside listed folders")]
     [RaisesWebhook(WebhookTrigger.FileDeleted, When = "instead for a listed file deleted for good, not moved to the trash")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The delete operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller does not have the rights to delete one of the listed items, one of them is locked by another user or open for editing, or a room is sent to Trash without `immediately`")]
     [SwaggerResponse(404, "A listed file or folder does not exist")]
     [HttpPut("delete")]
@@ -318,13 +325,15 @@ public class OperationController(
     /// work. Repeat `GET api/2.0/files/fileops` until `finished` is true. You can repeat it with the same body. The
     /// call returns the mark-as-read operations of the caller, including the new one. An empty selection queues
     /// nothing and returns the existing operations. To see new items, use `GET api/2.0/files/{folderId}/news` for a
-    /// folder or `GET api/2.0/files/rooms/news` for rooms.
+    /// folder or `GET api/2.0/files/rooms/news` for rooms. If a number in `folderIds` or `fileIds` is not a 32-bit
+    /// integer, the call returns 400.
     /// </remarks>
     /// <summary>Mark files and folders as read</summary>
     /// <path>api/2.0/files/fileops/markasread</path>
     /// <collection>list</collection>
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The mark-as-read operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [HttpPut("markasread")]
     public async IAsyncEnumerable<FileOperationDto> MarkAsRead(BaseBatchRequestDto inDto)
     {
@@ -357,7 +366,7 @@ public class OperationController(
     /// form-filling room from outside also return 403. A listed file too large for a knowledge folder also returns
     /// 403. If the destination or a listed file or folder does not exist, the call returns 404. The call returns 415
     /// for a file format the portal does not accept for upload. It also returns 415 for a format a knowledge folder
-    /// cannot index.
+    /// cannot index. If a number in `folderIds` or `fileIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Move files and folders</summary>
     /// <path>api/2.0/files/fileops/move</path>
@@ -371,6 +380,7 @@ public class OperationController(
     [RaisesWebhook(WebhookTrigger.FileRestored, When = "instead for a file moved out of the trash")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The move operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller cannot create items in the destination folder or cannot take one of the items out of its source, the destination is an AI project, is a listed folder or lies inside one, a folder or several files are moved into a form-filling room from outside it, a listed folder would exceed the room or user quota, a file that is not a PDF form goes to a form-filling room, a file is too large for a knowledge folder, a listed file is locked or open for editing, a file inside a listed folder is open for editing, or a file to overwrite is locked, open for editing or cannot be edited by the caller")]
     [SwaggerResponse(404, "The destination folder, a listed file or a listed folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload, or one a knowledge folder cannot index")]
@@ -395,16 +405,20 @@ public class OperationController(
     /// of the caller, including the new one. An empty selection queues nothing and returns the existing operations.
     /// To copy items to another folder, use `PUT api/2.0/files/fileops/copy`. The call also returns 403 for an item
     /// in an archived room or in the Trash. If a listed file or folder does not exist, the call returns 404. The call
-    /// returns 415 for a file format the portal does not accept for upload.
+    /// returns 415 for a file format the portal does not accept for upload. If a number in `folderIds` or `fileIds` is
+    /// not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Duplicate files and folders</summary>
     /// <path>api/2.0/files/fileops/duplicate</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.FolderCopied, When = "for every duplicated folder, the folders inside it included")]
-    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room, an AI agent included")]
+    [RaisesWebhook(WebhookTrigger.RoomCopied, When = "for every listed room")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCopied, When = "instead for the copy of a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCopied, When = "instead for the copy of a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for every duplicated file, including the files inside duplicated folders and rooms")]
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The duplicate operations of the caller, the one just queued included", typeof(IAsyncEnumerable<FileOperationDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `folderIds` or `fileIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The caller cannot create items in the folder that holds one of the listed items, or cannot copy that item")]
     [SwaggerResponse(404, "A listed file or folder does not exist")]
     [SwaggerResponse(415, "A listed file has a format the portal does not accept for upload")]
@@ -454,7 +468,9 @@ public class OperationController(
             checkedFiles = await fileStorageService.MoveOrCopyDestFolderCheckAsync(inDto.FileIds.ToList(), inDto.DestFolderId.GetString());
         }
 
-        var entries = await fileStorageService.GetItemsAsync(checkedFiles.Select(Convert.ToInt32), checkedFiles.Select(Convert.ToInt32), FilterType.FilesOnly, false);
+        // The accepted ids hold both kinds: a third-party id is a string, and Convert.ToInt32 of it threw a 500.
+        // Each kind is looked up with its own DAO.
+        var entries = await fileStorageService.GetItemsAsync(checkedFiles.OfType<int>(), checkedFiles.OfType<int>(), FilterType.FilesOnly, false);
         entries.AddRange(await fileStorageService.GetItemsAsync(checkedFiles.OfType<string>(), [], FilterType.FilesOnly, false));
 
         var filesTask = GetFilesDto(entries).ToListAsync();

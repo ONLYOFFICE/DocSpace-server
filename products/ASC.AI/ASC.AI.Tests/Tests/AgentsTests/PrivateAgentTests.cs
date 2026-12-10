@@ -34,7 +34,7 @@
 namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
-/// An AI agent is used by people who hold no encryption key, so it cannot be private. The refusal comes before the
+/// An AI agent is used by people who hold no encryption key, so it cannot be encrypted. The refusal comes before the
 /// agent is saved.
 /// </summary>
 [Trait("Category", "Rooms")]
@@ -52,7 +52,7 @@ public class PrivateAgentTests(AspireAppFixture fixture) : BaseTest(fixture)
         using (var refused = await _ai.PostAsync(AgentsPath, new { title, @private = true }, TestContext.Current.CancellationToken))
         {
             ((int)refused.StatusCode).Should().Be(400);
-            (await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("cannot be private");
+            (await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Contain("cannot be encrypted");
         }
 
         // An agent created after the refusal is listed, so the listing shows created agents and the absence is real.

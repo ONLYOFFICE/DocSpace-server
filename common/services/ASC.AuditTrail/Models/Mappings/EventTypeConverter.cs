@@ -103,7 +103,7 @@ public class EventTypeConverter(
 
             if (source.HidePrivateTitles)
             {
-                dest.Description = PrivateTitleMask.Apply(dest.Description, AuditReportResource.PrivateRoomTitle);
+                dest.Description = PrivateTitleMask.Apply(dest.Description, AuditReportResource.PrivateRoomTitle, dest.Action);
             }
         }
 
@@ -181,34 +181,7 @@ public class EventTypeConverter(
             {
                 var notificationInfo = JsonSerializer.Deserialize<EventDescription<JsonElement>>(rawNotificationInfo);
 
-                string newContext;
-                
-                switch (dest.Action)
-                {
-                    case (int)MessageAction.AgentRenamed:
-                        newContext = $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomOldTitle}";
-                        break;
-                    case (int)MessageAction.RoomRenamed:
-                        newContext = $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomOldTitle}";
-                        break;
-                    default:
-                        {
-                            if (notificationInfo.IsAgent.HasValue && notificationInfo.IsAgent.Value)
-                            {
-                                newContext = $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomTitle}";
-                            }
-                            else if (!string.IsNullOrEmpty(notificationInfo.RoomTitle))
-                            {
-                                newContext = $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomTitle}";
-                            }
-                            else
-                            {
-                                newContext = notificationInfo.RootFolderTitle;
-                            }
-
-                            break;
-                        }
-                }
+                var newContext = GetEntryContext(dest.Action, notificationInfo);
 
                 if (newContext != null)
                 {
@@ -216,5 +189,23 @@ public class EventTypeConverter(
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The location of an event of a room or an entry in it, from the description stored with the event. An event of
+    /// AI Chat is marked by <c>IsAiChat</c>; one written before that mark existed has only <c>IsAgent</c>.
+    /// </summary>
+    internal static string GetEntryContext(int action, EventDescription<JsonElement> notificationInfo)
+    {
+        return action switch
+        {
+            (int)MessageAction.AgentRenamed or (int)MessageAction.SkillSetRenamed or (int)MessageAction.KnowledgeBaseRenamed =>
+                $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomOldTitle}",
+            (int)MessageAction.RoomRenamed => $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomOldTitle}",
+            _ when notificationInfo.IsAiChat == true || notificationInfo.IsAgent == true =>
+                $"{AuditReportResource.AgentsModule}: {notificationInfo.RoomTitle}",
+            _ when !string.IsNullOrEmpty(notificationInfo.RoomTitle) => $"{AuditReportResource.RoomsModule}: {notificationInfo.RoomTitle}",
+            _ => notificationInfo.RootFolderTitle
+        };
     }
 }

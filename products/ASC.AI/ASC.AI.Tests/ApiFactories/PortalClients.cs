@@ -96,6 +96,9 @@ public sealed class PortalClients : PortalClientsBase
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
 
+    // Web.Api: whether the developer tools are limited to admins
+    public DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi { get; }
+
     public PortalClients(PortalContext context) : base(context)
     {
         AiHttpClient = CreateClient(ResourceNames.Ai);
@@ -146,5 +149,6 @@ public sealed class PortalClients : PortalClientsBase
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
+        AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }
 }

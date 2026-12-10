@@ -51,6 +51,7 @@ public class AiHubService(
     IDistributedLockProvider distributedLockProvider,
     FilesMessageService filesMessageService,
     SocketManager socketManager,
+    WebhookManager webhookManager,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -189,6 +190,8 @@ public class AiHubService(
 
         await socketManager.UpdateFolderAsync(project);
 
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
+
         await NotifyRoomsUpdatedAsync(added);
     }
 
@@ -220,6 +223,8 @@ public class AiHubService(
 
         await socketManager.UpdateFolderAsync(project);
 
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
+
         await NotifyRoomsUpdatedAsync(rooms);
     }
 
@@ -249,11 +254,18 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(profileId));
         }
 
+        if (await assignmentsStorage.ReadByTypeAsync(tenantId, ActionType.Chat, projectId) == profile.Id)
+        {
+            return profile;
+        }
+
         await assignmentsStorage.UpsertManyAsync(tenantId, new Dictionary<ActionType, Guid> { [ActionType.Chat] = profile.Id }, projectId);
 
         await filesMessageService.SendAsync(MessageAction.AiProjectProfileAssigned, project, project.Title, profile.Name);
 
         await socketManager.UpdateFolderAsync(project);
+
+        await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
         return profile;
     }

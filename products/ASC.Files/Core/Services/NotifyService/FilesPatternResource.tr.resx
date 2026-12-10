@@ -316,6 +316,6 @@ $Message</value>
     <value>Özel klasör</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Özel oda</value>
+    <value>Şifreli oda</value>
   </data>
 </root>

@@ -34,19 +34,19 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Request to list the AI projects that use a Knowledge or an Instructions room.
+/// Request to list the AI agents that use a knowledge base or a skill set.
 /// </summary>
 public class GetAiRoomProjectsRequestDto
 {
     /// <summary>
-    /// ID of the Knowledge or Instructions room. Take it from `GET api/2.0/files/rooms` with `searchArea=AiHub`.
+    /// ID of the knowledge base or skill set. Take it from `GET api/2.0/files/rooms` with `searchArea=AiHub`.
     /// </summary>
     /// <example>17001</example>
     [FromRoute(Name = "id")]
     public required int Id { get; set; }
 
     /// <summary>
-    /// The size of the page: the maximum number of projects to return.
+    /// The size of the page: the maximum number of agents to return.
     /// </summary>
     /// <example>25</example>
     [FromQuery(Name = "count")]
@@ -54,7 +54,7 @@ public class GetAiRoomProjectsRequestDto
     public int Count { get; set; } = ApiContext.DefaultCount;
 
     /// <summary>
-    /// The number of projects to skip from the start of the list sorted by title.
+    /// The number of agents to skip from the start of the list sorted by title.
     /// </summary>
     /// <example>0</example>
     [FromQuery(Name = "startIndex")]

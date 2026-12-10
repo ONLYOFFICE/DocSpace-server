@@ -918,6 +918,11 @@ reach the accounting service.
 - **WHEN** the accounting service lists the expired rest of a bonus and a charge paid partly from the bonus, both with negative parts
 - **THEN** the expiration is `GoodwillExpiration` described "Bonus expiration" with one bonus part, and the charge has a bonus and a wallet part, all of them zero or more
 
+#### Scenario: Refund of wallet money
+
+- **WHEN** the accounting service lists a `Refund` movement, which has no service
+- **THEN** the movement is described "Refund" with `quantity` 0
+
 #### Scenario: Usage total with a split
 
 - **WHEN** a usage total comes with its parts per sub-account
@@ -978,7 +983,7 @@ A portal without a customer or a readable wallet gets an empty result.
 
 `getAccountingServicePrices` SHALL return to a DocSpace admin (403 otherwise and without the billing and
 accounting services; 401 anonymous) the price records of one wallet service as the accounting service
-keeps them — time unit, cost, resulting price, validity, status and discount category —
+keeps them — time unit, cost, resulting price, validity and status —
 all records by default and the ones in force with `active=true`. `serviceName` is limited to 255
 characters (400). The list is cached for all portals for up to an hour.
 

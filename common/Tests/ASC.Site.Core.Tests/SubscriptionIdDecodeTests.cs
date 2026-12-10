@@ -96,6 +96,25 @@ public class SubscriptionIdDecodeTests
     }
 
     [Fact]
+    public async Task RequestId_IsTheSameStringForTheSameJson()
+    {
+        // Characterization of InstanceCrypto (AES with a fixed IV): the same JSON text gives the same id, in this
+        // process and in another one with the same machine key. A JSON that differs in any byte gives another id.
+        const string Json = """{"email":"skills@example.com","firstname":"Skills","type":4}""";
+        var anotherProcess = new ValidationKeyProvider(null!, CreateCrypto("site-core-tests"), null!);
+
+        var first = await _provider.EncryptAndEncode(Json);
+        var second = await _provider.EncryptAndEncode(Json);
+        var fromAnotherProcess = await anotherProcess.EncryptAndEncode(Json);
+
+        second.Should().Be(first);
+        fromAnotherProcess.Should().Be(first);
+        (await _provider.EncryptAndEncode(Json.Replace(",", ", "))).Should().NotBe(first);
+        (await _provider.DecodeSubscriptionIdAsync(first)).Should()
+            .Be(new SubscriptionId("skills@example.com", "Skills", SubscribeType.SkillUpdates, IsSubscriptionRequest: true));
+    }
+
+    [Fact]
     public async Task FooterIdOfDocSpaceLetters_IsRefused()
     {
         // TextileStyler.GetSiteUnsubscribeLinkAsync encodes Base64Url without the padding digit of UrlToken. No letter

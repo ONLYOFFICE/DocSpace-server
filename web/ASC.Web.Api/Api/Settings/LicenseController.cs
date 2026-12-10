@@ -256,17 +256,19 @@ public class LicenseController(
     /// including such a token after the wizard is complete. The call changes data. A
     /// new upload replaces the staged file, so you can repeat it. The call returns a localized text that you can show
     /// to the user. For a license past its due date, the text adds the date when support and updates ended. The call
-    /// still accepts such a license. The call returns 400 if the request has no file or the license starts
-    /// later. It returns 415 on a SaaS or open-source installation, which takes no license file. The editing service
-    /// checks the license only at activation.
+    /// still accepts such a license. The call returns 400 if the request has no file or the license starts later. It
+    /// also returns 400 for a file that is empty, cannot be read, or has no customer ID or signature. It returns 415
+    /// on a SaaS or open-source installation, which takes no license file. An installation without a license path also
+    /// returns 415. The editing service checks the license
+    /// only at activation.
     /// </remarks>
     /// <summary>Upload a license</summary>
     /// <path>api/2.0/settings/license</path>
     [Tags("Settings / License")]
     [SwaggerResponse(200, "A localized confirmation that the file was staged, carrying the date support and updates ended when the license is already overdue", typeof(string))]
-    [SwaggerResponse(400, "The request carried no license file, or the license does not start until a later date")]
+    [SwaggerResponse(400, "The request carried no license file, the file is empty, cannot be read or has no customer ID or signature, or the license does not start until a later date")]
     [SwaggerResponse(403, "The caller is not a DocSpace admin, or a link token was used after the setup wizard had been completed")]
-    [SwaggerResponse(415, "The installation has no license path configured, so it cannot be given a license file")]
+    [SwaggerResponse(415, "The installation takes no license file: it is SaaS or open source, or it has no license path configured")]
     [AllowNotPayment]
     [HttpPost("")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "Wizard, Administrators")]
@@ -280,7 +282,9 @@ public class LicenseController(
                 throw new SecurityException(Resource.PortalSecurity);
             }
 
-            if (!tenantExtra.Enterprise)
+            // An installation without a license path refused every upload with a billing exception, which the catch
+            // below turned into the 400 of a bad file; it takes no license file, as one that is not Enterprise.
+            if (!tenantExtra.Enterprise || string.IsNullOrEmpty(licenseReader.LicensePath))
             {
                 throw new NotSupportedException(Resource.ErrorNotAllowedOption);
             }
@@ -318,27 +322,36 @@ public class LicenseController(
             _log.ErrorLicenseUpload(ex);
             throw;
         }
+        // A license that does not fit, and a file that is not a license at all (empty, unreadable, or without a customer
+        // id or signature, which the reader reports as billing exceptions), were turned into plain exceptions, each a
+        // 500. They are the caller's file: 400 with the same localized texts, as the ArgumentException above.
         catch (LicenseExpiredException ex)
         {
             _log.ErrorLicenseUpload(ex);
-            throw new Exception(Resource.LicenseErrorExpired);
+            throw new ArgumentException(Resource.LicenseErrorExpired);
         }
         catch (LicenseQuotaException ex)
         {
             _log.ErrorLicenseUpload(ex);
-            throw new Exception(Resource.LicenseErrorQuota);
+            throw new ArgumentException(Resource.LicenseErrorQuota);
         }
         catch (LicensePortalException ex)
         {
             _log.ErrorLicenseUpload(ex);
-            throw new Exception(Resource.LicenseErrorPortal);
+            throw new ArgumentException(Resource.LicenseErrorPortal);
         }
         catch (BillingLicenseTypeException ex)
         {
             _log.ErrorLicenseUpload(ex);
             var logoText = await tenantLogoManager.GetLogoTextAsync();
-            throw new Exception(string.Format(UserControlsCommonResource.LicenseTypeNotCorrect, logoText));
+            throw new ArgumentException(string.Format(UserControlsCommonResource.LicenseTypeNotCorrect, logoText));
         }
+        catch (BillingException ex)
+        {
+            _log.ErrorLicenseUpload(ex);
+            throw new ArgumentException(Resource.LicenseError);
+        }
+        // What is left is a fault of the installation, such as the staged file that cannot be written: still a 500.
         catch (Exception ex)
         {
             _log.ErrorLicenseUpload(ex);

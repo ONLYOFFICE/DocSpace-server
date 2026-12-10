@@ -283,7 +283,7 @@
     <value>The required folder was not found</value>
   </data>
   <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
-    <value>A group cannot be invited to a private room: file keys are issued to each user</value>
+    <value>A group cannot be invited to an encrypted room: file keys are issued to each user</value>
   </data>
   <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
     <value>The template gallery is temporarily unavailable. Try again later.</value>
@@ -334,10 +334,10 @@
     <value>Sorry, this file format isn't supported</value>
   </data>
   <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
-    <value>A private room cannot be created from a template: the files of a template are not encrypted</value>
+    <value>An encrypted room cannot be created from a template: the files of a template are not encrypted</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>This action is only available in a private room</value>
+    <value>This action is only available in an encrypted room</value>
   </data>
   <data name="ErrorMessage_ProviderAlreadyConnect" xml:space="preserve">
     <value>This provider is already connected to the room</value>
@@ -379,7 +379,7 @@
     <value>The document server connected to this portal cannot work with encrypted files</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>A private room cannot be created on a third-party storage</value>
+    <value>An encrypted room cannot be created on a third-party storage</value>
   </data>
   <data name="ErrorMessage_SecurityException_Create" xml:space="preserve">
     <value>You don't have enough permission to create</value>
@@ -660,22 +660,22 @@ Highest compatibility with docx, xlsx, pptx.</value>
     <value>The link was revoked while it was being changed</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
-    <value>{0} owns an archived private room. Restore it from the archive, then change the type</value>
+    <value>{0} owns an archived encrypted room. Restore it from the archive, then change the type</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
-    <value>{0} owns private rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms</value>
+    <value>{0} owns encrypted rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} owns private rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner</value>
+    <value>{0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner</value>
   </data>
   <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
-    <value>Private rooms are turned off on this portal</value>
+    <value>Encrypted rooms are turned off on this portal</value>
   </data>
   <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
-    <value>{0} cannot take the private rooms of this account. The recipient needs an encryption key and the keys of every encrypted file in those rooms</value>
+    <value>{0} cannot take the encrypted rooms of this account. The recipient needs an encryption key and the keys of every encrypted file in those rooms</value>
   </data>
   <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
-    <value>A public room, a form filling room, or an AI agent cannot be private</value>
+    <value>A public room, a form filling room, or an AI agent cannot be encrypted</value>
   </data>
   <data name="ErrorMessage_PromptTooLong" xml:space="preserve">
     <value>An AI agent's instruction cannot be longer than {0} characters</value>

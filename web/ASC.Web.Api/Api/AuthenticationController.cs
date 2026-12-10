@@ -240,7 +240,8 @@ public class AuthenticationController(
     /// a sign-in with a `confirmData` link, a repeated call with this link returns 404. A new `culture` also becomes
     /// the user's language. With SMS codes on, the answer has `sms` and no `token`. Without an activated phone number,
     /// `confirmUrl` holds a phone activation link for `POST api/2.0/authentication/setphone`. Otherwise the call sends
-    /// an SMS code. It sends none while an earlier code is still valid. With an authenticator app on, the answer has
+    /// an SMS code. It sends none while an earlier code is still valid. After too many codes for the number, the call
+    /// returns 403. With an authenticator app on, the answer has
     /// `tfa` and no `token`. Before the app is connected, the answer also has its setup key in `tfaKey`. To finish such
     /// a sign-in, send the code to `POST api/2.0/authentication/{code}`. The call returns 401 for a wrong password, an
     /// unknown user, or a rejected third-party account. It also returns 401 if the portal does not allow third-party
@@ -259,7 +260,7 @@ public class AuthenticationController(
     [SwaggerResponse(200, "The authentication token, or the second factor that has to be passed before a token is issued", typeof(AuthenticationTokenDto))]
     [SwaggerResponse(400, "The request body could not be validated, for example `confirmData.email` is not an email address")]
     [SwaggerResponse(401, "The password, the confirmation key or the third-party profile was rejected, or third-party sign-in is not allowed for this portal")]
-    [SwaggerResponse(403, "The user is disabled, or too many failed attempts and CAPTCHA failures have blocked further sign-ins for these credentials")]
+    [SwaggerResponse(403, "The user is disabled, too many failed attempts and CAPTCHA failures have blocked further sign-ins for these credentials, or too many SMS codes were sent to the phone number of the user")]
     [SwaggerResponse(404, "No user of this portal matches the credentials in the request body")]
     [SwaggerResponse(429, "The portal rate limiter rejected the call - retry after the interval in the `Retry-After` header")]
     [AllowNotPayment, AllowAnonymous]
@@ -525,9 +526,10 @@ public class AuthenticationController(
     /// 403. The call changes data. It saves the number as not activated. The number becomes activated when
     /// `POST api/2.0/authentication/{code}` accepts a code sent to it. If a code sent to this number is still valid,
     /// the call sends no new SMS. You can repeat it to change a number that is not activated yet. The answer has no
-    /// token. To send another code, use `POST api/2.0/authentication/sendsms`. The call cannot change an activated
-    /// number. If SMS codes are on for the user but the portal cannot send them, the call returns 405. It still saves
-    /// the number but sends no SMS.
+    /// token. To send another code, use `POST api/2.0/authentication/sendsms`. If the number of the account is already
+    /// activated, the call returns 409 and changes nothing. A number without digits returns 400. If SMS codes are on
+    /// for the user but the portal cannot send them, the call returns 405. It still saves the number but sends no
+    /// SMS.
     /// </remarks>
     /// <summary>
     /// Set a mobile phone
@@ -535,9 +537,11 @@ public class AuthenticationController(
     /// <path>api/2.0/authentication/setphone</path>
     [Tags("Authentication")]
     [SwaggerResponse(200, "The masked phone number the code was sent to and the moment that code expires - no authentication token yet", typeof(AuthenticationTokenDto))]
+    [SwaggerResponse(400, "The phone number has no digits")]
     [SwaggerResponse(401, "The request carries no confirmation token from a phone activation link, or the link is invalid or expired")]
     [SwaggerResponse(403, "The request is signed with an authentication token instead of the phone activation link")]
     [SwaggerResponse(405, "SMS two-factor is switched on for the user but the portal cannot send SMS codes, for example because its plan does not include them; the number is stored and no code is sent")]
+    [SwaggerResponse(409, "The phone number of the account is already activated and cannot be replaced")]
     [AllowNotPayment]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "PhoneActivation")]
     [HttpPost("setphone")]
@@ -578,7 +582,7 @@ public class AuthenticationController(
     [SwaggerResponse(200, "The masked phone number the code was sent to and the moment that code expires - no authentication token yet", typeof(AuthenticationTokenDto))]
     [SwaggerResponse(400, "The request body could not be validated, for example `confirmData.email` is not an email address")]
     [SwaggerResponse(401, "The password, the confirmation key or the third-party profile was rejected")]
-    [SwaggerResponse(403, "The user is disabled, or too many failed attempts have blocked further sign-ins for these credentials")]
+    [SwaggerResponse(403, "The user is disabled, too many failed attempts have blocked further sign-ins for these credentials, or the phone number has been sent too many SMS codes")]
     [SwaggerResponse(404, "No user of this portal matches the credentials in the request body")]
     [SwaggerResponse(405, "SMS two-factor is not available on the portal or not required for this user, so there is no code to send")]
     [SwaggerResponse(429, "The portal rate limiter rejected the call - retry after the interval in the `Retry-After` header")]

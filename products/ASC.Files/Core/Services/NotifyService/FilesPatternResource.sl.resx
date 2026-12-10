@@ -316,6 +316,6 @@ $Message</value>
     <value>Zasebna mapa</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Zasebna soba</value>
+    <value>Šifrirana soba</value>
   </data>
 </root>

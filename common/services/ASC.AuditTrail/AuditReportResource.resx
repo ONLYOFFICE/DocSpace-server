@@ -154,7 +154,7 @@
     <value>AI agent renamed: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>AI agents</value>
+    <value>AI Chat</value>
   </data>
   <data name="AIDefaultProviderDeleted" xml:space="preserve">
     <value>Default provider deleted</value>
@@ -190,7 +190,7 @@
     <value>AI model profile updated: {0}</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI model of AI project {0} changed to {1}</value>
+    <value>AI model of AI agent {0} changed to {1}</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AI provider created: {0}</value>
@@ -829,13 +829,13 @@
     <value>Portal Renamed</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Private room encryption key {0} created</value>
+    <value>Encryption key {0} created</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Private room encryption key {0} deleted</value>
+    <value>Encryption key {0} deleted</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Private room encryption key {0} updated</value>
+    <value>Encryption key {0} updated</value>
   </data>
   <data name="ProductAccessOpened" xml:space="preserve">
     <value>Products [{0}]. Access Opened</value>
@@ -991,7 +991,7 @@
     <value>Room renamed: {0}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Private room</value>
+    <value>Encrypted room</value>
   </data>
   <data name="RoomsModule" xml:space="preserve">
     <value>Rooms</value>
@@ -1372,9 +1372,33 @@
     <value>App disabled: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Rooms linked to AI project {0}: [{1}]</value>
+    <value>Skill sets and knowledge bases linked to AI agent {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Rooms unlinked from AI project {0}: [{1}]</value>
+    <value>Skill sets and knowledge bases unlinked from AI agent {0}: [{1}]</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Skill set created</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Skill set renamed: {0}</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Skill set deleted</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Knowledge base created</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Knowledge base renamed: {0}</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Knowledge base deleted</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Skill set copied: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Knowledge base copied: {0}</value>
   </data>
 </root>

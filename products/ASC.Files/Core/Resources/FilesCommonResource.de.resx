@@ -614,7 +614,7 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
     <value>Das Formular wurde geändert. Dieser Entwurf ist veraltet und kann nicht eingereicht werden.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Diese Aktion ist nur in einem privaten Raum verfügbar</value>
+    <value>Diese Aktion ist nur in einem verschlüsselten Raum verfügbar</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Chat-Ausgaben</value>
@@ -656,6 +656,6 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
     <value>Der mit diesem Portal verbundene Dokumentenserver kann nicht mit verschlüsselten Dateien arbeiten</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Ein privater Raum kann nicht auf einem Drittanbieter-Speicher erstellt werden</value>
+    <value>Ein verschlüsselter Raum kann nicht auf einem Drittanbieter-Speicher erstellt werden</value>
   </data>
 </root>

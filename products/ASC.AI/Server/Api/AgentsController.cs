@@ -57,8 +57,7 @@ public class AgentsController(
     /// <path>api/2.0/ai/agents</path>
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "Agent information", typeof(FolderContentDto<int>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, or the `startIndex` is negative")]
-    [SwaggerResponse(500, "`tags` is not a JSON array of strings")]
+    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings")]
     [HttpGet("agents")]
     public async Task<FolderContentDto<int>> GetAgents(GetAgentListRequestDto inDto)
     {
@@ -66,9 +65,22 @@ public class AgentsController(
 
         HashSet<FilterType> filter = [FilterType.AiRooms];
 
-        var tagNames = !string.IsNullOrEmpty(inDto.Tags)
-            ? JsonSerializer.Deserialize<IEnumerable<string>>(inDto.Tags)
-            : null;
+        IEnumerable<string>? tagNames = null;
+
+        if (!string.IsNullOrEmpty(inDto.Tags))
+        {
+            try
+            {
+                tagNames = JsonSerializer.Deserialize<IEnumerable<string>>(inDto.Tags);
+            }
+            catch (JsonException)
+            {
+                // the parameter carries a JSON array as a string; anything else - a bare tag name, an array with a
+                // number in it - used to end the request as 500. A malformed query value is the caller's mistake: 400,
+                // as GET api/2.0/files/rooms answers for the same parameter
+                throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.Tags));
+            }
+        }
 
         OrderBy? orderBy = null;
         if (SortedByTypeExtensions.TryParse(inDto.SortBy, true, out var sortBy))
@@ -131,7 +143,6 @@ public class AgentsController(
     [SwaggerResponse(402, "The portal has reached the AI agent limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota")]
     [SwaggerResponse(403, "The caller is a user or a guest, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded")]
     [SwaggerResponse(404, "`logo.tmpFile` names no uploaded picture, or one already used")]
-    [SwaggerResponse(500, "`logo.width` or `logo.height` is larger than 2147483647")]
     [HttpPost("agents")]
     public async Task<FolderDto<int>> CreateAgent(CreateAgentRequestDto inDto)
     {
@@ -156,12 +167,15 @@ public class AgentsController(
     }
 
     /// <remarks>
-    /// Returns an ai agent.
+    /// Returns one AI agent of the portal by its ID. Requires the right to read the agent. Other callers get 403.
+    /// The call also returns 403 if AI is turned off on the portal. It is read-only. If no AI agent has this ID, the
+    /// call returns 404. A room or folder that is not an AI agent also returns 404.
     /// </remarks>
     /// <summary>Return an ai agent</summary>
     /// <path>api/2.0/ai/agents/{id}</path>
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "Agent information", typeof(FolderDto<int>))]
+    [SwaggerResponse(403, "The caller cannot read the AI agent, or AI is turned off on the portal")]
     [SwaggerResponse(404, "The AI agent is not found")]
     [HttpGet("agents/{id}")]
     public async Task<FolderDto<int>> GetAgentInfo(RoomIdRequestDto<int> inDto)
@@ -187,7 +201,6 @@ public class AgentsController(
     [SwaggerResponse(402, "The new logo or watermark image does not fit into the portal storage quota")]
     [SwaggerResponse(403, "The caller may not edit the agent, the agent lies in Trash or in the archive, `quota` exceeds the storage limit of the portal, or `logo.tmpFile` or a relative `watermark.imageUrl` is not an image the caller uploaded")]
     [SwaggerResponse(404, "The AI agent is not found, or the uploaded image named by `logo.tmpFile` or `watermark.imageUrl` no longer exists")]
-    [SwaggerResponse(500, "`logo.width` or `logo.height` is larger than 2147483647")]
     [HttpPut("agents/{id}")]
     public async Task<FolderDto<int>> UpdateAgent(UpdateRoomRequestDto<int> inDto)
     {
@@ -233,7 +246,13 @@ public class AgentsController(
 
 
     /// <remarks>
-    /// Changes the quota limit for the AI agents with the IDs specified in the request.
+    /// Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit
+    /// each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.
+    /// Agents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole
+    /// numbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use
+    /// `PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also
+    /// returns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body
+    /// cannot be read or an ID is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Change the AI agent quota limit
@@ -242,9 +261,13 @@ public class AgentsController(
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for every listed agent, even when its quota does not change")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "instead for a listed ID that is an ordinary room, which the operation does not refuse")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set, which the operation does not refuse")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base, which the operation does not refuse")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder rather than a room, which the operation does not refuse")]
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "List of AI agents with the detailed information", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
+    [SwaggerResponse(403, "AI or the storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, the caller may not edit a listed agent, or a listed agent is in Trash or the archive")]
     [HttpPut("agents/agentquota")]
     public async IAsyncEnumerable<FolderDto<int>> UpdateAgentsQuota(UpdateRoomsQuotaRequestDto<int> inDto)
     {
@@ -280,7 +303,12 @@ public class AgentsController(
     }
 
     /// <remarks>
-    /// Resets the quota limit for the AI agents with the IDs specified in the request.
+    /// Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to
+    /// edit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.
+    /// Agents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole
+    /// numbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call
+    /// returns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a
+    /// 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Reset the AI agents quota limit
@@ -289,9 +317,13 @@ public class AgentsController(
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "for every listed agent")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "instead for a listed ID that is an ordinary room, which the operation does not refuse")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set, which the operation does not refuse")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base, which the operation does not refuse")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder rather than a room, which the operation does not refuse")]
     [Tags("AI / Agents")]
     [SwaggerResponse(200, "List of AI agents with the detailed information", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
+    [SwaggerResponse(403, "AI or the storage quota for AI agents is turned off, the caller may not edit a listed agent, or a listed agent is in Trash or the archive")]
     [HttpPut("agents/resetquota")]
     public async IAsyncEnumerable<FolderDto<int>> ResetAgentsQuota(UpdateRoomsRoomIdsRequestDto<int> inDto)
     {

@@ -614,7 +614,7 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
     <value>Instrukcja agenta AI nie może być dłuższa niż {0} znaków</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ta akcja jest dostępna tylko w prywatnym pokoju</value>
+    <value>Ta akcja jest dostępna tylko w zaszyfrowanym pokoju</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Wyniki czatu</value>
@@ -656,6 +656,6 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
     <value>Serwer dokumentów połączony z tym portalem nie może pracować z zaszyfrowanymi plikami</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Nie można utworzyć pokoju prywatnego w pamięci masowej innej firmy</value>
+    <value>Nie można utworzyć zaszyfrowanego pokoju w pamięci masowej innej firmy</value>
   </data>
 </root>

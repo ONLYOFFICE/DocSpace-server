@@ -154,7 +154,7 @@
     <value>エージェント名が変更されました：{0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>エージェント</value>
+    <value>AIチャット</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AIプロバイダーが作成されました：{0}</value>
@@ -1297,13 +1297,13 @@
     <value>フォルダー [{0}]。既読としてマーク</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が作成されました</value>
+    <value>暗号化キー {0} が作成されました</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が削除されました</value>
+    <value>暗号化キー {0} が削除されました</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>プライベートルームの暗号化キー {0} が更新されました</value>
+    <value>暗号化キー {0} が更新されました</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>不審なログインが検出されました：{0}</value>
@@ -1351,13 +1351,37 @@
     <value>アプリが無効になりました：{0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>AI プロジェクト {0} にリンクしたルーム: [{1}]</value>
+    <value>AI エージェント {0} にリンクしたスキルセットとナレッジベース: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>AI プロジェクト {0} とのリンクを解除したルーム: [{1}]</value>
+    <value>AI エージェント {0} とのリンクを解除したスキルセットとナレッジベース: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI プロジェクト {0} の AI モデルが {1} に変更されました</value>
+    <value>AI エージェント {0} の AI モデルが {1} に変更されました</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>ナレッジベースをコピーしました: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>ナレッジベースが作成されました</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>ナレッジベースが削除されました</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>ナレッジベース名が変更されました：{0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>スキルセットをコピーしました: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>スキルセットが作成されました</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>スキルセットが削除されました</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>スキルセット名が変更されました：{0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook の配信を再試行しました: {0}</value>
@@ -1369,7 +1393,7 @@
     <value>{0}のファイルキーを次のユーザーに発行しました: {1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>プライベートルーム</value>
+    <value>暗号化ルーム</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>ルーム{0}のファイルキーを次のユーザーから削除しました: {1}</value>

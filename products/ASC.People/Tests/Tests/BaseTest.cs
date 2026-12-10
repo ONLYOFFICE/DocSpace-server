@@ -80,6 +80,7 @@ public class BaseTest(
     protected SettingsApi _portalSettingsApi = null!;
     protected SecurityApi _securityApi = null!;
     protected WebhooksApi _webhooksApi = null!;
+    protected ActiveConnectionsApi _activeConnectionsApi = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -119,6 +120,7 @@ public class BaseTest(
         _portalSettingsApi = _clients.PortalSettingsApi;
         _securityApi = _clients.SecurityApi;
         _webhooksApi = _clients.WebhooksApi;
+        _activeConnectionsApi = _clients.ActiveConnectionsApi;
 
         await _peopleClient.Authenticate(Owner);
 

@@ -620,7 +620,7 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
     <value>Shrambe ni mogoče odklopiti, medtem ko jo uporablja soba. Namesto tega izbrišite sobo</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>To dejanje je na voljo samo v zasebni sobi</value>
+    <value>To dejanje je na voljo samo v šifrirani sobi</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Iskanje v metapodatkih datoteke</value>
@@ -656,6 +656,6 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
     <value>Strežnik dokumentov, povezan s tem portalom, ne more delati s šifriranimi datotekami</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Zasebne sobe ni mogoče ustvariti v shrambi tretje osebe</value>
+    <value>Šifrirane sobe ni mogoče ustvariti v shrambi tretje osebe</value>
   </data>
 </root>

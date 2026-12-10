@@ -244,6 +244,7 @@ describe("HttpToolsAdapter.getTools", () => {
           description: "Read a folder",
           inputSchema: FOLDER_SCHEMA,
           enabled: true,
+          deferLoading: false,
         },
       ],
       [APPROVAL]: [
@@ -252,6 +253,7 @@ describe("HttpToolsAdapter.getTools", () => {
           description: `Create a document ${LINK_HINT}`,
           inputSchema: DOCX_SCHEMA,
           enabled: true,
+          deferLoading: false,
         },
       ],
     });
@@ -279,7 +281,9 @@ describe("HttpToolsAdapter.getTools", () => {
     answerList({ prompt: "", tools: [{ name, description: "", parameters: {} }] });
 
     expect(await new HttpToolsAdapter().getTools()).toEqual({
-      [APPROVAL]: [{ name, description: LINK_HINT, inputSchema: {}, enabled: true }],
+      [APPROVAL]: [
+        { name, description: LINK_HINT, inputSchema: {}, enabled: true, deferLoading: false },
+      ],
     });
   });
 
@@ -300,6 +304,7 @@ describe("HttpToolsAdapter.getTools", () => {
           description: "Read a folder",
           inputSchema: FOLDER_SCHEMA,
           enabled: true,
+          deferLoading: false,
         },
       ],
     });

@@ -34,24 +34,24 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// The AI model to set for the AI project.
+/// The AI model to set for the AI agent.
 /// </summary>
 public class UpdateAiProjectModelRequest
 {
     /// <summary>
-    /// ID of the AI model profile that answers in the project's chat; take it from the `id` of a profile that `GET api/2.0/ai/profiles/list` returns.
+    /// ID of the AI model profile that answers in the agent's chat; take it from the `id` of a profile that `GET api/2.0/ai/profiles/list` returns.
     /// </summary>
     /// <example>0198c3f4-6a2e-7c41-9b8d-2f5e7a1c3d90</example>
     public required Guid ProfileId { get; set; }
 }
 
 /// <summary>
-/// Request to set the AI model of an AI project.
+/// Request to set the AI model of an AI agent.
 /// </summary>
 public class UpdateAiProjectModelRequestDto
 {
     /// <summary>
-    /// ID of the project.
+    /// ID of the agent.
     /// </summary>
     /// <example>1</example>
     [FromRoute(Name = "id")]

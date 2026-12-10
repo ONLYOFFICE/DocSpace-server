@@ -375,6 +375,8 @@ public abstract class FoldersController<T>(
     [RaisesWebhook(WebhookTrigger.FolderDeleted, When = "instead when the job deletes the folder for good")]
     [RaisesWebhook(WebhookTrigger.RoomDeleted, When = "instead when the folder is a room")]
     [RaisesWebhook(WebhookTrigger.AgentDeleted, When = "instead when it is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead when it is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead when it is a knowledge base")]
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The file operations of the caller, including the deletion just queued", typeof(IAsyncEnumerable<FileOperationDto>))]
     [SwaggerResponse(403, "The caller may not delete the folder, or the folder is a room and `immediately` is not set")]
@@ -431,7 +433,8 @@ public abstract class FoldersController<T>(
     /// a `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns
     /// 400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the
     /// folder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the
-    /// end-to-end encrypted rooms app is off, a private room and its items also return 404.
+    /// end-to-end encrypted rooms app is off, a private room and its items also return 404. If the connected storage of
+    /// the folder does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get a folder by ID
@@ -443,6 +446,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the `roomId` is not a number while the folder id is one")]
     [SwaggerResponse(403, "The caller may not read this folder, the folder lies inside Trash, or an anonymous caller asks for a folder that does not exist")]
     [SwaggerResponse(404, "The folder does not exist, or it is a private room or lies in one while the encrypted rooms app is off")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [AllowAnonymous]
     [HttpGet("{folderId}")]
     public async Task<FolderContentDto<T>> GetFolderByFolderId(GetFolderRequestDto<T> inDto)
@@ -482,7 +486,8 @@ public abstract class FoldersController<T>(
     /// returns an empty page. The call returns 400 for an unknown template or field, or a field outside the named
     /// template. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If
     /// the folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,
-    /// use `GET api/2.0/files/{folderId}`.
+    /// use `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call
+    /// returns 502.
     /// </remarks>
     /// <summary>
     /// Search a folder by metadata
@@ -493,6 +498,7 @@ public abstract class FoldersController<T>(
     [SwaggerResponse(400, "Invalid metadata filter, or a metadata filter on a section that cannot apply it")]
     [SwaggerResponse(403, "You don't have enough permission to view the folder content")]
     [SwaggerResponse(404, "The required folder was not found")]
+    [SwaggerResponse(502, "The connected storage of the folder did not answer or failed to list it")]
     [HttpPost("{folderId}/search")]
     public async Task<FolderContentDto<T>> SearchFolder(SearchFolderRequestDto<T> inDto)
     {
@@ -650,6 +656,8 @@ public abstract class FoldersController<T>(
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "when the title changes")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "instead when the folder is a room")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when it is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when it is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when it is a knowledge base")]
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The folder with its new title", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, or the title is empty, blank or longer than 165 characters, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]

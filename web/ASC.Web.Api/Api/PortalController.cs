@@ -963,7 +963,7 @@ public class PortalController(
     /// working. The first link signs `PUT api/2.0/portal/suspend`, and the second signs `PUT api/2.0/portal/continue`.
     /// By default, the first link works for 7 days, and the second never expires. To delete the portal instead, use
     /// `POST api/2.0/portal/delete`. On a server installation, you cannot deactivate the last space. Spaces with
-    /// limited access do not count.
+    /// limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Send suspension instructions
@@ -971,6 +971,7 @@ public class PortalController(
     /// <path>api/2.0/portal/suspend</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The deactivation letter is queued and the request is recorded in the audit trail. If the same letter already went out within the repeat period, neither happens. The portal stays active, and the response carries no content.")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The caller is not the portal owner or has no portal-settings right")]
     [AllowNotPayment]
     [HttpPost("suspend")]
@@ -1006,7 +1007,7 @@ public class PortalController(
     /// portal has payments and is not on trial, the email also warns that the subscription stops renewing. The link
     /// signs `DELETE api/2.0/portal/delete`, which deletes the portal and cannot be undone. To deactivate the portal
     /// instead, use `POST api/2.0/portal/suspend`. On a server installation, you cannot delete the last space. Spaces
-    /// with limited access do not count.
+    /// with limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Send removal instructions
@@ -1014,6 +1015,7 @@ public class PortalController(
     /// <path>api/2.0/portal/delete</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The request is accepted, and the removal letter is queued unless one already went out within the repeat period; nothing about the portal has changed yet and the response carries no content")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The caller is not the portal owner or has no portal-settings right")]
     [AllowNotPayment]
     [HttpPost("delete")]
@@ -1126,7 +1128,7 @@ public class PortalController(
     /// sign-in token. The call changes data. After it, the portal returns 404 for most calls, and a repeated call also
     /// returns 404. To make the portal active again, use `PUT api/2.0/portal/continue` with the second link of the
     /// email. To delete the portal for good, use `DELETE api/2.0/portal/delete`. On a server installation, you cannot
-    /// deactivate the last space. Spaces with limited access do not count.
+    /// deactivate the last space. Spaces with limited access do not count. For the last space, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Deactivate a portal
@@ -1134,6 +1136,7 @@ public class PortalController(
     /// <path>api/2.0/portal/suspend</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The portal is now suspended, its users can no longer work in it and its content is kept; the response carries no content")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
     [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner")]
     [HttpPut("suspend")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "PortalSuspend")]
@@ -1158,7 +1161,9 @@ public class PortalController(
     /// first start a backup with `POST api/2.0/backup/startbackup`. The call also works while the portal is unpaid.
     /// Do not repeat it. The portal emails the owner a confirmation. The call returns the absolute URL of a feedback
     /// form to send the owner to. To deactivate the portal instead, use `POST api/2.0/portal/suspend`. On a server
-    /// installation, you cannot delete the last space. Spaces with limited access do not count.
+    /// installation, you cannot delete the last space. Spaces with limited access do not count. For the last space,
+    /// the call returns 400. If the OAuth service refuses to delete the OAuth apps of the portal, the call returns 403.
+    /// If it fails, the call returns 502. In both cases the call keeps the portal.
     /// </remarks>
     /// <summary>
     /// Delete a portal
@@ -1166,7 +1171,9 @@ public class PortalController(
     /// <path>api/2.0/portal/delete</path>
     [Tags("Portal / Settings")]
     [SwaggerResponse(200, "The absolute URL of the feedback form to send the owner of the removed portal to", typeof(string))]
-    [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner")]
+    [SwaggerResponse(400, "On a standalone installation every other space has limited access, so this is the last space with full access")]
+    [SwaggerResponse(403, "The account the confirmation link was issued for is not the portal owner, or the OAuth service refused to delete the OAuth apps of the portal")]
+    [SwaggerResponse(502, "The OAuth service did not answer or failed when the OAuth apps of the portal were deleted; the portal is not deleted")]
     [AllowNotPayment]
     [HttpDelete("delete")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "PortalRemove")]
@@ -1326,6 +1333,8 @@ public class PortalController(
             }
         }
 
-        throw new Exception(Resource.ErrorCannotDeleteLastSpace);
+        // A plain exception, a 500, before. The same refusal of the portal registration service, when the last full
+        // access space is to be deleted there, answers 400, so this one does too.
+        throw new ArgumentException(Resource.ErrorCannotDeleteLastSpace);
     }
 }

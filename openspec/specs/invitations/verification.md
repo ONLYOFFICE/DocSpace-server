@@ -42,7 +42,7 @@ through its link" is removed.
 | Claim | Source | Status |
 |---|---|---|
 | Allowed inviter creates a pending member (display name = email, id, no avatar, not anonymous) | PT/01_Profiles/InviteUsersTests.cs:56-72 | TEST-CONFIRMED [run: PASS] |
-| … with status Pending and activation Pending | PT/01_Profiles/ResendActivationTests.cs:70-71; `web/ASC.Web.Core/Users/UserManagerWrapper.cs:101-130` | TEST-CONFIRMED [run: PASS] |
+| … with status Pending and activation Pending | PT/01_Profiles/ResendActivationTests.cs:70-71; `web/ASC.Web.Core/Users/UserManagerWrapper.cs::AddInvitedUserAsync` | TEST-CONFIRMED [run: PASS] |
 | Guest type refused for everyone (403 "Access denied") | PT/01_Profiles/InviteUsersTests.cs:81-98 | TEST-CONFIRMED [run: PASS] |
 | Equal or higher privilege refused (403), bug 79500 | PT/01_Profiles/InviteUsersTests.cs:112-124 | TEST-CONFIRMED [run: PASS] |
 | Overlong address 400 "maximum length of '255'", bug 79527 | PT/01_Profiles/InviteUsersTests.cs:129-138 | TEST-CONFIRMED [run: PASS] |
@@ -59,7 +59,7 @@ through its link" is removed.
 |---|---|---|
 | Member created with the flags of the requested type | PT/01_Profiles/AddMemberTests.cs:55-85 | TEST-CONFIRMED [run: PASS] |
 | Created-by is the caller, bug 80020 | PT/01_Profiles/AddMemberTests.cs:90-110 | TEST-CONFIRMED [run: PASS] |
-| Directly added member is Active | PT/03_UserStatus/UserStatusGetTests.cs:43-69; `UserManagerWrapper.cs:163-190` (activation Pending, status default Active) | TEST-CONFIRMED [run: PASS] |
+| Directly added member is Active | PT/03_UserStatus/UserStatusGetTests.cs:43-69; `UserManagerWrapper.cs::AddUserAsync` (activation Pending, status default Active) | TEST-CONFIRMED [run: PASS] |
 | Guest type refused (403) | PT/01_Profiles/AddMemberTests.cs:290-308 | TEST-CONFIRMED [run: PASS] |
 | Equal or higher type refused (403) | PT/01_Profiles/AddMemberTests.cs:153-216 | TEST-CONFIRMED [run: PASS] |
 | Field length validation 400 | PT/01_Profiles/AddMemberTests.cs:113-150 | TEST-CONFIRMED [run: PASS] |
@@ -145,7 +145,7 @@ through its link" is removed.
 
 | Claim | Source | Status |
 |---|---|---|
-| Unknown address → pending Guest profile created by caller, share recorded, room invitation email with `roomId` | FS:301-328, 422-436; IS:61-66; `UserManagerWrapper.cs:101-130` ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:52-66 | TEST-CONFIRMED [run: PASS] (pending Guest profile, share recorded) / CODE-ONLY (letter, created by caller) |
+| Unknown address → pending Guest profile created by caller, share recorded, room invitation email with `roomId` | FS:301-328, 422-436; IS:61-66; `UserManagerWrapper.cs::AddInvitedUserAsync` ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:52-66 | TEST-CONFIRMED [run: PASS] (pending Guest profile, share recorded) / CODE-ONLY (letter, created by caller) |
 | Access of an email-invited address switched back and forth (same account type): one letter, bug 79410 | `products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationResendTests.cs:217-237` | TEST-CONFIRMED [run: PASS] |
 | Existing pending account → related, access set, invitation resent | FS:303-321 ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:68-81 | TEST-CONFIRMED [run: PASS] (access set) / CODE-ONLY (relation, resend) |
 | Address of an existing active account → related, access set, no invitation email, existing-user notice when `notify` | FS:315-321, 449-479 ; products/ASC.Files/Tests/Tests/03_Rooms/Invitations/RoomInvitationByEmailTests.cs:83-97 | TEST-CONFIRMED [run: PASS] (access set, account stays Active) / CODE-ONLY (relation, letters) |
@@ -206,7 +206,7 @@ The AI-project test above is the only integration test that sends an `email` ent
 | Guest into an AI project through its link → `QuotaFailed`, not added | FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs:81-103; IS:165-171, 403-413 (`ProcessForAgent` returns false for a Guest and an AI project) | TEST-CONFIRMED [run: PASS] |
 | Individual link: password set → `UserExisted`; disabled or gone → `Invalid` | IV:143-150 | CODE-ONLY |
 | Individual link visited too long ago → `Expired` | IV:151-160 | CODE-ONLY |
-| Key from the confirmation cookie | `web/ASC.Web.Api/Api/AuthenticationController.cs:497-504` | CODE-ONLY |
+| Key from the confirmation cookie | `web/ASC.Web.Api/Api/AuthenticationController.cs::CheckConfirm` | CODE-ONLY |
 | IP restriction → 403 | IS:70-73; yaml `checkConfirm` 403 | CODE-ONLY |
 
 The yaml describes `checkConfirm` as "read-only: it neither accepts the invitation nor signs anyone in".
@@ -278,7 +278,7 @@ follows the server.
 | Claim | Source | Status |
 |---|---|---|
 | Links carry `encemail`, not `email` | `web/ASC.Web.Core/Utility/CommonLinkUtility.cs:256-273`; release notes v3.5 | CODE-ONLY |
-| `encemail` accepted and decrypted on check and consume | `web/ASC.Web.Api/Api/AuthenticationController.cs:505-509`; `common/ASC.Api.Core/Security/EmailValidationKeyModelHelper.cs:84, 102, 364-367`; UC:1019-1025 | CODE-ONLY |
+| `encemail` accepted and decrypted on check and consume | `web/ASC.Web.Api/Api/AuthenticationController.cs::CheckConfirm`; `common/ASC.Api.Core/Security/EmailValidationKeyModelHelper.cs:84, 102, 364-367`; UC:1019-1025 | CODE-ONLY |
 
 ## Left out of the spec, and why
 

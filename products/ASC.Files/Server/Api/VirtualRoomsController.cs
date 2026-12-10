@@ -104,8 +104,10 @@ public class VirtualRoomsInternalController(
     /// </remarks>
     /// <summary>Create a room</summary>
     /// <path>api/2.0/files/rooms</path>
-    [RaisesWebhook(WebhookTrigger.RoomCreated, When = "when `roomType` is not `AiRoom`")]
-    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section")]
+    [RaisesWebhook(WebhookTrigger.RoomCreated, When = "when `roomType` is not `AiRoom`, `AiProjectRoom`, `InstructionsRoom` or `KnowledgeRoom`")]
+    [RaisesWebhook(WebhookTrigger.AgentCreated, When = "instead when `roomType` is `AiRoom` or `AiProjectRoom`")]
+    [RaisesWebhook(WebhookTrigger.SkillSetCreated, When = "instead when `roomType` is `InstructionsRoom`")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "instead when `roomType` is `KnowledgeRoom`")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The created room with its id, type, settings, logo and tags", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title` or `roomType`, `private` is set together with `indexing`, an enabled `lifetime` or an enabled `watermark`, `private` is set for a public room, a form filling room or an AI agent, `title` is blank or longer than 170 characters, `roomType` is not a known room type, `color` is not six hexadecimal digits, `cover` is longer than 50 characters or not a known cover, `share` is not empty, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty")]
@@ -479,6 +481,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "on every successful call, even one that changes nothing")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead when the ID is a folder inside the room, not the room itself")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room as it is after the update", typeof(FolderDto<int>))]
@@ -503,16 +507,20 @@ public abstract class VirtualRoomsController<T>(
     /// quota feature is turned off, or `quota` exceeds the portal storage limit. For AI projects, Knowledge rooms
     /// and Instructions rooms, it checks the AI agent quota feature instead. It also returns 403 for a room in Trash
     /// or in the archive. To restore the portal default, use `PUT api/2.0/files/rooms/resetquota`. To remove the
-    /// custom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
+    /// custom limit, send a `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`. If a number in
+    /// `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Change the room quota limit</summary>
     /// <path>api/2.0/files/rooms/roomquota</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every listed room, even when its quota does not change")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the new limit was applied", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, `quota` exceeds the storage limit of the portal, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("roomquota")]
     public async IAsyncEnumerable<FolderDto<int>> UpdateRoomsQuota(UpdateRoomsQuotaRequestDto<T> inDto)
@@ -565,16 +573,20 @@ public abstract class VirtualRoomsController<T>(
     /// rest keep their limit. It returns 403 if the room quota feature is off, or a room is in Trash or the archive.
     /// For AI projects, Knowledge rooms and Instructions rooms, it checks the AI agent quota feature instead. To give
     /// the rooms their own value, use `PUT api/2.0/files/rooms/roomquota`. To remove the custom limit, send a
-    /// `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`.
+    /// `quota` of `-1` to `PUT api/2.0/files/rooms/{id}`. If a number in
+    /// `roomIds` is not a 32-bit integer, the call returns 400.
     /// </remarks>
     /// <summary>Reset the room quota limit</summary>
     /// <path>api/2.0/files/rooms/resetquota</path>
     /// <collection>list</collection>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "for every listed room, even when its quota does not change")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead for a listed AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead for a listed skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead for a listed knowledge base")]
     [RaisesWebhook(WebhookTrigger.FolderUpdated, When = "instead for a listed ID that is a folder, not a room")]
     [Tags("Files / Quota")]
     [SwaggerResponse(200, "The rooms as they are after the default limit was restored", typeof(IAsyncEnumerable<FolderDto<int>>))]
+    [SwaggerResponse(400, "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer")]
     [SwaggerResponse(403, "The storage quota for rooms (for an AI project, a Knowledge room or an Instructions room, for AI agents) is turned off, or the caller may not edit a listed room or it lies in Trash or in the archive")]
     [HttpPut("resetquota")]
     public async IAsyncEnumerable<FolderDto<int>> ResetRoomQuota(UpdateRoomsRoomIdsRequestDto<T> inDto)
@@ -624,6 +636,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}</path>
     [RaisesWebhook(WebhookTrigger.RoomDeleted, When = "once the queued operation deletes the room")]
     [RaisesWebhook(WebhookTrigger.AgentDeleted, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetDeleted, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The record of the queued delete job", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
@@ -646,8 +660,8 @@ public abstract class VirtualRoomsController<T>(
     /// files in it, or change its settings, tags, logo, or links. Requires the room manager role in the room. Other
     /// callers get 403. A DocSpace admin without an invitation also gets 403. The call queues work. Repeat `GET
     /// api/2.0/files/fileops` until `finished` is true. You can repeat the call on an archived room. The `deleteAfter`
-    /// field sets only how long the finished record stays. Instructions and Knowledge rooms cannot be archived and
-    /// return 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.
+    /// field sets only how long the finished record stays. A room of the AI hub section cannot be archived and returns
+    /// 403. To remove one, use `DELETE api/2.0/files/rooms/{id}`. A folder that is not a room also returns 403.
     /// A room with a file that is locked or being edited also returns 403. If the room does not exist or is a room
     /// template, the call returns 404. If a string `id` points to a storage account that is not connected, the call
     /// returns 400. To restore the room, use `PUT api/2.0/files/rooms/{id}/unarchive`.
@@ -658,7 +672,7 @@ public abstract class VirtualRoomsController<T>(
     [Tags("Rooms")]
     [SwaggerResponse(200, "The queued archive operation to poll", typeof(FileOperationDto))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
-    [SwaggerResponse(403, "The caller may not read or archive this room, the id names a folder that is not a room, the room is an Instructions or Knowledge room, which is never archived, or a file in the room is locked or being edited")]
+    [SwaggerResponse(403, "The caller may not read or archive this room, the id names a folder that is not a room, the room is in the AI hub section, whose rooms are never archived, or a file in the room is locked or being edited")]
     [SwaggerResponse(404, "The room does not exist or is a room template, or the id is neither a 32-bit number nor a third-party identifier of a known storage type")]
     [HttpPut("{id}/archive")]
     public async Task<FileOperationDto> ArchiveRoom(ArchiveRoomRequestDto<T> inDto)
@@ -881,20 +895,21 @@ public abstract class VirtualRoomsController<T>(
     /// if that link is not internal. The call also returns 403 for an invitation link of a private room, a room
     /// template, or too many links. It also returns 403 for a link type or access level the room does not take. The
     /// call returns 400 for a too long title or password, a weak password, or an invalid `maxUseCount` or
-    /// `expirationDate`. If the room does not exist, the call returns 404. On an item of a private room, a new link
-    /// needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave them out. It may
-    /// send only `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends a new
-    /// `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes
-    /// `passwordRequired` instead of `password`. A new link without `passwordRequired` asks for a password. A changed
-    /// link keeps its value, and only new key fields may change it. Only a file link with `expirationDate` may set
-    /// `passwordRequired` to false. On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key
-    /// fields. A visitor opens such a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a
-    /// private room, only the room owner and room managers set and revoke links. Other callers get 403. A new such link
-    /// without key fields also returns 403. One with other access or with `denyDownload` also returns 403. It also
-    /// returns 403 if `passwordRequired` is false on any other link. Such links are closed while the portal setting for
-    /// them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also
-    /// close them. Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is
-    /// off. It returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
+    /// `expirationDate`. It also returns 400 if the `linkId` of an invitation link is the ID of an account. If the room
+    /// does not exist, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`,
+    /// `linkPrivateKeyEnc`, and `linkProofHash`. A change of a link may leave them out. It may send only
+    /// `linkSecretWraps`, to add a manager's wrap of the link's secret. A new password sends a new `linkPrivateKeyEnc`
+    /// and `linkProofHash` with the same `linkPublicKey`. Such a link reads only and takes `passwordRequired` instead
+    /// of `password`. A new link without `passwordRequired` asks for a password. A changed link keeps its value, and
+    /// only new key fields may change it. Only a file link with `expirationDate` may set `passwordRequired` to false.
+    /// On other items, the call ignores `passwordRequired`, `linkSecretWraps`, and the key fields. A visitor opens such
+    /// a link only with its proof, through `POST api/2.0/files/share/{key}/password`. In a private room, only the room
+    /// owner and room managers set and revoke links. Other callers get 403. A new such link without key fields also
+    /// returns 403. One with other access or with `denyDownload` also returns 403. It also returns 403 if
+    /// `passwordRequired` is false on any other link. Such links are closed while the portal setting for them or the
+    /// encrypted rooms app is off. An archived room and a Virtual Data Room that restricts downloading also close them.
+    /// Then setting a link returns 403. Revoking returns 403 too in an archived room and while the app is off. It
+    /// returns 400 if `linkPublicKey` or `linkProofHash` is not base64 of 32 bytes. An empty or too long
     /// `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A wrap in `linkSecretWraps` for
     /// anybody but the room owner and room managers also returns 400. A new `linkId` that belongs to a user, a group,
     /// or another link also returns 400. A changed link with another `linkPublicKey` also returns 400. A changed
@@ -905,7 +920,7 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/links</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The link as it is after the call, the new primary link that replaced a deleted one, or an empty body after any other deletion", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, or a third-party identifier refers to a storage account that is not connected, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, `linkSecretWraps` names anybody but the room owner and room managers, or a new `linkId` belongs to a user, a group, or another link")]
+    [SwaggerResponse(400, "The request body cannot be read, `linkType` or `access` is not a known value, the title or password is longer than 255 characters, `maxUseCount` is outside 1-1000 or below the number of times the invitation link was already used, the password does not meet the portal password policy, `expirationDate` lies more than 10 years ahead or, for an invitation link, in the past, the `linkId` of an invitation link is the ID of an account, a third-party identifier refers to a storage account that is not connected, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, `linkSecretWraps` names anybody but the room owner and room managers, or a new `linkId` belongs to a user, a group, or another link")]
     [SwaggerResponse(403, "The caller may not manage the links of this room, the room is a room template, an invitation link is requested on a private room, the room does not take this kind of link or this access level, the room already has its invitation link or the link limit is reached, or the admin's restriction on external links forbids the change in a public or form-filling room, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The room does not exist, or the id is neither a 32-bit number nor a third-party identifier of a known storage type, or a revocation of the link took effect while the change was under way")]
     [HttpPut("{id}/links")]
@@ -1080,6 +1095,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/logo</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when a logo is given in `tmpFile`")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room with the addresses of its new logo", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `tmpFile`, `x` or `y` is outside 0-1280, `width` or `height` is missing or outside 1-1280, the crop position lies outside the uploaded picture, or a third-party identifier refers to a storage account that is not connected")]
@@ -1109,6 +1126,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/cover</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when the color or the cover changes")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room as it is after the cover change", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "The request body cannot be read, `color` is not six hexadecimal digits, `cover` is not an identifier from the cover gallery, or a third-party identifier refers to a storage account that is not connected")]
@@ -1182,6 +1201,8 @@ public abstract class VirtualRoomsController<T>(
     /// <path>api/2.0/files/rooms/{id}/logo</path>
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "when the room had a logo")]
     [RaisesWebhook(WebhookTrigger.AgentUpdated, When = "instead when the room is an AI agent")]
+    [RaisesWebhook(WebhookTrigger.SkillSetUpdated, When = "instead when the room is a skill set")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseUpdated, When = "instead when the room is a knowledge base")]
     [Tags("Rooms")]
     [SwaggerResponse(200, "The room with its logo removed", typeof(FolderDto<int>))]
     [SwaggerResponse(400, "A third-party identifier refers to a storage account that is not connected")]

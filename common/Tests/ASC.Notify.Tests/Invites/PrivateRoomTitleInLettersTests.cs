@@ -36,12 +36,15 @@ namespace ASC.Notify.Tests.Invites;
 /// <summary>
 /// The room letters of the Files module print the room's name. These are mostly push bodies, which
 /// <c>LetterTestBase</c> cannot render, so what reaches the letter is read off the tags the action's own
-/// <c>Init</c> sets: a private room is named neutrally, and an ordinary one keeps its title.
+/// <c>Init</c> sets: a private room is named neutrally, and an ordinary one keeps its title. Bug 85753: the neutral
+/// name was "Private room" after the room type had been renamed "Encrypted room" in the client; the resources now say
+/// "Encrypted room".
 /// </summary>
 public class PrivateRoomTitleInLettersTests
 {
     private const string SecretTitle = "Autotest secret room title";
     private const string SecretFolderTitle = "Autotest secret folder title";
+    private const string NeutralTitle = "Encrypted room";
 
     public static TheoryData<string> Actions =>
     [
@@ -112,6 +115,7 @@ public class PrivateRoomTitleInLettersTests
     }
 
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task InvitationLetters_WithNoTitle_NameTheRoomNeutrally()
     {
         var stack = await TestContext.Current.GetFixture<LetterStackFixture>()
@@ -130,7 +134,7 @@ public class PrivateRoomTitleInLettersTests
 
         foreach (var tags in new[] { room.Tags, agent.Tags, existingAgent.Tags })
         {
-            tags.Single(tag => tag.Tag == CommonTags.Message).Value.Should().Be(WebstudioNotifyPatternResource.PrivateRoomTitle);
+            tags.Single(tag => tag.Tag == CommonTags.Message).Value.Should().Be(NeutralTitle);
         }
     }
 
@@ -139,6 +143,7 @@ public class PrivateRoomTitleInLettersTests
     /// which reached the letter while the push about the same change was already neutral.
     /// </summary>
     [Fact]
+    [Trait("Bug", "85753")]
     public async Task RoleChangedLetters_WithNoTitle_NameTheRoomNeutrally()
     {
         var stack = await TestContext.Current.GetFixture<LetterStackFixture>()
@@ -154,8 +159,22 @@ public class PrivateRoomTitleInLettersTests
 
         foreach (var tags in new[] { room.Tags, agent.Tags })
         {
-            tags.Single(tag => tag.Tag == "RoomTitle").Value.Should().Be(WebstudioNotifyPatternResource.PrivateRoomTitle);
+            tags.Single(tag => tag.Tag == "RoomTitle").Value.Should().Be(NeutralTitle);
         }
+    }
+
+    /// <summary>
+    /// The room letters of Files take the neutral name in the culture of the thread that sends them, so
+    /// <see cref="PrivateRoom_IsNamedNeutrally"/> compares with the resource; the English value is pinned here.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "85753")]
+    public void NeutralTitle_InEnglish_IsEncryptedRoom()
+    {
+        var english = CultureInfo.GetCultureInfo(LetterCultures.DefaultCultureName);
+
+        FilesPatternResource.ResourceManager.GetString(nameof(FilesPatternResource.PrivateRoomTitle), english).Should().Be(NeutralTitle);
+        WebstudioNotifyPatternResource.ResourceManager.GetString(nameof(WebstudioNotifyPatternResource.PrivateRoomTitle), english).Should().Be(NeutralTitle);
     }
 
     [Theory]

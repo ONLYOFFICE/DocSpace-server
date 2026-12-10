@@ -204,9 +204,13 @@ Three checks that always apply — each catches what the others miss — and the
 documentation fixes, that is worth more than the three together:
 
 ```bash
-dotnet build <the project you edited>
+dotnet build <the project you edited> --no-dependencies --no-incremental
 dotnet format style <the project you edited> --verify-no-changes
 ```
+
+`--no-incremental` matters when the edit is in a `*.Core` library: the base libraries produce
+reference assemblies, a doc comment does not change them, and an incremental build of the service
+compiles nothing, so the analyzer prints no warning. Build the edited library first, then the service.
 
 - **LSP diagnostics on every file you touched** — type errors and missing usings surface here before
   they cost you a build.
@@ -225,7 +229,7 @@ grep -A6 'M:<Namespace>.<Class>.<Method>' $(find <project-dir>/bin/Debug -name '
 ```
 
 (`find` rather than a literal path because the layout is not uniform here — some projects write the
-xml to `bin/Debug/`, others to `bin/Debug/net10.0/`.)
+xml to `bin/Debug/`, others to `bin/Debug/net11.0/`.)
 
 If your text is not in there, the generator will never see it, and no amount of regenerating will fix
 the finding. An unrecognised doc tag is precisely the case that passes the compiler, passes the style

@@ -154,7 +154,7 @@
     <value>已重命名智能体：{0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>智能体</value>
+    <value>AI 对话</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>已创建 AI 提供商：{0}</value>
@@ -1297,13 +1297,13 @@
     <value>文件夹 [{0}]。已标记为已读</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已创建</value>
+    <value>加密密钥 {0} 已创建</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已删除</value>
+    <value>加密密钥 {0} 已删除</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>私人房间加密密钥 {0} 已更新</value>
+    <value>加密密钥 {0} 已更新</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>检测到可疑登录：{0}</value>
@@ -1351,13 +1351,37 @@
     <value>已禁用应用：{0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>已关联到 AI 项目 {0} 的房间：[{1}]</value>
+    <value>已关联到 AI 智能体 {0} 的技能集和知识库：[{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>已与 AI 项目 {0} 取消关联的房间：[{1}]</value>
+    <value>已与 AI 智能体 {0} 取消关联的技能集和知识库：[{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI 项目 {0} 的 AI 模型已更改为 {1}</value>
+    <value>AI 智能体 {0} 的 AI 模型已更改为 {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>已复制知识库：{0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>已创建知识库</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>已删除知识库</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>已重命名知识库：{0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>已复制技能集：{0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>已创建技能集</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>已删除技能集</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>已重命名技能集：{0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>已重试 Webhook 投递：{0}</value>
@@ -1369,7 +1393,7 @@
     <value>已为{0}颁发文件密钥，对象：{1}</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>私密房间</value>
+    <value>加密房间</value>
   </data>
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>房间{0}中的文件密钥已被移除，对象：{1}</value>

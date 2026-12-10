@@ -614,7 +614,7 @@
     <value>Формулярът е променен. Тази чернова е остаряла и не може да бъде изпратена.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Това действие е достъпно само в частна стая</value>
+    <value>Това действие е достъпно само в криптирана стая</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Изходи от чат</value>
@@ -656,6 +656,6 @@
     <value>Сървърът за документи, свързан с този портал, не може да работи с криптирани файлове</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
-    <value>Частна стая не може да бъде създадена в хранилище на трета страна</value>
+    <value>Криптирана стая не може да бъде създадена в хранилище на трета страна</value>
   </data>
 </root>

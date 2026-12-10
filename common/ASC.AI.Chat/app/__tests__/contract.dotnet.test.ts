@@ -67,6 +67,7 @@ const BASES: Record<string, string> = {
   FileEntryDto: FILES + "FileEntryDto.cs",
   FileEntryBaseDto: FILES + "FileEntryDto.cs",
   EmployeeDto: "common/ASC.Api.Core/Model/EmployeeDto.cs",
+  WebPluginBaseDto: "web/ASC.Web.Api/ApiModels/ResponseDto/WebPluginDto.cs",
 };
 
 interface Contract {
@@ -245,6 +246,13 @@ const CONTRACTS: Contract[] = [
   {
     cs: [["web/ASC.Web.Api/ApiModels/ResponseDto/WebPluginDto.cs", "WebPluginDto"]],
     node: ["app/storage/docspacePeopleApi.ts", "parseWebPlugin"],
+  },
+  {
+    cs: [
+      ["web/ASC.Web.Api/ApiModels/ResponseDto/SettingsDto.cs", "SettingsDto"],
+      ["web/ASC.Web.Api/ApiModels/ResponseDto/PluginsDto.cs", "PluginsDto"],
+    ],
+    node: ["app/storage/docspacePeopleApi.ts", "parsePluginSwitches"],
   },
   {
     cs: [

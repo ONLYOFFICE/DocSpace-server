@@ -34,12 +34,12 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Request for the skills of several Instructions rooms.
+/// Request for the skills of several skill sets.
 /// </summary>
 public class GetAiRoomsSkillsRequestDto
 {
     /// <summary>
-    /// IDs of the Instructions rooms, one `roomIds` query item per room; 1 to 20 items.
+    /// IDs of the skill sets, one `roomIds` query item per room; 1 to 20 items.
     /// </summary>
     /// <example>[17001, 17002]</example>
     [FromQuery(Name = "roomIds")]

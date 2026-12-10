@@ -316,6 +316,6 @@ $__AuthorName је обрисао ВИ агента: $RoomTitle</value>
     <value>Приватни фолдер</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Приватна соба</value>
+    <value>Шифрована соба</value>
   </data>
 </root>
