@@ -74,7 +74,7 @@ public class AccountsController<T>(
     UserManager userManager) : ControllerBase
 {
     /// <remarks>
-    /// Returns the users and groups that match a search, with whether each one has access to the room. Requires the right
+    /// Returns the users and groups that match a search and shows whether each one has access to the room. Requires the right
     /// to change the access of the room. Other callers get 403. If no room has the ID, the call returns 404. The call is
     /// read-only. If `filterValue` is empty, it returns an empty list and a total of 0. The call matches users by first
     /// name, last name, or email, and groups by name, ignoring case. Without `filterSeparator`, a user must match every
@@ -107,7 +107,7 @@ public class AccountsController<T>(
         }
     }
     /// <remarks>
-    /// Returns the users and groups that match a search, with whether each one has access to the folder. Requires the
+    /// Returns the users and groups that match a search and shows whether each one has access to the folder. Requires the
     /// right to change the access of the folder. Other callers get 403. If no folder has the ID, the call returns 404.
     /// The call is read-only. If `filterValue` is empty, it returns an empty list and a total of 0. The call matches
     /// users by first name, last name, or email, and groups by name, ignoring case. Without `filterSeparator`, a user
@@ -144,7 +144,7 @@ public class AccountsController<T>(
         }
     }
     /// <remarks>
-    /// Returns the users and groups that match a search, with whether each one has access to the file. Requires the right
+    /// Returns the users and groups that match a search and shows whether each one has access to the file. Requires the right
     /// to change the access of the file. Other callers get 403. If no file has the ID, the call returns 404. The call is
     /// read-only. If `filterValue` is empty, it returns an empty list and a total of 0. The call matches users by first
     /// name, last name, or email, and groups by name, ignoring case. Without `filterSeparator`, a user must match every

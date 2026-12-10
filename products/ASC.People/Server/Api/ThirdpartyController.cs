@@ -177,9 +177,9 @@ public class ThirdpartyController(
     }
 
     /// <remarks>
-    /// Creates an account from a third-party identity and accepts the invitation of `key`. So a person can join by
-    /// signing in with a provider instead of a password. Pass the `serializedProfile` that the provider sign-in
-    /// returns. Anyone can call it without signing in. Instead, the call needs the key of a valid invitation link. If
+    /// Creates an account from a third-party identity and accepts the invitation of `key`.
+    /// Pass the `serializedProfile` that the provider sign-in
+    /// returns. Anyone can call it without signing in, but the call needs the key of a valid invitation link. If
     /// the link is invalid or expired, the call returns 403. The invitation link sets the user type of the new
     /// account. The value of `employeeType` only selects the kind of link to check. The call changes data. If an
     /// account already has this identity or its email, the call links the provider to that account. It then returns that

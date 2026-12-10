@@ -267,7 +267,7 @@ public class PhotoController(
     /// The image must be PNG or JPEG and fit the image size limit.
     /// The call reports every error in the body, with the status 200.
     /// It sets `success` to false and puts the reason in `message`.
-    /// This covers a missing file, a wrong format, and a too large image.
+    /// This covers a missing file, a wrong format, and an image that is too large.
     /// So check `success`, not the status.
     /// </remarks>
     /// <summary>

@@ -57,7 +57,7 @@ public class ReassignController(
     /// The call is read-only. This is the call to poll.
     /// Repeat it until `isCompleted` is true. If no job exists for the user, the response has no progress object.
     /// If the job fails, `error` holds the reason.
-    /// A private room that nobody with an encryption key could take stays with the source and is in `keptPrivateRoomIds`.
+    /// A private room that nobody with an encryption key could take stays with the source and is listed in `keptPrivateRoomIds`.
     /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
     /// To cancel a running job, use `PUT api/2.0/people/reassign/terminate`.
     /// </remarks>
@@ -108,7 +108,7 @@ public class ReassignController(
     [RaisesWebhook(WebhookTrigger.FolderCreated, When = "when the job creates a folder for shared files, but not `room.updated` for moved rooms")]
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the queued reassignment", typeof(TaskProgressResponseDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `fromUserId` or `toUserId`, the destination user does not exist or is not an active room or DocSpace admin, or the source user does not exist, is a system account, the portal owner, the caller, is not disabled, or is a DocSpace or People administrator while the caller is not the portal owner")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `fromUserId` or `toUserId`. The destination user does not exist or is not an active room or DocSpace admin. The source user does not exist, is a system account, the portal owner or the caller, is not disabled, or is a DocSpace or People administrator while the caller is not the portal owner")]
     [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator")]
     [HttpPost("start")]
     public async Task<TaskProgressResponseDto> StartReassign(StartReassignRequestDto inDto)
@@ -193,7 +193,7 @@ public class ReassignController(
     /// It returns true if the user owns a room. If `type` is `Guest`, it also returns true for shared files.
     /// False means that you can delete the user or change the type without moving data.
     /// </remarks>
-    /// <summary>Check data for reassignment need</summary>
+    /// <summary>Check whether data needs reassignment</summary>
     /// <path>api/2.0/people/reassign/necessary</path>
     [Tags("People / User data")]
     [SwaggerResponse(200, "True if the data of the user has to be reassigned before the removal or the type change", typeof(bool))]

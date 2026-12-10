@@ -439,8 +439,8 @@ public class UserController(
     /// invite a room admin, and only the portal owner can invite a DocSpace admin. The `Guest` type and a portal that
     /// does not allow inviting members also return 403. For an address that already has an account, the call sends no
     /// email. It links that account to the caller and raises its type if needed. The call changes data. A repeated call
-    /// sends no new emails, since the accounts then exist. Its seat check still counts each room admin and DocSpace
-    /// admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation to its
+    /// sends no new emails, since the accounts then exist. The seat check of the repeated call still counts each
+    /// room admin and DocSpace admin in the body. So a repeat can return 402. If the pending account was deleted, a new invitation to its
     /// address soon after the first sends no email. The first link still works. If the invitations need more paid seats
     /// than the tariff has left, the call returns 402 and sends nothing. It also returns 402 if the tariff is
     /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. The call returns 400 for a malformed or
@@ -738,7 +738,7 @@ public class UserController(
     /// To track the job, use
     /// `GET api/2.0/people/remove/progress/{userId}`. If the account shared files from its own section, the job moves
     /// them to a new folder of the caller. A private room stays with the account if neither the caller nor the portal
-    /// owner holds an encryption key. Then `keptPrivateRoomIds` of the progress names it. To move rooms and shared
+    /// owner holds an encryption key. Then `keptPrivateRoomIds` in the job progress lists it. To move rooms and shared
     /// files to another user first, use
     /// `POST api/2.0/people/reassign/start`. The call returns the profile as it was before the deletion. To delete
     /// several accounts, use `PUT api/2.0/people/delete`.
@@ -751,7 +751,7 @@ public class UserController(
     [RaisesWebhook(WebhookTrigger.FolderCreated, When = "once the data deletion job creates a folder for the files that the account shared")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it was just before it was deleted", typeof(EmployeeFullDto))]
-    [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace administrator, or the OAuth service refused to remove the OAuth clients of the account")]
+    [SwaggerResponse(403, "The account is not disabled, is a system or an LDAP account, the caller may not delete a DocSpace admin, or the OAuth service refused to remove the OAuth clients of the account")]
     [SwaggerResponse(404, "No user has the specified ID")]
     [HttpDelete("{userId}")]
     public async Task<EmployeeFullDto> DeleteMember(GetMemberByIdRequestDto inDto)
@@ -1481,8 +1481,8 @@ public class UserController(
     /// Deletes several accounts and queues the deletion of their data. First disable each account with the `Terminated`
     /// status of `PUT api/2.0/people/status/{status}`. If any listed account is still active, the call returns 403 and
     /// deletes nothing. Requires a DocSpace admin. Other callers get 403. Only the portal owner can delete a DocSpace
-    /// admin. The call skips the others without an error. It ignores system and LDAP accounts and leaves them out of
-    /// the response. It does the same with the IDs of deleted and unknown accounts. The call cannot be undone. A
+    /// admin. For other callers, it skips DocSpace admins without an error. It ignores system and LDAP accounts and
+    /// leaves them out of the response. It does the same with the IDs of deleted and unknown accounts. The call cannot be undone. A
     /// repeat deletes nothing more and returns only the listed accounts that still exist. The call returns the listed
     /// accounts, including the skipped DocSpace admins. To check a deletion, read the account with `GET api/2.0/people/{userId}`.
     /// A queued job deletes the data of each account, including its chat threads in AI projects. To track it, use
@@ -1841,8 +1841,8 @@ public class UserController(
 
     /// <remarks>
     /// Changes the email address of an account, or sends a link that confirms the change. If the caller is not a
-    /// DocSpace admin, the call emails a link to the new address. The address changes only when they follow the link
-    /// to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately. The
+    /// DocSpace admin, the call emails a link to the new address. The address changes only when the user follows
+    /// the link to `PUT api/2.0/people/{userId}/email`. A DocSpace admin changes the address of any account immediately. The
     /// call then marks the account not activated, ends its sessions, and emails it activation instructions. If a
     /// DocSpace admin changes the address back to one that recently got activation instructions, the call sends
     /// nothing. The link of that email still works. Any signed-in user can call it for their own account. Another
@@ -1964,7 +1964,7 @@ public class UserController(
     /// email never contains a password.
     /// </remarks>
     /// <summary>
-    /// Remind a user password
+    /// Send a password recovery link
     /// </summary>
     /// <path>api/2.0/people/password</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -2614,11 +2614,12 @@ public class UserController(
     /// <remarks>
     /// Starts a job that changes an account to `Guest` or `User`. The same job moves the rooms and shared files of the
     /// account to another admin. Changing an account to `Guest` also removes it from every AI project. The job deletes
-    /// its chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. Any other type
-    /// returns 400. Requires a room admin or a DocSpace admin. Other callers get 403. A room admin also gets 403 for a
-    /// guest they are not related to, such as one another member invited. The `Guest` type also returns 403 if the
-    /// portal does not allow inviting guests. Only the portal owner can change a DocSpace admin. Otherwise the call
-    /// returns 400. The call also returns 400 for a system or disabled account, or for the account of the caller. The
+    /// its chat threads there, with their files. For other types, use `PUT api/2.0/people/type/{type}`. A type other
+    /// than `Guest` or `User` returns 400. Requires a room admin or a DocSpace admin. Other callers get 403. A room
+    /// admin also gets 403 for a guest they are not related to, such as one another member invited. The `Guest` type
+    /// also returns 403 if the portal does not allow inviting guests. Only the portal owner can change a DocSpace
+    /// admin. For another caller, the call returns 400. The call also returns 400 for a system or disabled account, or
+    /// for the account of the caller. The
     /// recipient is `reassignUserId`, or the caller if it is empty. It must be an active room admin or DocSpace admin,
     /// other than the account. Otherwise the call returns 400. A new guest leaves every private room. The recipient
     /// gets its own private rooms. Its file keys and key pair are deleted, and a later type change restores none of
@@ -2766,7 +2767,7 @@ public class UserController(
     }
 
     ///<remarks>
-    /// Starts the process of recalculating a quota.
+    /// Starts recalculating a quota.
     /// </remarks>
     /// <summary>
     /// Recalculate a quota
@@ -2782,7 +2783,7 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Checks the process of recalculating a quota.
+    /// Returns the progress of the quota recalculation.
     /// </remarks>
     /// <summary>
     /// Check the quota recalculation
@@ -3223,8 +3224,8 @@ public class UserControllerAdditional<T>(
     /// `total` counts all matches. A caller who is not a DocSpace admin sees only the guests related to them. With `area`
     /// set to `All`, they also see guests with access. The `shared` field is also true for the owner and for an account
     /// with a record that denies access. A user sees only the accounts they work with. These are the owners and members
-    /// of the user's rooms, directly or through a group. Accounts with their own record on the room that gives access
-    /// also count. For another account, a user gets only the id, names, email, avatars, type flags, status, and `shared`.
+    /// of the user's rooms, directly or through a group. The user also sees accounts with their own record on the room
+    /// that gives them access. For another account, a user gets only the id, names, email, avatars, type flags, status, and `shared`.
     /// Only a DocSpace admin can filter by the `inviterId` of another account. For other callers, the call ignores such
     /// an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups together, use `GET
     /// api/2.0/accounts/room/{id}/search`.
@@ -3258,11 +3259,11 @@ public class UserControllerAdditional<T>(
     /// profile shows the access. The call does not sort the list. The `count` and `startIndex` parameters page over it,
     /// and `total` counts all matches. A caller who is not a DocSpace admin sees only the guests related to them. With
     /// `area` set to `All`, they also see guests with access. The `shared` field is also true for the owner and for an
-    /// account with a record that denies access. Only a caller with the right to change the access learns who has access.
-    /// A member of a room also learns it if the folder is that room. For other callers, `shared` is always false, and
+    /// account with a record that denies access. Only a caller with the right to change the access sees who has access.
+    /// A member of a room also sees it if the folder is that room. For other callers, `shared` is always false, and
     /// `includeShared` returns an empty list with a total of 0. For them, `excludeShared` removes no account. A user sees
     /// only the accounts they work with. These are the owners and members of the user's rooms, directly or through a
-    /// group. If the user learns who has access, accounts with their own record that gives access also count. A record on
+    /// group. If the user sees who has access, accounts with their own record that gives access also count. A record on
     /// a parent folder counts too. For another account, a user gets only the id, names, email, avatars, type flags,
     /// status, and `shared`. Only a DocSpace admin can filter by the `inviterId` of another account. For other callers,
     /// the call ignores such an `inviterId`. If `count` is out of range, the call returns 400. To search users and groups

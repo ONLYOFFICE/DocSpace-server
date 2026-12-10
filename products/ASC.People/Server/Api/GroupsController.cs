@@ -165,7 +165,7 @@ public class GroupController(
     [RaisesWebhook(WebhookTrigger.GroupCreated, When = "once for the new group, without `user.*` webhooks for its members")]
     [Tags("Group")]
     [SwaggerResponse(200, "The new group, with its members", typeof(GroupDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `groupName`, the group name is `null`, blank or longer than 128 characters, or one of the listed members or the manager is a guest, is disabled or does not exist")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `groupName`; the group name is `null`, blank or longer than 128 characters; or a listed member or the manager is a guest, is disabled or does not exist")]
     [SwaggerResponse(403, "No permissions to perform this action")]
     [HttpPost]
     public async Task<GroupDto> AddGroup(GroupRequestDto inDto)
@@ -218,8 +218,8 @@ public class GroupController(
     /// Changes the name and the manager of a group, and adds or removes members, in one call. Requires a DocSpace
     /// admin. Other callers get 403. A room admin can read groups but also gets 403 here. The call changes data. You
     /// can repeat it with the same body. A field that you leave out keeps its current value. The call cannot clear the
-    /// manager through `groupManager`. If `membersToRemove` lists the manager, the group is left without one. It skips
-    /// a guest, a disabled account, or an unknown ID in `groupManager` and `membersToAdd`. It also skips an ID in
+    /// manager through `groupManager`. If `membersToRemove` lists the manager, the group is left without one. The call
+    /// skips a guest, a disabled account, or an unknown ID in `groupManager` and `membersToAdd`. It also skips an ID in
     /// `membersToRemove` that is not a member. The call adds members first and then removes them. So an account in both
     /// lists ends up removed. The response is the group after the update. Compare it with the request to see what the
     /// call skipped. If no group has this ID, the call returns 404. The call returns 400 if `groupName` is too long.
@@ -567,7 +567,7 @@ public class GroupController(
     /// <summary>
     /// The members and the manager of a group, taken before a membership call so that <see cref="PublishIfChangedAsync"/>
     /// can tell whether the call changed anything: `group.updated` is sent only for a real change. Null when no
-    /// subscription listens to `group.updated`: the snapshot reads every member of the group, which only an event pays for.
+    /// subscription listens to `group.updated`: the snapshot reads every member of the group, a cost only an event justifies.
     /// Null as well when it cannot be read: the webhook is best effort and must not stop the membership call.
     /// </summary>
     private async Task<(Guid Manager, HashSet<Guid> Members)?> GetMembershipAsync(GroupInfo group)
