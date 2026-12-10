@@ -59,6 +59,12 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
     /// </summary>
     private const string WebhookModelsDocument = "webhook-models";
 
+    /// <summary>
+    /// The name of the copy of the joined document without the sections `markdown:excludeSections` leaves out of the
+    /// reference. Only the staging directory ever sees it.
+    /// </summary>
+    private const string PublishedDocument = "published-api";
+
     private static readonly JsonSerializerOptions _writeOptions = new()
     {
         WriteIndented = true,
@@ -72,7 +78,6 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
     {
         var configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
 
-        var joinedDocument = ReadJoinedDocument(configuration);
         var markdown = ReadMarkdownSettings(configuration);
 
         // Before anything is rendered, so that a tab without its template fails the run at once rather than after the
@@ -85,6 +90,22 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         var splitDirectory = Path.Combine(WorkingDirectory, "json", "split");
         var outputDirectory = ReadOutputDirectory();
         var operationsDirectory = Path.Combine(outputDirectory, markdown.OperationsDirectory);
+
+        // Everything below reads this document, so a section left out of the reference leaves no page, model,
+        // example or link of its own behind.
+        var filtered = await OpenapiSplitter.WithoutSectionsAsync(
+            ReadJoinedDocument(configuration),
+            splitDirectory,
+            PublishedDocument,
+            markdown.ExcludedSections,
+            cancellationToken);
+
+        foreach (var section in filtered.UnknownSections)
+        {
+            AnsiConsole.MarkupLine($"[yellow]The excluded section '{Markup.Escape(section)}' is not in the joined document[/]");
+        }
+
+        var joinedDocument = filtered.Path;
 
         var sections = await OpenapiSplitter.SplitBySectionAsync(
             joinedDocument,
@@ -101,7 +122,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         RemoveStale(
             splitDirectory,
             "*.json",
-            [.. sections.Select(section => $"{section.Name}.json"), $"{ModelsDirectory}.json"]);
+            [.. sections.Select(section => $"{section.Name}.json"), $"{ModelsDirectory}.json", $"{PublishedDocument}.json"]);
 
         if (Directory.Exists(operationsDirectory))
         {
@@ -409,7 +430,35 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             contract is { Length: > 0 } ? Path.GetFullPath(Path.Combine(contract)) : null,
             webhooks["directory"] ?? "webhooks",
             webhooks["title"] ?? "ONLYOFFICE DocSpace Webhooks",
-            ReadWebhookTabs(webhooks.GetSection("tabs"), examples));
+            ReadWebhookTabs(webhooks.GetSection("tabs"), examples),
+            ReadExcludedSections(section.GetSection("excludeSections")));
+    }
+
+    /// <summary>
+    /// The sections of the API, as `x-tagGroups` names them, that the reference does not publish although the SDKs
+    /// and the published contract carry them. None listed publishes every section.
+    /// </summary>
+    private static IReadOnlyList<string> ReadExcludedSections(IConfigurationSection section)
+    {
+        // an array is read element by element; a value of its own is something else, such as a list in one string
+        if (!string.IsNullOrEmpty(section.Value))
+        {
+            throw new Exception($"{section.Path} has to be a list of section names, not '{section.Value}'");
+        }
+
+        var sections = new List<string>();
+
+        foreach (var name in section.GetChildren())
+        {
+            if (string.IsNullOrWhiteSpace(name.Value))
+            {
+                throw new Exception($"The excluded section at {name.Path} needs a name");
+            }
+
+            sections.Add(name.Value);
+        }
+
+        return sections;
     }
 
     /// <summary>
@@ -916,7 +965,8 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         string? WebhooksContract,
         string WebhooksDirectory,
         string WebhooksTitle,
-        IReadOnlyList<ExampleTabs.Tab> WebhookTabs)
+        IReadOnlyList<ExampleTabs.Tab> WebhookTabs,
+        IReadOnlyList<string> ExcludedSections)
     {
         /// <summary>
         /// Titles are keyed by the published document name, so a section added to the API without

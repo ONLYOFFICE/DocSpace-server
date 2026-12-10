@@ -135,6 +135,203 @@ internal static class OpenapiSplitter
     }
 
     /// <summary>
+    /// The joined document without the sections the reference does not publish, written to
+    /// <paramref name="outputDirectory"/> under <paramref name="name"/>; the joined document itself when
+    /// <paramref name="excludedSections"/> is empty.
+    /// </summary>
+    /// <remarks>
+    /// The joined document is also the input of the SDKs and the published contract, which keep those sections, so
+    /// the reference reads a copy. A section is matched the way <see cref="SectionOf"/> files an operation, ignoring
+    /// case. With an operation the copy loses the schemas nothing else in the document refers to, its tags that no
+    /// other operation states, and a group of `x-tagGroups` left without tags, so the copy holds what the join would
+    /// have made without those sections and no model page, tag or sidebar entry of theirs is left behind. Only the
+    /// order can differ: a schema they share with another section stays where the joined document has it, which is
+    /// where the join met it first.
+    /// </remarks>
+    public static async Task<FilteredDocument> WithoutSectionsAsync(
+        string joinedPath,
+        string outputDirectory,
+        string name,
+        IReadOnlyCollection<string> excludedSections,
+        CancellationToken cancellationToken = default)
+    {
+        if (excludedSections.Count == 0)
+        {
+            return new FilteredDocument(joinedPath, []);
+        }
+
+        var joined = LoadObject(joinedPath);
+        var joinedPaths = joined["paths"]?.AsObject()
+            ?? throw new Exception($"Joined document has no paths: {joinedPath}");
+        var joinedSchemas = joined["components"]?["schemas"] as JsonObject;
+
+        var sections = CollectSections(joined, joinedPaths);
+        var excluded = new HashSet<string>(excludedSections, StringComparer.OrdinalIgnoreCase);
+        var removedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var section in excluded)
+        {
+            if (sections.TryGetValue(section, out var keys))
+            {
+                removedKeys.UnionWith(keys);
+            }
+        }
+
+        var removedOperations = new List<JsonNode>();
+        var removedTags = new HashSet<string>(StringComparer.Ordinal);
+        var keptTags = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var path in joinedPaths.ToList())
+        {
+            if (path.Value is not JsonObject methods)
+            {
+                continue;
+            }
+
+            var removedHere = false;
+
+            foreach (var method in methods.ToList())
+            {
+                if (!IsHttpMethod(method.Key) || method.Value == null)
+                {
+                    continue;
+                }
+
+                if (!removedKeys.Contains(OperationKey(path.Key, method.Key)))
+                {
+                    CollectTags(method.Value, keptTags);
+                    continue;
+                }
+
+                CollectTags(method.Value, removedTags);
+                methods.Remove(method.Key);
+                removedOperations.Add(method.Value);
+                removedHere = true;
+            }
+
+            // what is left of a path without operations (its shared parameters) describes nothing
+            if (removedHere && !methods.Any(method => IsHttpMethod(method.Key)))
+            {
+                joinedPaths.Remove(path.Key);
+            }
+        }
+
+        RemoveUnreferencedSchemas(joined, joinedSchemas, removedOperations);
+        RemoveTags(joined, removedTags.Except(keptTags).ToHashSet(StringComparer.Ordinal));
+
+        Directory.CreateDirectory(outputDirectory);
+
+        var outputPath = Path.Combine(outputDirectory, $"{name}.json");
+
+        await File.WriteAllTextAsync(outputPath, joined.ToJsonString(_writeOptions), cancellationToken);
+
+        return new FilteredDocument(
+            outputPath,
+            [.. excludedSections.Where(section => !sections.ContainsKey(section))]);
+    }
+
+    /// <summary>
+    /// Removes the schemas the removed operations refer to that nothing left in the document refers to. A schema
+    /// the removed operations never reached stays, referenced or not, and so does everything it refers to: the
+    /// document keeps resolving, and what the join brought in for the other sections stays as it was.
+    /// </summary>
+    private static void RemoveUnreferencedSchemas(
+        JsonObject document,
+        JsonObject? schemas,
+        IReadOnlyList<JsonNode> removedOperations)
+    {
+        if (schemas == null)
+        {
+            return;
+        }
+
+        var removed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var operation in removedOperations)
+        {
+            CollectSchemaRefs(operation, schemas, removed);
+        }
+
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var property in document)
+        {
+            if (property.Key != "components")
+            {
+                CollectSchemaRefs(property.Value, schemas, kept);
+            }
+        }
+
+        if (document["components"] is JsonObject components)
+        {
+            foreach (var section in components)
+            {
+                if (section.Key != "schemas")
+                {
+                    CollectSchemaRefs(section.Value, schemas, kept);
+                }
+            }
+        }
+
+        foreach (var schema in schemas)
+        {
+            if (!removed.Contains(schema.Key))
+            {
+                AddSchemaRef($"#/components/schemas/{schema.Key}", schemas, kept);
+            }
+        }
+
+        foreach (var schema in removed.Except(kept).ToList())
+        {
+            schemas.Remove(schema);
+        }
+    }
+
+    /// <summary>
+    /// Removes <paramref name="tags"/> from `tags` and `x-tagGroups`, and a group left without tags.
+    /// </summary>
+    private static void RemoveTags(JsonObject document, HashSet<string> tags)
+    {
+        if (tags.Count == 0)
+        {
+            return;
+        }
+
+        if (document["tags"] is JsonArray declared)
+        {
+            foreach (var tag in declared.Where(tag => tags.Contains(tag?["name"]?.ToString() ?? string.Empty)).ToList())
+            {
+                declared.Remove(tag);
+            }
+        }
+
+        if (document["x-tagGroups"] is not JsonArray groups)
+        {
+            return;
+        }
+
+        foreach (var group in groups.ToList())
+        {
+            if (group?["tags"] is not JsonArray groupTags)
+            {
+                continue;
+            }
+
+            var before = groupTags.Count;
+
+            foreach (var tag in groupTags.Where(tag => tags.Contains(tag?.ToString() ?? string.Empty)).ToList())
+            {
+                groupTags.Remove(tag);
+            }
+
+            if (groupTags.Count == 0 && before > 0)
+            {
+                groups.Remove(group);
+            }
+        }
+    }
+
+    /// <summary>
     /// The operations of the joined document grouped by the section each belongs to, ordered by
     /// section name - which is the order they are published and listed in.
     /// </summary>
@@ -624,4 +821,10 @@ internal static class OpenapiSplitter
     /// the models document, which stands for all of them) and where it was written.
     /// </summary>
     internal sealed record SplitDocument(string Name, string Section, string Path);
+
+    /// <summary>
+    /// The document the reference is rendered from and the excluded sections the joined document does not hold,
+    /// which the caller reports: a section renamed in the API would otherwise be published again without a word.
+    /// </summary>
+    internal sealed record FilteredDocument(string Path, IReadOnlyList<string> UnknownSections);
 }

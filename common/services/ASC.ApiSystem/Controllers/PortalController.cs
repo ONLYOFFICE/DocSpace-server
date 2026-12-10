@@ -89,7 +89,7 @@ public class PortalController(
     /// Register a portal
     /// </summary>
     /// <path>apisystem/portal/register</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty, the password does not meet the password policy, the first name is empty or the first and last names do not form a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, or the reCAPTCHA response is invalid")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
@@ -125,7 +125,7 @@ public class PortalController(
     /// Register a portal by email
     /// </summary>
     /// <path>apisystem/portal/registerbyemail</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty and no third-party profile supplied one, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
@@ -160,7 +160,7 @@ public class PortalController(
     /// Register a portal by OAuth
     /// </summary>
     /// <path>apisystem/portal/registerbyoauth</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provider` is empty, `accessToken` and `codeOAuth` are both empty, the provider returned no profile or no email address, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
@@ -220,7 +220,7 @@ public class PortalController(
     /// Provision a portal with an OAuth provider
     /// </summary>
     /// <path>apisystem/portal/provision</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provisionProvider` or its `name`, `clientId` or `clientSecret` is missing, `email` is empty, the provider is not a known sign-in provider, the first or last name is not a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, the reCAPTCHA response is invalid, or `password` does not meet the password policy")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
@@ -255,7 +255,7 @@ public class PortalController(
     /// Remove a portal
     /// </summary>
     /// <path>apisystem/portal/remove</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "A query value is longer than its limit or `email` is malformed, neither `portalName` nor `tenantId` is given, no portal matches them, or the portal is the last one with full space access")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
@@ -344,7 +344,7 @@ public class PortalController(
     /// Change a portal status
     /// </summary>
     /// <path>apisystem/portal/status</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, neither `portalName` nor `tenantId` is given, or no portal matches them")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
@@ -409,7 +409,7 @@ public class PortalController(
     /// Validate the portal name
     /// </summary>
     /// <path>apisystem/portal/validateportalname</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, or `portalName` is empty, already taken, too short or holds characters a portal address may not have, or could not be checked")]
     [HttpPost("validateportalname")]
@@ -446,7 +446,7 @@ public class PortalController(
     /// Get portals
     /// </summary>
     /// <path>apisystem/portal/get</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "A query value is longer than its limit or `email` is malformed")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
@@ -529,7 +529,7 @@ public class PortalController(
     /// Sign in to the portal
     /// </summary>
     /// <path>apisystem/portal/signin</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, or no third-party profile was resolved and `email` or `passwordHash` is empty")]
     [SwaggerResponse(401, "No portal has an account with this email address and password hash, or too many attempts came from this network address and the reCAPTCHA response is invalid")]
@@ -682,7 +682,7 @@ public class PortalController(
     /// Get an Document Server license quota
     /// </summary>
     /// <path>apisystem/portal/licensequota</path>
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpGet("licensequota")]
@@ -727,7 +727,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/licensequota/report</path>
     [RaisesWebhook(WebhookTrigger.FileCreated, When = "for the report file it saves into the caller's personal section, unless there is no license quota data to report")]
-    [Tags("Portal")]
+    [Tags("API System / Portal")]
     [SwaggerResponse(200, "URL to the xlsx report file", typeof(IActionResult))]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("licensequota/report")]

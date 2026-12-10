@@ -61,6 +61,14 @@ public class JoinSettings : CommandSettings
     [CommandOption("--info-from <FILE>")]
     public string? InfoFrom { get; set; }
 
+    /// <summary>
+    /// The prefix to put before every path of an input document, by the document's full path. A service that the
+    /// proxy publishes under a prefix and that strips it before the request reaches the service (API System,
+    /// `/apisystem`) writes its paths without it, so the joined document needs it added to call the right URL.
+    /// Configured in `pathPrefix` as the name of a `join` entry and the prefix.
+    /// </summary>
+    public Dictionary<string, string> PathPrefixes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public override ValidationResult Validate()
     {
         var configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
@@ -123,6 +131,23 @@ public class JoinSettings : CommandSettings
             }
 
             InfoFrom = Path.GetFullPath(Path.Combine(infoFromPath));
+        }
+
+        foreach (var prefixEntry in configuration.GetSection("pathPrefix").GetChildren())
+        {
+            var prefix = prefixEntry.Value;
+            if (string.IsNullOrEmpty(prefix) || !prefix.StartsWith('/') || prefix.EndsWith('/'))
+            {
+                return ValidationResult.Error($"'pathPrefix:{prefixEntry.Key}' must start with '/' and must not end with it, got '{prefix}'");
+            }
+
+            var entryPath = configuration.GetSection("join").GetSection(prefixEntry.Key).Get<string[]>();
+            if (entryPath is not { Length: > 0 })
+            {
+                return ValidationResult.Error($"'pathPrefix' names '{prefixEntry.Key}', which is not an entry of 'join' in appsettings.json");
+            }
+
+            PathPrefixes[Path.GetFullPath(Path.Combine(entryPath))] = prefix;
         }
 
         return ValidationResult.Success();

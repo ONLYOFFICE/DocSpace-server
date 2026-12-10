@@ -48,6 +48,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                     settings.ServerUrl,
                     settings.InfoFrom,
                     [.. settings.Files!],
+                    settings.PathPrefixes,
                     progress: percent => task.Value = percent,
                     cancellationToken);
 
@@ -57,7 +58,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
         return 0;
     }
 
-    private static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, Action<double>? progress = null, CancellationToken cancellationToken = default)
+    private static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, IReadOnlyDictionary<string, string> pathPrefixes, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {
         if (inputFiles == null || inputFiles.Length == 0)
         {
@@ -81,6 +82,11 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
 
             var openapi = LoadJson(file);
             PushDownRootSecurity(openapi);
+
+            if (pathPrefixes.TryGetValue(file, out var pathPrefix))
+            {
+                PrefixPaths(openapi, pathPrefix);
+            }
 
             if (result == null)
             {
@@ -213,6 +219,27 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                 operation["security"] = security.DeepClone();
             }
         }
+    }
+
+    /// <summary>
+    /// Puts <paramref name="prefix"/> before every path of the document, keeping their order. The service behind it
+    /// is published under that prefix and never sees it, so its own document has paths that are wrong for a client.
+    /// </summary>
+    private static void PrefixPaths(JsonObject document, string prefix)
+    {
+        if (document["paths"] is not JsonObject paths)
+        {
+            return;
+        }
+
+        var prefixed = new JsonObject();
+        foreach (var path in paths.ToList())
+        {
+            paths.Remove(path.Key);
+            prefixed[prefix + path.Key] = path.Value;
+        }
+
+        document["paths"] = prefixed;
     }
 
     private static void MergeOpenapiFile( JsonObject target, JsonObject source, HashSet<string> usedOperationIds, string fileName)
