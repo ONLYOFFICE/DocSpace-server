@@ -58,7 +58,15 @@ public static class HostExtension
                 NLog.LogManager.Shutdown, () => Environment.Exit(1)));
 
             // Start the tasks as normal
-            await webHost.RunAsync(cancellationToken);
+            try
+            {
+                await webHost.RunAsync(cancellationToken);
+            }
+            catch (Exception e) when (faultWatch.IsBackgroundServiceFailure(e))
+            {
+                // .NET 11 rethrows from RunAsync the failure of a background service: one that stopped the host gives exit code 1 below and
+                // is logged as Critical by OnHostStopped, one during a requested stop is no fault (BackgroundServiceFaultWatch.StartingAsync)
+            }
 
             if (faultWatch.StoppedByFault)
             {

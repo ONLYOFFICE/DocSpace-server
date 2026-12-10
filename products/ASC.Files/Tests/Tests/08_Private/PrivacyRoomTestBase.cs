@@ -61,16 +61,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
-    /// <summary>Subscribes the portal to the triggers as <paramref name="user"/> (the owner by default) and returns the subscription's id.</summary>
-    protected async Task<int> SubscribeToWebhook(WebhookTrigger triggers, User? user = null)
-    {
-        await _webApiClient.Authenticate(user ?? Owner);
-
-        var config = await _webhooksApi.CreateWebhookAsync(WebhookTarget.Subscription(triggers), TestContext.Current.CancellationToken);
-
-        return config.Response.Id;
-    }
-
     /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
     /// <summary>The audit records of this portal with the action whose description names the id.</summary>
     protected async Task<long> AuditRecords(int action, Guid mentioned)

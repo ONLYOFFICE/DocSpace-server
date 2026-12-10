@@ -6199,6 +6199,14 @@ public class FileStorageService //: IFileStorageService
         var form = await fileDao.GetFileAsync(formId);
         await ValidateChangeRolesPermission(form);
 
+        var room = await DocSpaceHelper.GetParentRoom(form, daoFactory.GetFolderDao<T>());
+
+        // docs/fillForm checks the turn of a virtual data room form and saves it under this lock, so a stop waits for a
+        // fill instead of landing between its check and its submission
+        await using var fillLock = room?.FolderType == FolderType.VirtualDataRoom && form is File<int> fillableForm
+            ? await FormOperationLock.AcquireAsync(distributedLockProvider, _logger, DocumentBuilderFormFiller.GetFillLockKey(fillableForm.Id))
+            : null;
+
         var properties = await daoFactory.GetFileDao<T>().GetProperties(formId);
 
         // A form whose filling was never set up has no properties (outside a form-filling room they appear only with
@@ -6208,8 +6216,6 @@ public class FileStorageService //: IFileStorageService
         // that never read it keep answering as before.
         FormFillingProperties<T> FormFilling() => properties?.FormFilling
             ?? throw new InvalidOperationException("The form filling has not been set up for this form");
-
-        var room = await DocSpaceHelper.GetParentRoom(form, daoFactory.GetFolderDao<T>());
 
         List<Guid> formFillersLosingTheForm = null;
 

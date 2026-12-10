@@ -36,7 +36,7 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// <c>BackgroundServiceFaultWatch</c> and <c>RunWithTasksAsync</c>, which exits with code 1 after a background service stopped the
 /// host, on a real <see cref="IHost"/> with its default <see cref="BackgroundServiceExceptionBehavior.StopHost"/>: the host stops
-/// on the failure itself and leaves the exit code alone, a service that fails only during a requested stop is not reported, and
+/// on the failure itself, rethrows it from RunAsync and StopAsync (.NET 11) and leaves the exit code alone, a service that fails only during a requested stop is not reported, and
 /// the stopped callbacks run before the host lifetime stops, which the Windows exit path rests on. The tests that read the
 /// process-wide <see cref="Environment.ExitCode"/> stay in this one class, so that they never run in parallel.
 /// </summary>
@@ -66,6 +66,20 @@ public class BackgroundServiceFaultWatchTests
         configure(builder.Services);
 
         return builder.Build();
+    }
+
+    // from .NET 11 on, RunAsync and StopAsync rethrow the failure of the background service that ended faulted or canceled
+    private static async Task<Exception> RunUntilTheServiceFailsAsync(IHost host, string message)
+    {
+        // taken before the run: RunAsync disposes the container
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
+        var run = () => host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        var thrown = (await run.Should().ThrowAsync<Exception>()).Which;
+        thrown.Message.Should().Be(message);
+        watch.IsBackgroundServiceFailure(thrown).Should().BeTrue();
+
+        return thrown;
     }
 
     [Fact]
@@ -123,7 +137,9 @@ public class BackgroundServiceFaultWatchTests
         using var host = CreateHost(services => services.AddHostedService<SelfCancelingService>());
         var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        var thrown = await RunUntilTheServiceFailsAsync(host, "a call of the service timed out");
+
+        thrown.Should().BeOfType<TaskCanceledException>();
 
         watch.FaultedServices.Should().Equal(typeof(SelfCancelingService).ToString());
     }
@@ -152,7 +168,7 @@ public class BackgroundServiceFaultWatchTests
         });
         var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await RunUntilTheServiceFailsAsync(host, "background service failed");
 
         watch.StoppedByFault.Should().BeTrue();
         watch.FaultedServices.Should().Equal(typeof(FailingService).ToString());
@@ -166,11 +182,18 @@ public class BackgroundServiceFaultWatchTests
         var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
 
         await host.StartAsync(TestContext.Current.CancellationToken);
-        await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        var stop = () => host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        // a canceled ExecuteTask (the stop came first) has no failure of its own for the host to rethrow
+        var thrown = await Record.ExceptionAsync(stop);
 
         // the service ends faulted, or canceled when the stop came before its ExecuteAsync began; the watch would count either
         host.Services.GetServices<IHostedService>().OfType<FailingOnStopService>().Single().ExecuteTask!
             .Should().Match<Task>(task => task.IsFaulted || task.IsCanceled);
+        if (thrown is not null)
+        {
+            watch.IsBackgroundServiceFailure(thrown).Should().BeTrue();
+        }
+
         watch.StoppedByFault.Should().BeFalse();
         watch.FaultedServices.Should().BeEmpty();
     }
@@ -189,10 +212,59 @@ public class BackgroundServiceFaultWatchTests
             lifetime.StopApplication();
         });
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await RunUntilTheServiceFailsAsync(host, "background service failed while stopping");
 
         service.ExecuteTask!.IsFaulted.Should().BeTrue();
         watch.StoppedByFault.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RunAsync_BackgroundServiceFails_ThrowsTheServiceException()
+    {
+        using var host = CreateHost(services => services.AddHostedService<FailingService>());
+        var service = host.Services.GetServices<IHostedService>().OfType<FailingService>().Single();
+
+        var run = () => host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        (await run.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(service.ExecuteTask!.Exception!.InnerException);
+    }
+
+    [Fact]
+    public async Task RunAsync_TwoBackgroundServicesFail_ThrowsAnAggregateThatIsAServiceFailure()
+    {
+        using var host = CreateHost(services =>
+        {
+            services.AddHostedService<FailingService>();
+            services.AddHostedService<SecondFailingService>();
+        });
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
+
+        var run = () => host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        var thrown = (await run.Should().ThrowAsync<AggregateException>()).Which;
+        thrown.InnerExceptions.Select(e => e.Message).Should().BeEquivalentTo("background service failed", "second background service failed");
+        watch.IsBackgroundServiceFailure(thrown).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsBackgroundServiceFailure_AnotherException_IsFalse()
+    {
+        using var host = CreateHost(_ => { });
+        var watch = host.Services.GetRequiredService<BackgroundServiceFaultWatch>();
+
+        watch.IsBackgroundServiceFailure(new InvalidOperationException("background service failed")).Should().BeFalse();
+        watch.IsBackgroundServiceFailure(new AggregateException()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RunWithTasksAsync_HostedServiceStopFails_ThrowsItsException()
+    {
+        var app = CreateWebApplication(services => services.AddHostedService<ThrowingOnStopHostedService>());
+        app.Lifetime.ApplicationStarted.Register(app.Lifetime.StopApplication);
+
+        var run = () => app.RunWithTasksAsync(cancellationToken: TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+
+        (await run.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Be("hosted service stop failed");
     }
 
     [Fact]
@@ -269,7 +341,7 @@ public class BackgroundServiceFaultWatchTests
         host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
             isWindowsService: true, () => steps.Add($"logging after {processor.Flushes} trace and {exporter.Exports} metric flushes"), () => steps.Add("exit")));
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await RunUntilTheServiceFailsAsync(host, "background service failed");
 
         steps.Should().Equal("logging after 1 trace and 1 metric flushes", "exit");
         logger.Entries.Should().ContainSingle(entry => entry.Level == LogLevel.Critical)
@@ -292,7 +364,7 @@ public class BackgroundServiceFaultWatchTests
         host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopped.Register(() => watch.OnHostStopped(host.Services, logger,
             isWindowsService: false, () => steps.Add("logging"), () => steps.Add("exit")));
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await RunUntilTheServiceFailsAsync(host, "background service failed");
 
         steps.Should().BeEmpty();
         processor.Flushes.Should().Be(0);
@@ -343,7 +415,7 @@ public class BackgroundServiceFaultWatchTests
             }
         });
 
-        await host.RunAsync(TestContext.Current.CancellationToken).WaitAsync(_hostTimeout, TestContext.Current.CancellationToken);
+        await RunUntilTheServiceFailsAsync(host, "background service failed");
 
         steps.Should().Equal("logging after 1 trace flushes", "exit");
         thrown.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("Critical log failed");
@@ -492,6 +564,22 @@ public class BackgroundServiceFaultWatchTests
     }
 
     // fails only once the host has started, so that the failure cannot cancel the Kestrel start
+    private sealed class SecondFailingService : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("second background service failed");
+        }
+    }
+
+    private sealed class ThrowingOnStopHostedService : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("hosted service stop failed");
+    }
+
     private sealed class FailingAfterStartService(IHostApplicationLifetime lifetime) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)

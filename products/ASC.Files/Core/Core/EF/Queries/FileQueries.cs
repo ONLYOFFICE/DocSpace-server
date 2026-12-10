@@ -417,12 +417,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<DbFilesFormRoleMapping> FilesFormRoleAsync(int tenantId, int formId, string roleName, Guid userId)
-    {
-        return FileQueries.FilesFormRoleAsyncAsync(this, tenantId, formId, roleName, userId);
-    }
-
-    [PreCompileQuery]
     public Task<int> UpdateDbFilesCategoryForcesaveAsync(int tenantId, int fileId, int fileVersion, int category, ForcesaveType forcesave)
     {
         return FileQueries.UpdateDbFilesCategoryForcesaveAsync(this, tenantId, fileId, fileVersion, category, forcesave);
@@ -1237,11 +1231,6 @@ static file class FileQueries
                 ctx.FilesFormRoleMapping
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.FormId == formId));
-
-    public static readonly Func<FilesDbContext, int, int, string, Guid, Task<DbFilesFormRoleMapping>> FilesFormRoleAsyncAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int formId, string roleName, Guid userId) =>
-                ctx.FilesFormRoleMapping.FirstOrDefault(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == roleName && r.UserId == userId));
 
     public static readonly Func<FilesDbContext, int, int, int, int, ForcesaveType, Task<int>> UpdateDbFilesCategoryForcesaveAsync =
         (FilesDbContext ctx, int tenantId, int fileId, int fileVersion, int category, ForcesaveType forcesave) =>
