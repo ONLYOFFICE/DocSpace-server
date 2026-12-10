@@ -36,5 +36,9 @@ namespace ASC.Files.Core.Text;
 
 public interface ITextExtractor
 {
+    /// <summary>
+    /// The text of a document: <see langword="null"/> when the document could not be parsed, an empty string when it
+    /// was parsed and holds no text, such as a blank document.
+    /// </summary>
     public Task<string?> ExtractAsync(Stream content, long contentLength);
 }
