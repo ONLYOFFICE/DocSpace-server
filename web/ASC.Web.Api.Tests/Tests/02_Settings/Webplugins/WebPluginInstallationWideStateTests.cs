@@ -33,7 +33,7 @@
 
 namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
-/// <summary>Not run in parallel, which is what makes xUnit run it after the parallel collections.</summary>
+/// <summary>Not run in parallel: xUnit runs no other test at the same time.</summary>
 [CollectionDefinition(nameof(InstallationWidePluginsCollection), DisableParallelization = true)]
 public class InstallationWidePluginsCollection;
 

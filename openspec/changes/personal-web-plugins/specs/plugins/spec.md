@@ -685,21 +685,27 @@ SHALL answer 200 with no body and record the change in the audit trail.
 
 ### Requirement: Stored state of a plugin
 
-The portal, and for a personal plugin its owner's settings row, SHALL keep one state per plugin name only while
-the plugin is on or has settings; switching it off with no settings SHALL remove the state. With no stored state,
-an installation-wide plugin SHALL be reported with its manifest's `enabled` and `settings`, a portal or personal
-one off with no settings. Settings that cannot be decrypted SHALL make the read report the plugin off with empty
-settings.
+A state row SHALL be kept per plugin name, by the portal or for a personal plugin by its member, while
+the plugin is on or has settings, and for an installation-wide one also once switched off; any other
+plugin switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's row, or
+the member's for a personal plugin. With no row, an installation-wide plugin SHALL read as its manifest
+declares, any other as off and empty, as SHALL one whose settings cannot be decrypted.
 
 #### Scenario: Installation-wide plugin never touched
 
 - **WHEN** a portal reads an installation-wide plugin it never switched
 - **THEN** `enabled` and `settings` are whatever the plugin's manifest declares, off and empty for a manifest that declares nothing
 
+#### Scenario: Installation-wide plugin switched off
+
+- **WHEN** a portal switches off, with empty `settings`, an installation-wide plugin whose manifest declares `"enabled": true`
+- **THEN** `getWebPlugin` reports the plugin off on that portal
+
 #### Scenario: Undecryptable settings
 
 - **WHEN** the stored settings of a plugin were encrypted by another installation key
 - **THEN** the plugin is listed with `enabled` false and empty `settings`
+- **AND** the read stores nothing, so the stored row keeps its state and settings
 
 #### Scenario: Uploaded manifest declares the plugin on
 
