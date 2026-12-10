@@ -224,8 +224,8 @@ public partial class SettingsController(
 
     /// <remarks>
     /// Changes the trusted mail domains of the portal. People with an email address in these domains can join the
-    /// portal without an invitation. The `type` value picks the mode: no trusted domains, the domains listed in `domains`,
-    /// or any domain. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
+    /// portal without an invitation. The `type` value picks whether no domain, the domains listed in `domains`, or any
+    /// domain is trusted. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.
     /// Other callers get 403. The call changes data. You can repeat it with the same body. For the `Custom` mode, the
     /// call trims and lowercases each domain. For other modes, it ignores `domains`. It returns a confirmation text,
     /// not the saved settings. To read them, use `GET api/2.0/settings`. The call returns 400 for a missing field, an

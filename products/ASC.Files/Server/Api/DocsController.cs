@@ -113,7 +113,7 @@ public class DocsController(
     /// saved files, including those saved before a failure. A replaced file appears with its new version. On a failure,
     /// `error` gives the reason. The portal stops a build after 10 minutes and reports it as failed. The portal saves
     /// files missing from `outputs` in `folderId` or the folder of the opened file. A script can call SaveFile in a loop
-    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a different name: of
+    /// and build the name in code. Such a file cannot be listed in `outputs`. Give each file a different name. Of
     /// files saved under one name, only one is stored. A loop cannot create or close a document. So create one before the loop and clear it with
     /// `Api.GetDocument().RemoveAllElements()`. A run that saves more than 20 files fails and stores none. To only change
     /// the format of a file, use `POST api/2.0/docs/converter`. The call returns 400 if the script has more than 20

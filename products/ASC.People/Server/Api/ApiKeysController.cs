@@ -208,7 +208,7 @@ public class ApiKeysController(
     /// <path>api/2.0/keys/@self</path>
     [Tags("Api keys")]
     [SwaggerResponse(200, "The API key that authenticated this request", typeof(ApiKeyResponseDto))]
-    [SwaggerResponse(400, "The request is authenticated by a cookie or a user token, not by an API key")]
+    [SwaggerResponse(400, "The request is not authenticated by an API key")]
     [HttpGet("@self")]
     public async Task<ApiKeyResponseDto> GetApiKey()
     {

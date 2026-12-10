@@ -255,8 +255,8 @@ public class VirtualRoomsInternalController(
 
     /// <remarks>
     /// Returns the progress of the job that `POST api/2.0/files/rooms/fromtemplate` started for your account. Any
-    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. Poll it
-    /// until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
+    /// signed-in user can call it. The call shows only the job of your own account. The call is read-only. This is the call to poll.
+    /// Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}`
     /// to read the room. The record stays after the job ends, until you start the next job. The body is empty if
     /// your account has no record. It is also empty if the portal cannot read the job queue. So an empty body does
     /// not prove that no job was started.
@@ -312,7 +312,7 @@ public class VirtualRoomsInternalController(
     /// <remarks>
     /// Returns the record of the job that exports form data of a form filling room to the external database. Requires
     /// editing access to a form filling room. Other callers get 403. Any other room also returns 403. The call is
-    /// read-only. Poll it after `POST api/2.0/files/rooms/{id}/externaldbsync` until
+    /// read-only. This is the call to poll after `POST api/2.0/files/rooms/{id}/externaldbsync`. Repeat it until
     /// `isCompleted` is true. Then read the result of each form in `forms`. The body is empty if the room has no job.
     /// The record belongs to the room, so every member with editing access sees the same job. If the room does not
     /// exist, the call returns 404.
@@ -1789,7 +1789,7 @@ public class VirtualRoomsCommonController(
     /// <remarks>
     /// Returns the room index export job of the caller, started with `POST api/2.0/files/rooms/{id}/indexexport`.
     /// Each account has at most one job, whatever room it exports. Any signed-in user can call it. The call is
-    /// read-only. Repeat it until `isCompleted` is true. The `isCompleted` field is also true
+    /// read-only. This is the call to poll. Repeat it until `isCompleted` is true. The `isCompleted` field is also true
     /// for a failed or cancelled job. So read `status` for the result and `error` for the message. The `percentage`
     /// field changes in large steps and does not show the remaining time. After a successful export, `resultFileId`,
     /// `resultFileName`, and `resultFileUrl` point to the spreadsheet in the My documents section of the caller. If the

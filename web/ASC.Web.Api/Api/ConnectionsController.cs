@@ -161,12 +161,12 @@ public class ConnectionsController(
     /// To end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.
     /// Every token and cookie issued to the user before the call stops working.
     /// This cannot be undone.
-    /// The response sets a new auth cookie, so a cookie-based caller stays signed in.
+    /// The response sets a new auth cookie. So a cookie-based caller stays signed in.
     /// The call does not change the password or email the link.
     /// The link opens the page that sets the new password through `PUT api/2.0/people/{userId}/password`.
     /// You can repeat the call, but each call makes the earlier link invalid.
     /// The first token stops working after the call, so repeat it with the new cookie.
-    /// If the call fails, it still returns 200 with an empty result, so call it again.
+    /// If the call fails, it still returns 200 with an empty result. Then call it again.
     /// </remarks>
     /// <summary>
     /// Log out and reset password
@@ -298,6 +298,7 @@ public class ConnectionsController(
     /// Other callers get 403.
     /// The call returns `true` when it ended the connection.
     /// It returns `false` if this portal has no such active connection or the call failed.
+    /// So a repeated call returns `false`.
     /// To end all other connections in one call, use `PUT api/2.0/security/activeconnections/logoutallexceptthis`.
     /// </remarks>
     /// <summary>

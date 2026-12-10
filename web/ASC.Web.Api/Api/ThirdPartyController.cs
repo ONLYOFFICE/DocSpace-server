@@ -117,7 +117,8 @@ public class ThirdPartyController(OAuth20TokenHelper oAuth20TokenHelper, Consume
 
     /// <remarks>
     /// Returns the authorization code that the OAuth provider sent back to the portal, or the redirect address with
-    /// that code appended.
+    /// that code appended. If the provider returned an error, the call returns the error text, or the redirect address
+    /// with that error appended, instead.
     /// </remarks>
     /// <summary>Get the confirmation code</summary>
     /// <path>api/2.0/thirdparty/{provider}/code</path>

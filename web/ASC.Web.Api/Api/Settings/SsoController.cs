@@ -131,7 +131,7 @@ public class SsoController(
     /// call it. The call is read-only. The values are SAML URNs and algorithm URIs, so copy them into the
     /// configuration as they are. The save call `POST api/2.0/settings/ssov2` stores these fields without checks.
     /// So a misspelled value fails only later, at sign-in. The list is the same for every portal and changes only
-    /// with a new release, so a client can cache it. For a configuration with the usual values, use
+    /// with a new release. So you can cache it. For a configuration with the usual values, use
     /// `GET api/2.0/settings/ssov2/default`.
     /// </remarks>
     /// <summary>

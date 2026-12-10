@@ -480,7 +480,7 @@ public class SecurityController(
     /// 403. The call changes data, and you can repeat it with the same body. The new values apply to attempts made
     /// after this call. Running counters and blocks stay as they are. The portal counts failed attempts per user name
     /// and IP address. So one blocked member does not block the rest of the portal. A blocked combination of user name
-    /// and IP address cannot sign in even with the correct password, unless it passes the CAPTCHA. The call returns 400
+    /// and IP address cannot sign in, even with the correct password. The exception is a sign-in that passes the CAPTCHA. The call returns 400
     /// if the body cannot be read, or a value is missing or out of range. It returns the stored settings and whether
     /// they match the defaults.
     /// </remarks>

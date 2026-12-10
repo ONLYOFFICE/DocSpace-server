@@ -702,13 +702,13 @@ public class SecurityController(
     /// A personal plugin that clashes with a portal or installation-wide plugin adds no domains. A header that would
     /// grow too large keeps the portal's domains only. A member with the cookie and personal domains never gets
     /// 304. Newly loaded pages may get a member's earlier header for up to a day. The call returns 403 if the
-    /// portal's own policy header is over the size limit when the call caches it again. The `domains` field and
+    /// portal's own policy header is over the size limit. The call checks this when it caches the header again. The `domains` field and
     /// `privateLinkHeader` stay the portal's. The list call
     /// `GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie.
-    /// `POST api/2.0/settings/webplugins` with `personal`, and `PUT` or `DELETE api/2.0/settings/webplugins/{name}`
-    /// with `personal`, also set or clear the cookie.
-    /// To change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings
-    /// permission.
+    /// The cookie is also set or cleared by `POST api/2.0/settings/webplugins` with `personal`,
+    /// and by `PUT` or `DELETE api/2.0/settings/webplugins/{name}` with `personal`.
+    /// To change the allowed domains, use `POST api/2.0/security/csp`. That call requires the
+    /// EditPortalSettings permission.
     /// </remarks>
     /// <summary>
     /// Get CSP settings
@@ -805,11 +805,11 @@ public class SecurityController(
     /// <remarks>
     /// Issues a JWT that identifies the caller to the identity service. That service stores the OAuth2 apps of the
     /// installation. Any signed-in user can call it, including a guest. The token always describes the caller, never
-    /// another user. The installation signs it with its own key, and it expires after five minutes. The token
+    /// another user. The installation signs it with its own key. It expires after five minutes. The token
     /// carries the user ID, name, and email, and the portal ID and address. It also says if the caller is a DocSpace
     /// admin or a guest. Last, it says if the developer tools setting opens OAuth2 apps to all users. Send the token
-    /// to the identity service in the `x-signature` header. The DocSpace API does not accept this token in place of
-    /// the one from `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string.
+    /// to the identity service in the `x-signature` header. The DocSpace API does not accept this token instead of the
+    /// one from `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string.
     /// Request a new token before each exchange instead of storing it.
     /// </remarks>
     /// <summary>

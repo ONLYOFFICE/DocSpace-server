@@ -175,7 +175,7 @@ public abstract class EditorController<T>(
     }
 
     /// <remarks>
-    /// Starts filling of a PDF form in a form-filling room and returns the form. The portal saves the room, the
+    /// Starts filling of a PDF form in a form-filling room. It returns the form. The portal saves the room, the
     /// title, the account that started filling, and the original form id on the file. The portal then collects later submissions
     /// for this form. For any other file, the call changes nothing and returns the file. A caller who cannot read the
     /// file gets 403, whatever the file is. Requires a role in the room other than `FillForms`, or the right to edit

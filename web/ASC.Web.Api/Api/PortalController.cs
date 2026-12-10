@@ -547,7 +547,7 @@ public class PortalController(
     /// Returns the tariff of the portal, with its state, the end of the current period, and its quotas. Any signed-in
     /// user can call it, including a guest. Every caller gets `state` and `restricted`. A room admin or a DocSpace
     /// admin also gets `dueDate` and `delayDueDate`. Only a caller with the EditPortalSettings permission gets the
-    /// other fields. The portal owner and DocSpace admins have this permission. The call is read-only and also works
+    /// other fields. The portal owner and DocSpace admins have this permission. The call is read-only. It also works
     /// while the portal is unpaid. With `refresh` set to `true`, the call reads the tariff from billing, not from the
     /// cache. If the tariff is in the grace period, the call also reads the billing customer again. Without
     /// `refresh`, `restricted` follows the customer record that the portal last read from billing. When a call
@@ -730,7 +730,7 @@ public class PortalController(
     /// access of the caller to it. An empty `virtualPath` returns the portal root. The call adds a path that starts
     /// with `/` to the root and resolves `~/` against the virtual root. It returns a value that starts with
     /// `http://`, `https://`, or `mailto:` unchanged. The answer is a JSON string. The URL uses the
-    /// current domain, so after a rename the call returns the new domain.
+    /// current domain. So after a rename, the call returns the new domain.
     /// </remarks>
     /// <summary>
     /// Get a path to the portal

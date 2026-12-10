@@ -115,8 +115,8 @@ public class NotificationController(
     /// portal room ID or a string ID of a third-party room. The call checks neither that the room exists nor that the
     /// caller can access it. So it stores a mistyped ID as sent. For a muted room, the portal leaves its activity out
     /// of the hourly room digest and the daily feed. It also skips that room's immediate letters. The Files responses
-    /// hide its new-item counters. The Files responses stop offering the `mute` action on rooms when badges, room
-    /// activity, and the daily feed are all off. This call still works then. It returns the whole updated list, like
+    /// hide its new-item counters. When badges, room activity, and the daily feed are all off, the Files
+    /// responses offer no `mute` action on rooms. This call still works then. It returns the whole updated list, like
     /// `GET api/2.0/settings/notification/rooms`.
     /// </remarks>
     /// <summary>Mute or unmute a room</summary>

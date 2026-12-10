@@ -54,8 +54,8 @@ public abstract class MasterFormController<T>(FileStorageService fileStorageServ
     /// To start filling in a form-filling room, use `PUT api/2.0/files/file/{fileId}/manageformfilling` first.
     /// Requires read access to the form. Other callers get 403. An external link holder can call it without signing
     /// in. Without a sign-in or link key, the call returns 401. With `action` set to `view` or `embedded`, the call
-    /// returns the address of the form itself. The call also returns the address of the form itself for a caller who
-    /// can edit the form, and before filling starts. Otherwise, a caller with fill-forms access gets a personal draft. The first such call changes
+    /// returns the address of the form itself. It does the same for a caller who can edit the form, and before
+    /// filling starts. Otherwise, a caller with fill-forms access gets a personal draft. The first such call changes
     /// data. It copies the form to the in-progress folder under the caller's name and clears its new mark. A repeated
     /// call returns the same draft. It creates a new one if the draft is deleted, in Trash, or locked by another user.
     /// Without a sign-in, each call creates a new draft. For an invalid draft, the call returns its address with a

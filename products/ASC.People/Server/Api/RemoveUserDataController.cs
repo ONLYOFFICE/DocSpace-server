@@ -56,8 +56,8 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// Other callers get 403 for it, also after the job deleted the profile.
     /// The call is read-only. This is the call to poll. Repeat it until `isCompleted` is true.
     /// If no job exists for the user, the response has no progress object. If the job fails, `error` holds the reason.
-    /// A private room stays with the user when neither the caller who started the job nor the portal owner holds an
-    /// encryption key. `keptPrivateRoomIds` lists such rooms.
+    /// A private room stays with the user if the caller who started the job has no encryption key. This happens only
+    /// if the portal owner has none either. The `keptPrivateRoomIds` field lists such rooms.
     /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
     /// To cancel a running job, use `PUT api/2.0/people/remove/terminate`.
     /// </remarks>
@@ -118,8 +118,8 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// Starts a job that deletes the data and the profile of a disabled user.
     /// The job deletes the personal files of the account. It also deletes the account's chat threads in AI projects,
     /// with their files. It moves the rooms and third-party storage accounts to the
-    /// caller. A private room moves to the caller if the caller holds an encryption key, else to the portal owner
-    /// if the owner holds one. Otherwise it stays with the account, and `keptPrivateRoomIds` of the progress names it.
+    /// caller. A private room moves to the caller if the caller holds an encryption key. Otherwise, it moves to the
+    /// portal owner if the owner holds one. If neither holds one, it stays with the account, and `keptPrivateRoomIds` of the progress names it.
     /// Files and folders that the account shared from the personal section move to a new folder of the caller.
     /// First, disable the account through `PUT api/2.0/people/status/{status}`.
     /// Requires a DocSpace admin or a People administrator. Other callers get 403.
@@ -210,8 +210,8 @@ public class RemoveUserDataController(PermissionContext permissionContext,
     /// <remarks>
     /// Starts a job that deletes the personal folder of the caller.
     /// Only a guest can call it. Other callers get 403. If the guest has no personal folder, the call also returns 403.
-    /// Files and folders that the caller shared from the folder move to a new folder of the member who last
-    /// changed the personal folder. If that member is a guest, the portal owner gets the new folder.
+    /// Shared files and folders of the personal folder move to a new folder of the member who last changed
+    /// it. If that member is a guest, the portal owner gets the new folder.
     /// The call queues work, and the deletion cannot be undone. You cannot cancel the job.
     /// Repeat `GET api/2.0/people/delete/personal/progress` until `isCompleted` is true.
     /// While the job runs, a repeated call returns that job. After the job succeeds, a repeated call returns 403. If

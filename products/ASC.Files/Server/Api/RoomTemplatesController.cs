@@ -126,7 +126,7 @@ public class RoomTemplatesController(IEventBus eventBus,
     /// <remarks>
     /// Returns the state of the room template job that the caller started with `POST api/2.0/files/roomtemplate`. Any
     /// signed-in user can call it. The call is read-only and reports only the jobs of the caller. If the caller has
-    /// started none, the call returns no status object. Repeat it until `isCompleted` is true, then read `templateId`. Use
+    /// started none, the call returns no status object. This is the call to poll. Repeat it until `isCompleted` is true, then read `templateId`. Use
     /// `isCompleted`, not `progress`, as the end signal. After the job ends, the call returns the same state until the
     /// caller starts another job.
     /// </remarks>

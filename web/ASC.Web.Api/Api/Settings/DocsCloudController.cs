@@ -227,8 +227,8 @@ public class DocsCloudController(
 
     /// <remarks>
     /// Returns the Docs Connect tenant of the current portal. It describes the Docs Connect server assigned to the
-    /// portal. It also gives the subscription end date and the payment details: status,
-    /// interval, quantity, and currency. A tenant exists only after a Docs Connect trial from
+    /// portal. It also gives the subscription end date and the payment.
+    /// A tenant exists only after a Docs Connect trial from
     /// `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only. The
     /// portal caches the tenant for an hour, and the absence of a tenant for a minute. So after a subscription change,

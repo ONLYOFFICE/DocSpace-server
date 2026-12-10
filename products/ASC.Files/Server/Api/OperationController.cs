@@ -280,8 +280,8 @@ public class OperationController(
     /// Returns the background file operations of the caller of one kind, named by `operationType`. Anyone can call it
     /// without signing in. Each caller sees only their own operations. As in `GET api/2.0/files/fileops`, a finished
     /// operation appears in one answer and then leaves the list. A kind without a queue of its own, such as an import
-    /// or a conversion, returns an empty list. To read moves, use `GET api/2.0/files/fileops` and pick the records
-    /// whose `Operation` is `Move`. The path `api/2.0/files/fileops/move` belongs to another operation. If `operationType` is not a known
+    /// or a conversion, returns an empty list. To read moves, use `GET api/2.0/files/fileops` and pick the move
+    /// records. The path `api/2.0/files/fileops/move` belongs to another operation. If `operationType` is not a known
     /// kind, the call returns 400.
     /// </remarks>
     /// <summary>Get file operations by type</summary>

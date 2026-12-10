@@ -250,9 +250,9 @@ public class AiHubController(
     /// <remarks>
     /// Selects the AI model that answers in the chat of an AI agent.
     /// The new choice replaces the previous one for every agent member.
-    /// Requires the right to manage the agent. Other callers get 403, including members with read access only.
+    /// Requires the right to manage the agent. Other callers get 403. Members with read access only also get 403.
     /// The call changes data, and a repeated call with the same body changes nothing.
-    /// Once selected, the model stays: no call clears the selection or returns the agent to the portal-wide model.
+    /// No call clears the selection or returns the agent to the portal-wide model.
     /// The call returns 400 for an invalid body or an unknown `profileId`.
     /// It also returns 400 if the profile serves only other tasks, such as image generation.
     /// If the ID is not an AI agent, the call returns 404.

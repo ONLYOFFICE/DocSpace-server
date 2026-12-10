@@ -97,8 +97,8 @@ public class PersonalWebPluginsController(
     /// while the installation turns off web plugins. It works on the plugins of every member, the owner included. The
     /// call changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.
     /// The call ignores the case of the name. It keeps the settings the member saved. The member can switch the
-    /// plugin on again. A member who is not a DocSpace admin cannot switch it on again while the portal limits
-    /// developer tools to administrators. A guest cannot either, and no member can while the installation turns off
+    /// plugin on again. A member who is not a DocSpace admin cannot do so while the portal limits developer tools
+    /// to administrators. A guest cannot either, and no member can while the installation turns off
     /// personal plugins. The call returns 400 if `userId` is not a valid GUID or the body
     /// cannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use
     /// `DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.

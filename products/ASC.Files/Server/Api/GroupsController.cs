@@ -101,7 +101,7 @@ public class GroupsController(
 
     /// <remarks>
     /// Returns one room group of the caller with its rooms. Any signed-in user can call it, including a guest. A
-    /// missing group or a group of another account returns 404, even for a DocSpace admin. The call is read-only. With `includeMembers` set to false, `rooms` is null, but `totalRooms` is still filled. The
+    /// missing group or a group of another account returns 404, even for a DocSpace admin. The call is read-only. With `includeMembers` set to false, `rooms` is null. The `totalRooms` count is still filled. The
     /// `rooms` list skips archived rooms, rooms of the other section, and rooms the caller can no longer read. The
     /// `totalRooms` count uses the same rule. A skipped room appears in the list again after it leaves the archive or
     /// the caller regains access. Rooms stored in the portal come before rooms of third-party storages.
@@ -214,8 +214,8 @@ public class GroupsController(
     /// Returns the room groups of the caller in the section of `searchArea`, each with its rooms. Groups
     /// of other members never appear, even for a DocSpace admin. Any signed-in user can call it, including a guest. The
     /// call is read-only. The list has no paging or total, and its order is not fixed. An empty array means the caller
-    /// has no groups in this section. With `includeMembers` set to false, `rooms` is null in every entry, but
-    /// `totalRooms` is still filled. Each `rooms` list skips archived rooms, rooms of the other section, and rooms the
+    /// has no groups in this section. With `includeMembers` set to false, `rooms` is null in every entry. The
+    /// `totalRooms` count is still filled. Each `rooms` list skips archived rooms, rooms of the other section, and rooms the
     /// caller can no longer read. The `totalRooms` count uses the same rule. A skipped room appears in the list again after it
     /// leaves the archive or the caller regains access. If `searchArea` is not `Active`, `Forms`, or `PrivateRooms`, the call
     /// returns 400. To get one group, use `GET api/2.0/files/group/{id}`.

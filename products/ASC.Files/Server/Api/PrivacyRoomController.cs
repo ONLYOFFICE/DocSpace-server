@@ -195,8 +195,8 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Returns, for each user, the encrypted files of a private room that this user cannot open yet, in all folders of
-    /// the room. An app then writes only the missing keys with `PUT api/2.0/files/{fileId}/access`. With `userIds`, the
+    /// Returns the encrypted files of a private room that each user cannot open yet. It covers all folders of the
+    /// room. An app then writes only the missing keys with `PUT api/2.0/files/{fileId}/access`. With `userIds`, the
     /// call checks these users, members or not, and the links of the room named there. Without `userIds`, it checks the
     /// room owner, the members, and every working external link in the room. A link is checked only for the files it
     /// opens, and its entry has `isLink` true. Before you change the room owner with `POST api/2.0/files/owner`, check

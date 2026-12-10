@@ -55,21 +55,20 @@ public class WebPluginsController(
     /// a guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their
     /// upload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal
     /// limits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal
-    /// plugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a
+    /// plugins installed before keep working. Their owner can only switch them off or delete them. With `system` set to true, a
     /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
     /// Policy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header
     /// too large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal
     /// plugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. The call also returns 400 when another portal or installation-wide
-    /// plugin uses the `pluginName` or, for a personal plugin, when another personal plugin of the caller uses
-    /// it. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100
+    /// plugin uses the `pluginName`. For a personal plugin, it also returns 400 when another personal plugin of the caller uses that name. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100
     /// portal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come
     /// from a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the
     /// session cookie.
     /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
     /// A failure after the upload started to store the package returns 500. The plugin may or may not be installed
-    /// then, and the call can be repeated.
+    /// then. The call can be repeated.
     /// </remarks>
     /// <summary>Add a web plugin</summary>
     /// <path>api/2.0/settings/webplugins</path>

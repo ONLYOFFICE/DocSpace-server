@@ -484,7 +484,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The result of the completed form-filling session", typeof(FillingFormResultDto<int>))]
     [SwaggerResponse(400, "The `fillingSessionId` is missing or empty")]
-    [SwaggerResponse(404, "The portal has no completed form-filling session with this identifier")]
+    [SwaggerResponse(404, "The portal has no completed form-filling session with this identifier, or its result has expired")]
     [AllowAnonymous]
     [HttpGet("file/fillresult")]
     public async Task<FillingFormResultDto<T>> GetFillResult(GetFillResultRequestDto inDto)

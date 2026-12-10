@@ -120,7 +120,7 @@ public class TfaappController(
     /// the request with the confirmation token of a `TfaActivation` or `TfaAuth` link. The sign-in flow or
     /// `GET api/2.0/settings/tfaapp/confirm` issues that link. With an ordinary sign-in token, the call returns 403. It
     /// accepts a code from the app or an unused backup code, which it spends. The call changes data and signs the
-    /// account in. It clears the confirmation cookie, but the key stays valid for one hour by default. A repeat with
+    /// account in. It clears the confirmation cookie. The key still stays valid for one hour by default. A repeat with
     /// that key accepts the same app code for 5 minutes, signs in again and returns `false`. For a `TfaAuth` link,
     /// send the repeat without the new session cookie. A repeat with a spent backup code returns 400. On the first
     /// activation, it also generates the backup codes. It returns `true` for the first activation, and `false` if an
@@ -160,8 +160,8 @@ public class TfaappController(
     /// phone while the account has no activated number. After that, it authorizes the phone. With the authenticator
     /// method, the call changes data. It issues a new confirmation key and sets it as a cookie. Earlier keys stay valid
     /// for one hour by default. The link activates an app while none is linked. Once one is linked, it verifies a code.
-    /// If the latest TFA change on the portal turned TFA off and the app was linked over a day ago, the call unlinks
-    /// the app. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy,
+    /// The call can also unlink the app. It does so if the app was linked over a day ago and the latest TFA
+    /// change turned TFA off. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy,
     /// use `GET api/2.0/settings/tfaapp`.
     /// </remarks>
     /// <summary>Get TFA confirmation data</summary>

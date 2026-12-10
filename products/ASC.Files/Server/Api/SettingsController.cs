@@ -382,7 +382,7 @@ public class SettingsController(
     /// Changes whether new documents get the default name without asking the user. The setting is for the calling
     /// account, and only the app acts on it. It returns the value that is now stored. Any signed-in user can call it.
     /// The call changes data, and you can repeat it with the same body. Calls that create files, such as `POST
-    /// api/2.0/files/{folderId}/file`, ignore it: they never give a file the default name, but may change its
+    /// api/2.0/files/{folderId}/file`, ignore it. They never give a file the default name, but may change its
     /// extension. To read the value, use the `keepNewFileName` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Keep the default file name</summary>

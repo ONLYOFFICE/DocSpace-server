@@ -55,7 +55,7 @@ public class MigrationController(
 {
     /// <remarks>
     /// Returns the names of the source products this installation can import a portal from. Pass a name as
-    /// `migratorName` to `POST api/2.0/migration/init/{migratorName}`; the call ignores case. Requires a DocSpace admin.
+    /// `migratorName` to `POST api/2.0/migration/init/{migratorName}`. That call ignores case. Requires a DocSpace admin.
     /// Other callers get 403. The call is read-only. The names are not localized, for example `GoogleWorkspace` or
     /// `Nextcloud`. The list keeps the order in which the installation registers its migrators. It depends on the
     /// installation, not on the portal. The parse call does not reject a name outside this list. Instead, its job
@@ -198,7 +198,7 @@ public class MigrationController(
     /// `POST api/2.0/migration/init/{migratorName}` and wait until `isCompleted` is true. Then send `parseResult`
     /// from `GET api/2.0/migration/status` back here. Mark the users and groups to import with `shouldImport`, and
     /// the content with the `import` flags. Requires a DocSpace admin. Other callers get 403. Only the portal owner
-    /// can import a user as `DocSpaceAdmin` if that user is not a DocSpace admin of this portal yet. If another
+    /// can import a user as `DocSpaceAdmin` who is not a DocSpace admin of this portal yet. If another
     /// admin tries this, the call returns 403 and imports nothing. The call only queues the job and returns an empty body
     /// immediately. Repeat `GET api/2.0/migration/status` until `isCompleted` is true. There, `successedUsers`,
     /// `failedUsers`, and `error` show the result. The log in `GET api/2.0/migration/logs` has a line for each step.

@@ -49,9 +49,8 @@ public class IpRestrictionsController(
     /// and the `forAdmin` flag. An entry with `forAdmin` admits only DocSpace admins. Requires the EditPortalSettings
     /// permission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only and
     /// honours `If-None-Match`. The list has no defined order. On a portal without restrictions, the list is empty, and
-    /// an empty list blocks nobody. The portal owner and the installation's own networks are never blocked. If the
-    /// request sends the `ETag` of an earlier answer in `If-None-Match` and the addresses are unchanged, the call returns
-    /// 304 with an empty body. The `ETag` covers only the
+    /// an empty list blocks nobody. The portal owner and the installation's own networks are never blocked. To skip
+    /// an unchanged list, send the `ETag` of an earlier answer in `If-None-Match`. If the addresses are unchanged, the call returns 304 with an empty body. The `ETag` covers only the
     /// addresses, so a change of `forAdmin` alone also returns 304. To check whether the restrictions are enforced, use
     /// `GET api/2.0/settings/iprestrictions/settings`. To replace the whole list, use
     /// `PUT api/2.0/settings/iprestrictions`. That call takes addresses, not the IDs returned here. The API has no call
@@ -85,7 +84,7 @@ public class IpRestrictionsController(
     /// off for an empty one. The call returns 400 if the body has no `ipRestrictions` or `enable` is `true` with an empty
     /// list. It also returns 400 if an entry is not a single IPv4 or IPv6 address. Ranges and CIDR blocks also
     /// return 400. The portal owner and the installation's own networks are never blocked. A DocSpace admin who leaves
-    /// out their own address locks themselves out. The answer echoes the request, so it has no entry IDs, and an omitted
+    /// out their own address locks themselves out. The answer echoes the request. So it has no entry IDs, and an omitted
     /// `enable` stays empty. To read the stored list, use `GET api/2.0/settings/iprestrictions`.
     /// </remarks>
     /// <summary>Save IP restrictions</summary>
@@ -136,8 +135,8 @@ public class IpRestrictionsController(
     /// <remarks>
     /// Returns whether the IP restrictions of the current portal are enforced, and when the setting last changed.
     /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers
-    /// get 403. The call is read-only and honours `If-Modified-Since`. If the request sends the `Last-Modified` value of
-    /// an earlier answer in `If-Modified-Since` and the setting is unchanged, the call returns 304 with an empty body. On
+    /// get 403. The call is read-only and honours `If-Modified-Since`. To skip an unchanged answer, send the `Last-Modified`
+    /// value of an earlier answer in `If-Modified-Since`. If the setting is unchanged, the call returns 304 with an empty body. On
     /// a portal nobody has configured, `enable` is
     /// `false`. A `true` flag blocks nothing while the address list is empty. To read the addresses, use
     /// `GET api/2.0/settings/iprestrictions`. The installation configuration can also turn enforcement off for all its

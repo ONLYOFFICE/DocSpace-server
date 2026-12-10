@@ -154,8 +154,8 @@ public class FoldersControllerInternal(
     /// <remarks>
     /// Returns the state of the history report that the caller started for a folder. Each caller sees only their own
     /// report. Any user with read access to the folder can call it, except a guest. Other callers get 403. For an AI
-    /// project and the folders inside it, the call returns 403. The call is read-only. Poll this call
-    /// after `POST api/2.0/files/folder/{folderId}/log/report` until `isCompleted` is true. It becomes true however the job ends. If the job fails, `error` gives the reason.
+    /// project and the folders inside it, the call returns 403. The call is read-only. This is the call to poll
+    /// after `POST api/2.0/files/folder/{folderId}/log/report`. Repeat it until `isCompleted` is true. It becomes true however the job ends. If the job fails, `error` gives the reason.
     /// After a success, `resultFileId`, `resultFileName`, and `resultFileUrl` name the file in "My
     /// documents". If the caller has no report for this folder, the response is empty. If the folder does not exist,
     /// the call returns 404. It returns 402 if the login history and audit trail section is turned off for the
@@ -713,8 +713,8 @@ public abstract class FoldersController<T>(
     /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
     /// callers get 403. Such a link without key fields also returns 403. Such a link with other access or with `denyDownload` also
     /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
-    /// portal setting for them or the encrypted rooms app is off, and in an archived room or a Virtual Data Room that
-    /// restricts downloading. In these cases the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
+    /// portal setting for them or the encrypted rooms app is off. They are also closed in an archived room or a Virtual
+    /// Data Room that restricts downloading. In these cases the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
     /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
     /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
     /// </remarks>
@@ -1153,10 +1153,10 @@ public class FoldersControllerCommon(
     /// the active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not
     /// a member does not see a private room here either. The section is not expanded into room content, so `folders`
     /// carries the rooms while `files` comes back empty; to read what is inside one of them, call
-    /// `GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified, though passing `sortBy` saves the
-    /// requested order as the default order for this account. `filterType`, `filterValue`, `userIdOrGroupId` and the
-    /// sorting parameters narrow and order the room list. `metadataTemplateId` and `metadataFilters` keep only the rooms
-    /// that carry the template and match the conditions. `count` and `startIndex` page through the list. The `total`
+    /// `GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified. Still, passing `sortBy` saves the
+    /// requested order as the default order for this account. Use `filterType`, `filterValue`, `userIdOrGroupId` and
+    /// the sorting parameters to narrow and order the room list. With `metadataTemplateId` and `metadataFilters`, the call keeps only the rooms
+    /// that carry the template and match the conditions. Use `count` and `startIndex` to page through the list. The `total`
     /// field counts all rooms that match the request, and `current` describes the section folder itself. Archived private rooms
     /// stay in the archive area; narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.
     /// </remarks>

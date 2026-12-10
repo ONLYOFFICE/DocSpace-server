@@ -2046,8 +2046,8 @@ public class PaymentController(
     /// <remarks>
     /// Creates a spending limit on the AI services (AI tools and AI search together). The `scope` field sets
     /// whom the limit applies to. The scope `Total` is for the portal as a whole, and `Global` is for every user
-    /// separately. The scope `Custom` is for the user in `userId`. `userId` is required for `Custom` and not
-    /// allowed for the other scopes; otherwise the call returns 400. A personal limit applies to its user instead of the limit for every user. The AI services also check the
+    /// separately. The scope `Custom` is for the user in `userId`. The `userId` field is required for `Custom`
+    /// and not allowed for the other scopes; otherwise the call returns 400. A personal limit applies to its user instead of the limit for every user. The AI services also check the
     /// limit of the portal. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin.
     /// Other callers get 403. The call also returns 403 if the installation has no billing service. The call changes
     /// data. The call returns 400 if neither `amountValue` nor `quantityValue` is set. With both, the AI services stop

@@ -47,16 +47,15 @@ public class TemplateGalleryController(OFormRequestManager oFormRequestManager) 
     /// If it returns `false`, show the gallery as unavailable and do not offer its templates. The check does not ask
     /// for the template files, which can be on another host. Any signed-in user can call it. Other callers get 401. The
     /// call is read-only. The server keeps a `true` for 10 minutes for all portals of the installation. A failed check
-    /// keeps a known `true` for a day after the gallery last answered, however many checks fail. Without a shared
+    /// keeps a known `true` for a day after the gallery last answered. This holds however many checks fail. Without a shared
     /// cache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check
     /// returns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting
     /// for a refresh, the call can return an expired answer of the last day. A process may then return its own `false`
     /// while another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.
     /// Without a configured gallery, the call returns `false`. The answer is not a promise that a template can be
     /// created. The server counts the download requests to each gallery host over 30 seconds. A request fails
-    /// if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. After
-    /// a failed request, the server stops asking that host for 30 seconds if at least half of 5 or more requests
-    /// failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formId` fails, while this call can
+    /// if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. The
+    /// server stops asking that host for 30 seconds after a failed request. It does so if at least half of 5 or more requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formId` fails, while this call can
     /// still return `true`.
     /// </remarks>
     /// <summary>
