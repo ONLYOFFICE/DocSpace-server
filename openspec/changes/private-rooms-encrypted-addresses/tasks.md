@@ -14,7 +14,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 ## 2. Routes
 
-- [ ] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. The pinned `DocSpace.API.SDK` 4.1.0
+- [x] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. The pinned `DocSpace.API.SDK` 4.1.0
   calls `@private`, so the calls of `GetPrivateRoomsFolder*` in `PrivateRoomSectionTests.cs`,
   `PrivateRoomIsolationTests.cs` and `PrivateRoomSectionMetadataFilterTests.cs` go raw to `@encrypted` through
   `PrivacyRoomTestBase.GetEncryptedRoomsSection`, which says why, until the SDK is regenerated

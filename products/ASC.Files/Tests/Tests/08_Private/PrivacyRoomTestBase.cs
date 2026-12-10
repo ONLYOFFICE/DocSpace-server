@@ -221,4 +221,14 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
 
         return await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// <c>getPrivateRoomsFolder</c> over raw HTTP: the pinned SDK still calls it at its former route, <c>@private</c>.
+    /// shortcut: raw until DocSpace.API.SDK is regenerated with <c>@encrypted</c>, then go back to <c>FoldersApi</c>.
+    /// </summary>
+    protected Task<HttpResponseMessage> GetEncryptedRoomsSection(string query = "") =>
+        new RawApiClient(_filesClient).GetAsync($"api/2.0/files/@encrypted{query}", TestContext.Current.CancellationToken);
+
+    protected async Task<JsonElement> ReadEncryptedRoomsSection(string query = "") =>
+        await new RawApiClient(_filesClient).ReadAsync<JsonElement>(await GetEncryptedRoomsSection(query), TestContext.Current.CancellationToken);
 }
