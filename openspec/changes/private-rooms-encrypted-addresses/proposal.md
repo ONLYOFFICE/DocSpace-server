@@ -3,17 +3,19 @@
 ## Why
 
 The web client renamed private rooms to "Encrypted rooms" in every text, and this server followed in its own texts
-(`encrypted-room-title`). Both kept the addresses: the server still writes `private/<id>/filter` into letters and
-`share/private?key=…` into `shareLink`, and it serves two routes added in 4.1 under `private`. The client moves its
+(`encrypted-room-title`). Both kept the addresses: the server still writes `share/private?key=…` into `shareLink`,
+spells the section root `private/<id>/filter`, and it serves two routes added in 4.1 under `private`. The client moves its
 section to `/encrypted-rooms` and its visitor page to `/share/encrypted` in its change of the same name
 (`../client/openspec/changes/private-rooms-encrypted-addresses`). The server has to write the same addresses, and no
 release carries any of these yet.
 
 ## What Changes
 
-- The portal address of a private room or of a folder inside one becomes
-  `encrypted-rooms/<id>/filter?folder=<id>`, wherever the server writes it: share and mention letters,
-  `editorConfig.customization.goback.url` of `openEditFile`, audit event links and file handler redirects.
+- The portal address the server writes for the root folder of the private rooms section becomes
+  `encrypted-rooms/<id>/filter?folder=<id>`. A private room and its folders keep their Rooms address
+  (`rooms/shared/<id>/filter?folder=<id>`), because their root folder type is the Rooms root. The client moves such an
+  address into the section ("Private rooms open inside the section" in its sidebar-section spec), so letters, the
+  editor's back link and audit links do not change for them.
 - **BREAKING**: the `shareLink` of a link of a private item becomes `share/encrypted?key=<key>`, with `&folder=<id>`
   for a folder.
 - **BREAKING** (API, added in 4.1): `getPrivateRoomsFolder` moves from `GET api/2.0/files/@private` to
@@ -36,8 +38,7 @@ None.
   - "A link of a private item opens the visitor's page" (`shareLink` of `setExternalLink`, `getPrimaryExternalLink`
     and the share listings);
   - "The page of a link visitor admits no third-party script" (`GET security/csp`, the visitor's page);
-  - "The portal switches external links of private rooms" (`PUT files/settings/external/private`);
-  - a new requirement for the folder address in letters, `openEditFile` and audit.
+  - "The portal switches external links of private rooms" (`PUT files/settings/external/private`).
   `getPrivateRoomsFolder` is named by its operationId in the spec, so its requirements do not change.
 
 ## Breaks current behaviour
@@ -53,7 +54,6 @@ None.
   regeneration. The route is new in 4.1, so no released SDK has it.
 - `getPrivateRoomsFolder` at `files/@private` answers 404. The web client never calls it (it reads the section root's
   id from the root folders). It is new in 4.1.
-- Folder addresses in letters sent before the change keep `private/…`, which the client redirects during 4.1.
 - No row of `openspec/deviations.md` is touched.
 
 ## Out of scope
@@ -66,7 +66,7 @@ None.
 
 ## Impact
 
-- Files: the folder address helper, the external link address, the two route attributes and their XML docs (`<path>`).
+- Files: the section root's case of the folder address helper, the external link address, the two route attributes and their XML docs (`<path>`).
 - Tests: `08_Private/ExternalLinks/*` (address, CSP, proxy CSP, gate, socket).
 - Generated: `common/Tools/ASC.Api.Documentation/.../files_2.0.json`, `sdk/docspace-api-spec`, and the SDKs.
 - Paired: `../client` (same change name) and `../buildtools` (the nginx rule of the visitor page).

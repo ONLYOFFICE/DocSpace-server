@@ -5,11 +5,8 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 ## 1. Addresses
 
-- [ ] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`.
-  Add an integration test in `products/ASC.Files/Tests/Tests/08_Private/` that shares a folder of a private room and
-  reads the letter's link, opens an encrypted file with `openEditFile` and reads
-  `editorConfig.customization.goback.url`, and checks that an ordinary room keeps `rooms/shared/…` (requirement "The
-  portal address of a folder of a private room is under the encrypted rooms section")
+- [ ] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`
+  (the section root only, see design.md). Verify with the build of `ASC.Files.Core` and with the tests of task 1.2
 - [ ] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
   `PrivateLinkAddressTests.cs::FileLink_IsTheVisitorsPage_WithoutAFragment_InTheAnswer_TheListing_AndTheShortAddress`,
   `::FolderLink_IsTheVisitorsPage_WithTheFolder`, `::RoomLink_IsTheVisitorsPage` and
@@ -19,7 +16,9 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 - [ ] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. Add an integration test that
   `GET api/2.0/files/@encrypted` lists the caller's private rooms and that `GET api/2.0/files/@private` answers 404
-  (raw HTTP until the SDK is regenerated)
+  (raw HTTP until the SDK is regenerated). The pinned `DocSpace.API.SDK` 4.1.0 calls `@private`, so the calls of
+  `GetPrivateRoomsFolder*` in `PrivateRoomSectionTests.cs`, `PrivateRoomIsolationTests.cs` and
+  `PrivateRoomSectionMetadataFilterTests.cs` move to raw HTTP too, each saying why
 - [ ] 2.2 Move `PrivateRoomLinks` to `[HttpPut("settings/external/encrypted")]`, with its `<path>`. Update
   `PrivateLinkGateTests.cs` and `PrivateLinkSocketTests.cs`, which call the route raw, and the comment in
   `PrivateLinkGateTests.cs`. Add a case that the former route answers 404

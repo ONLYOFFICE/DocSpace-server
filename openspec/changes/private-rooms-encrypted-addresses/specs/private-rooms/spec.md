@@ -1,27 +1,3 @@
-## ADDED Requirements
-
-### Requirement: The portal address of a folder of a private room is under the encrypted rooms section
-
-Wherever the server writes the portal address of a private room or of a folder inside one, it SHALL write
-`encrypted-rooms/<id>/filter?folder=<id>`: in the letters of a share and of a mention, in
-`editorConfig.customization.goback.url` of `openEditFile`, in the links of audit events and in the redirects of the
-file handler. Addresses of other rooms keep their form.
-
-#### Scenario: Letter of a share of a folder of a private room
-
-- **WHEN** a folder of a private room, or the room itself, is shared with a user and the letter is sent
-- **THEN** the link of the letter is `encrypted-rooms/<id>/filter?folder=<id>` on the portal, with the id of that folder or room in both places
-
-#### Scenario: Back link of the editor
-
-- **WHEN** a member opens an encrypted file of a private room with `openEditFile` and the answer carries a back link to the folder
-- **THEN** `editorConfig.customization.goback.url` is `encrypted-rooms/<id>/filter?folder=<id>` on the portal
-
-#### Scenario: A room that is not private
-
-- **WHEN** the server writes the address of a folder of an ordinary room
-- **THEN** the address is `rooms/shared/<id>/filter?folder=<id>`, as before
-
 ## MODIFIED Requirements
 
 ### Requirement: A link of a private item opens the visitor's page

@@ -4,12 +4,13 @@
 
 Found with CodeGraph (index of 2026-12-10) and read in the source:
 
-- `PathProvider.GetFolderUrl` (`products/ASC.Files/Core/Helpers/PathProvider.cs`) maps a folder whose root folder type is
-  `PrivateRooms` to `private/{id}/filter?folder={id}`, with the folder's own id in both places. Callers:
-  `NotifyClient.SendShareNoticeAsync` (a shared folder or room) and `SendEditorMentions`, `Configuration.GetGoBack`
-  (`editorConfig.customization.goback.url`, through `ConfigurationDto.Convert`), `ProductEntryPoint.GetAuditEventsAsync`,
-  and through `GetFolderUrlByIdAsync` `FileHandler.CreateFile`, `FileHandler.RedirectAsync` and
-  `FilesSpaceUsageStatManager.GetStatDataAsync`.
+- `PathProvider.GetFolderUrl` (`products/ASC.Files/Core/Helpers/PathProvider.cs`) picks the address by the folder's
+  root folder type and maps `PrivateRooms` to `private/{id}/filter?folder={id}`. Only the section root has that root
+  folder type (`PrivateRoomSectionTests` asserts `current.rootFolderType` of `getPrivateRoomsFolder`): a private room
+  and its folders have the Rooms root type ("Private root"), so letters, `editorConfig.customization.goback.url` and
+  audit links name them `rooms/shared/{id}/filter?folder={id}`, which this change does not touch. The `PrivateRooms`
+  case is renamed to `encrypted-rooms/…` so that the server spells the section the way the client serves it; no
+  requirement names it.
 - `ExternalShare.GetLinkDataAsync` (`products/ASC.Files/Core/Core/Security/ExternalShare.cs`) builds the visitor
   address from the constant `PrivateLinkPath = "share/private"`. Callers: `FileEntryDto.GetAsync`,
   `FileSharing.ToAceAsync`, `FileStorageService.GetPureSharesAsync`, `GetPrimaryExternalLinkAsync`,
@@ -40,8 +41,7 @@ Found with CodeGraph (index of 2026-12-10) and read in the source:
 
 ## Risks / Trade-offs
 
-- [The server ships without the client: the letters and `shareLink` would name `/encrypted-rooms` and
-  `/share/encrypted`, which an older client does not serve] → both land in the same release, server first. The
+- [The server ships without the client: `shareLink` would name `/share/encrypted`, which an older client does not serve] → both land in the same release, server first. The
   client change's migration plan has the order.
 - [A caller of the API uses the 4.1 routes from a pre-release build] → the routes were never released. The
   regenerated OpenAPI document names the new ones.
