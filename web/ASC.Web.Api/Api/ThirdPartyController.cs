@@ -34,9 +34,10 @@
 namespace ASC.Web.Api.Controllers;
 
 /// <remarks>
-/// The first step of connecting an external account to a portal: the OAuth 2.0 consent URL that a client opens so
+/// This section covers the first step of connecting an external account to a portal: getting the OAuth 2.0 consent
+/// URL that a client opens so
 /// that a user can grant this portal access to their Google, Dropbox, DocuSign, Box, OneDrive, WordPress or GitHub
-/// account. Nothing is stored here and no token is issued - the single public operation only assembles the address of
+/// account. Nothing is stored here and no token is issued. The single public operation only assembles the address of
 /// the provider's own consent page out of the client id, secret and redirect URI that an administrator has saved for
 /// the portal with `POST api/2.0/settings/authservice`. The provider sends the user back to this portal's
 /// `thirdparty/{provider}/code` page with the authorization code in the URL fragment, and the code is then handed to
@@ -103,7 +104,8 @@ public class ThirdPartyController(OAuth20TokenHelper oAuth20TokenHelper) : Contr
     }
 
     /// <remarks>
-    /// Returns the confirmation code for requesting an OAuth token.
+    /// Returns the authorization code that the OAuth provider sent back to the portal, or the redirect address with
+    /// that code appended.
     /// </remarks>
     /// <summary>Get the confirmation code</summary>
     /// <path>api/2.0/thirdparty/{provider}/code</path>

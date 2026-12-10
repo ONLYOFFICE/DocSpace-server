@@ -101,7 +101,7 @@ public class TelegramController(
     /// <summary>Unlink Telegram</summary>
     /// <path>api/2.0/settings/telegram/link</path>
     [Tags("Settings / Telegram")]
-    [SwaggerResponse(200, "Always `true` once the caller has no link to the Telegram bot", typeof(bool))]
+    [SwaggerResponse(200, "`true` both when the link was deleted and when the caller had none", typeof(bool))]
     [HttpDelete("telegram/link")]
     public async Task<bool> UnlinkTelegram()
     {

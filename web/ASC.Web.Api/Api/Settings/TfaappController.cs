@@ -121,7 +121,7 @@ public class TfaappController(
     /// `GET api/2.0/settings/tfaapp/confirm` issues that link. With an ordinary sign-in token, the call returns 403. It
     /// accepts a code from the app or an unused backup code, which it spends. The call changes data and signs the
     /// account in. It clears the confirmation cookie, but the key stays valid for one hour by default. A repeat with
-    /// that key accepts the same app code for 5 minutes. It signs in again and returns `false`. For a `TfaAuth` link,
+    /// that key accepts the same app code for 5 minutes, signs in again and returns `false`. For a `TfaAuth` link,
     /// send the repeat without the new session cookie. A repeat with a spent backup code returns 400. On the first
     /// activation, it also generates the backup codes. It returns `true` for the first activation, and `false` if an
     /// app was already linked. If the authenticator method is off on the portal, the call checks no code and returns
@@ -160,9 +160,9 @@ public class TfaappController(
     /// phone while the account has no activated number. After that, it authorizes the phone. With the authenticator
     /// method, the call changes data. It issues a new confirmation key and sets it as a cookie. Earlier keys stay valid
     /// for one hour by default. The link activates an app while none is linked. Once one is linked, it verifies a code.
-    /// If the portal last turned TFA off and the app was linked over a day ago, the call unlinks it. To send the code
-    /// from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy, use
-    /// `GET api/2.0/settings/tfaapp`.
+    /// If the latest TFA change on the portal turned TFA off and the app was linked over a day ago, the call unlinks
+    /// the app. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy,
+    /// use `GET api/2.0/settings/tfaapp`.
     /// </remarks>
     /// <summary>Get TFA confirmation data</summary>
     /// <path>api/2.0/settings/tfaapp/confirm</path>
@@ -448,7 +448,7 @@ public class TfaappController(
     /// Replaces the current user's backup codes with a new set and returns it. Use it after the old codes are spent or
     /// may have leaked. Any signed-in user can call it, always for their own account. If the authenticator method is
     /// unavailable on the portal or no app is linked, the call returns 405. The call changes data, and the old codes
-    /// stop working immediately. Store the new codes before you leave the response. Do not repeat it. Each call creates
+    /// stop working immediately. Store the new codes from the response. Do not repeat the call. Each call creates
     /// another set and discards the previous one, so a retry returns different codes. The new codes are unused. By
     /// default, there are five codes of six characters. The installation can set another number and length. The secret
     /// of the linked app does not change, so the app keeps working. To read the current set without a change, use
@@ -504,7 +504,7 @@ public class TfaappController(
     /// <path>api/2.0/settings/tfaappnewapp</path>
     [Tags("Settings / TFA settings")]
     [SwaggerResponse(200, "The activation link when the caller reset their own application, or an empty string when another member's was reset", typeof(string))]
-    [SwaggerResponse(400, "The request body cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, although this call reads only `id`")]
+    [SwaggerResponse(400, "Although this call reads only `id`, the whole body is checked: it cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block")]
     [SwaggerResponse(403, "The caller is not the portal owner, the account cannot be resolved from `id`, or the account is terminated")]
     [SwaggerResponse(405, "The authenticator method is not enabled on this portal, or the account has no application linked")]
     [HttpPut("tfaappnewapp")]

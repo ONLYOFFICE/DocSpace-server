@@ -39,8 +39,8 @@ namespace ASC.Api.Settings;
 /// The portal's outgoing mail relay: the SMTP server this portal hands its notifications, invitations and
 /// confirmation links to, and the test that proves the relay accepts them. A portal that has never saved settings of
 /// its own runs on the mail configuration of the installation - `isDefaultSettings` reports that state, and a cloud
-/// portal is never shown the server-wide values behind it. Every operation here needs the portal-settings right of a
-/// DocSpace administrator and the SMTP settings section enabled for the portal, otherwise the call is answered with
+/// portal never gets the server-wide values behind it. Every operation here needs the portal-settings right of a
+/// DocSpace administrator and the SMTP settings section enabled for the portal, otherwise the call returns
 /// 402. Saving settings does not check them: store them with `POST api/2.0/smtpsettings/smtp`, queue a test message
 /// with `GET api/2.0/smtpsettings/smtp/test` and poll `GET api/2.0/smtpsettings/smtp/test/status` until `completed`
 /// is true to learn whether the relay works. `DELETE api/2.0/smtpsettings/smtp` puts the portal back on the
@@ -93,7 +93,7 @@ public class SmtpSettingsController(
     }
 
     /// <remarks>
-    /// Saves the SMTP settings of the portal and replaces the saved ones or the settings of the installation.
+    /// Saves the SMTP settings of the portal and replaces the settings the portal has now, its own or those of the installation.
     /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers
     /// get 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes
     /// data. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not
@@ -231,9 +231,8 @@ public class SmtpSettingsController(
     /// <remarks>
     /// Returns the state of the SMTP test email that `GET api/2.0/smtpsettings/smtp/test` started for the portal.
     /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers
-    /// get 403. If the SMTP settings section is turned off for the portal, the call returns 402. This is the call to
-    /// poll. Repeat it until `completed` is true. The call changes data only once. The first answer with `completed`
-    /// true deletes the finished job. So keep `error` from that answer. If `error` is empty, the mail server accepted the email. An empty answer
+    /// get 403. If the SMTP settings section is turned off for the portal, the call returns 402. Repeat it until `completed` is true. Only the first answer with `completed`
+    /// true changes data: it deletes the finished job. So keep `error` from that answer. If `error` is empty, the mail server accepted the email. An empty answer
     /// means that no test was started, or its result was already returned.
     /// </remarks>
     /// <summary>

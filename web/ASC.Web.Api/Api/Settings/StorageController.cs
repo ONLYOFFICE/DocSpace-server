@@ -116,7 +116,7 @@ public class StorageController(
     /// <path>api/2.0/settings/storage/progress</path>
     [Tags("Settings / Storage")]
     [SwaggerResponse(200, "Migration progress as a percentage, or -1 where storage migration is not offered", typeof(double))]
-    [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(403, "The caller may not edit portal settings")]
     [AllowNotPayment]
     [HttpGet("storage/progress")]
     public async Task<double> GetStorageProgress()
@@ -291,7 +291,7 @@ public class StorageController(
     /// </summary>
     /// <path>api/2.0/settings/encryption/settings</path>
     [Tags("Settings / Encryption")]
-    [SwaggerResponse(200, "The encryption status and the notify-users flag; empty on a custom-mode installation, or when the caller has no portal-settings right, the installation hides storage encryption or does not grant unrestricted space access, or the settings cannot be read", typeof(EncryptionSettingsDto))]
+    [SwaggerResponse(200, "The encryption status and the notify-users flag. The body is empty on a custom-mode installation, when the caller has no portal-settings right, when the installation hides storage encryption or does not grant unrestricted space access, or when the settings cannot be read", typeof(EncryptionSettingsDto))]
     [HttpGet("encryption/settings")]
     public async Task<EncryptionSettingsDto> GetStorageEncryptionSettings()
     {
@@ -493,7 +493,7 @@ public class StorageController(
     /// to an entry of `GET api/2.0/settings/storage/cdn` and `props` to the keys of that provider. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// also returns 403 if the installation is not self-hosted or limits the access space. The call queues work. No
-    /// call shows its progress. The content appears on the CDN after the server copies it. You can repeat it. If
+    /// call shows its progress. The content appears on the CDN after the server copies it. You can repeat the call. If
     /// `module` is already the current CDN, the call changes nothing and returns the current settings. Otherwise, it
     /// returns the requested CDN settings. If the provider of `module` is not set on the server (`isSet` is false), the
     /// call returns 400. The call does not move documents. To move them, use `PUT api/2.0/settings/storage`.
