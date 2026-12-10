@@ -1,0 +1,46 @@
+# Tasks
+
+Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired with the branch of the same name in
+`../client`.
+
+## 1. Addresses
+
+- [ ] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`.
+  Add an integration test in `products/ASC.Files/Tests/Tests/08_Private/` that shares a folder of a private room and
+  reads the letter's link, opens an encrypted file with `openEditFile` and reads
+  `editorConfig.customization.goback.url`, and checks that an ordinary room keeps `rooms/shared/…` (requirement "The
+  portal address of a folder of a private room is under the encrypted rooms section")
+- [ ] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
+  `PrivateLinkAddressTests.cs::FileLink_IsTheVisitorsPage_WithoutAFragment_InTheAnswer_TheListing_AndTheShortAddress`,
+  `::FolderLink_IsTheVisitorsPage_WithTheFolder`, `::RoomLink_IsTheVisitorsPage` and
+  `::UnknownShortAddress_RedirectsToTheRoot_WithAnEmptyFragment` to the new path, and the class comment
+
+## 2. Routes
+
+- [ ] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. Add an integration test that
+  `GET api/2.0/files/@encrypted` lists the caller's private rooms and that `GET api/2.0/files/@private` answers 404
+  (raw HTTP until the SDK is regenerated)
+- [ ] 2.2 Move `PrivateRoomLinks` to `[HttpPut("settings/external/encrypted")]`, with its `<path>`. Update
+  `PrivateLinkGateTests.cs` and `PrivateLinkSocketTests.cs`, which call the route raw, and the comment in
+  `PrivateLinkGateTests.cs`. Add a case that the former route answers 404
+
+## 3. Visitor page policy
+
+- [ ] 3.1 Extend `PrivateLinkProxyCspTests.cs::ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne` to ask
+  for `share/encrypted` and `share/private`. Update the comment of `PrivateLinkCspTests.cs`. Run it on the stand with
+  the `../buildtools` rule of the client change's task 1.2
+
+## 4. Generated documents and gate
+
+- [ ] 4.1 Regenerate `files_2.0.json`, `sdk/docspace-api-spec` and the SDKs, and check that the two routes appear only
+  under their new paths
+- [ ] 4.2 Run `openspec validate --specs --no-interactive` and
+  `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`. Check that
+  `getPrivateRoomsFolder` is called by the test of 2.1 and the settings operation by the tests of 2.2. Run
+  `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths
+
+## Workflow follow-up
+
+- Archive together with the client change after 4.1 ships.
+- After 4.1, the `share/private` scenario of "The page of a link visitor admits no third-party script" is removed with
+  the client's redirects.
