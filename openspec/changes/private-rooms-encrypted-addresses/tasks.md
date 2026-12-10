@@ -30,15 +30,19 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 ## 4. Generated documents and gate
 
-- [ ] 4.1 Regenerate `files_2.0.json`, `sdk/docspace-api-spec` and the SDKs, and check that the two routes appear only
-  under their new paths
-- [ ] 4.2 Run `openspec validate --specs --no-interactive` and
+- [x] 4.1 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the two routes appear only under their
+  new paths: `files_2.0.json` renames the keys `/api/2.0/files/@private` and `.../settings/external/private` and
+  nothing else of this change. The emission also carries about 7,500 lines of other branches' documentation that the
+  committed documents never got, so it is not committed here (see Workflow follow-up)
+- [x] 4.2 Run `openspec validate --specs --no-interactive` and
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`. Check that
   `getPrivateRoomsFolder` is called by the test of 2.1 and the settings operation by the tests of 2.2. Run
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths
 
 ## Workflow follow-up
 
+- Commit the documents with the next regular regeneration, then regenerate `sdk/docspace-api-spec` and the SDKs
+  (`generate-sdk`, stage B), and move the section tests from `GetEncryptedRoomsSection` back to `FoldersApi`.
 - Archive together with the client change after 4.1 ships.
 - On archive, change `files/@private` in the Purpose of `openspec/specs/private-rooms/spec.md` to `files/@encrypted`:
   the delta modifies requirements only, so the archive leaves the Purpose as it is.
