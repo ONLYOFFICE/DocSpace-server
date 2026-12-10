@@ -24,7 +24,8 @@ release carries any of these yet.
   stay, and neither route gets an alias.
 - `share/private` keeps the narrow CSP of the visitor's page for the 4.1 release. The client redirects it there, and
   the proxy rule that serves it is in `../buildtools`.
-- The OpenAPI document and the SDKs are regenerated.
+- The OpenAPI documents are re-emitted to check that only the two routes move. They are committed, and the SDKs
+  regenerated, with the next regular regeneration.
 
 ## Capabilities
 
