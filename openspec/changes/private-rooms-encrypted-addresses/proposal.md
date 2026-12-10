@@ -40,6 +40,8 @@ None.
     and the share listings);
   - "The page of a link visitor admits no third-party script" (`GET security/csp`, the visitor's page);
   - "The portal switches external links of private rooms" (`PUT files/settings/external/private`).
+  - adds "The former address of the visitor's page keeps its policy for one release" (the proxy at `share/private`
+    in 4.1).
   `getPrivateRoomsFolder` is named by its operationId in the spec, so its requirements do not change.
 
 ## Breaks current behaviour

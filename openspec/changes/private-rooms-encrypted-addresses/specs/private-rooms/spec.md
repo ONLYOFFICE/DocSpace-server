@@ -1,3 +1,15 @@
+## ADDED Requirements
+
+### Requirement: The former address of the visitor's page keeps its policy for one release
+
+In version 4.1 the proxy SHALL serve `share/private` with the policy of the visitor's page, `privateLinkHeader`, while the
+web client sends that address on to `share/encrypted`. The release after 4.1 SHALL NOT serve it so.
+
+#### Scenario: The former address of the page
+
+- **WHEN** the portal's CSP settings list a domain and, in version 4.1, a visitor loads `share/private` through the proxy
+- **THEN** the page's policy does not list the domain, as on `share/encrypted`
+
 ## MODIFIED Requirements
 
 ### Requirement: A link of a private item opens the visitor's page
@@ -37,11 +49,6 @@ SHALL return that value as `privateLinkHeader` beside `header`, and the proxy SH
 
 - **WHEN** the portal's CSP settings list a domain and a visitor loads `share/encrypted` through the proxy
 - **THEN** the page's policy does not list the domain, while another page of the portal lists it
-
-#### Scenario: The former address of the page
-
-- **WHEN** the portal's CSP settings list a domain and, in version 4.1, a visitor loads `share/private` through the proxy
-- **THEN** the page's policy does not list the domain, as on `share/encrypted`
 
 ### Requirement: The portal switches external links of private rooms
 

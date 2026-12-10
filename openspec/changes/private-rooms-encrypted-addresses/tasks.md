@@ -6,7 +6,8 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 ## 1. Addresses
 
 - [x] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`
-  (the section root only, see design.md). Verify with the build of `ASC.Files.Core`; no test reads the address of the section root
+  (the section root only, see design.md). Verify with the build of `ASC.Files.Core`; no test reads the address of the section root.
+  Task 5.1 later shortened the address to `encrypted/{id}/filter?folder={id}`
 - [x] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
   `PrivateLinkAddressTests.cs::FileLink_IsTheVisitorsPage_WithoutAFragment_InTheAnswer_TheListing_AndTheShortAddress`,
   `::FolderLink_IsTheVisitorsPage_WithTheFolder`, `::RoomLink_IsTheVisitorsPage` and
@@ -52,5 +53,5 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 - Archive together with the client change after 4.1 ships.
 - On archive, change `files/@private` in the Purpose of `openspec/specs/private-rooms/spec.md` to `files/@encrypted`:
   the delta modifies requirements only, so the archive leaves the Purpose as it is.
-- After 4.1, the `share/private` scenario of "The page of a link visitor admits no third-party script" is removed with
+- After 4.1, the requirement "The former address of the visitor's page keeps its policy for one release" is removed with
   the client's redirects.

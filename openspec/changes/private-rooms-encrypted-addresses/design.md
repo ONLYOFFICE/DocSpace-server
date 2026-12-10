@@ -43,8 +43,8 @@ Found with CodeGraph (index of 2026-12-10) and read in the source:
 
 - [The server ships without the client: `shareLink` would name `/share/encrypted`, which an older client does not serve] → both land in the same release, server first. The
   client change's migration plan has the order.
-- [A caller of the API uses the 4.1 routes from a pre-release build] → the routes were never released. The
-  regenerated OpenAPI document names the new ones.
+- [A caller of the API uses the 4.1 routes from a pre-release build] → the routes were never released. The committed
+  OpenAPI documents and the SDKs keep the old routes until the next regular regeneration (tasks.md, Workflow follow-up).
 
 ## Migration Plan
 
