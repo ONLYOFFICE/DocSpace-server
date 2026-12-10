@@ -18,7 +18,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
   calls `@private`, so the calls of `GetPrivateRoomsFolder*` in `PrivateRoomSectionTests.cs`,
   `PrivateRoomIsolationTests.cs` and `PrivateRoomSectionMetadataFilterTests.cs` go raw to `@encrypted` through
   `PrivacyRoomTestBase.GetEncryptedRoomsSection`, which says why, until the SDK is regenerated
-- [ ] 2.2 Move `PrivateRoomLinks` to `[HttpPut("settings/external/encrypted")]`, with its `<path>`. Update
+- [x] 2.2 Move `PrivateRoomLinks` to `[HttpPut("settings/external/encrypted")]`, with its `<path>`. Update
   `PrivateLinkGateTests.cs` and `PrivateLinkSocketTests.cs`, which call the route raw, and the comment in
   `PrivateLinkGateTests.cs`
 
