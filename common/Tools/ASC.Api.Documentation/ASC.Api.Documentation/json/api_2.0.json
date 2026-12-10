@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -423,7 +423,7 @@
         },
         "responses": {
           "200": {
-            "description": "The application in its new state, with the stored settings document",
+            "description": "The application in its new state, with the saved settings document",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -743,7 +743,7 @@
           "Authentication"
         ],
         "summary": "Authenticate a user",
-        "description": "Signs a user in to the current portal and returns an authentication token. If the user has a second factor, the\r\ncall returns what that factor needs instead. Send `userName` with `password` or `passwordHash`, a confirmation\r\nlink in `confirmData`, or a third-party account. Anyone can call it without signing in. The call changes data.\r\nEach successful call opens a new session. You can repeat it with the same password or third-party account. After\r\na sign-in with a `confirmData` link, a repeated call with this link returns 404. A new `culture` also becomes\r\nthe user's language. With SMS codes on, the answer has `sms` and no `token`. Without an activated phone number,\r\n`confirmUrl` holds a phone activation link for `POST api/2.0/authentication/setphone`. Otherwise the call sends\r\nan SMS code. It sends none while an earlier code is still valid. After too many codes for the number, the call\r\nreturns 403. With an authenticator app on, the answer has\r\n`tfa` and no `token`. Before the app is connected, the answer also has its setup key in `tfaKey`. To finish such\r\na sign-in, send the code to `POST api/2.0/authentication/{code}`. The call returns 401 for a wrong password, an\r\nunknown user, or a rejected third-party account. It also returns 401 if the portal does not allow third-party\r\nsign-in. A rejected `confirmData` key or its unknown user returns 404. The call returns 403 for a disabled user,\r\na wrong CAPTCHA, or too many failed attempts. Failed attempts count per user name and IP address. During a\r\nblock, a solved CAPTCHA in `recaptchaResponse` lets the call through. The portal's login settings set the\r\nattempt limit and the block time. If `confirmData.email` is not an email address, the call returns 400.",
+        "description": "Signs a user in to the current portal and returns an authentication token. If the user has a second factor, the\r\ncall returns what that factor needs instead. Send `userName` with `password` or `passwordHash`, a confirmation\r\nlink in `confirmData`, or a third-party account. Anyone can call it without signing in. The call changes data.\r\nEach successful call opens a new session. You can repeat it with the same password or third-party account. After\r\na sign-in with a `confirmData` link, a repeated call with this link returns 404. A new `culture` also becomes\r\nthe user's language. With SMS codes on, the answer has `sms` and no `token`. Without an activated phone number,\r\n`confirmUrl` holds a phone activation link for `POST api/2.0/authentication/setphone`. Otherwise the call sends\r\nan SMS code. It sends none while an earlier code is still valid. After too many codes for the number, the call\r\nreturns 403. With an authenticator app on, the answer has\r\n`tfa` and no `token`. Before the app is connected, the answer also has its setup key in `tfaKey`. To finish such\r\na sign-in, send the code to `POST api/2.0/authentication/{code}`. The call returns 401 for a wrong password, an\r\nunknown user, or a rejected third-party account. It also returns 401 if the portal does not allow third-party\r\nsign-in. A rejected `confirmData` key, or a `confirmData.email` that matches no user, returns 404. The call\r\nreturns 403 for a disabled user, a wrong CAPTCHA, or too many failed attempts. Failed attempts count per user\r\nname and IP address. During a block, a solved CAPTCHA in `recaptchaResponse` lets the call through. The\r\nportal's login settings set the attempt limit and the block time. If `confirmData.email` is not an email\r\naddress, the call returns 400.",
         "operationId": "authenticateMe",
         "requestBody": {
           "content": {
@@ -853,7 +853,7 @@
           "Authentication"
         ],
         "summary": "Authenticate a user by code",
-        "description": "Finishes a two-factor sign-in with a one-time code and returns the authentication token. Call it after `POST\r\napi/2.0/authentication` returns `sms` or `tfa`. Send the same credentials again, with the code in `code`. With\r\nSMS codes on, the call checks an SMS code. Otherwise it checks an authenticator app code or a backup code.\r\nAnyone can call it without signing in. The call changes data. An SMS code or a backup code works only once, so a\r\nrepeated call returns 401. An app code is accepted again for up to 5 minutes, and each call opens a new session.\r\nAn accepted SMS code cancels the other codes and activates the phone number. The first accepted app code\r\nconnects the app and creates backup codes. A new `culture` also becomes the user's language. The answer has\r\n`token`, and `sms` or `tfa` shows the checked factor. To get a new SMS code, use `POST\r\napi/2.0/authentication/sendsms`. The call returns 401 for a wrong, empty, or expired code. It also returns 401\r\nif the user has no second factor. After too many wrong SMS codes, even a right one returns 401, by default for\r\nup to 10 minutes. More app code attempts than the portal's login attempt limit return 401 until one minute\r\npasses without attempts. A wrong password or an unknown user also returns 401. The call returns 403 for a\r\ndisabled user or too many failed password attempts. A rejected key in `confirmData` returns 404. If\r\n`confirmData.email` is not an email address, the call returns 400.",
+        "description": "Finishes a two-factor sign-in with a one-time code and returns the authentication token. Call it after `POST\r\napi/2.0/authentication` returns `sms` or `tfa`. Send the same credentials again, with the code in `code`. With\r\nSMS codes on, the call checks an SMS code. Otherwise it checks an authenticator app code or a backup code.\r\nAnyone can call it without signing in. The call changes data. An SMS code or a backup code works only once, so a\r\nrepeated call returns 401. An app code is accepted again for up to 5 minutes, and each call opens a new session.\r\nAn accepted SMS code cancels the other codes and activates the phone number. The first accepted app code\r\nconnects the app and creates backup codes. A new `culture` also becomes the user's language. The answer has\r\n`token`, and `sms` or `tfa` shows the checked factor. To get a new SMS code, use `POST\r\napi/2.0/authentication/sendsms`. The call returns 401 for a wrong, empty, or expired code. It also returns 401\r\nif the user has no second factor. After too many wrong SMS codes, even a right one returns 401, by default for\r\nup to 10 minutes. When the number of app code attempts exceeds the portal's login attempt limit, the call\r\nreturns 401 until one minute passes without attempts. A wrong password or an unknown user also returns 401.\r\nThe call returns 403 for a disabled user or too many failed password attempts. A rejected key in `confirmData`\r\nreturns 404. If `confirmData.email` is not an email address, the call returns 400.",
         "operationId": "authenticateMeFromBodyWithCode",
         "parameters": [
           {
@@ -1062,7 +1062,7 @@
           "Authentication"
         ],
         "summary": "Check a confirmation link",
-        "description": "Checks the key of a confirmation link and returns whether the link can still be used. Links include\r\ninvitations, phone activation, password changes, and portal deletion. Take `key`, `type`, and the other values\r\nfrom the query string of the link. If `key` is empty, the call uses the confirmation cookie of this `type`.\r\nAnyone can call it without signing in, even on an unpaid, suspended, or blocked portal. For a signed-out\r\ncaller, the call is read-only. It does not accept an invitation or sign anyone in. A signed-in caller with a\r\nroom's shared invitation link joins that room with the link's role. The call also counts one use of that link.\r\nA repeated call changes nothing. For a signed-in caller, a valid invitation link returns `UserExisted` instead\r\nof `Ok`. Follow only an `Ok` result with the action of the link. For an invitation, use `POST api/2.0/people`\r\nwith `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with `confirmData`. If the\r\nportal's IP restrictions block the caller, an invitation link returns 403. The call returns 400 if `email` is\r\nnot a valid email address.",
+        "description": "Checks the key of a confirmation link and returns whether the link can still be used. Links include\r\ninvitations, phone activation, password changes, and portal deletion. Take `key`, `type`, and the other values\r\nfrom the query string of the link. If `key` is empty, the call uses the confirmation cookie of this `type`.\r\nAnyone can call it without signing in, even on an unpaid, suspended, or blocked portal. For a signed-out\r\ncaller, the call is read-only. It does not accept an invitation or sign anyone in. A signed-in caller with a\r\nroom's shared invitation link joins that room with the link's role. The call also counts one use of that link.\r\nA repeated call changes nothing. For a signed-in caller, a valid invitation link returns `UserExisted` instead\r\nof `Ok`. Perform the action of the link only when the result is `Ok`. For an invitation, use\r\n`POST api/2.0/people` with `fromInviteLink`. For a sign-in link, use `POST api/2.0/authentication` with\r\n`confirmData`. If the portal's IP restrictions block the caller, an invitation link returns 403. The call\r\nreturns 400 if `email` is not a valid email address.",
         "operationId": "checkConfirm",
         "requestBody": {
           "content": {
@@ -1391,7 +1391,7 @@
           "Capabilities"
         ],
         "summary": "Get portal capabilities",
-        "description": "Returns the portal sign-in methods: LDAP, external identity providers, SAML single sign-on, and the built-in\r\nidentity server. A login app calls it before the user signs in. Anyone can call it without signing\r\nin. It also works while the portal is not paid. The call is read-only. Only the `providers` list depends on\r\nthe caller. Its order follows the country of the caller's IP address. On a server installation, mobile apps\r\ndo not get Facebook and Apple ID in it. If the portal cannot read the settings of a method, it reports the\r\nmethod as off. The call still succeeds. The answer holds no settings of these methods. To read them, use\r\n`GET api/2.0/settings/ssov2` and `GET api/2.0/settings/authservice`. Both need the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have.",
+        "description": "Returns the portal sign-in methods: LDAP, external identity providers, SAML single sign-on, and the built-in\r\nidentity server. A login app calls it before the user signs in. Anyone can call it without signing\r\nin. It also works while the portal isn't paid. The call is read-only. Only the `providers` list depends on\r\nthe caller. Its order follows the country of the caller's IP address. On a server installation, the\r\n`providers` list leaves out Facebook and Apple ID for mobile apps. If the portal can't read the settings of a\r\nmethod, it reports the method as off. The call still succeeds. The answer holds no settings of these methods.\r\nTo read them, use `GET api/2.0/settings/ssov2` and `GET api/2.0/settings/authservice`. Both need the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have.",
         "operationId": "getPortalCapabilities",
         "responses": {
           "200": {
@@ -1479,7 +1479,7 @@
           "Migration"
         ],
         "summary": "Get available migrators",
-        "description": "Returns the names of the source products this installation can import a portal from. Pass a name as\r\n`migratorName` to `POST api/2.0/migration/init/{migratorName}`, which ignores case. Requires a DocSpace admin.\r\nOther callers get 403. The call is read-only. The names are not localized, for example `GoogleWorkspace` or\r\n`Nextcloud`. The list keeps the order in which the installation registers its migrators. It depends on the\r\ninstallation, not on the portal. The parse call does not reject a name outside this list. Instead, its job\r\nends with an error in `GET api/2.0/migration/status`.",
+        "description": "Returns the names of the source products this installation can import a portal from. Pass a name as\r\n`migratorName` to `POST api/2.0/migration/init/{migratorName}`. That call ignores case. Requires a DocSpace admin.\r\nOther callers get 403. The call is read-only. The names are not localized, for example `GoogleWorkspace` or\r\n`Nextcloud`. The list keeps the order in which the installation registers its migrators. It depends on the\r\ninstallation, not on the portal. The parse call does not reject a name outside this list. Instead, its job\r\nends with an error in `GET api/2.0/migration/status`.",
         "operationId": "listMigrations",
         "responses": {
           "200": {
@@ -1893,7 +1893,7 @@
         "operationId": "clearMigration",
         "responses": {
           "200": {
-            "description": "The clean-up has been queued; the finished import is dropped and the uploaded data deleted. The response carries no content",
+            "description": "The clean-up has been queued; it deletes the finished import and the uploaded data. The response carries no content",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -1982,7 +1982,7 @@
           "Migration"
         ],
         "summary": "Start migration",
-        "description": "Starts the import of the users, groups, and files selected in the body from the parsed backup. First, call\r\n`POST api/2.0/migration/init/{migratorName}` and wait until `isCompleted` is true. Then send `parseResult`\r\nfrom `GET api/2.0/migration/status` back here. Mark the users and groups to import with `shouldImport`, and\r\nthe content with the `import` flags. Requires a DocSpace admin. Other callers get 403. Only the portal owner\r\ncan import a user as `DocSpaceAdmin` who is not a DocSpace admin of this portal yet. If another admin tries\r\nthis, the call returns 403 and imports nothing. The call only queues the job and returns an empty body\r\nimmediately. Repeat `GET api/2.0/migration/status` until `isCompleted` is true. There, `successedUsers`,\r\n`failedUsers`, and `error` show the result. The log in `GET api/2.0/migration/logs` has a line for each step.\r\nThe import changes the portal and cannot be undone. Do not repeat the call. While the job runs, a repeated\r\ncall does nothing. After the job ends, the portal deletes the backup. A repeated call then starts a job that\r\nfails and replaces the result and the log of the import. So read them first, and upload and parse the backup\r\nbefore a new import. The call returns 400 for a missing or unreadable body, an unknown `userType`, or an empty\r\nor invalid `email`. When the import ends, close it with `POST api/2.0/migration/finish`. That call can also\r\nemail the imported users their activation links.\n\nRaises the `room.created` webhook for every room the queued import creates, but no webhooks for imported users, groups, and files. Raises the `folder.created` webhook for every folder the queued import creates, including one per imported user for their files. Raises the `room.updated` webhook for every room the queued import moves to its owner, a room admin or DocSpace admin.",
+        "description": "Starts the import of the users, groups, and files selected in the body from the parsed backup. First, call\r\n`POST api/2.0/migration/init/{migratorName}` and wait until `isCompleted` is true. Then send `parseResult`\r\nfrom `GET api/2.0/migration/status` back here. Mark the users and groups to import with `shouldImport`, and\r\nthe content with the `import` flags. Requires a DocSpace admin. Other callers get 403. Only the portal owner\r\ncan import a user as `DocSpaceAdmin` who is not a DocSpace admin of this portal yet. If another\r\nadmin tries this, the call returns 403 and imports nothing. The call only queues the job and returns an empty body\r\nimmediately. Repeat `GET api/2.0/migration/status` until `isCompleted` is true. There, `successedUsers`,\r\n`failedUsers`, and `error` show the result. The log in `GET api/2.0/migration/logs` has a line for each step.\r\nThe import changes the portal and cannot be undone. Do not repeat the call. While the job runs, a repeated\r\ncall does nothing. After the job ends, the portal deletes the backup. A repeated call then starts a job that\r\nfails and replaces the result and the log of the import. So read them first, and upload and parse the backup\r\nbefore a new import. The call returns 400 for a missing or unreadable body, an unknown `userType`, or an empty\r\nor invalid `email`. When the import ends, close it with `POST api/2.0/migration/finish`. That call can also\r\nemail the imported users their activation links.\n\nRaises the `room.created` webhook for every room the queued import creates, but no webhooks for imported users, groups, and files. Raises the `folder.created` webhook for every folder the queued import creates, including one per imported user for their files. Raises the `room.updated` webhook for every room the queued import moves to its owner, a room admin or DocSpace admin.",
         "operationId": "startMigration",
         "requestBody": {
           "content": {
@@ -2352,7 +2352,7 @@
             }
           },
           "400": {
-            "description": "The body is missing, the event or room name is invalid, or there is not exactly one addressee"
+            "description": "The body is missing, the event or room name is invalid, or there isn't exactly one addressee"
           },
           "401": {
             "description": "The X-Module-Key header is missing or matches no configured module"
@@ -2361,7 +2361,7 @@
             "description": "The portal's payment has lapsed"
           },
           "403": {
-            "description": "The module key is not allowed for this portal"
+            "description": "The module key isn't allowed for this portal"
           },
           "404": {
             "description": "No active user of this portal has the given e-mail"
@@ -2433,7 +2433,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the payment page URL",
-        "description": "Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.\r\nNothing is bought until the buyer completes that page. The plan becomes active after the payment provider\r\nconfirms the payment. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the\r\ninstallation has no billing service. The call itself is read-only, so you can repeat it. If the portal already\r\nhas a paid plan, the call returns an empty result. If the billing service fails, the call also returns an empty\r\nresult. Repeated calls then return it for up to 10 minutes. To change a paid plan, use\r\n`PUT api/2.0/portal/payment/update`. The URL carries the email of the caller and the language of the request.\r\nIt also carries a currency that the call picks from the IP address of the caller. The page redirects to\r\n`successUrl` or `backUrl` when the buyer finishes or cancels. Take a monthly plan for `quantity` from\r\n`GET api/2.0/portal/payment/quotas`. The call returns 400 if `quantity` holds more than one product or a\r\nquantity of zero or less. It also returns 400 for a yearly plan or a wallet service. To buy wallet services,\r\nuse `PUT api/2.0/portal/payment/updatewallet`. The call returns 402 if the portal already exceeds a limit of\r\nthe requested plan. These limits cover admins, users, rooms, AI agents, and storage.",
+        "description": "Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.\r\nNothing is bought until the buyer completes that page. The plan becomes active after the payment provider\r\nconfirms the payment. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the\r\ninstallation has no billing service. The call itself is read-only, so a repeated call is safe. If the portal already\r\nhas a paid plan, the call returns an empty result. If the billing service fails, the call also returns an empty\r\nresult. Repeated calls then return the empty result for up to 10 minutes. To change a paid plan, use\r\n`PUT api/2.0/portal/payment/update`. The URL carries the email of the caller and the language of the request.\r\nIt also carries a currency that the call picks from the IP address of the caller. The page redirects to\r\n`successUrl` or `backUrl` when the buyer finishes or cancels. Take a monthly plan for `quantity` from\r\n`GET api/2.0/portal/payment/quotas`. The call returns 400 if `quantity` holds more than one product or a\r\nquantity of zero or less. It also returns 400 for a yearly plan or a wallet service. To buy wallet services,\r\nuse `PUT api/2.0/portal/payment/updatewallet`. The call returns 402 if the portal already exceeds a limit of\r\nthe requested plan. These limits cover admins, users, rooms, AI agents, and storage.",
         "operationId": "getPaymentUrl",
         "requestBody": {
           "content": {
@@ -2764,10 +2764,10 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product, the quantity type is not `Set` or `Add`, the product is not a wallet service, the quantity is below the minimum for it or is empty or zero where a purchase needs one, that service is already set, or in the `Add` form the portal has the other administrators plan and its period has not ended"
+            "description": "The request body cannot be read or has no `quantity`; `quantity` does not hold exactly one product; the quantity type is not `Set` or `Add`; the product is not a wallet service; the quantity is below the minimum for it, or is empty or zero where a purchase needs one; that service is already set; or, in the `Add` form, the portal has the other administrators plan and its period has not ended"
           },
           "402": {
-            "description": "The tariff of the portal is restricted and the requested service is an add-on to it, or in the `Add` form the billing service declines the purchase, answers with an error or cannot be reached, also when it is asked for the current plans before an administrators plan is bought"
+            "description": "The tariff of the portal is restricted and the requested service is an add-on to it; or, in the `Add` form, the billing service declines the purchase, answers with an error or cannot be reached, including when it is asked for the current plans before an administrators plan is bought"
           },
           "403": {
             "description": "The caller is not a DocSpace administrator, or the portal has no billing service configured"
@@ -3085,7 +3085,7 @@
           "Portal / Payment"
         ],
         "summary": "Move the subscription to the wallet",
-        "description": "Ends the paid subscription of the portal and moves the portal to the wallet. First, the call adds the unused\r\nbalance of the period to the wallet. If the wallet and the bonus balance fall short, it tops up the wallet from\r\nthe payment method. Then it buys the requested admins as a wallet service and spends the bonus first. To read\r\nthe credit beforehand, use `GET api/2.0/portal/payment/subscription/balance`. The payer is the user with the\r\nemail of the billing customer. Only the payer can call it. Other callers get 403. The call spends money and\r\ncannot be undone. Do not repeat it. It returns `true` if it bought the admins. If the purchase fails, it returns\r\n`false` with 200. The portal then stays on the wallet with the moved money. To buy the admins after that, use\r\n`Add` in `PUT api/2.0/portal/payment/updatewallet`. With a delayed payment method, the wallet and the bonus must\r\nalready cover the price. By default, the limit is 10 calls a minute per user. More calls return 429. The call\r\nreturns 403 if the installation has no billing service or the customer has no payment method. It returns 404 if\r\nthe portal has no billing customer or its paid plan has no subscription. The call returns 400 if `quantity`\r\nnames a product other than `adminwallet` or `adminwalletyear`. These are the monthly and the yearly admins\r\nplans. A monthly subscription moves to `adminwallet` only, and a yearly one to `adminwalletyear` only. If\r\nthe plan does not have the period of the subscription, the call returns 400. The call also returns 400 for\r\nzero admins or fewer than the portal already has. It also returns 400 if the paid plan is a wallet product.\r\nThe call returns 402 if the plan\r\nis a trial or the balance cannot be moved. It also returns 402 if the tariff is restricted, as `restricted` of\r\n`GET api/2.0/portal/tariff` shows. Two errors come after the subscription has ended. If the wallet and\r\nthe bonus still fall short after the top-up, the call returns 402. If the wallet balance cannot be read, the\r\ncall returns 404.",
+        "description": "Ends the paid subscription of the portal and moves the portal to the wallet. First, the call adds the unused\r\nbalance of the period to the wallet. If the wallet and the bonus balance fall short, it tops up the wallet from\r\nthe payment method. Then it buys the requested admins as a wallet service and spends the bonus first. To read\r\nthe unused balance beforehand, use `GET api/2.0/portal/payment/subscription/balance`. The payer is the user with the\r\nemail of the billing customer. Only the payer can call it. Other callers get 403. The call spends money and\r\ncannot be undone. Do not repeat it. It returns `true` if it bought the admins. If the purchase fails, it returns\r\n`false` with 200. The portal then stays on the wallet with the moved money. To buy the admins after that, use\r\n`Add` in `PUT api/2.0/portal/payment/updatewallet`. With a delayed payment method, the wallet and the bonus must\r\nalready cover the price. By default, the limit is 10 calls a minute per user. More calls return 429. The call\r\nreturns 403 if the installation has no billing service or the customer has no payment method. It returns 404 if\r\nthe portal has no billing customer or its paid plan has no subscription. The call returns 400 if `quantity`\r\nnames a product other than `adminwallet` or `adminwalletyear`. These are the monthly and the yearly admins\r\nplans. A monthly subscription moves to `adminwallet` only, and a yearly one to `adminwalletyear` only. If\r\nthe plan does not have the period of the subscription, the call returns 400. The call also returns 400 for\r\nzero admins or fewer than the portal already has. It also returns 400 if the paid plan is a wallet product.\r\nThe call returns 402 if the plan\r\nis a trial or the balance cannot be moved. It also returns 402 if the tariff is restricted, as `restricted` of\r\n`GET api/2.0/portal/tariff` shows. Two errors come after the subscription has ended. If the wallet and\r\nthe bonus still fall short after the top-up, the call returns 402. If the wallet balance cannot be read, the\r\ncall returns 404.",
         "operationId": "moveSubscriptionToWallet",
         "requestBody": {
           "content": {
@@ -3146,7 +3146,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product or names neither administrators wallet plan (`adminwallet`, `adminwalletyear`) or names the plan of the other period than the subscription has, the number asked for is not greater than zero or is below the administrators the portal already has, or the plan currently paid is a wallet product or has no product identifier"
+            "description": "The request body cannot be read or has no `quantity`; `quantity` does not hold exactly one product, names neither of the administrators wallet plans (`adminwallet`, `adminwalletyear`), or names the plan of a different period than the subscription has; the number asked for is not greater than zero or is below the administrators the portal already has; or the plan currently paid is a wallet product or has no product identifier"
           },
           "402": {
             "description": "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, or the wallet and the bonus are still short of the price after the top-up"
@@ -4357,7 +4357,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the customer information",
-        "description": "Returns the billing customer of the portal. It has the billing email, whether a payment method is stored, and\r\nthe payer. The payer is the portal user whose email is the billing email. Requires a DocSpace admin. Other\r\ncallers get 403. The call is read-only. The call returns an empty result if the installation has no billing\r\nservice. It also returns an empty result if the portal has no billing customer. If no portal user has the\r\nbilling email, `payer` is empty. Then nobody can call the operations that only the payer can call. By default,\r\nthe call reads the customer from the cache. With `refresh=true`, it reads the customer from the billing\r\nprovider. Use it right after a payment method is attached.",
+        "description": "Returns the billing customer of the portal. It has the billing email, whether a payment method is stored, and\r\nthe payer. The payer is the portal user whose email is the billing email. Requires a DocSpace admin. Other\r\ncallers get 403. The call is read-only. The call returns an empty result if the installation has no billing\r\nservice. It also returns an empty result if the portal has no billing customer. If no portal user has the\r\nbilling email, `payer` is empty. Then nobody can call the operations that only the payer can call. By default,\r\nthe call reads the customer from the cache. With `refresh=true`, it reads the customer from the billing\r\nprovider. Use `refresh=true` right after a payment method is attached.",
         "operationId": "getCustomerInfo",
         "parameters": [
           {
@@ -4908,7 +4908,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the bonus balance",
-        "description": "Returns the bonus balance of the portal, which the accounting service keeps apart from the wallet. Requires a\r\nDocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The\r\ncall is read-only. Each call reads the balance from the accounting service, so a new bonus shows up immediately.\r\nThe account part has a sub-account with its amount for each currency. That amount may still include a credit\r\nthat has ended, until the accounting service writes it off. A purchase counts only the rest of the credits in\r\n`lots` that have not ended, up to that amount. If the portal has no billing customer, the\r\ncall returns an empty result. It also returns an empty result if the accounting service cannot be read. So treat\r\nan empty result as nothing to show, not as zero. To read the money paid into the wallet, use `GET api/2.0/portal/payment/customer/balance`.",
+        "description": "Returns the bonus balance of the portal, which the accounting service keeps apart from the wallet. Requires a\r\nDocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The\r\ncall is read-only. Each call reads the balance from the accounting service, so a new bonus shows up immediately.\r\nThe account part has a sub-account with its amount for each currency. That amount may still include a credit\r\nthat has ended, until the accounting service writes it off. A purchase can spend only the remaining credits in\r\n`lots` that have not ended, up to that amount. If the portal has no billing customer, the\r\ncall returns an empty result. It also returns an empty result if the accounting service cannot be read. So treat\r\nan empty result as nothing to show, not as zero. To read the money paid into the wallet, use `GET api/2.0/portal/payment/customer/balance`.",
         "operationId": "getCustomerGoodwill",
         "responses": {
           "200": {
@@ -5087,7 +5087,7 @@
           {
             "name": "credit",
             "in": "query",
-            "description": "Whether movements that add money to the wallet - top-ups, refunds and corrections in the portal's favour -\r\nare kept. Both directions are reported when neither this nor `debit` is given.",
+            "description": "Whether movements that add money to the wallet - top-ups, bonus credits and corrections in the portal's\r\nfavour - are kept. Both directions are reported when neither this nor `debit` is given.",
             "schema": {
               "examples": [
                 true
@@ -5098,7 +5098,7 @@
           {
             "name": "debit",
             "in": "query",
-            "description": "Whether movements that take money out of the wallet - the charges of the wallet services - are kept. Both\r\ndirections are reported when neither this nor `credit` is given.",
+            "description": "Whether movements that take money out of the wallet - the charges of the wallet services, expired bonuses and\r\nrefunds of wallet money to the customer - are kept. Both directions are reported when neither this nor\r\n`credit` is given.",
             "schema": {
               "examples": [
                 false
@@ -5256,7 +5256,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the wallet top-ups",
-        "description": "Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call\r\nalso returns 403 if the installation has no billing service. The caller does not have to be the payer. The\r\ncall is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. It\r\nalso returns an empty result if the accounting service cannot be read. The filters `status`, `initiator`, and\r\n`metadata` are optional. A top-up must match all of them and the period. The call skips a `metadata` pair\r\nwhose value is empty or blank. If nothing matches, `collection` is empty. By default, `offset` is 0 and\r\n`limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and `currentPage`. The call\r\nreturns 400 if `offset` or `limit` is out of range. A top-up with `hasInvoice` true has an invoice. To open\r\nit, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the full history with charges and refunds,\r\nuse `GET api/2.0/portal/payment/customer/operations`.",
+        "description": "Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call\r\nalso returns 403 if the installation has no billing service. The caller does not have to be the payer. The\r\ncall is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. It\r\nalso returns an empty result if the accounting service cannot be read. The filters `status`, `initiator`, and\r\n`metadata` are optional. A top-up must match all of them and fall within the period. The call skips a `metadata` pair\r\nwhose value is empty or blank. If nothing matches, `collection` is empty. By default, `offset` is 0 and\r\n`limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and `currentPage`. The call\r\nreturns 400 if `offset` or `limit` is out of range. A top-up with `hasInvoice` true has an invoice. To open\r\nit, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the full history with charges and refunds,\r\nuse `GET api/2.0/portal/payment/customer/operations`.",
         "operationId": "getCustomerDeposits",
         "parameters": [
           {
@@ -5582,7 +5582,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the customer monthly usage",
-        "description": "Returns the spending of the portal wallet, added up per calendar month. Use it to draw a spending chart.\r\nRequires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing\r\nservice. If the portal has no billing customer, the call returns an empty result. The call is read-only. The\r\ncall cuts the months in the portal time zone. Months without spending are not listed. To list the movements of\r\na month, use `GET api/2.0/portal/payment/customer/operations`. To get the same figures as a file, use\r\n`POST api/2.0/portal/payment/customer/usage/monthly/report`.",
+        "description": "Returns the spending of the portal wallet, added up per calendar month.\r\nRequires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing\r\nservice. If the portal has no billing customer, the call returns an empty result. The call is read-only. The\r\ncall draws the month boundaries in the portal time zone. Months without spending are not listed. To list the movements of\r\na month, use `GET api/2.0/portal/payment/customer/operations`. To get the same figures as a file, use\r\n`POST api/2.0/portal/payment/customer/usage/monthly/report`.",
         "operationId": "getCustomerMonthlyUsage",
         "parameters": [
           {
@@ -6706,7 +6706,7 @@
           "Portal / Payment"
         ],
         "summary": "Start the monthly usage report",
-        "description": "Starts a job that builds the wallet spending per calendar month as an `xlsx` file. If the portal has no\r\nbilling customer, the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also\r\nreturns 403 if the installation has no billing service. The call queues the job and returns it. The file is\r\nnot ready when the response arrives. The body takes only the period, `startDate` and `endDate`. An empty body\r\ncovers the time from the creation of the portal until now. The call cuts the months in the portal time zone,\r\nas `GET api/2.0/portal/payment/customer/usage/monthly` does. Repeat\r\n`GET api/2.0/portal/payment/customer/usage/monthly/report` until `isCompleted` is true. Then take the file\r\nfrom `resultFileUrl` or `resultFileId`. The portal saves the file in the My documents section of the caller.\r\nThe file counts against the portal storage. Each user has one report of this kind at a time. While it runs, a\r\nrepeated call returns the running job. After `isCompleted` becomes true, a repeated call starts a new job that\r\nbuilds a new file. To stop a running job, use `DELETE api/2.0/portal/payment/customer/usage/monthly/report`.\r\nIf the build fails, the job ends with `error` filled in. The body has no service filter. For a report per\r\nservice, use `POST api/2.0/portal/payment/customer/usage/report`.",
+        "description": "Starts a job that builds the wallet spending per calendar month as an `xlsx` file. If the portal has no\r\nbilling customer, the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also\r\nreturns 403 if the installation has no billing service. The call queues the job and returns it. The file is\r\nnot ready when the response arrives. The body takes only the period, `startDate` and `endDate`. An empty body\r\ncovers the time from the creation of the portal until now. The call draws the month boundaries in the portal time zone,\r\nas `GET api/2.0/portal/payment/customer/usage/monthly` does. Repeat\r\n`GET api/2.0/portal/payment/customer/usage/monthly/report` until `isCompleted` is true. Then take the file\r\nfrom `resultFileUrl` or `resultFileId`. The portal saves the file in the My documents section of the caller.\r\nThe file counts against the portal storage. Each user has one report of this kind at a time. While it runs, a\r\nrepeated call returns the running job. After `isCompleted` becomes true, a repeated call starts a new job that\r\nbuilds a new file. To stop a running job, use `DELETE api/2.0/portal/payment/customer/usage/monthly/report`.\r\nIf the build fails, the job ends with `error` filled in. The body has no service filter. For a report per\r\nservice, use `POST api/2.0/portal/payment/customer/usage/report`.",
         "operationId": "createCustomerMonthlyUsageReport",
         "requestBody": {
           "content": {
@@ -7157,7 +7157,7 @@
           "Portal / Payment"
         ],
         "summary": "Get a service limit",
-        "description": "Returns one spending limit on the AI services of the portal by its ID. A limit applies to the portal as a\r\nwhole, to every user, or to one user. Requires a DocSpace admin. Other callers get 403. The call also returns\r\n403 if the installation has no billing service. The call is read-only. The answer has the scope, thresholds,\r\nperiod, and state of the limit, but no spending. To read the spending of the portal, use\r\n`GET api/2.0/portal/payment/servicelimit/total`. To read the spending of each user, use\r\n`GET api/2.0/portal/payment/servicelimit/participants`. The call returns 404 if the portal has no billing\r\ncustomer or no AI service limit with this ID. If `id` is zero or negative, the call returns 400.",
+        "description": "Returns one spending limit on the AI services of the portal by its ID. A limit applies to the portal as a\r\nwhole, to every user, or to one user. Requires a DocSpace admin. Other callers get 403. The call also returns\r\n403 if the installation has no billing service. The call is read-only. The response has the scope, thresholds,\r\nperiod, and state of the limit, but no spending. To read the spending of the portal, use\r\n`GET api/2.0/portal/payment/servicelimit/total`. To read the spending of each user, use\r\n`GET api/2.0/portal/payment/servicelimit/participants`. The call returns 404 if the portal has no billing\r\ncustomer or no AI service limit with this ID. If `id` is zero or negative, the call returns 400.",
         "operationId": "getServiceLimit",
         "parameters": [
           {
@@ -7673,7 +7673,7 @@
             }
           },
           "400": {
-            "description": "`offset` is negative, `limit` is outside the allowed page size, or `orderBy` or `orderType` is not one of its values"
+            "description": "`offset` is negative, `limit` is outside the allowed page size, or `orderBy` or `orderType` is not an allowed value"
           },
           "403": {
             "description": "The caller is not a DocSpace administrator, or the portal has no billing service configured"
@@ -7868,7 +7868,7 @@
           "Portal / Payment"
         ],
         "summary": "Create a service limit",
-        "description": "Creates a spending limit on the AI services, which are AI tools and AI search together. The `scope` field sets\r\nwhom the limit applies to. The scope `Total` is for the portal as a whole, and `Global` is for every user\r\nseparately. The scope `Custom` is for the user in `userId`. Only `Custom` takes `userId`, and other cases return\r\n400. A personal limit applies to its user instead of the limit for every user. The AI services also check the\r\nlimit of the portal. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin.\r\nOther callers get 403. The call also returns 403 if the installation has no billing service. The call changes\r\ndata. The call returns 400 if neither `amountValue` nor `quantityValue` is set. With both, the AI services stop\r\nwhen either is reached. The accounting service can also reject a threshold with 400. An example is a quantity\r\nfor services with different units. If the user does not exist, the call returns 404. A second limit of the same\r\nscope or for the same user returns 409. So a repeated call returns 409. To change a limit, use `PUT\r\napi/2.0/portal/payment/servicelimit`. The update call cannot change the scope, the user, or the period later.",
+        "description": "Creates a spending limit on the AI services (AI tools and AI search together). The `scope` field sets\r\nwhom the limit applies to. The scope `Total` is for the portal as a whole, and `Global` is for every user\r\nseparately. The scope `Custom` is for the user in `userId`. The `userId` field is required for `Custom`\r\nand not allowed for the other scopes; otherwise the call returns 400. A personal limit applies to its user instead of the limit for every user. The AI services also check the\r\nlimit of the portal. If the portal has no billing customer, the call returns 404. Requires a DocSpace admin.\r\nOther callers get 403. The call also returns 403 if the installation has no billing service. The call changes\r\ndata. The call returns 400 if neither `amountValue` nor `quantityValue` is set. With both, the AI services stop\r\nwhen either is reached. The accounting service can also reject a threshold with 400. An example is a quantity\r\nfor services with different units. If the user does not exist, the call returns 404. A second limit of the same\r\nscope or for the same user returns 409. So a repeated call returns 409. To change a limit, use `PUT\r\napi/2.0/portal/payment/servicelimit`. The update call cannot change the scope, the user, or the period later.",
         "operationId": "createServiceLimit",
         "requestBody": {
           "content": {
@@ -8418,7 +8418,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the wallet service settings",
-        "description": "Returns the wallet services that an admin turned on for the portal by hand. The services that the plan pays\r\nfor are not listed. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the\r\ninstallation has no billing service. The portal does not need a billing customer. The call is read-only. If no\r\nservice was turned on, `enabledServices` is empty. To read the services that run on the portal, use\r\n`GET api/2.0/portal/payment/activeservices`. To change one entry, use\r\n`POST api/2.0/portal/payment/servicestate`.",
+        "description": "Returns the wallet services that an admin turned on for the portal by hand. The services that the plan pays\r\nfor are not listed. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the\r\ninstallation has no billing service. The portal does not need a billing customer. The call is read-only. If no\r\nservice was turned on, `enabledServices` is empty. To read the services that run on the portal, use\r\n`GET api/2.0/portal/payment/activeservices`. To change the state of one service, use\r\n`POST api/2.0/portal/payment/servicestate`.",
         "operationId": "getTenantWalletServiceSettings",
         "responses": {
           "200": {
@@ -8634,7 +8634,7 @@
           "Portal / Payment"
         ],
         "summary": "Get AI model prices",
-        "description": "Returns the prices of the AI features that the portal pays for from its wallet. The list covers chat models,\r\nembedding models, image models, and web search providers. Requires a DocSpace admin. Other callers get 403. It\r\nalso returns 403 if the installation has no billing service or no AI gateway. The call is read-only. Token\r\nprices are per million tokens, and all prices are in the `currency` of the answer. Each entry has the model ID\r\nthat the AI operations take. The list does not show what the portal spent. To read the spending, use\r\n`GET api/2.0/portal/payment/customer/usage`. To read the models that the portal bars, use\r\n`GET api/2.0/portal/payment/ai-model/restrictions`. If the billing service has no customer for the portal or\r\ndoes not answer, the call returns 402. If the AI gateway does not answer or fails, the call returns 502.",
+        "description": "Returns the prices of the AI features that the portal pays for from its wallet. The list covers chat models,\r\nembedding models, image models, and web search providers. Requires a DocSpace admin. Other callers get 403. It\r\nalso returns 403 if the installation has no billing service or no AI gateway. The call is read-only. Token\r\nprices are per million tokens, and all prices are in the `currency` of the answer. Each entry has the model ID\r\nthat the AI operations take. The list does not show what the portal spent. To read the spending, use\r\n`GET api/2.0/portal/payment/customer/usage`. To read the models that the portal restricts, use\r\n`GET api/2.0/portal/payment/ai-model/restrictions`. If the billing service has no customer for the portal or\r\ndoes not answer, the call returns 402. If the AI gateway does not answer or fails, the call returns 502.",
         "operationId": "getAiPrices",
         "responses": {
           "200": {
@@ -8838,7 +8838,7 @@
           "Portal / Payment"
         ],
         "summary": "Set restricted AI models",
-        "description": "Replaces the whole set of AI chat models that are barred on the portal. To bar one more model, send it together\r\nwith the models already barred. To lift a restriction, leave the model out. An empty set lifts all restrictions.\r\nFirst, read the current set from `GET api/2.0/portal/payment/ai-model/restrictions`. Take the model IDs from\r\n`GET api/2.0/portal/payment/ai-prices`. If the portal has no billing customer, the call returns 404. AI tools\r\nmust be on, and you turn it on with `POST api/2.0/portal/payment/servicestate`. While AI tools is off, the call\r\nreturns 403. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the installation has no\r\nbilling service or no AI gateway. The call changes data, and you can repeat it with the same body. The set\r\napplies from the next AI request. The AI gateway applies the new set from the next AI request, also in open\r\nconversations. The call returns the stored set. If `models` is missing or has a null entry, the call returns\r\n400. If the billing service does not answer, the call returns 402. If the AI gateway does not answer or fails,\r\nthe call returns 502.",
+        "description": "Replaces the whole set of AI chat models that are barred on the portal. To bar one more model, send it together\r\nwith the models already barred. To lift a restriction, leave the model out. An empty set lifts all restrictions.\r\nFirst, read the current set from `GET api/2.0/portal/payment/ai-model/restrictions`. Take the model IDs from\r\n`GET api/2.0/portal/payment/ai-prices`. If the portal has no billing customer, the call returns 404. AI tools\r\nmust be on, and you turn it on with `POST api/2.0/portal/payment/servicestate`. While AI tools is off, the call\r\nreturns 403. Requires a DocSpace admin. Other callers get 403. It also returns 403 if the installation has no\r\nbilling service or no AI gateway. The call changes data, and you can repeat it with the same body. The AI\r\ngateway applies the new set from the next AI request, also in open\r\nconversations. The call returns the stored set. If `models` is missing or has a null entry, the call returns\r\n400. If the billing service does not answer, the call returns 402. If the AI gateway does not answer or fails,\r\nthe call returns 502.",
         "operationId": "setRestrictedAiModels",
         "requestBody": {
           "content": {
@@ -9057,7 +9057,7 @@
           "Portal / Quota"
         ],
         "summary": "Get the portal tariff",
-        "description": "Returns the tariff of the portal, with its state, the end of the current period, and its quotas. Any signed-in\r\nuser can call it, including a guest. Every caller gets `state` and `restricted`. A room admin or a DocSpace\r\nadmin also gets `dueDate` and `delayDueDate`. Only a caller with the EditPortalSettings permission gets the\r\nother fields. The portal owner and DocSpace admins have this permission. The call is read-only and also works\r\nwhile the portal is unpaid. With `refresh` set to `true`, the call reads the tariff from billing, not from the\r\ncache. If the tariff is in the grace period, the call also reads the billing customer again. Without\r\n`refresh`, `restricted` follows the billing customer as the portal last read it. The portal reads the customer\r\nagain after its 10-minute cache, when a call needs it. Until then, a change of the payment method does not\r\nshow. To see what the next period costs, use `GET api/2.0/portal/tariff/upcoming`.",
+        "description": "Returns the tariff of the portal, with its state, the end of the current period, and its quotas. Any signed-in\r\nuser can call it, including a guest. Every caller gets `state` and `restricted`. A room admin or a DocSpace\r\nadmin also gets `dueDate` and `delayDueDate`. Only a caller with the EditPortalSettings permission gets the\r\nother fields. The portal owner and DocSpace admins have this permission. The call is read-only. It also works\r\nwhile the portal is unpaid. With `refresh` set to `true`, the call reads the tariff from billing, not from the\r\ncache. If the tariff is in the grace period, the call also reads the billing customer again. Without\r\n`refresh`, `restricted` follows the customer record that the portal last read from billing. When a call\r\nneeds that record after its 10-minute cache, the portal reads it again.\r\nUntil then, a change of the payment method does not\r\nshow. To see what the next period costs, use `GET api/2.0/portal/tariff/upcoming`.",
         "operationId": "getPortalTariff",
         "parameters": [
           {
@@ -9597,7 +9597,7 @@
           "Portal / Settings"
         ],
         "summary": "Get a path to the portal",
-        "description": "Returns the absolute URL of a path on the portal, with the scheme, the current domain, and the virtual root.\r\nAny signed-in user can call it, including a guest. The call is read-only. It does not check the path or the\r\naccess of the caller to it. An empty `virtualPath` returns the portal root. The call adds a path that starts\r\nwith `/` to the root and resolves `~/` against the virtual root. It returns a value that starts with\r\n`http://`, `https://`, or `mailto:` unchanged. The answer is a JSON string. It has the current domain, so\r\nafter a rename the call returns the new domain.",
+        "description": "Returns the absolute URL of a path on the portal, with the scheme, the current domain, and the virtual root.\r\nAny signed-in user can call it, including a guest. The call is read-only. It does not check the path or the\r\naccess of the caller to it. An empty `virtualPath` returns the portal root. The call adds a path that starts\r\nwith `/` to the root and resolves `~/` against the virtual root. It returns a value that starts with\r\n`http://`, `https://`, or `mailto:` unchanged. The answer is a JSON string. The URL uses the\r\ncurrent domain. So after a rename, the call returns the new domain.",
         "operationId": "getPortalPath",
         "parameters": [
           {
@@ -9721,7 +9721,7 @@
         "operationId": "sendSuspendInstructions",
         "responses": {
           "200": {
-            "description": "The request is accepted: the deactivation letter is queued and the request recorded in the audit trail, unless the same letter already went out within the repeat period; the portal itself is still active and the response carries no content",
+            "description": "The deactivation letter is queued and the request is recorded in the audit trail. If the same letter already went out within the repeat period, neither happens. The portal stays active, and the response carries no content.",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -10194,7 +10194,7 @@
           "Portal / Settings"
         ],
         "summary": "Unblock a portal",
-        "description": "Unblocks the portal after the retention policy blocked it for a long time without use. Its users can then sign\r\nin again. Sign the request with the confirmation token from the unblocking link in the retention email to the\r\nowner. An ordinary sign-in token gets 403. The call changes data and makes the portal active. It also restarts\r\nthe retention count. A repeated call returns 401. It also returns 401 for an invalid link, an earlier block's\r\nlink, or a portal that is not blocked. The call returns no data. To check the status, read `tenantStatus` from\r\n`GET api/2.0/settings`, which a blocked portal still answers. A lapsed paid tariff stays unpaid, so renew it\r\nnext. The emails of a free portal have no such link, and support unblocks it. The call does not bring back a\r\ndeleted portal or one that its owner deactivated. To make a deactivated portal active, use\r\n`PUT api/2.0/portal/continue`.",
+        "description": "Unblocks the portal after the retention policy blocked it because it had gone unused for a long time. Its\r\nusers can then sign in again.\r\nSign the request with the confirmation token from the unblocking link in the retention email to the\r\nowner. An ordinary sign-in token gets 403. The call changes data and makes the portal active. The retention\r\npolicy then counts the time without use from this call.\r\nA repeated call returns 401. It also returns 401 for an invalid link, an earlier block's\r\nlink, or a portal that is not blocked. The call returns no data. To check the status, read `tenantStatus` from\r\n`GET api/2.0/settings`, which a blocked portal still answers. A lapsed paid tariff stays unpaid, so renew it\r\nnext. The emails of a free portal have no such link, and support unblocks it. The call does not bring back a\r\ndeleted portal or one that its owner deactivated. To make a deactivated portal active, use\r\n`PUT api/2.0/portal/continue`.",
         "operationId": "unblockPortal",
         "responses": {
           "200": {
@@ -11519,7 +11519,7 @@
           "Security / Active connections"
         ],
         "summary": "Get active connections",
-        "description": "Returns the active connections of the calling user on this portal. Each item is an active sign-in from the last\r\nyear, except one case without a cookie. Any signed-in user can call it, including a guest. The list never shows\r\nother users' connections, even to a DocSpace admin. The call is read-only. Items come newest first. If the\r\nrequest has a portal cookie, its connection comes first. That item shows the browser, platform, IP address, and\r\nlocation of this request. The `loginEvent` field holds the ID of that connection. Without the cookie, for\r\nexample with a token in the `Authorization` header, `loginEvent` is 0. Then, if the user has no active\r\nconnections, the list has one item for this request. To end one connection, pass its `id` to `PUT\r\napi/2.0/security/activeconnections/logout/{loginEventId}`.",
+        "description": "Returns the active connections of the calling user on this portal. Each item is an active sign-in from the last\r\nyear. The one exception, for a request without a cookie, is described below.\r\nAny signed-in user can call it, including a guest. The list never shows\r\nother users' connections, even to a DocSpace admin. The call is read-only. Items come newest first. If the\r\nrequest has a portal cookie, its connection comes first. That item shows the browser, platform, IP address, and\r\nlocation of this request. The `loginEvent` field holds the ID of that connection. Without the cookie, for\r\nexample with a token in the `Authorization` header, `loginEvent` is 0. Without the cookie and with no active\r\nconnections, the list has one item for this request. To end one connection, pass its `id` to `PUT\r\napi/2.0/security/activeconnections/logout/{loginEventId}`.",
         "operationId": "getAllActiveConnections",
         "responses": {
           "200": {
@@ -11616,7 +11616,7 @@
           "Security / Active connections"
         ],
         "summary": "Log out and reset password",
-        "description": "Ends all active connections of the calling user and returns a link to set a new password.\r\nUse it after a suspicious sign-in.\r\nAny signed-in user can call it for their own account, including a guest.\r\nTo end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.\r\nEvery token and cookie issued to the user before the call stops working.\r\nThis cannot be undone.\r\nThe response sets a new auth cookie, so a cookie-based caller stays signed in.\r\nThe call does not change the password or email the link.\r\nThe link opens the page that sets the new password through `PUT api/2.0/people/{userId}/password`.\r\nYou can repeat the call, but each call makes the earlier link invalid.\r\nRepeat it with the new cookie, not with the first token.\r\nIf the call fails, it still returns 200 with an empty result, so call it again.",
+        "description": "Ends all active connections of the calling user and returns a link to set a new password.\r\nAny signed-in user can call it for their own account, including a guest.\r\nTo end the connections of another user, use `PUT api/2.0/security/activeconnections/logoutall/{userId}`.\r\nEvery token and cookie issued to the user before the call stops working.\r\nThis cannot be undone.\r\nThe response sets a new auth cookie. So a cookie-based caller stays signed in.\r\nThe call does not change the password or email the link.\r\nThe link opens the page that sets the new password through `PUT api/2.0/people/{userId}/password`.\r\nYou can repeat the call, but each call makes the earlier link invalid.\r\nThe first token stops working after the call, so repeat it with the new cookie.\r\nIf the call fails, it still returns 200 with an empty result. Then call it again.",
         "operationId": "logOutAllActiveConnectionsChangePassword",
         "responses": {
           "200": {
@@ -11831,7 +11831,7 @@
           "Security / Active connections"
         ],
         "summary": "Log out other connections",
-        "description": "Ends all active connections of the calling user except the connection of this request.\r\nAny signed-in user can call it, including a guest.\r\nThe call keeps the connection in the portal cookie of the request.\r\nWithout the cookie, for example with a token in the `Authorization` header, it ends every connection.\r\nTo see which connection stays, first read `loginEvent` of `GET api/2.0/security/activeconnections`.\r\nThe tokens and cookies of the ended connections stop working.\r\nThis cannot be undone, but you can repeat the call.\r\nIt returns the display name of the calling user.\r\nIf the call fails, it still returns 200 with an empty result.\r\nThen you cannot tell which connections it ended.",
+        "description": "Ends all active connections of the calling user except the connection of this request.\r\nAny signed-in user can call it, including a guest.\r\nThe call keeps the connection in the portal cookie of the request.\r\nWithout the cookie, for example with a token in the `Authorization` header, it ends every connection.\r\nTo see which connection stays, first read `loginEvent` of `GET api/2.0/security/activeconnections`.\r\nThe tokens and cookies of the ended connections stop working.\r\nThis cannot be undone, but you can repeat the call.\r\nIt returns the display name of the calling user.\r\nIf the call fails, it still returns 200 with an empty result.\r\nThen the response does not show which connections it ended.",
         "operationId": "logOutAllExceptThisConnection",
         "responses": {
           "200": {
@@ -12156,7 +12156,7 @@
           "Security / Audit trail data"
         ],
         "summary": "Get filtered audit events",
-        "description": "Returns the audit events of the portal that match the query filters, newest first. You can filter by user,\r\nmodule, action, action type, entry type, target, and period. An omitted filter matches everything. Requires\r\nthe EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403.\r\nWithout the audit option of the pricing plan, the call ignores the filters. It then returns the 20 most\r\nrecent events. In a cloud installation, the call returns 402 if the login history and audit trail section is turned\r\noff. The call is read-only. To get the filter values, use `GET api/2.0/security/audit/types` and\r\n`GET api/2.0/security/audit/mappers`. If `action` is set, the call matches only that action and ignores\r\n`moduleType` and `actionType`. With `action`, the call matches `target` exactly. With `entryType`, it keeps\r\nthe events whose `target` contains the value. It ignores `entryType` without `target`, and `target` without\r\n`action` or `entryType`. The call applies the filters first and the page\r\nwindow after them. So a full page means more matching events may exist, and there is no total count. The audit\r\ntrail lifetime does not limit this call. Without `from`, it returns events back to the oldest one the portal\r\nstores. The call returns 400 for a parameter of the wrong type, a `count` out of range, or an invalid date.",
+        "description": "Returns the audit events of the portal that match the query filters, newest first. You can filter by user,\r\nmodule, action, action type, entry type, target, and period. An omitted filter matches everything. Requires\r\nthe EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403.\r\nWithout the audit option of the pricing plan, the call ignores the filters. It then returns the 20 most\r\nrecent events. In a cloud installation, the call returns 402 if the login history and audit trail section is turned\r\noff. The call is read-only. To get the filter values, use `GET api/2.0/security/audit/types` and\r\n`GET api/2.0/security/audit/mappers`. If `action` is set, the call matches only that action and ignores\r\n`moduleType` and `actionType`. With `action`, the call matches `target` exactly. With `entryType`, it keeps\r\nthe events whose `target` contains the value. It ignores `entryType` when `target` is missing, and ignores\r\n`target` when neither `action` nor `entryType` is set. The call applies the filters first and the page\r\nwindow after them. So a full page means more matching events may exist, and there is no total count. The audit\r\ntrail lifetime does not limit this call. Without `from`, it returns events back to the oldest one the portal\r\nstores. The call returns 400 for a parameter of the wrong type, a `count` out of range, or an invalid date.",
         "operationId": "getAuditEventsByFilter",
         "parameters": [
           {
@@ -13477,7 +13477,7 @@
           "Security / CSP"
         ],
         "summary": "Get CSP settings",
-        "description": "Returns the Content Security Policy of the portal, with the allowed external domains and the full header\r\nvalue. It also returns `privateLinkHeader`. That narrower value is for the page of a private item's link.\r\nAnyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged\r\npolicy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly\r\nas you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the\r\n`asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.\r\nA personal plugin that a portal or installation-wide plugin shadows adds no domains. A header that would\r\ngrow too large keeps the portal's domains only. A member with the cookie and personal domains never gets\r\n304. Newly loaded pages may get a member's earlier header for up to a day. A re-cached portal header over\r\nthe size limit returns 403. The `domains` field and `privateLinkHeader` stay the portal's. The list call\r\n`GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie. Calls with `personal` to\r\n`POST api/2.0/settings/webplugins` and to `PUT` or `DELETE api/2.0/settings/webplugins/{name}` do the same.\r\nTo change the allowed domains, use `POST api/2.0/security/csp`, which requires the EditPortalSettings\r\npermission.",
+        "description": "Returns the Content Security Policy of the portal, with the allowed external domains and the full header\r\nvalue. It also returns `privateLinkHeader`. That narrower value is for the page of a private item's link.\r\nAnyone can call it without signing in, from any origin. The call is read-only. To skip an unchanged\r\npolicy, send the `Last-Modified` value of an earlier answer in `If-Modified-Since`. Send the value exactly\r\nas you got it. If the policy has not changed since then, the call returns 304 with an empty body. With the\r\n`asc_personal_csp` cookie, a signed-in member's header also allows their enabled personal plugins' domains.\r\nA personal plugin that clashes with a portal or installation-wide plugin adds no domains. A header that would\r\ngrow too large keeps the portal's domains only. A member with the cookie and personal domains never gets\r\n304. Newly loaded pages may get a member's earlier header for up to a day. The call returns 403 if the\r\nportal's own policy header is over the size limit. The call checks this when it caches the header again. The `domains` field and\r\n`privateLinkHeader` stay the portal's. The list call\r\n`GET api/2.0/settings/webplugins` without `personal` sets or clears the cookie.\r\nThe cookie is also set or cleared by `POST api/2.0/settings/webplugins` with `personal`,\r\nand by `PUT` or `DELETE api/2.0/settings/webplugins/{name}` with `personal`.\r\nTo change the allowed domains, use `POST api/2.0/security/csp`. That call requires the\r\nEditPortalSettings permission.",
         "operationId": "getCspSettings",
         "responses": {
           "200": {
@@ -13571,7 +13571,7 @@
           "Security / Firebase"
         ],
         "summary": "Register a push device",
-        "description": "Registers a mobile device of the calling user for push notifications of the Documents app. First get the\r\ndevice's Firebase token on the device. The call stores the token with the initial `isSubscribed` state. Any\r\nsigned-in user can call it, including a guest. Each registration belongs to the caller and the current portal.\r\nThe call changes data, and you can repeat it with the same body. If the token is already registered, the call\r\nreturns the stored registration unchanged. It then ignores `isSubscribed`. To turn an existing registration on\r\nor off, use `PUT api/2.0/settings/push/docsubscribe`. In the response, `application` is always `doc`. Only a\r\nsubscribed device gets room activity messages, such as an invitation to a room or a new document. The\r\ninstallation also needs Firebase credentials to send them. If `firebaseDeviceToken` is longer than 255\r\ncharacters, the call returns 400.",
+        "description": "Registers a mobile device of the calling user for push notifications of the Documents app. First get the\r\ndevice's Firebase token on the device. The call stores the token with the initial `isSubscribed` state. Any\r\nsigned-in user can call it, including a guest. Each registration belongs to the caller and the current portal.\r\nThe call changes data, and you can repeat it with the same body. If the token is already registered, the call\r\nreturns the stored registration unchanged. It then ignores `isSubscribed`. To turn an existing registration on\r\nor off, use `PUT api/2.0/settings/push/docsubscribe`. In the response, `application` is always `doc`. Only a\r\nsubscribed device gets room activity messages, such as an invitation to a room or a new document. The\r\ninstallation also needs Firebase credentials to send these messages. If `firebaseDeviceToken` is longer than 255\r\ncharacters, the call returns 400.",
         "operationId": "docRegisterPusnNotificationDevice",
         "requestBody": {
           "content": {
@@ -13585,7 +13585,7 @@
         },
         "responses": {
           "200": {
-            "description": "The stored device registration of the calling user, with the Firebase token, the `doc` application and the subscription state as they are kept",
+            "description": "The stored device registration of the calling user: the Firebase token, the `doc` application and the subscription state",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -14401,7 +14401,7 @@
           "Security / OAuth2"
         ],
         "summary": "Generate JWT token",
-        "description": "Issues a JWT that identifies the caller to the identity service. That service stores the OAuth2 apps of the\r\ninstallation. Any signed-in user can call it, including a guest. The token always describes the caller, never\r\nanother user. The installation signs it with its own key, and it expires after five minutes. The token\r\ncarries the user ID, name, and email, and the portal ID and address. It also says if the caller is a DocSpace\r\nadmin or a guest. Last, it says if the developer tools setting opens OAuth2 apps to all users. Send the token\r\nto the identity service in the `x-signature` header. This API does not accept it instead of the token of\r\n`POST api/2.0/authentication`. The call is read-only and returns the token as a plain string. Request a new\r\ntoken before each exchange instead of storing it.",
+        "description": "Issues a JWT that identifies the caller to the identity service. That service stores the OAuth2 apps of the\r\ninstallation. Any signed-in user can call it, including a guest. The token always describes the caller, never\r\nanother user. The installation signs it with its own key. It expires after five minutes. The token\r\ncarries the user ID, name, and email, and the portal ID and address. It also says if the caller is a DocSpace\r\nadmin or a guest. Last, it says if the developer tools setting opens OAuth2 apps to all users. Send the token\r\nto the identity service in the `x-signature` header. The DocSpace API does not accept this token instead of the\r\none from `POST api/2.0/authentication`. The call is read-only and returns the token as a plain string.\r\nRequest a new token before each exchange instead of storing it.",
         "operationId": "generateJwtToken",
         "responses": {
           "200": {
@@ -14599,7 +14599,7 @@
           "Security / SMTP settings"
         ],
         "summary": "Save SMTP settings",
-        "description": "Saves the SMTP settings of the portal and replaces the saved ones or the settings of the installation.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes\r\ndata. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not\r\nconnect to `host` or check the settings. To check them, use `GET api/2.0/smtpsettings/smtp/test` after this\r\ncall. If `port` is omitted, the portal saves `25`. The call does not save `useNtlm`, so the portal never signs\r\nin with NTLM. It returns the saved settings with an empty password. The call returns 400 if `host` or\r\n`senderAddress` is empty, or `senderDisplayName` is missing. It also returns 400 if `enableAuth` is true and\r\n`credentialsUserName` or `credentialsUserPassword` is empty. It also returns 400 if a text field is too long or\r\n`port` is out of range. Nothing is saved after a 400. To return to the settings of the installation, use\r\n`DELETE api/2.0/smtpsettings/smtp`.",
+        "description": "Saves the SMTP settings of the portal. They replace the settings the portal has now, its own or those of the installation.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes\r\ndata. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not\r\nconnect to `host` or check the settings. To check them, use `GET api/2.0/smtpsettings/smtp/test` after this\r\ncall. If `port` is omitted, the portal saves `25`. The call does not save `useNtlm`, so the portal never signs\r\nin with NTLM. It returns the saved settings with an empty password. The call returns 400 if `host` or\r\n`senderAddress` is empty, or `senderDisplayName` is missing. It also returns 400 if `enableAuth` is true and\r\n`credentialsUserName` or `credentialsUserPassword` is empty. It also returns 400 if a text field is too long or\r\n`port` is out of range. Nothing is saved after a 400. To return to the settings of the installation, use\r\n`DELETE api/2.0/smtpsettings/smtp`.",
         "operationId": "saveSmtpSettings",
         "requestBody": {
           "content": {
@@ -14954,7 +14954,7 @@
           "Security / SMTP settings"
         ],
         "summary": "Get SMTP test status",
-        "description": "Returns the state of the SMTP test email that `GET api/2.0/smtpsettings/smtp/test` started for the portal.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. This is the call to\r\npoll. Repeat it until `completed` is true. The call changes data only once. The first answer with `completed`\r\ntrue deletes the finished job. So keep `error` from that answer. If `error` is empty, the mail server accepted the email. An empty answer\r\nmeans that no test was started, or its result was already returned.",
+        "description": "Returns the state of the SMTP test email that `GET api/2.0/smtpsettings/smtp/test` started for the portal.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. This is the call to poll. Repeat it until `completed` is true. Only the first answer with `completed`\r\ntrue changes data. That answer deletes the finished job. So keep `error` from that answer. If `error` is empty, the mail server accepted the email. An empty answer\r\nmeans that no test was started, or its result was already returned.",
         "operationId": "getSmtpOperationStatus",
         "responses": {
           "200": {
@@ -15155,7 +15155,7 @@
           "Settings / Authorization"
         ],
         "summary": "Save the authorization keys",
-        "description": "Saves the keys of one third-party provider, or clears them if every value is empty. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. It also\r\nreturns 403 for an unknown provider, or one whose keys you cannot set. The call returns 402 if the\r\ninstallation hides third-party authorization. It also returns 402 for a paid provider that the plan lacks,\r\nexcept on a Standalone installation. The call changes data. You can repeat it with the same body. It returns\r\ntrue if any key changed, and false if all keys were the same. Clearing the keys always returns true. If the\r\nprovider rejects the keys, the call clears all its keys and returns 400. It also returns 400 if `name` or\r\n`props` is missing. A key with no name, no value, or a too long value also returns 400.",
+        "description": "Saves the keys of one third-party provider, or clears them if every value is empty. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. It also\r\nreturns 403 for an unknown provider, or one whose keys you cannot set. The call returns 402 if the\r\ninstallation hides third-party authorization. It also returns 402 for a paid provider that the plan lacks,\r\nexcept on a Standalone installation. The call changes data. You can repeat it with the same body. It returns\r\ntrue if any key changed, and false if all keys were the same. Clearing the keys always returns true. If the\r\nprovider rejects the keys, the call clears all its keys and returns 400. It also returns 400 if `name` or\r\n`props` is missing. A key with no name, no value, or a value that is too long also returns 400.",
         "operationId": "saveAuthKeys",
         "requestBody": {
           "content": {
@@ -15408,7 +15408,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current portal settings, tailored to the caller's authentication state",
+            "description": "Current portal settings; the fields depend on the caller",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -15502,7 +15502,7 @@
           "Settings / Common settings"
         ],
         "summary": "Save the mail domain settings",
-        "description": "Changes the trusted mail domains of the portal. People with an email address in these domains can join the\r\nportal without an invitation. The `type` value picks the mode: no trusted domains, the domains of `domains`,\r\nor any domain. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. The call changes data. You can repeat it with the same body. For the `Custom` mode, the\r\ncall trims and lowercases each domain. For other modes, it ignores `domains`. It returns a confirmation text,\r\nnot the saved settings. To read them, use `GET api/2.0/settings`. The call returns 400 for a missing field, an\r\nempty `Custom` list, or an empty or malformed domain. In that case, it saves nothing.",
+        "description": "Changes the trusted mail domains of the portal. People with an email address in these domains can join the\r\nportal without an invitation. The `type` value picks whether no domain, the domains listed in `domains`, or any\r\ndomain is trusted. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. The call changes data. You can repeat it with the same body. For the `Custom` mode, the\r\ncall trims and lowercases each domain. For other modes, it ignores `domains`. It returns a confirmation text,\r\nnot the saved settings. To read them, use `GET api/2.0/settings`. The call returns 400 for a missing field, an\r\nempty `Custom` list, or an empty or malformed domain. In that case, it saves nothing.",
         "operationId": "saveMailDomainSettings",
         "requestBody": {
           "content": {
@@ -15912,7 +15912,7 @@
         "operationId": "getTimeZones",
         "responses": {
           "200": {
-            "description": "Every time zone known to the host, with its IANA ID and display name",
+            "description": "Every time zone of the server, with its IANA ID and display name",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -16094,7 +16094,7 @@
           "Settings / Common settings"
         ],
         "summary": "Save the DNS settings",
-        "description": "Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then\r\nchanges to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On\r\nSaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace\r\nadmins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat\r\na removal. After the change, CSP settings that named the old domain name the new one. The call returns 400 if\r\n`dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another\r\nportal also returns 400. If the installation hides this section, the call returns 402.",
+        "description": "Sets a custom domain for the portal on a Standalone installation, or removes it. The portal address then\r\nchanges to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On\r\nSaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace\r\nadmins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat\r\na removal. After the change, CSP settings that listed the old domain list the new one instead. The call returns\r\n400 if `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another\r\nportal also returns 400. If the installation hides this section, the call returns 402.",
         "operationId": "saveDnsSettings",
         "requestBody": {
           "content": {
@@ -16313,7 +16313,7 @@
           "Settings / Common settings"
         ],
         "summary": "Complete the Wizard settings",
-        "description": "Completes the first setup of the portal. It sets the email and password of the portal owner, the language, and\r\nthe time zone. It also applies the license if the installation needs one. An Enterprise installation may have no\r\nlicense file while its editing service runs a trial. Then the call puts the portal's trial in force instead.\r\nThat trial ends by the day the editing service's trial ends. The license then counts as accepted. If the\r\nportal's own trial already ended, a license file is still required. A license file activated later replaces the\r\ntrial.\r\nIf the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a\r\nlicense file is still required if that trial is not in force or already ended. It is also required if the\r\nediting service last said it has no trial, or that its trial ended. Without a required file, the call returns 400\r\nand does not complete the wizard. Sign the request with the confirmation token of the setup wizard, whose account\r\nalso needs the EditPortalSettings permission. Other callers get 403. Take the token from `wizardToken` of\r\n`GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns 409. If the\r\nemail changes, the owner must confirm the new address. It returns the wizard settings with `completed` set. The\r\ncall returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also returns 400 if the\r\nnew password is the owner's current password. A license that is invalid or starts later also returns 400.",
+        "description": "Completes the first setup of the portal. It sets the email and password of the portal owner, the language, and\r\nthe time zone. It also applies the license if the installation needs one. An Enterprise installation may have no\r\nlicense file while its editing service runs a trial. Then the call puts the portal's trial in force instead.\r\nThat trial ends by the day the editing service's trial ends. The license then counts as accepted. If the\r\nportal's own trial already ended, a license file is still required. A license file activated later replaces the\r\ntrial.\r\nIf the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a\r\nlicense file is still required if that trial is not in force or already ended. It is also required if the\r\nediting service last said it has no trial, or that its trial ended. Without a required file, the call returns 400\r\nand does not complete the wizard. Sign the request with the confirmation token of the setup wizard. The account\r\nthe token was issued for also needs the EditPortalSettings permission. Other callers get 403. Take the token from\r\n`wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns\r\n409. If the email changes, the owner must confirm the new address. It returns the wizard settings with\r\n`completed` set. The call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also\r\nreturns 400 if the new password is the owner's current password. A license that is invalid or starts later also\r\nreturns 400.",
         "operationId": "completeWizard",
         "requestBody": {
           "content": {
@@ -17800,7 +17800,7 @@
           "Settings / Cookies"
         ],
         "summary": "Update the cookie lifetime settings",
-        "description": "Changes how long a sign-in session of the portal stays valid. Send the limit in minutes as `lifeTime`, and turn\r\nit on with `enabled`. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins\r\nhave. Other callers get 403. If the installation hides the cookie section, the call saves nothing and\r\nreturns 402. The call changes a `lifeTime` over 9999 to 9999. A value of 0 or less clears the number. With\r\n`enabled` true, sessions then never expire on their own. Any positive `lifeTime` ends every session issued\r\nbefore the call. If `enabled` is also true, the portal closes their connections. The call signs the caller in\r\nagain and returns a new session cookie. Use that cookie for later calls. The call changes data. Each repeat\r\nwith a positive `lifeTime` ends all sessions again, and a repeat with 0 or less ends no session. It returns a\r\nlocalized confirmation message. To read the stored pair, use `GET api/2.0/settings/cookiesettings`.",
+        "description": "Changes how long a sign-in session of the portal stays valid. Send the limit in minutes as `lifeTime`, and turn\r\nit on with `enabled`. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins\r\nhave. Other callers get 403. If the installation hides the cookie section, the call saves nothing and\r\nreturns 402. A `lifeTime` over 9999 is saved as 9999. A value of 0 or less clears the number. With\r\n`enabled` true, sessions then never expire on their own. Any positive `lifeTime` ends every session issued\r\nbefore the call. If `enabled` is also true, the portal closes their connections. The call signs the caller in\r\nagain and returns a new session cookie. Use that cookie for later calls. The call changes data. Each repeat\r\nwith a positive `lifeTime` ends all sessions again, and a repeat with 0 or less ends no session. It returns a\r\nlocalized confirmation message. To read the stored pair, use `GET api/2.0/settings/cookiesettings`.",
         "operationId": "updateCookieSettings",
         "requestBody": {
           "content": {
@@ -18270,13 +18270,13 @@
           "Settings / DocsCloud"
         ],
         "summary": "Get the Docs Connect tenant",
-        "description": "Returns the Docs Connect tenant of the current portal. It describes the Docs Connect server assigned to the\r\nportal. It also gives the subscription end date and the payment. A tenant exists only after a Docs Connect\r\ntrial from `POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only. The\r\nportal caches the tenant for an hour, and the absence of a tenant for a minute. So after a subscription change,\r\npass `refresh=true` to read the current state from Docs Connect. The `address` field is the full address of\r\nthe server. The dates in the result are in UTC. An empty result means that the portal has no Docs Connect\r\ntenant yet. This is a normal state, not an error. So use this call to check if Docs Connect is active. To read\r\nthe license, the configuration, the user quota, or the usage, use `GET api/2.0/settings/docscloud/tenant/info`,\r\n`GET api/2.0/settings/docscloud/tenant/config`, `GET api/2.0/settings/docscloud/tenant/quota`, or\r\n`GET api/2.0/settings/docscloud/tenant/usage`. Each of them returns 400 while the portal has no tenant.",
+        "description": "Returns the Docs Connect tenant of the current portal. It describes the Docs Connect server assigned to the\r\nportal. It also gives the subscription end date and the payment.\r\nA tenant exists only after a Docs Connect trial from\r\n`POST api/2.0/settings/docscloud/trial` or a Docs Connect purchase. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only. The\r\nportal caches the tenant for an hour, and the absence of a tenant for a minute. So after a subscription change,\r\npass `refresh=true` to read the current state from Docs Connect. The `address` field is the full address of\r\nthe server. The dates in the result are in UTC. An empty result means that the portal has no Docs Connect\r\ntenant yet. This is a normal state, not an error. So use this call to check if Docs Connect is active. To read\r\nthe license, the configuration, the user quota, or the usage, use `GET api/2.0/settings/docscloud/tenant/info`,\r\n`GET api/2.0/settings/docscloud/tenant/config`, `GET api/2.0/settings/docscloud/tenant/quota`, or\r\n`GET api/2.0/settings/docscloud/tenant/usage`. Each of them returns 400 while the portal has no tenant.",
         "operationId": "getTenant",
         "parameters": [
           {
             "name": "refresh",
             "in": "query",
-            "description": "Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.",
+            "description": "Pass `true` to skip the cached copy and request the tenant from Docs Connect again, replacing the cached one. With the default `false` the answer may be up to an hour old, or up to a minute old while the portal has no tenant.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -18844,7 +18844,7 @@
           "Settings / DocsCloud"
         ],
         "summary": "Start the Docs Connect quota report",
-        "description": "Starts a background job that saves the Docs Connect user quota of the current portal as an \"xlsx\" file. The\r\nportal saves the file in the \"My documents\" folder of the caller. The report lists the editors and viewers with\r\nthe type and expiration date of each. It also sums up the internal, external, and remaining users against the\r\nlicense limits. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. The call does not check for a Docs Connect tenant. Without one, the job fails and puts\r\nthe reason in `error`. The call queues work. Repeat `GET api/2.0/settings/docscloud/tenant/quota/report` until\r\n`isCompleted` is true. Then take the file from `resultFileId` or `resultFileUrl`. To cancel a running job, use\r\n`DELETE api/2.0/settings/docscloud/tenant/quota/report`. Each caller has one report job at a time. While it\r\nruns, a repeated call returns that job and starts no second one. After the job ends, a repeated call builds a\r\nnew report and saves another file. A new job comes back with `percentage` 0, not the report. The report shows\r\nthe quota at the moment of the build, and its file name has the build date. To read the same data as JSON, use\r\n`GET api/2.0/settings/docscloud/tenant/quota`.",
+        "description": "Starts a background job that saves the Docs Connect user quota of the current portal as an \"xlsx\" file. The\r\nportal saves the file in the \"My documents\" folder of the caller. The report lists the editors and viewers with\r\nthe type and expiration date of each. It also sums up the internal, external, and remaining users against the\r\nlicense limits. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have.\r\nOther callers get 403. The call does not check for a Docs Connect tenant. Without one, the job fails and puts\r\nthe reason in `error`. The call queues work. Repeat `GET api/2.0/settings/docscloud/tenant/quota/report` until\r\n`isCompleted` is true. Then take the file from `resultFileId` or `resultFileUrl`. To cancel a running job, use\r\n`DELETE api/2.0/settings/docscloud/tenant/quota/report`. Each caller has one report job at a time. While it\r\nruns, a repeated call returns that job and starts no second one. After the job ends, a repeated call builds a\r\nnew report and saves another file. A new job comes back with `percentage` 0 and no file yet. The report shows\r\nthe quota at the moment of the build, and its file name has the build date. To read the same data as JSON, use\r\n`GET api/2.0/settings/docscloud/tenant/quota`.",
         "operationId": "createTenantQuotaReport",
         "responses": {
           "200": {
@@ -19039,7 +19039,7 @@
         "tags": [
           "Settings / DocsCloud"
         ],
-        "summary": "Terminate the Docs Connect quota report",
+        "summary": "Cancel the Docs Connect quota report",
         "description": "Cancels the Docs Connect user quota report of the caller and deletes its job. After this call, the caller can\r\nstart a new report with `POST api/2.0/settings/docscloud/tenant/quota/report`. The call affects only the\r\ncaller's own job, never a report of another admin. It succeeds even when the caller has no report job.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. The call queues the cancellation, and you can repeat it. A 200 response means that the request is\r\nqueued, not that the job has stopped. Repeat `GET api/2.0/settings/docscloud/tenant/quota/report` until it returns an\r\nempty result. The response has no body. A report file that is already saved in the \"My documents\" folder of\r\nthe caller stays there. To delete it, use `DELETE api/2.0/files/file/{fileId}`.",
         "operationId": "terminateTenantQuotaReport",
         "responses": {
@@ -19139,7 +19139,7 @@
           {
             "name": "refresh",
             "in": "query",
-            "description": "Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to a minute old.",
+            "description": "Pass `true` to skip the cached copy and request the usage statistics from Docs Connect again, replacing the cached one. With the default `false`, the answer may be up to a minute old.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -19380,7 +19380,7 @@
         "operationId": "getStorageEncryptionSettings",
         "responses": {
           "200": {
-            "description": "The encryption status and the notify-users flag; empty on a custom-mode installation, or when the caller has no portal-settings right, the installation hides storage encryption or does not grant unrestricted space access, or the settings cannot be read",
+            "description": "The encryption status and the notify-users flag. The body is empty on a custom-mode installation, when the caller has no portal-settings right, when the installation hides storage encryption or does not grant unrestricted space access, or when the settings cannot be read",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -19573,7 +19573,7 @@
           "Settings / Greeting settings"
         ],
         "summary": "Get greeting settings",
-        "description": "Returns the greeting title of the current portal as a plain string. The portal shows it as the welcome heading\r\non the sign-in page and keeps it as the portal name. Any signed-in user can call it, including a guest. The\r\ncall is read-only. The answer is never empty. If the portal has no title, the call returns the built-in\r\ndefault caption in the language of the caller. So the answer cannot tell a saved title from the\r\ndefault one. To check that, use `GET api/2.0/settings/greetingsettings/isdefault`. The `greetingSettings`\r\nfield of `GET api/2.0/settings` has the same string. The title is not the portal address or the white-label\r\nlogo text. To read the logo text, use `GET api/2.0/settings/whitelabel/logotext`.",
+        "description": "Returns the greeting title of the current portal as a plain string. The portal shows it as the welcome heading\r\non the sign-in page and keeps it as the portal name. Any signed-in user can call it, including a guest. The\r\ncall is read-only. The answer is never empty. If the portal has no title, the call returns the built-in\r\ndefault caption in the language of the caller. The answer therefore doesn't show whether the title is saved or\r\ndefault. To check that, use `GET api/2.0/settings/greetingsettings/isdefault`. The `greetingSettings`\r\nfield of `GET api/2.0/settings` has the same string. The title isn't the portal address or the white-label\r\nlogo text. To read the logo text, use `GET api/2.0/settings/whitelabel/logotext`.",
         "operationId": "getGreetingSettings",
         "responses": {
           "200": {
@@ -19668,7 +19668,7 @@
           "Settings / Greeting settings"
         ],
         "summary": "Save the greeting settings",
-        "description": "Replaces the greeting title of the current portal with `title` and stores it as the portal name. An empty\r\n`title` clears the title. Then the portal shows the built-in default caption, and\r\n`GET api/2.0/settings/greetingsettings/isdefault` returns `true`. Requires the EditPortalSettings permission,\r\nwhich the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the new\r\ntitle applies immediately to every user of the portal. You can repeat it with the same body. On a free or\r\ntrial cloud plan, the call checks the title against the character rule of the installation. A paid cloud plan\r\nand a server installation skip this check. The call returns a localized confirmation message, not the stored\r\ntitle. To read the title, use `GET api/2.0/settings/greetingsettings`. The call returns 400 if `title` is\r\nmissing, too long, or breaks the character rule.",
+        "description": "Replaces the greeting title of the current portal with `title` and stores it as the portal name. An empty\r\n`title` clears the title. Then the portal shows the built-in default caption, and\r\n`GET api/2.0/settings/greetingsettings/isdefault` returns `true`. Requires the EditPortalSettings permission,\r\nwhich the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the new\r\ntitle applies immediately to every user of the portal. You can repeat it with the same body. On a free or\r\ntrial cloud plan, the call checks that the title has only the characters the installation allows. A paid\r\ncloud plan and a server installation skip this check. The call returns a localized confirmation message, not\r\nthe stored title. To read the title, use `GET api/2.0/settings/greetingsettings`. The call returns 400 if\r\n`title` is missing, too long, or has characters the installation doesn't allow.",
         "operationId": "saveGreetingSettings",
         "requestBody": {
           "content": {
@@ -19703,7 +19703,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, the `title` is longer than 255 characters, or on a free or trial cloud plan it breaks the character rule of the installation"
+            "description": "The request body can't be read or has no `title`, the `title` is longer than 255 characters, or on a free or trial cloud plan it breaks the character rule of the installation"
           },
           "403": {
             "description": "The caller has no portal-settings right"
@@ -19878,7 +19878,7 @@
           "Settings / Greeting settings"
         ],
         "summary": "Restore the greeting settings",
-        "description": "Resets the greeting title of the current portal to the portal name configured for the installation. If the\r\ninstallation configures no name, the stored title becomes empty. Requires the EditPortalSettings permission,\r\nwhich the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the change\r\napplies immediately to every user of the portal. You can repeat it, and a second call changes nothing. It\r\nreturns the title in force after the reset. For an empty title, it returns the localized default caption.\r\nThen `GET api/2.0/settings/greetingsettings/isdefault` returns `true`. The call does not reset the portal\r\nlogos or the white-label logo text. To reset them, use `PUT api/2.0/settings/whitelabel/logos/restore` and\r\n`PUT api/2.0/settings/whitelabel/logotext/restore`. To set a custom title, use\r\n`POST api/2.0/settings/greetingsettings`.",
+        "description": "Resets the greeting title of the current portal to the portal name configured for the installation. If the\r\ninstallation configures no name, the stored title becomes empty. Requires the EditPortalSettings permission,\r\nwhich the portal owner and DocSpace admins have. Other callers get 403. The call changes data, and the change\r\napplies immediately to every user of the portal. You can repeat it, and a second call changes nothing. It\r\nreturns the title in force after the reset. For an empty title, it returns the localized default caption.\r\nThen `GET api/2.0/settings/greetingsettings/isdefault` returns `true`. The call doesn't reset the portal\r\nlogos or the white-label logo text. To reset them, use `PUT api/2.0/settings/whitelabel/logos/restore` and\r\n`PUT api/2.0/settings/whitelabel/logotext/restore`. To set a custom title, use\r\n`POST api/2.0/settings/greetingsettings`.",
         "operationId": "restoreGreetingSettings",
         "responses": {
           "200": {
@@ -19978,7 +19978,7 @@
           "Settings / IP restrictions"
         ],
         "summary": "Get IP restrictions",
-        "description": "Returns the IP restriction list of the current portal, the addresses allowed to reach it. Each entry has its `id`\r\nand the `forAdmin` flag. An entry with `forAdmin` admits only DocSpace admins. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only and\r\nhonours `If-None-Match`. The list has no defined order. On a portal without restrictions, the list is empty, and\r\nan empty list blocks nobody. The portal owner and the installation's own networks are never blocked. If it holds\r\nthe `ETag` of an earlier answer, unchanged addresses return 304 with an empty body. The `ETag` covers only the\r\naddresses, so a change of `forAdmin` alone also returns 304. To check whether the restrictions are enforced, use\r\n`GET api/2.0/settings/iprestrictions/settings`. To replace the whole list, use\r\n`PUT api/2.0/settings/iprestrictions`. It takes addresses, not the IDs returned here. You cannot add or delete a\r\nsingle entry.",
+        "description": "Returns the IP restriction list of the current portal, the addresses allowed to reach it. Each entry has its `id`\r\nand the `forAdmin` flag. An entry with `forAdmin` admits only DocSpace admins. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call is read-only and\r\nhonours `If-None-Match`. The list has no defined order. On a portal without restrictions, the list is empty, and\r\nan empty list blocks nobody. The portal owner and the installation's own networks are never blocked. To skip\r\nan unchanged list, send the `ETag` of an earlier answer in `If-None-Match`. If the addresses are unchanged, the call returns 304 with an empty body. The `ETag` covers only the\r\naddresses, so a change of `forAdmin` alone also returns 304. To check whether the restrictions are enforced, use\r\n`GET api/2.0/settings/iprestrictions/settings`. To replace the whole list, use\r\n`PUT api/2.0/settings/iprestrictions`. That call takes addresses, not the IDs returned here. The API has no call\r\nto add or delete a single entry.",
         "operationId": "getIpRestrictions",
         "responses": {
           "200": {
@@ -20003,7 +20003,7 @@
             }
           },
           "304": {
-            "description": "The addresses have not changed since the `ETag` sent back in `If-None-Match`, which ignores the administrators-only flags; the body is empty"
+            "description": "The addresses have not changed since the `ETag` sent in `If-None-Match`; the `ETag` ignores the administrators-only flags. The body is empty"
           },
           "403": {
             "description": "The caller has no portal-settings right"
@@ -20079,7 +20079,7 @@
           "Settings / IP restrictions"
         ],
         "summary": "Save IP restrictions",
-        "description": "Replaces the whole IP restriction list of the current portal and stores the enforcement flag. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nchanges data, and you can repeat it with the same body. It deletes every stored entry that the body does not\r\nrepeat. The new list applies to new requests immediately. An omitted `enable` is on for a list with addresses and\r\noff for an empty one. The call returns 400 if the body has no `ipRestrictions` or `enable` is `true` with an empty\r\nlist. It also returns 400 if an entry is not a single IPv4 or IPv6 address. Ranges and CIDR blocks also\r\nreturn 400. The portal owner and the installation's own networks are never blocked. So a DocSpace admin who leaves\r\nout their own address locks themselves out. The answer echoes the request, so it has no entry IDs, and an omitted\r\n`enable` stays empty. To read the stored list, use `GET api/2.0/settings/iprestrictions`.",
+        "description": "Replaces the whole IP restriction list of the current portal and stores the enforcement flag. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nchanges data, and repeating it with the same body gives the same result. It deletes every stored entry that the\r\nbody does not\r\nrepeat. The new list applies to new requests immediately. An omitted `enable` is on for a list with addresses and\r\noff for an empty one. The call returns 400 if the body has no `ipRestrictions` or `enable` is `true` with an empty\r\nlist. It also returns 400 if an entry is not a single IPv4 or IPv6 address. Ranges and CIDR blocks also\r\nreturn 400. The portal owner and the installation's own networks are never blocked. A DocSpace admin who leaves\r\nout their own address locks themselves out. The answer echoes the request. So it has no entry IDs, and an omitted\r\n`enable` stays empty. To read the stored list, use `GET api/2.0/settings/iprestrictions`.",
         "operationId": "saveIpRestrictions",
         "requestBody": {
           "content": {
@@ -20192,7 +20192,7 @@
           "Settings / IP restrictions"
         ],
         "summary": "Get IP restriction settings",
-        "description": "Returns whether the IP restrictions of the current portal are enforced, and when the setting last changed.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. The call is read-only and honours `If-Modified-Since`. If it holds the `Last-Modified` of an earlier\r\nanswer, an unchanged setting returns 304 with an empty body. On a portal nobody has configured, `enable` is\r\n`false`. A `true` flag blocks nothing while the address list is empty. To read the addresses, use\r\n`GET api/2.0/settings/iprestrictions`. The installation configuration can also turn enforcement off for all its\r\nportals. The portal owner and the installation's own networks are never blocked. To change the flag, use\r\n`PUT api/2.0/settings/iprestrictions/settings`. It also replaces the address list, so resend the addresses in\r\nforce.",
+        "description": "Returns whether the IP restrictions of the current portal are enforced, and when the setting last changed.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. The call is read-only and honours `If-Modified-Since`. To skip an unchanged answer, send the `Last-Modified`\r\nvalue of an earlier answer in `If-Modified-Since`. If the setting is unchanged, the call returns 304 with an empty body. On\r\na portal nobody has configured, `enable` is\r\n`false`. A `true` flag blocks nothing while the address list is empty. To read the addresses, use\r\n`GET api/2.0/settings/iprestrictions`. The installation configuration can also turn enforcement off for all its\r\nportals. The portal owner and the installation's own networks are never blocked. To change the flag, use\r\n`PUT api/2.0/settings/iprestrictions/settings`. That call also replaces the address list, so the body has to carry\r\nthe addresses in force.",
         "operationId": "readIpRestrictionsSettings",
         "responses": {
           "200": {
@@ -20293,7 +20293,7 @@
           "Settings / IP restrictions"
         ],
         "summary": "Update IP restriction settings",
-        "description": "Stores the enforcement flag of the IP restrictions of the current portal, together with the whole address list. It\r\nworks exactly like `PUT api/2.0/settings/iprestrictions`. So to change only the flag, resend the addresses in\r\nforce. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. The call changes data, and you can repeat it with the same body. It deletes every stored entry that the\r\nbody does not repeat. The new list applies to new requests immediately. An omitted `enable` is on for a list with\r\naddresses and off for an empty one. The call returns 400 if the body has no `ipRestrictions` or `enable` is `true`\r\nwith an empty list. It also returns 400 if an entry is not a single IPv4 or IPv6 address. Ranges and CIDR blocks\r\nalso return 400. The portal owner and the installation's own networks are never blocked. So a DocSpace admin who\r\nleaves out their own address locks themselves out. The answer echoes the request, so it has no entry IDs, and an\r\nomitted `enable` stays empty. To read the stored list, use `GET api/2.0/settings/iprestrictions`.",
+        "description": "Stores the enforcement flag of the IP restrictions of the current portal, together with the whole address list. It\r\nworks exactly like `PUT api/2.0/settings/iprestrictions`. So to change only the flag, resend the addresses in\r\nforce. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. The call changes data, and repeating it with the same body gives the same result. It deletes every stored\r\nentry that the\r\nbody does not repeat. The new list applies to new requests immediately. An omitted `enable` is on for a list with\r\naddresses and off for an empty one. The call returns 400 if the body has no `ipRestrictions` or `enable` is `true`\r\nwith an empty list. It also returns 400 if an entry is not a single IPv4 or IPv6 address. Ranges and CIDR blocks\r\nalso return 400. The portal owner and the installation's own networks are never blocked. A DocSpace admin who\r\nleaves out their own address locks themselves out. The answer echoes the request, so it has no entry IDs, and an\r\nomitted `enable` stays empty. To read the stored list, use `GET api/2.0/settings/iprestrictions`.",
         "operationId": "updateIpRestrictionsSettings",
         "requestBody": {
           "content": {
@@ -20612,7 +20612,7 @@
           "Settings / License"
         ],
         "summary": "Check if a license is required",
-        "description": "Returns whether this installation still needs a license file. The setup wizard asks this before it offers a\r\nlicense upload. Anyone can call it without signing in. The call is read-only, except that its tariff read may\r\nstart the 30-day trial. It returns `true` only for an Enterprise installation whose license file is not on disk\r\nyet. The editing service must also run no trial of its own. While that trial runs, the call returns `false`. The\r\nwizard then completes without a file. After that, the portal's trial ends by the day the editing service's trial\r\nends. If the portal's own trial already ended, the call still returns `true`. It asks the editing service only\r\nabout its trial, not the active license. It reuses the editing service's answer for up to 15 minutes. While the\r\nservice does not answer, the call uses its last answer for up to 3 days. With no answer known yet, a silent\r\nservice counts as no trial. It returns `false` on a SaaS or open-source installation, which needs no license. It\r\nalso returns `false` if the portal lets anyone in without an account, or hides the pricing section. The same\r\napplies to an installation set up from cloud image metadata. So `false` does not mean the portal has a license.\r\nAn uploaded file makes the answer `false` only once it is activated, not on upload. To activate it, use `POST\r\napi/2.0/settings/license/accept`. The call works while the portal is unpaid.",
+        "description": "Returns whether this installation still needs a license file. The setup wizard asks this before it offers a\r\nlicense upload. Anyone can call it without signing in. The call is read-only, except that its tariff read may\r\nstart the 30-day trial. It returns `true` only for an Enterprise installation whose license file is not on disk\r\nyet. The editing service must also have no trial running. While that trial runs, the call returns `false`. The\r\nwizard then completes without a file. The portal's trial then ends no later than the editing service's trial.\r\nIf the portal's own trial already ended, the call still returns `true`. It asks the editing service only\r\nabout its trial, not the active license. It reuses the editing service's answer for up to 15 minutes. While the\r\nservice does not answer, the call uses its last answer for up to 3 days. Without any earlier answer, the call treats the\r\nservice as having no trial. It returns `false` on a SaaS or open-source installation, which needs no license. It\r\nalso returns `false` if the portal lets anyone in without an account, or hides the pricing section. The same\r\napplies to an installation set up from cloud image metadata. So `false` does not mean the portal has a license.\r\nAn uploaded file makes the answer `false` only once it is activated, not on upload. To activate it, use `POST\r\napi/2.0/settings/license/accept`. The call works while the portal is unpaid.",
         "operationId": "getIsLicenseRequired",
         "responses": {
           "200": {
@@ -20757,7 +20757,7 @@
             "description": "The request carried no license file, the file is empty, cannot be read or has no customer ID or signature, or the license does not start until a later date"
           },
           "403": {
-            "description": "The caller is not a DocSpace administrator, or a confirmation link was used after the setup wizard had already been completed"
+            "description": "The caller is not a DocSpace admin, or a link token was used after the setup wizard had been completed"
           },
           "415": {
             "description": "The installation takes no license file: it is SaaS or open source, or it has no license path configured"
@@ -20835,7 +20835,7 @@
           "Settings / Login settings"
         ],
         "summary": "Update login settings",
-        "description": "Updates the brute-force protection of the portal sign-in. After `attemptCount` failed attempts within\r\n`checkPeriod` seconds, the portal blocks the sign-in for `blockTime` seconds. The call replaces all three values\r\ntogether. So to change one value, first read the others with `GET api/2.0/settings/security/loginsettings`.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. The call changes data, and you can repeat it with the same body. The new values apply to attempts made\r\nafter this call. Running counters and blocks stay as they are. The portal counts failed attempts per user name\r\nand IP address. So one blocked member does not block the rest of the portal. A blocked pair cannot sign in even\r\nwith the correct password, unless it passes the CAPTCHA. The call returns 400 if the body cannot be read, or a\r\nvalue is missing or out of range. It returns the stored settings and whether they match the defaults.",
+        "description": "Updates the brute-force protection of the portal sign-in. After `attemptCount` failed attempts within\r\n`checkPeriod` seconds, the portal blocks the sign-in for `blockTime` seconds. The call replaces all three values\r\ntogether. So to change one value, first read the others with `GET api/2.0/settings/security/loginsettings`.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. The call changes data, and you can repeat it with the same body. The new values apply to attempts made\r\nafter this call. Running counters and blocks stay as they are. The portal counts failed attempts per user name\r\nand IP address. So one blocked member does not block the rest of the portal. A blocked combination of user name\r\nand IP address cannot sign in, even with the correct password. The exception is a sign-in that passes the CAPTCHA. The call returns 400\r\nif the body cannot be read, or a value is missing or out of range. It returns the stored settings and whether\r\nthey match the defaults.",
         "operationId": "updateLoginSettings",
         "requestBody": {
           "content": {
@@ -21267,7 +21267,7 @@
           "Settings / Messages"
         ],
         "summary": "Send a message to the administrator",
-        "description": "Sends a message to the DocSpace admins from someone who cannot get into the portal. This is the contact form\r\nof the sign-in page. First, turn the form on with `POST api/2.0/settings/messagesettings`. While the portal's\r\npayment has lapsed, the form works without that. The `enableAdmMess` field of `GET api/2.0/settings` shows\r\nwhether the form works. If the form is off, the call returns 405. Anyone can call it without signing in. The\r\ncall returns 400 if `email` is not a valid address or `message` is empty without its markup.\r\nIf the caller is not signed in and the installation has a CAPTCHA, `recaptchaResponse` must carry a solved\r\nchallenge. If it is missing or not accepted, the call returns 403. The call queues the letter to the admins\r\nsubscribed to admin notifications. So a success means that the portal accepted the message, not that anyone\r\nread it. It returns a localized confirmation message. Do not repeat it, since each call sends another letter.\r\nThe portal limits attempts per network address. More attempts return 429.",
+        "description": "Sends a message to the DocSpace admins from someone who cannot get into the portal. This is the contact form\r\nof the sign-in page. First, turn the form on with `POST api/2.0/settings/messagesettings`. While the portal's\r\npayment has lapsed, the form works without that. The `enableAdmMess` field of `GET api/2.0/settings` shows\r\nwhether the form works. If the form is off, the call returns 405. Anyone can call this endpoint without signing\r\nin. The call returns 400 if `email` is not a valid address or `message` is empty once its markup is stripped.\r\nIf the caller is not signed in and the installation has a CAPTCHA, `recaptchaResponse` must carry a solved\r\nchallenge. If it is missing or not accepted, the call returns 403. The call queues the letter to the admins\r\nsubscribed to admin notifications. So a success means that the portal accepted the message, not that anyone\r\nread it. It returns a localized confirmation message. Do not repeat it, since each call sends another letter.\r\nThe portal limits attempts per network address. More attempts return 429.",
         "operationId": "sendAdminMail",
         "requestBody": {
           "content": {
@@ -21409,7 +21409,7 @@
           "Settings / Messages"
         ],
         "summary": "Send an invitation email",
-        "description": "Sends an email with a join link to the address in the request. This is the self-registration behind the\r\nregister link of the sign-in page. First, the portal needs a trusted-domain policy, which\r\n`POST api/2.0/settings/maildomainsettings` saves. Without one, the call returns 405 to every caller. The\r\n`enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can call it\r\nwithout signing in. The call returns 400 if `email` is not a valid ASCII address or already belongs to a\r\nmember. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a\r\nmember only after following the link. The trusted-domain settings make the new member a user or a room admin.\r\nWhen the portal's paid places are taken, the new member is always a user. If the installation limits\r\ninvitations, each sent email spends one of `invitationLimit`. A success returns a localized confirmation\r\nmessage. Do not repeat the call. Each call sends another email. After 11 calls from one network address, each\r\nless than 2 minutes after the one before, the call returns 429.",
+        "description": "Sends an email with a join link to the address in the request. This is the self-registration behind the\r\nregister link of the sign-in page. First, the portal needs a trusted-domain policy, which\r\n`POST api/2.0/settings/maildomainsettings` saves. Without one, the call returns 405 to every caller. The\r\n`enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can\r\ncall this endpoint without signing in. The call returns 400 if `email` is not a valid ASCII address or\r\nalready belongs to a member. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a\r\nmember only after following the link. The trusted-domain settings make the new member a user or a room admin.\r\nWhen the portal's paid places are taken, the new member is always a user. If the installation limits\r\ninvitations, each sent email spends one of `invitationLimit`. A success returns a localized confirmation\r\nmessage. Do not repeat the call. Each call sends another email. After 11 calls from one network address, each\r\nless than 2 minutes after the one before, the call returns 429.",
         "operationId": "sendJoinInviteMail",
         "requestBody": {
           "content": {
@@ -21447,7 +21447,7 @@
             "description": "The request body cannot be read or has no `email`, the email address is malformed, internationalized or longer than 255 characters, lies outside the trusted domains, or already belongs to a member of the portal"
           },
           "405": {
-            "description": "The portal publishes no trusted-domain policy, so it has nothing to join"
+            "description": "The portal has no trusted-domain policy"
           },
           "429": {
             "description": "The IP address of the caller has already sent 11 of these requests, each less than 2 minutes after the one before; the count ends 2 minutes after the last counted request",
@@ -21512,7 +21512,7 @@
         "tags": [
           "Settings / Notifications"
         ],
-        "summary": "Check notification availability",
+        "summary": "Get notification status",
         "description": "Returns whether one kind of notification is turned on for the calling user. Set the kind in the route `type`.\r\nKinds 0 and 1 are the new-item badges and the room activity letters. Kinds 2 and 3 are the daily feed digest\r\nand the tips letters. Any signed-in user can call it, including a guest. The call is read-only and reads only\r\nthe caller's own settings. Badges are on by default. Kinds 1, 2, and 3 are off until\r\n`POST api/2.0/settings/notification` turns them on. The call returns 400 if `type` is not one of these kinds.\r\nTo list the muted rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use\r\n`GET api/2.0/settings/notification/channels`.",
         "operationId": "getNotificationSettings",
         "parameters": [
@@ -21529,7 +21529,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notification kind that was asked for together with the flag that says whether it is switched on for the calling user",
+            "description": "The notification kind and the flag that shows whether it is on for the calling user",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -21739,7 +21739,7 @@
         "operationId": "getRoomsNotificationSettings",
         "responses": {
           "200": {
-            "description": "The identifiers of the rooms the calling user has silenced",
+            "description": "The identifiers of the rooms the calling user has muted",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -21830,7 +21830,7 @@
           "Settings / Notifications"
         ],
         "summary": "Mute or unmute a room",
-        "description": "Mutes or unmutes one room for the calling user. Set `mute` to true to mute the room, or to false to unmute it.\r\nAny signed-in user can call it, including a guest. It changes data only in the caller's own list. One call\r\nchanges one room. A repeated call with the same body changes nothing. Name the room in `roomsId`, as a numeric\r\nportal room ID or a string ID of a third-party room. The call checks neither that the room exists nor that the\r\ncaller can access it. So it stores a mistyped ID as sent. For a muted room, the portal leaves its activity out\r\nof the hourly room digest and the daily feed. It also skips that room's immediate letters. The Files responses\r\nhide its new-item counters. They stop offering the `mute` action on rooms when badges, room activity, and the\r\ndaily feed are all off. This call still works then. It returns the whole updated list, like\r\n`GET api/2.0/settings/notification/rooms`.",
+        "description": "Mutes or unmutes one room for the calling user. Set `mute` to true to mute the room, or to false to unmute it.\r\nAny signed-in user can call it, including a guest. It changes data only in the caller's own list. One call\r\nchanges one room. A repeated call with the same body changes nothing. Name the room in `roomsId`, as a numeric\r\nportal room ID or a string ID of a third-party room. The call checks neither that the room exists nor that the\r\ncaller can access it. So it stores a mistyped ID as sent. For a muted room, the portal leaves its activity out\r\nof the hourly room digest and the daily feed. It also skips that room's immediate letters. The Files responses\r\nhide its new-item counters. When badges, room activity, and the daily feed are all off, the Files\r\nresponses offer no `mute` action on rooms. This call still works then. It returns the whole updated list, like\r\n`GET api/2.0/settings/notification/rooms`.",
         "operationId": "setRoomsNotificationStatus",
         "requestBody": {
           "content": {
@@ -21844,7 +21844,7 @@
         },
         "responses": {
           "200": {
-            "description": "The identifiers of the rooms the calling user has silenced, as the list stands after the change",
+            "description": "The identifiers of the rooms the calling user has muted, as the list stands after the change",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -22044,7 +22044,7 @@
           "Settings / Owner"
         ],
         "summary": "Start the portal owner change",
-        "description": "Starts moving the portal to another owner. The portal sends a confirmation letter to the portal owner's email\r\naddress. Ownership moves only after `PUT api/2.0/settings/owner` with the link from this letter. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. A DocSpace\r\nadmin who is not the portal owner gets 200 with `status` 0 and a refusal text. The call also returns `status` 0\r\nfor an unknown or inactive new owner. So read `status`, not the HTTP code. On success, `status` is 1. The\r\n`message` then shows the owner's address as an HTML `mailto:` link. Do not repeat the call. Each successful call\r\nsends a new letter with a new link. Earlier links keep working until ownership moves. A link works for seven days\r\nby default. The call returns 400 if `ownerId` is missing or the owner's email address is not confirmed. To check\r\nthe address, read `activationStatus` from `GET api/2.0/people/@self`. It also returns 403 if the new owner is a\r\nguest. To change a user type instead, use `PUT api/2.0/people/type/{type}`.",
+        "description": "Starts moving the portal to another owner. The portal sends a confirmation letter to the portal owner's email\r\naddress. Ownership moves only after `PUT api/2.0/settings/owner` with the link from this letter. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. A DocSpace\r\nadmin who is not the portal owner gets 200 with `status` 0 and a refusal text. The call also returns `status` 0\r\nfor an unknown or inactive new owner. So read `status`, not the HTTP code. On success, `status` is 1. The\r\n`message` then shows the owner's address as an HTML `mailto:` link. Do not repeat the call. Each successful call\r\nsends a new letter with a new link. Earlier links keep working until ownership moves. A link works for seven days\r\nby default. The call returns 400 if `ownerId` is missing or the owner's email address is not confirmed. To check\r\nthe address, read `activationStatus` from `GET api/2.0/people/@self`. The call also returns 403 if the new owner\r\nis a guest. To change a user type instead, use `PUT api/2.0/people/type/{type}`.",
         "operationId": "sendOwnerChangeInstructions",
         "requestBody": {
           "content": {
@@ -22082,7 +22082,7 @@
             "description": "The request body cannot be read or has no `ownerId`, or the portal owner's own email address has not been confirmed yet, so no instructions can be sent"
           },
           "403": {
-            "description": "The caller does not hold the portal-settings right of a DocSpace administrator, or the user named as the new owner is a guest"
+            "description": "The caller does not have the EditPortalSettings permission, or the user named as the new owner is a guest"
           },
           "401": {
             "description": "Unauthorized",
@@ -22155,7 +22155,7 @@
           "Settings / Owner"
         ],
         "summary": "Confirm the portal owner change",
-        "description": "Completes the portal owner change that `POST api/2.0/settings/owner` started. The user in `ownerId` becomes the\r\nportal owner. Sign the request with the confirmation link from that letter, not with a session. A signed-in\r\ncaller without this link gets 403, even the portal owner. A caller with neither a session nor this link gets\r\n401. Pass the link's `type`, `key`, `uid`, and `encemail` parameters in the `confirm` header. An invalid or\r\nexpired link returns 401. A link expires after seven days by default. It also becomes invalid when its address\r\nno longer belongs to the portal owner. A deleted or disabled `uid` account has the same effect. To check that\r\nthe link still works, use `POST api/2.0/authentication/confirm`. The call changes data, and a repeated call with\r\nthe same link returns 401. If the new owner is not a DocSpace admin yet, the call makes them one first. The\r\nprevious owner keeps their account and role but loses the owner's rights. The call returns no body. To read the\r\nnew `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, a new transfer needs the new\r\nowner. If no user has the ID in `ownerId`, the call returns 404. If the new owner is a guest or not active, the\r\ncall returns 403. It also returns 403 if the `encemail` of the link does not name the portal owner. If\r\npromoting the new owner needs a paid seat that the portal lacks, the call returns 402. It also returns 402 in\r\nthat case if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. Then ownership does\r\nnot move. Without `ownerId`, the call returns 400.",
+        "description": "Completes the portal owner change that `POST api/2.0/settings/owner` started. The user in `ownerId` becomes the\r\nportal owner. Sign the request with the confirmation link from that letter, not with a session. A signed-in\r\ncaller without this link gets 403, even the portal owner. A caller with neither a session nor this link gets\r\n401. Pass the link's `type`, `key`, `uid`, and `encemail` parameters in the `confirm` header. An invalid or\r\nexpired link returns 401. A link expires after seven days by default. It also becomes invalid when its address\r\nno longer belongs to the portal owner. A deleted or disabled `uid` account has the same effect. To check that\r\nthe link still works, use `POST api/2.0/authentication/confirm`. The call changes data, and a repeated call with\r\nthe same link returns 401. If the new owner is not a DocSpace admin yet, the call makes them one first. The\r\nprevious owner keeps their account and role but loses the owner's rights. The call returns no body. To read the\r\nnew `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, only the new owner can start the\r\nnext transfer. If no user has the ID in `ownerId`, the call returns 404. If the new owner is a guest or not\r\nactive, the call returns 403. It also returns 403 if the `encemail` of the link does not name the portal owner.\r\nIf promoting the new owner needs a paid seat that the portal lacks, the call returns 402. The call also returns\r\n402 when the new owner needs promoting and the tariff is restricted. The `restricted` field of `GET api/2.0/portal/tariff` shows this. Then ownership does not move. Without `ownerId`, the call returns 400.",
         "operationId": "updatePortalOwner",
         "requestBody": {
           "content": {
@@ -23162,7 +23162,7 @@
             }
           },
           "403": {
-            "description": "The caller has no portal-settings right"
+            "description": "The caller does not have the EditPortalSettings permission"
           },
           "401": {
             "description": "Unauthorized",
@@ -23549,7 +23549,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The wordmark stored for the portal, or the built-in `ONLYOFFICE` when none is set",
+            "description": "The logo text stored for the portal, or the built-in `ONLYOFFICE` when none is set",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -23570,7 +23570,7 @@
             }
           },
           "403": {
-            "description": "The caller has no portal-settings right"
+            "description": "The caller does not have the EditPortalSettings permission"
           },
           "401": {
             "description": "Unauthorized",
@@ -23683,7 +23683,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A single `logotext` entry telling whether the portal still uses the built-in wordmark",
+            "description": "A single `logotext` entry telling whether the portal still uses the built-in logo text",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -23704,7 +23704,7 @@
             }
           },
           "403": {
-            "description": "The caller has no portal-settings right"
+            "description": "The caller does not have the EditPortalSettings permission"
           },
           "401": {
             "description": "Unauthorized",
@@ -23817,7 +23817,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Always `true` once the portal prints the built-in wordmark again",
+            "description": "Always `true` once the portal shows the built-in logo text again",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -24450,7 +24450,7 @@
         "operationId": "getAdditionalWhiteLabelSettings",
         "responses": {
           "200": {
-            "description": "The help and community resources the interface may offer, with the default flag",
+            "description": "The help and community resources the interface may offer, and whether the flags are the built-in set",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -24666,7 +24666,7 @@
             }
           },
           "403": {
-            "description": "The caller has no portal-settings right"
+            "description": "The caller does not have the EditPortalSettings permission"
           },
           "401": {
             "description": "Unauthorized",
@@ -24763,7 +24763,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The access configuration of every module identifier asked about: the enabled flag, the allowed groups, the allowed users the caller may see, and the sub-module flag",
+            "description": "The access configuration of each requested module: the enabled flag, the allowed groups, the allowed users the caller may see, and the sub-module flag",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -24989,7 +24989,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Whether the module is registered, visible and readable by the calling user - false covers a module that is not registered here as well as one the caller may not open",
+            "description": "Whether the module is registered, visible and readable by the calling user. The value false covers both a module that is not registered here and one the caller may not open",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -25670,7 +25670,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The module and the user asked about together with the flag that says whether that user administers the module",
+            "description": "The requested module and user, with the flag that says whether that user administers the module",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -25890,7 +25890,7 @@
           "Settings / SSO"
         ],
         "summary": "Get the SSO settings",
-        "description": "Returns the SAML single sign-on (SSO) configuration of the portal. Anyone can call it without signing in.\r\nAn anonymous caller gets only `hideAuthPage`, and every other field is empty. This flag says if the sign-in\r\npage hides the built-in login form. It is false if a cloud plan lacks SSO or SSO settings are hidden. A\r\nsigned-in caller gets the full configuration and needs the EditPortalSettings permission. The portal owner\r\nand DocSpace admins have it. Other signed-in callers get 403. If a cloud plan lacks SSO or SSO settings are\r\nhidden, the call returns 402 to a signed-in caller. The call is read-only. An empty\r\nlogin label comes back as `Single Sign-on`. A null `enableSso` means that SSO is off. For a blank\r\nconfiguration, use `GET api/2.0/settings/ssov2/default`. For the values that the SAML fields accept, use\r\n`GET api/2.0/settings/ssov2/constants`.",
+        "description": "Returns the SAML single sign-on (SSO) configuration of the portal. Anyone can call it without signing in.\r\nAn anonymous caller gets only `hideAuthPage`, and every other field is empty. This flag says if the sign-in\r\npage hides the built-in login form. The flag is false if a cloud plan lacks SSO or SSO settings are hidden. A\r\nsigned-in caller gets the full configuration and needs the EditPortalSettings permission. The portal owner\r\nand DocSpace admins have it. Other signed-in callers get 403. If a cloud plan lacks SSO or SSO settings are\r\nhidden, the call returns 402 to a signed-in caller. The call is read-only. An empty\r\nlogin label comes back as `Single Sign-on`. A null `enableSso` means that SSO is off. For a blank\r\nconfiguration, use `GET api/2.0/settings/ssov2/default`. For the values that the SAML fields accept, use\r\n`GET api/2.0/settings/ssov2/constants`.",
         "operationId": "getSsoSettingsV2",
         "responses": {
           "200": {
@@ -26017,7 +26017,7 @@
             }
           },
           "400": {
-            "description": "The serialized settings are empty, not valid JSON, have a value of the wrong type or do not contain an SSO configuration object, the `idpSettings` object is missing or its entity ID is empty, the SSO URL is missing or the SSO or SLO URL is not an absolute HTTP or HTTPS address, or the `fieldMapping` object is missing or its first name, last name or email attribute is empty"
+            "description": "The serialized settings are empty, are not valid JSON, have a value of the wrong type, or do not contain an SSO configuration object. The `idpSettings` object is missing or has an empty entity ID. The SSO URL is missing, or the SSO or SLO URL is not an absolute HTTP or HTTPS address. The `fieldMapping` object is missing or has an empty first name, last name or email attribute."
           },
           "402": {
             "description": "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it"
@@ -26302,7 +26302,7 @@
           "Settings / SSO"
         ],
         "summary": "Get the SSO settings constants",
-        "description": "Returns every value that the SAML fields of the SSO configuration accept, grouped by field. The groups are\r\nname ID formats, bindings, signing and encryption algorithms, and certificate uses. Any signed-in user can\r\ncall it. The call is read-only. The values are SAML URNs and algorithm URIs, so copy them into the\r\nconfiguration as they are. The save call `POST api/2.0/settings/ssov2` stores these fields without checks.\r\nSo a misspelled value fails only later, at sign-in. The list is the same for every portal and changes only\r\nwith a new release, so you can cache it. For a configuration with the usual values, use\r\n`GET api/2.0/settings/ssov2/default`.",
+        "description": "Returns every value that the SAML fields of the SSO configuration accept, grouped by field. The groups are\r\nname ID formats, bindings, signing and encryption algorithms, and certificate uses. Any signed-in user can\r\ncall it. The call is read-only. The values are SAML URNs and algorithm URIs, so copy them into the\r\nconfiguration as they are. The save call `POST api/2.0/settings/ssov2` stores these fields without checks.\r\nSo a misspelled value fails only later, at sign-in. The list is the same for every portal and changes only\r\nwith a new release. So you can cache it. For a configuration with the usual values, use\r\n`GET api/2.0/settings/ssov2/default`.",
         "operationId": "getSsoSettingsV2Constants",
         "responses": {
           "200": {
@@ -26851,7 +26851,7 @@
             }
           },
           "403": {
-            "description": "The caller has no portal-settings right"
+            "description": "The caller may not edit portal settings"
           },
           "401": {
             "description": "Unauthorized",
@@ -27024,7 +27024,7 @@
           "Settings / Storage"
         ],
         "summary": "Update the CDN storage",
-        "description": "Selects the CDN that serves the static content of the portal and starts copying the content to it. Set `module`\r\nto an entry of `GET api/2.0/settings/storage/cdn` and `props` to the keys of that provider. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 if the installation is not self-hosted or limits the access space. The call queues work. No\r\ncall shows its progress. The content appears on the CDN after the server copies it. You can repeat it. If\r\n`module` is already the current CDN, the call changes nothing and returns the current settings. Otherwise, it\r\nreturns the requested CDN settings. If the provider of `module` is not set on the server (`isSet` is false), the\r\ncall returns 400. The call does not move documents. To move them, use `PUT api/2.0/settings/storage`.",
+        "description": "Selects the CDN that serves the static content of the portal and starts copying the content to it. Set `module`\r\nto an entry of `GET api/2.0/settings/storage/cdn` and `props` to the keys of that provider. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 if the installation is not self-hosted or limits the access space. The call queues work. No\r\ncall shows its progress. The content appears on the CDN after the server copies it. You can repeat the call. If\r\n`module` is already the current CDN, the call changes nothing and returns the current settings. Otherwise, it\r\nreturns the requested CDN settings. If the provider of `module` is not set on the server (`isSet` is false), the\r\ncall returns 400. The call does not move documents. To move them, use `PUT api/2.0/settings/storage`.",
         "operationId": "updateCdnStorage",
         "requestBody": {
           "content": {
@@ -27644,7 +27644,7 @@
         "operationId": "unlinkTelegram",
         "responses": {
           "200": {
-            "description": "Always `true` once the caller has no link to the Telegram bot",
+            "description": "`true` both when the link was deleted and when the caller had none",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -27948,7 +27948,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Validate the TFA code",
-        "description": "Checks a two-factor code for the account of the confirmation link. Then it completes the pending TFA step. Sign\r\nthe request with the confirmation token of a `TfaActivation` or `TfaAuth` link. The sign-in flow or\r\n`GET api/2.0/settings/tfaapp/confirm` issues that link. With an ordinary sign-in token, the call returns 403. It\r\naccepts a code from the app or an unused backup code, which it spends. The call changes data and signs the\r\naccount in. It clears the confirmation cookie, but the key stays valid for one hour by default. A repeat with\r\nthat key accepts the same app code for 5 minutes. It signs in again and returns `false`. For a `TfaAuth` link,\r\nsend the repeat without the new session cookie. A repeat with a spent backup code returns 400. On the first\r\nactivation, it also generates the backup codes. It returns `true` for the first activation, and `false` if an\r\napp was already linked. If the authenticator method is off on the portal, the call checks no code and returns\r\n`false`. If the code is wrong, the call returns 400. If the account exceeds the portal login attempt limit\r\nwithin a minute, the call returns 403. The call works even when the portal payment is overdue.",
+        "description": "Checks a two-factor code for the account of the confirmation link. Then it completes the pending TFA step. Sign\r\nthe request with the confirmation token of a `TfaActivation` or `TfaAuth` link. The sign-in flow or\r\n`GET api/2.0/settings/tfaapp/confirm` issues that link. With an ordinary sign-in token, the call returns 403. It\r\naccepts a code from the app or an unused backup code, which it spends. The call changes data and signs the\r\naccount in. It clears the confirmation cookie. The key still stays valid for one hour by default. A repeat with\r\nthat key accepts the same app code for 5 minutes, signs in again and returns `false`. For a `TfaAuth` link,\r\nsend the repeat without the new session cookie. A repeat with a spent backup code returns 400. On the first\r\nactivation, it also generates the backup codes. It returns `true` for the first activation, and `false` if an\r\napp was already linked. If the authenticator method is off on the portal, the call checks no code and returns\r\n`false`. If the code is wrong, the call returns 400. If the account exceeds the portal login attempt limit\r\nwithin a minute, the call returns 403. The call works even when the portal payment is overdue.",
         "operationId": "tfaValidateAuthCode",
         "requestBody": {
           "content": {
@@ -28061,7 +28061,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Get TFA confirmation data",
-        "description": "Returns the confirmation link that the current user follows to pass the portal two-factor step. Any signed-in\r\nuser can call it, always for their own account. If the portal policy does not require TFA from the caller, the\r\nresponse body is empty. With the SMS method, the call is read-only and fills only `url`. The link activates a\r\nphone while the account has no activated number. After that, it authorizes the phone. With the authenticator\r\nmethod, the call changes data. It issues a new confirmation key and sets it as a cookie. Earlier keys stay valid\r\nfor one hour by default. The link activates an app while none is linked. Once one is linked, it verifies a code.\r\nIf the portal last turned TFA off and the app was linked over a day ago, the call unlinks it. To send the code\r\nfrom that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy, use\r\n`GET api/2.0/settings/tfaapp`.",
+        "description": "Returns the confirmation link that the current user follows to pass the portal two-factor step. Any signed-in\r\nuser can call it, always for their own account. If the portal policy does not require TFA from the caller, the\r\nresponse body is empty. With the SMS method, the call is read-only and fills only `url`. The link activates a\r\nphone while the account has no activated number. After that, it authorizes the phone. With the authenticator\r\nmethod, the call changes data. It issues a new confirmation key and sets it as a cookie. Earlier keys stay valid\r\nfor one hour by default. The link activates an app while none is linked. Once one is linked, it verifies a code.\r\nThe call can also unlink the app. It does so if the app was linked over a day ago and the latest TFA\r\nchange turned TFA off. To send the code from that flow, use `POST api/2.0/settings/tfaapp/validate`. To read the portal policy,\r\nuse `GET api/2.0/settings/tfaapp`.",
         "operationId": "getTfaConfirmData",
         "responses": {
           "200": {
@@ -28477,7 +28477,7 @@
           "Settings / TFA settings"
         ],
         "summary": "Regenerate the TFA backup codes",
-        "description": "Replaces the current user's backup codes with a new set and returns it. Use it after the old codes are spent or\r\nmay have leaked. Any signed-in user can call it, always for their own account. If the authenticator method is\r\nunavailable on the portal or no app is linked, the call returns 405. The call changes data, and the old codes\r\nstop working immediately. Store the new codes before you leave the response. Do not repeat it. Each call creates\r\nanother set and discards the previous one, so a retry returns different codes. The new codes are unused. By\r\ndefault, there are five codes of six characters. The installation can set another number and length. The secret\r\nof the linked app does not change, so the app keeps working. To read the current set without a change, use\r\n`GET api/2.0/settings/tfaappcodes`.",
+        "description": "Replaces the current user's backup codes with a new set and returns it. Use it after the old codes are spent or\r\nmay have leaked. Any signed-in user can call it, always for their own account. If the authenticator method is\r\nunavailable on the portal or no app is linked, the call returns 405. The call changes data, and the old codes\r\nstop working immediately. Store the new codes from the response. Do not repeat the call. Each call creates\r\nanother set and discards the previous one, so a retry returns different codes. The new codes are unused. By\r\ndefault, there are five codes of six characters. The installation can set another number and length. The secret\r\nof the linked app does not change, so the app keeps working. To read the current set without a change, use\r\n`GET api/2.0/settings/tfaappcodes`.",
         "operationId": "updateTfaAppCodes",
         "responses": {
           "200": {
@@ -28612,7 +28612,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, although this call reads only `id`"
+            "description": "Although this call reads only `id`, the whole body is checked: it cannot be read, `type` is `null`, an empty string or a string that is neither a number nor built from the names `None`, `Sms` and `App`, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block"
           },
           "403": {
             "description": "The caller is not the portal owner, the account cannot be resolved from `id`, or the account is terminated"
@@ -28826,7 +28826,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or refuses the connection, times out or answers the HEAD request with a non-success code, or the secret key, a trigger flag or the `targetId` of user or group events was rejected: no user or group the creator may see has that ID, or the portal already has a subscription with the same `name` and `uri`"
+            "description": "The request body cannot be read. `name` or `uri` is missing or empty. `name` or `secretKey` is longer than 50 characters, or `targetId` is longer than 255. The target URL is unusable, refuses the connection, times out or answers the HEAD request with a non-success code. The secret key or a trigger flag was rejected. The `targetId` of user or group events was rejected because no user or group the creator may see has that ID. The portal already has a subscription with the same `name` and `uri`"
           },
           "403": {
             "description": "The caller is a `Guest`, or a non-admin caller while the developer tools are restricted"
@@ -28937,7 +28937,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, the target URL is unusable or refuses the connection, times out or answers the HEAD request with a non-success code, or the secret key, a trigger flag or the `targetId` of user or group events was rejected: no user or group the subscription's creator may see has that ID"
+            "description": "The request body cannot be read or has no `id`. `name` or `uri` is missing or empty. `name` or `secretKey` is longer than 50 characters, or `targetId` is longer than 255. The target URL is unusable, refuses the connection, times out or answers the HEAD request with a non-success code. The secret key or a trigger flag was rejected. The `targetId` of user or group events was rejected because no user or group the subscription's creator may see has that ID"
           },
           "403": {
             "description": "The subscription belongs to another member, or the caller may not use webhooks at all"
@@ -29053,7 +29053,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `id`, `name` or `uri` is missing or empty, `name` or `secretKey` is longer than 50 characters or `targetId` longer than 255, although this call reads only `id` and `enabled`, or on switching on the saved target refuses the connection, times out or answers the HEAD request with a non-success code or the saved secret no longer passes the password rules, or a saved trigger is no longer open to the creator's role"
+            "description": "The request body cannot be read or has no `id`. `name` or `uri` is missing or empty, or `name` or `secretKey` is longer than 50 characters, or `targetId` is longer than 255, although this call reads only `id` and `enabled`. On switching on, the saved target refuses the connection, times out or answers the HEAD request with a non-success code, the saved secret no longer passes the password rules, or a saved trigger is no longer open to the creator's role"
           },
           "403": {
             "description": "The subscription belongs to another member, or the caller may not use webhooks at all"
@@ -29886,7 +29886,7 @@
           "Settings / Webplugins"
         ],
         "summary": "List members' web plugins",
-        "description": "Returns the personal web plugins that the members of the portal installed for themselves. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 while the installation turns off web plugins. The call is read-only. The list includes\r\nplugins hidden by a portal plugin, and the plugins kept while the installation turns off personal plugins. It\r\nalso includes the\r\nplugins of deleted members. It is empty when the installation keeps no storage for personal plugins. The plugins\r\ncome without the `settings` field. The `enabled` field is the state stored for the member. A plugin hidden by a\r\nportal plugin keeps that state but does not run. The list is ordered by `name`, then by the member's ID. The\r\ncall pages with `startIndex` and `count`, up to 100 plugins a page. The response gives the number of all the\r\nmembers' plugins in `total`. If `count` or `startIndex` is out of its range, the call returns 400. After a portal restore,\r\nthe list can miss the restored plugins for up to an hour. An upload of a new personal\r\nplugin is refused once its member holds 10 by default. To switch a plugin off for its member, use\r\n`PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.",
+        "description": "Returns the personal web plugins that the members of the portal installed for themselves. Requires the\r\nEditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call\r\nalso returns 403 while the installation turns off web plugins. The call is read-only. The list includes\r\nplugins hidden by a portal plugin, and the plugins kept while the installation turns off personal plugins. It\r\nalso includes the\r\nplugins of deleted members. It is empty when the installation keeps no storage for personal plugins. The plugins\r\ncome without the `settings` field. The `enabled` field is the state stored for the member. A plugin hidden by a\r\nportal plugin keeps that state but does not run. The list is ordered by `name`, then by the member's ID. The\r\ncall pages with `startIndex` and `count`, up to 100 plugins a page. The response gives the number of all the\r\nmembers' plugins in `total`. If `count` or `startIndex` is out of its range, the call returns 400. After a portal restore,\r\nthe list may not include the restored plugins for up to an hour. An upload of a new personal\r\nplugin is refused once its member holds the limit, 10 plugins by default. To switch a plugin off for its member, use\r\n`PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.",
         "operationId": "getMembersWebPlugins",
         "parameters": [
           {
@@ -30019,7 +30019,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Switch a member's web plugin",
-        "description": "Switches a personal web plugin of a member on or off for that member. Take the member from `createBy` and the\r\nname from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call also returns 403\r\nwhile the installation turns off web plugins. It works on the plugins of every member, the owner included. The\r\ncall changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.\r\nThe call ignores the case of the name. It keeps the settings the member saved. The member can switch the\r\nplugin on again. A member who is not a DocSpace admin cannot while the portal limits developer tools to\r\nadministrators. Nor can a guest, or anyone while the installation turns off personal plugins. The call returns 400 if `userId` is not a valid GUID or the body\r\ncannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use\r\n`DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.\r\nThe call returns 409 while another change of the member's personal plugins is still running.",
+        "description": "Switches a personal web plugin of a member on or off for that member. Take the member from `createBy` and the\r\nname from `name` of `GET api/2.0/settings/personalwebplugins/plugins`. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. The call also returns 403\r\nwhile the installation turns off web plugins. It works on the plugins of every member, the owner included. The\r\ncall changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.\r\nThe call ignores the case of the name. It keeps the settings the member saved. The member can switch the\r\nplugin on again. A member who is not a DocSpace admin cannot do so while the portal limits developer tools\r\nto administrators. A guest cannot either, and no member can while the installation turns off\r\npersonal plugins. The call returns 400 if `userId` is not a valid GUID or the body\r\ncannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use\r\n`DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.\r\nThe call returns 409 while another change of the member's personal plugins is still running.",
         "operationId": "setMemberWebPlugin",
         "parameters": [
           {
@@ -30294,7 +30294,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Add a web plugin",
-        "description": "Installs a web plugin from an uploaded package and switches it on. Without `personal`, the plugin serves the\r\nportal. With `personal` set to true, it serves the caller alone. Send a `.zip` archive with `config.json` and\r\n`plugin.js` as `multipart/form-data`. Requires the EditPortalSettings permission, which the portal owner and\r\nDocSpace admins have. Other callers get 403. With `personal` set to true, any signed-in user can call it, except\r\na guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their\r\nupload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal\r\nlimits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal\r\nplugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a\r\nstandalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`\r\nand `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed\r\nname replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security\r\nPolicy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header\r\ntoo large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal\r\nplugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. A `pluginName` that another portal or installation-wide\r\nplugin uses also returns 400. For a personal plugin, so does one that another personal plugin of the caller\r\nuses. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100\r\nportal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come\r\nfrom a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the\r\nsession cookie.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.\r\nA failure after the upload started to store the package returns 500. The plugin may or may not be installed\r\nthen, and the call can be repeated.",
+        "description": "Installs a web plugin from an uploaded package and switches it on. Without `personal`, the plugin serves the\r\nportal. With `personal` set to true, it serves the caller alone. Send a `.zip` archive with `config.json` and\r\n`plugin.js` as `multipart/form-data`. Requires the EditPortalSettings permission, which the portal owner and\r\nDocSpace admins have. Other callers get 403. With `personal` set to true, any signed-in user can call it, except\r\na guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their\r\nupload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal\r\nlimits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal\r\nplugins installed before keep working. Their owner can only switch them off or delete them. With `system` set to true, a\r\nstandalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`\r\nand `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed\r\nname replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security\r\nPolicy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header\r\ntoo large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal\r\nplugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. The call also returns 400 when another portal or installation-wide\r\nplugin uses the `pluginName`. For a personal plugin, it also returns 400 when another personal plugin of the caller uses that name. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100\r\nportal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come\r\nfrom a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the\r\nsession cookie.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.\r\nA failure after the upload started to store the package returns 500. The plugin may or may not be installed\r\nthen. The call can be repeated.",
         "operationId": "addWebPluginFromFile",
         "parameters": [
           {
@@ -30343,10 +30343,10 @@
             }
           },
           "400": {
-            "description": "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another portal or installation-wide plugin, or another personal plugin of the caller for a personal upload, uses its `pluginName`, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins"
+            "description": "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, or the archive or its manifest is rejected. Another portal or installation-wide plugin uses its `pluginName`; for a personal upload, so does another personal plugin of the caller. A personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin, or its `cspDomains` lists an invalid address or is too long. `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins"
           },
           "403": {
-            "description": "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit"
+            "description": "The caller has no portal-settings right. For a personal plugin, the caller is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin. The request is not a form, or it carries the session cookie or Basic credentials and does not come from a portal page. Web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit"
           },
           "409": {
             "description": "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated"
@@ -30415,7 +30415,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Get web plugins",
-        "description": "Returns the web plugins available to the caller. The installation-wide plugins come first, then the portal\r\nplugins, then the caller's personal plugins. The list leaves out a portal plugin with the name of an\r\ninstallation-wide plugin. It also leaves out a personal plugin whose `name` or `pluginName` a plugin above uses.\r\nWith `personal` set to true, the call returns only the caller's personal plugins, the hidden ones included. Any\r\nsigned-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets 403 while\r\nthe installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is read-only, except that it\r\nswitches off a plugin whose stored settings cannot be decrypted. Without `personal`, it refreshes the caller's\r\npersonal Content Security Policy. It also sets or clears the `asc_personal_csp` cookie that\r\n`GET api/2.0/security/csp` reads. Each entry includes the `enabled` state and the `settings` stored for the\r\nplugin. The `personal` field marks the caller's own. With `enabled` set, the call returns only the plugins in\r\nthat state. An empty list means that there are no plugins of this kind. The list has no paging. It holds at most 100\r\nportal and installation-wide plugins by default. To get one plugin, use\r\n`GET api/2.0/settings/webplugins/{name}`.",
+        "description": "Returns the web plugins available to the caller. The installation-wide plugins come first, then the portal\r\nplugins, then the caller's personal plugins. The list leaves out a portal plugin with the name of an\r\ninstallation-wide plugin. It also leaves out a personal plugin whose `name` or `pluginName` an installation-wide\r\nor portal plugin already uses. With `personal` set to true, the call returns only the caller's personal plugins,\r\nthe hidden ones included. Any\r\nsigned-in user can call it. With `personal`, a guest gets 403. With `personal`, every caller also gets 403 while\r\nthe installation turns off personal plugins. If the installation turns off web plugins, the call returns 403. The call is read-only, except that it\r\nswitches off a plugin whose stored settings cannot be decrypted. Without `personal`, it refreshes the caller's\r\npersonal Content Security Policy. It also sets or clears the `asc_personal_csp` cookie that\r\n`GET api/2.0/security/csp` reads. Each entry includes the `enabled` state and the `settings` stored for the\r\nplugin. The `personal` field marks the caller's own. With `enabled` set, the call returns only the plugins in\r\nthat state. An empty list means that there are no plugins of this kind. The list has no paging. It holds at most 100\r\nportal and installation-wide plugins by default. To get one plugin, use\r\n`GET api/2.0/settings/webplugins/{name}`.",
         "operationId": "getWebPlugins",
         "parameters": [
           {
@@ -30743,7 +30743,7 @@
             "description": "The request body cannot be read or has no `settings`, or `settings` is longer than 4096 characters"
           },
           "403": {
-            "description": "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and a caller who is not a DocSpace admin sends `enabled` true or other settings; web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit"
+            "description": "The caller has no portal-settings right. For a personal plugin, the caller is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and a caller who is not a DocSpace admin sends `enabled` true or other settings. Web plugins are switched off for the installation, or switching the plugin on would push the Content Security Policy header over its size limit"
           },
           "404": {
             "description": "No web plugin with this manifest name is installed at the level asked for"
@@ -30822,7 +30822,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Delete a web plugin",
-        "description": "Deletes a web plugin together with the files of its package. Without `personal`, it deletes a portal plugin.\r\nWith `personal` set to true, it deletes one of the caller's personal plugins. A portal plugin of the same name\r\nstays installed. Take the name, in any case, from the `name` field of `GET api/2.0/settings/webplugins`.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. With `personal` set to true, any signed-in user can call it, except a guest. A guest gets 403. The call\r\nalso returns 403 while the installation turns off web plugins. With `personal`, it also returns 403 while the\r\ninstallation turns off personal plugins. A portal plugin also needs plugin deletion on. A plugin with `system` set to true is installation-wide. Only a standalone installation can\r\ndelete it, from every portal. Elsewhere the call returns 403. The call cannot be undone. It deletes the stored\r\nstate and settings of the plugin. For a portal plugin, it also removes its domains from the portal Content\r\nSecurity Policy. Uploading the package again with `POST api/2.0/settings/webplugins` restores the plugin without\r\nits old settings. If no plugin has this name or its files are missing, the call returns 404. A repeated call\r\nalso returns 404.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.",
+        "description": "Deletes a web plugin together with the files of its package. Without `personal`, it deletes a portal plugin.\r\nWith `personal` set to true, it deletes one of the caller's personal plugins. A portal plugin of the same name\r\nstays installed. Take the name, in any case, from the `name` field of `GET api/2.0/settings/webplugins`.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get\r\n403. With `personal` set to true, any signed-in user can call it, except a guest. A guest gets 403. The call\r\nalso returns 403 while the installation turns off web plugins. With `personal`, it also returns 403 while the\r\ninstallation turns off personal plugins. A portal plugin also needs the installation to allow plugin deletion. A plugin with `system` set to true is installation-wide. Only a standalone installation can\r\ndelete it, from every portal. Elsewhere the call returns 403. The call cannot be undone. It deletes the stored\r\nstate and settings of the plugin. For a portal plugin, it also removes its domains from the portal Content\r\nSecurity Policy. Uploading the package again with `POST api/2.0/settings/webplugins` restores the plugin without\r\nits old settings. If no plugin has this name or its files are missing, the call returns 404. A repeated call\r\nalso returns 404.\r\nWith `personal`, the call returns 409 while another change of the caller's personal plugins is still running.",
         "operationId": "deleteWebPlugin",
         "parameters": [
           {
@@ -30865,7 +30865,7 @@
             }
           },
           "403": {
-            "description": "Web plugins are switched off; for a portal plugin plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation; for a personal plugin the caller is a guest or personal plugins are switched off for the installation"
+            "description": "Web plugins are switched off. For a portal plugin, plugin deletion is switched off, the caller has no portal-settings right, or the plugin is installation-wide outside a standalone installation. For a personal plugin, the caller is a guest or personal plugins are switched off for the installation"
           },
           "404": {
             "description": "No web plugin with this manifest name is installed at the level asked for, or the files of its package are missing from storage"
@@ -30956,7 +30956,7 @@
           "Settings / Webplugins"
         ],
         "summary": "Refresh a web plugin",
-        "description": "Reloads a web plugin whose files someone replaced in storage without an upload. For example, a deployment can\r\nput a new version of an installation-wide plugin in storage. Take the name from the `name` field of\r\n`GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. If the installation turns\r\noff web plugins, the call also returns 403. The call compares the version it serves with the `version` of the\r\nmanifest in storage. The server reloads the plugin list if they differ or the plugin appeared or disappeared.\r\nFor an installation-wide plugin, it reloads the list of every portal. The call changes data only then, so you\r\ncan repeat it. It does not change the stored state, the settings, or the portal Content Security Policy. After a\r\nreload, the members of this portal get their personal policy computed anew. The call does not check personal\r\nplugins. The call returns the plugin as the portal serves it after the check. If no plugin\r\nhas this name after the check, the call returns 404. To install a new version, use\r\n`POST api/2.0/settings/webplugins`.",
+        "description": "Reloads a web plugin whose files someone replaced in storage without an upload. For example, a deployment can\r\nput a new version of an installation-wide plugin in storage. Take the name from the `name` field of\r\n`GET api/2.0/settings/webplugins`. The call ignores the case of the name. Requires the EditPortalSettings\r\npermission, which the portal owner and DocSpace admins have. Other callers get 403. If the installation turns\r\noff web plugins, the call also returns 403. The call compares the version it serves with the `version` of the\r\nmanifest in storage. The server reloads the plugin list if they differ or the plugin appeared or disappeared.\r\nFor an installation-wide plugin, it reloads the list of every portal. The call changes data only when it reloads\r\nthe list, so you can repeat it. It does not change the stored state, the settings, or the portal Content Security Policy. After a\r\nreload, the members of this portal get their personal policy computed anew. The call does not check personal\r\nplugins. The call returns the plugin as the portal serves it after the check. If no plugin\r\nhas this name after the check, the call returns 404. To install a new version, use\r\n`POST api/2.0/settings/webplugins`.",
         "operationId": "refreshWebPlugin",
         "parameters": [
           {
@@ -35644,7 +35644,7 @@
               "null",
               "boolean"
             ],
-            "description": "Whether movements that add money to the wallet - top-ups, refunds and corrections in the portal's favour -\r\nare kept. Both directions are reported when neither this nor `debit` is given."
+            "description": "Whether movements that add money to the wallet - top-ups, bonus credits and corrections in the portal's\r\nfavour - are kept. Both directions are reported when neither this nor `debit` is given."
           },
           "debit": {
             "examples": [
@@ -35654,7 +35654,7 @@
               "null",
               "boolean"
             ],
-            "description": "Whether movements that take money out of the wallet - the charges of the wallet services - are kept. Both\r\ndirections are reported when neither this nor `credit` is given."
+            "description": "Whether movements that take money out of the wallet - the charges of the wallet services, expired bonuses and\r\nrefunds of wallet money to the customer - are kept. Both directions are reported when neither this nor\r\n`credit` is given."
           },
           "type": {
             "description": "The kind of movement to keep, which says what caused the money to move rather than how it ended. Every kind\r\nis reported when it is omitted.",
@@ -42825,7 +42825,7 @@
               99.99
             ],
             "type": "number",
-            "description": "The whole amount that came in - a top-up, a refund or a bonus credit. It is `0` on a movement that only took\r\nmoney out, so the pair of `credit` and `debit` is what shows which way the money went; the `credit` and `debit`\r\nfilters of the operation select the two directions by exactly this. `sources` gives the part on the bonus.",
+            "description": "The whole amount that came in - a top-up or a bonus credit. It is `0` on a movement that only took\r\nmoney out, so the pair of `credit` and `debit` is what shows which way the money went; the `credit` and `debit`\r\nfilters of the operation select the two directions by exactly this. `sources` gives the part on the bonus.",
             "format": "double"
           },
           "debit": {
@@ -42833,7 +42833,7 @@
               99.99
             ],
             "type": "number",
-            "description": "The whole amount that went out - from the wallet money and the bonus together, or an expired bonus - and `0` on\r\na movement that put money in. `sources` gives the part on the bonus.",
+            "description": "The whole amount that went out - from the wallet money and the bonus together, an expired bonus, or wallet\r\nmoney refunded to the customer - and `0` on a movement that put money in. `sources` gives the part on the bonus.",
             "format": "double"
           },
           "byok": {

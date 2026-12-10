@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -2565,7 +2565,7 @@
               "2026-01-01T00:00:00Z"
             ],
             "type": "string",
-            "description": "The date and time the schedule last ran at. It is `0001-01-01T00:00:00` until the schedule has run\r\nfor the first time.",
+            "description": "The date and time the schedule last ran at. A run skipped because the paid backup service is not sold\r\ncounts too. It is `0001-01-01T00:00:00` until the schedule has run for the first time.",
             "format": "date-time"
           },
           "dump": {

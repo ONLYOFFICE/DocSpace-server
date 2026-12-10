@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -4612,6 +4612,10 @@
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
               },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge\r\nroom that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
+              },
               "aiSummary": {
                 "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
                 "$ref": "#/components/schemas/AiSummaryDto"
@@ -6416,6 +6420,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge\r\nroom that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
               },
               "aiSummary": {
                 "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",

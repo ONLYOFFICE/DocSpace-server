@@ -16660,6 +16660,28 @@
           "strict": {
             "type": "boolean",
             "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
+          },
+          "inputExamples": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Sample arguments of a correct call, each one valid against `inputSchema`. Sent as `input_examples` to a provider that takes them (Anthropic refuses the request when an example does not fit the schema); ignored elsewhere."
+          },
+          "deferLoading": {
+            "type": "boolean",
+            "description": "Hold the tool back from the model until the provider's own tool search finds it. A source may set it either way to overrule the engine's own choice (every tool of an MCP server); the engine clears it on a profile whose provider cannot load a tool on demand."
+          },
+          "allowedCallers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "programmatic"
+              ]
+            },
+            "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
           }
         },
         "required": [
@@ -17188,6 +17210,10 @@
           "serverExecuted": {
             "type": "boolean",
             "description": "The tool is run by the service itself: the client must not run it, only ask for approval (unless `autoAllow`) and approve or deny the call - an approval needs no `result`."
+          },
+          "hostCall": {
+            "type": "boolean",
+            "description": "Set for the call a round was opened with through `SendStreamInput.seedCall`: no tool list names it, so the consumer runs the host's own function for it, without an approval dialog or tool middleware."
           },
           "title": {
             "type": "string",
