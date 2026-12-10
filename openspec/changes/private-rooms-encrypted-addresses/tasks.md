@@ -6,7 +6,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 ## 1. Addresses
 
 - [ ] 1.1 Write `encrypted-rooms/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`
-  (the section root only, see design.md). Verify with the build of `ASC.Files.Core` and with the tests of task 1.2
+  (the section root only, see design.md). Verify with the build of `ASC.Files.Core`; no test reads the address of the section root
 - [ ] 1.2 Build `share/encrypted?key=…` in `ExternalShare` (`PrivateLinkPath`). Update
   `PrivateLinkAddressTests.cs::FileLink_IsTheVisitorsPage_WithoutAFragment_InTheAnswer_TheListing_AndTheShortAddress`,
   `::FolderLink_IsTheVisitorsPage_WithTheFolder`, `::RoomLink_IsTheVisitorsPage` and
@@ -14,14 +14,13 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 ## 2. Routes
 
-- [ ] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. Add an integration test that
-  `GET api/2.0/files/@encrypted` lists the caller's private rooms and that `GET api/2.0/files/@private` answers 404
-  (raw HTTP until the SDK is regenerated). The pinned `DocSpace.API.SDK` 4.1.0 calls `@private`, so the calls of
-  `GetPrivateRoomsFolder*` in `PrivateRoomSectionTests.cs`, `PrivateRoomIsolationTests.cs` and
-  `PrivateRoomSectionMetadataFilterTests.cs` move to raw HTTP too, each saying why
+- [ ] 2.1 Move `GetPrivateRoomsFolder` to `[HttpGet("@encrypted")]`, with its `<path>`. The pinned `DocSpace.API.SDK` 4.1.0
+  calls `@private`, so the calls of `GetPrivateRoomsFolder*` in `PrivateRoomSectionTests.cs`,
+  `PrivateRoomIsolationTests.cs` and `PrivateRoomSectionMetadataFilterTests.cs` go raw to `@encrypted` through
+  `PrivacyRoomTestBase.GetEncryptedRoomsSection`, which says why, until the SDK is regenerated
 - [ ] 2.2 Move `PrivateRoomLinks` to `[HttpPut("settings/external/encrypted")]`, with its `<path>`. Update
   `PrivateLinkGateTests.cs` and `PrivateLinkSocketTests.cs`, which call the route raw, and the comment in
-  `PrivateLinkGateTests.cs`. Add a case that the former route answers 404
+  `PrivateLinkGateTests.cs`
 
 ## 3. Visitor page policy
 
@@ -41,5 +40,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 ## Workflow follow-up
 
 - Archive together with the client change after 4.1 ships.
+- On archive, change `files/@private` in the Purpose of `openspec/specs/private-rooms/spec.md` to `files/@encrypted`:
+  the delta modifies requirements only, so the archive leaves the Purpose as it is.
 - After 4.1, the `share/private` scenario of "The page of a link visitor admits no third-party script" is removed with
   the client's redirects.
