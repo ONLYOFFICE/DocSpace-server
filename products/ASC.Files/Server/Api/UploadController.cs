@@ -315,8 +315,8 @@ public abstract class UploadController<T>(
     /// it, the session stores a repeated part as the next part. Then the file has that part twice, or the session
     /// never stores the file. The call returns the session, not the file. After the last part, store the file with
     /// `PUT api/2.0/files/{folderId}/session/{sessionId}/finalize`. A session below `chunkUploadSize` stores the file
-    /// on this call but still needs that call. In such a session, each repeated call stores the file again and adds a
-    /// version. A session from `POST api/2.0/files/file/{fileId}/edit_session` keeps the version instead. To store the
+    /// on this call but still needs the finalize call. In such a session, each repeated call stores the file again and
+    /// adds a version. A session from `POST api/2.0/files/file/{fileId}/edit_session` adds no version. To store the
     /// file with the last part, use `POST api/2.0/files/{folderId}/session/{sessionId}`. The call returns 400 if the
     /// request has no `File` part, or `chunkNumber` is below 1. It returns 402 if the part is over `chunkUploadSize`,
     /// or the file is over a quota or size limit. If the session does not exist, is finalized, or has expired, the
@@ -436,9 +436,9 @@ public abstract class UploadController<T>(
     /// exist, the call returns 404. The call returns 400 if `fileSize` is below -1. It returns 402 if `fileSize` is
     /// over the portal limit for chunked uploads. It also returns 403 if the file is locked, open in the editor, in
     /// the trash, or encrypted.
-    /// If the file is in a full Google Drive or OneDrive storage, the call returns 400. This holds for a `fileSize`
-    /// of -1 or of `chunkUploadSize` and more. Box, Dropbox and WebDAV storages refuse later, when the file is
-    /// stored. The user has to free up space there first.
+    /// If the file is in a full Google Drive or OneDrive storage, the call returns 400. This check runs for a
+    /// `fileSize` of -1 or of `chunkUploadSize` and more. Box, Dropbox and WebDAV storages refuse later, when the
+    /// file is stored. The user has to free up space there first.
     /// </remarks>
     /// <summary>Create the editing session</summary>
     /// <path>api/2.0/files/file/{fileId}/edit_session</path>
@@ -669,7 +669,7 @@ public class UploadControllerCommon(GlobalFolderHelper globalFolderHelper,
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "Uploaded file(s)", typeof(object))]
     [SwaggerResponse(403, "You don't have enough permission to create")]
-    [SwaggerResponse(404, "File not found")]
+    [SwaggerResponse(404, "The Common section is not found")]
     [HttpPost("@common/upload")]
     public async Task<List<FileDto<int>>> UploadFileToCommon(UploadRequestDto inDto)
     {

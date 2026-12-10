@@ -94,7 +94,7 @@ public abstract class TagsController<T>(FileStorageService fileStorageService,
     /// <summary>Set the file favorite status</summary>
     /// <path>api/2.0/files/favorites/{fileId}</path>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "Echo of the requested state, which does not prove that the mark was changed", typeof(bool))]
+    [SwaggerResponse(200, "The value of favorite from the request; it does not show whether the mark changed", typeof(bool))]
     [SwaggerResponse(400, "A parameter has the wrong type, or a third-party file identifier refers to a storage account that is not connected")]
     [SwaggerResponse(404, "A third-party file identifier names a storage type the portal does not know")]
     [HttpGet("favorites/{fileId}")]
@@ -123,7 +123,7 @@ public class TagsControllerCommon(FileStorageService fileStorageService,
     /// <summary>Add favorite files and folders</summary>
     /// <path>api/2.0/files/favorites</path>
     [Tags("Files / Operations")]
-    [SwaggerResponse(200, "Always true: the request was understood, which does not mean that anything was marked", typeof(bool))]
+    [SwaggerResponse(200, "Always true, even when nothing was marked", typeof(bool))]
     [SwaggerResponse(400, "The request body cannot be read, or a third-party identifier refers to a storage account that is not connected")]
     [SwaggerResponse(404, "A third-party identifier names a storage type the portal does not know")]
     [HttpPost("favorites")]
@@ -185,7 +185,7 @@ public class TagsControllerCommon(FileStorageService fileStorageService,
     /// <remarks>
     /// Deletes the favorite marks of the calling account from files and folders. The call takes the ids from the
     /// query, not from a body. Repeat `fileIds` and `folderIds` once per id. The `fileIds[]` form also works. A
-    /// number is an id in the portal, and a string is an id in a connected third-party storage. The entries
+    /// number is a portal id; a string is an id in a connected third-party storage. The entries
     /// themselves stay unchanged and no longer appear in `GET api/2.0/files/@favorites`. Marks of other users stay.
     /// Any signed-in user can call it. The call skips items without read access. The call changes data. You can
     /// repeat it with the same query. It returns `true` even when it deletes nothing. To delete the entries

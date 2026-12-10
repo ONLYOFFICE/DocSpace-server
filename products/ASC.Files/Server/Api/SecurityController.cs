@@ -163,8 +163,8 @@ public abstract class SecurityController<T>(
     /// manage access to the file. Other callers get 403. The call changes data, and you can repeat it with the same
     /// body. It skips subjects the caller may not share with. It also skips deactivated accounts, deleted groups, and
     /// files outside My documents and rooms. If `notify` is true, the portal emails the accounts about the change. An
-    /// account that got an email about the same access to this file recently gets no new one. A new `sharingMessage`
-    /// does not change this. The call returns the new rights of the listed subjects. A repeat skips subjects that
+    /// account that got an email about the same access to this file recently gets no new one, even with a new
+    /// `sharingMessage`. The call returns the new rights of the listed subjects. A repeat skips subjects that
     /// already have the listed access, so it sends no email. A repeated `None` changes nothing but returns the rights
     /// of the other listed subjects. An empty `share` or an unknown file changes nothing and returns an empty list. To
     /// change several entries in one call, use `PUT api/2.0/files/share`. The call returns 400 for an invalid or too
@@ -205,7 +205,8 @@ public abstract class SecurityController<T>(
     /// unknown folder changes nothing and returns an empty list. For a room, use `PUT api/2.0/files/rooms/{id}/share`,
     /// which also invites people by email. The call returns 400 for an invalid or too long `email`, too many email
     /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access. In a
-    /// private room, a new member without encryption keys or a group also returns 403. Removing a group works.
+    /// private room, the call also returns 403 for a new member without encryption keys and for a group.
+    /// Removing a group works.
     /// </remarks>
     /// <summary>Share a folder</summary>
     /// <path>api/2.0/files/folder/{id}/share</path>
@@ -390,8 +391,8 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
     /// <remarks>
-    /// Changes the owner of the listed rooms and files to one account. Requires the owner of each listed entry, or a
-    /// DocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role
+    /// Changes the owner of the listed rooms and files to one account. The caller must be the owner of each listed
+    /// entry or a DocSpace admin. Other callers get 403. In a private room, a DocSpace admin must also be a member. Any role
     /// works. The call changes data, one entry at a time. It stops at the first entry it may not change, and earlier
     /// entries stay changed. An entry that the account already owns stays unchanged, so you can repeat the call. The
     /// previous owner stays in a transferred room as its room manager. A transferred file gets a new version by the new
@@ -478,7 +479,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// <path>api/2.0/files/share</path>
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "Always true: the accounts and groups that had access to the listed entries no longer have it", typeof(bool))]
-    [SwaggerResponse(403, "The caller may not change the access of a listed entry and cannot read it either, so it cannot be dropped from their own list. A portal administrator outside a private room gets this as well")]
+    [SwaggerResponse(403, "The caller may not change the access of a listed entry and cannot read it either, so the entry cannot be removed from their own list. A portal administrator outside a private room gets this as well")]
     [HttpDelete("share")]
     public async Task<bool> RemoveSecurityInfo(BaseBatchRequestDto inDto)
     {
@@ -505,7 +506,8 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// for an account emails a room invitation if `notify` is true. For one room, use
     /// `PUT api/2.0/files/rooms/{id}/share`. The call returns 400 for an invalid or too long `email`, too many email
     /// invitations, or a too long `sharingMessage`. It also returns 403 if a subject cannot get the access. In a
-    /// private room, a new member without encryption keys or a group also returns 403. Removing a group works.
+    /// private room, the call also returns 403 for a new member without encryption keys and for a group.
+    /// Removing a group works.
     /// </remarks>
     /// <summary>Set sharing rights in batch</summary>
     /// <path>api/2.0/files/share</path>
@@ -513,7 +515,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     [Tags("Files / Sharing")]
     [SwaggerResponse(200, "The rights of the listed accounts and groups on every entry that was processed", typeof(IAsyncEnumerable<FileShareDto>))]
     [SwaggerResponse(400, "The request body cannot be read, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, or `sharingMessage` is longer than 255 characters")]
-    [SwaggerResponse(403, "The caller may not change the sharing of a listed entry, a listed subject cannot be given the requested access on it, or a listed private room has an account in `share` that gets access for the first time without encryption keys, or a group")]
+    [SwaggerResponse(403, "The caller may not change the sharing of a listed entry, a listed subject cannot be given the requested access on it, or, in a listed private room, `share` gives access to a group or, for the first time, to an account without encryption keys")]
     [HttpPut("share")]
     public async IAsyncEnumerable<FileShareDto> SetSecurityInfo(SecurityInfoRequestDto inDto)
     {
@@ -548,7 +550,7 @@ public class SecurityControllerCommon(FileStorageService fileStorageService,
     /// it, use `POST api/2.0/files/share/{key}/password`. A signed-in caller who can read the room gets no password
     /// request. If the portal forbids sharing outside it, a public link is denied to an anonymous visitor. A link of an
     /// item in a private room has `isPrivate` true. It asks for a proof until the visitor sends one, with or without a
-    /// password. Until then, only room members get its ids and titles.
+    /// password. Until then, only room members get the ids and titles of the linked entry.
     /// </remarks>
     /// <summary>Resolve an external share link</summary>
     /// <path>api/2.0/files/share/{key}</path>

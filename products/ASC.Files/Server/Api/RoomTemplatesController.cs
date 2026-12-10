@@ -65,7 +65,7 @@ public class RoomTemplatesController(IEventBus eventBus,
     [Tags("Rooms")]
     [SwaggerResponse(200, "The state of the template creation just queued: `isCompleted` is still false, so the job has to be polled for its result", typeof(RoomTemplateStatusDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `roomId`, `title` is empty or longer than 400 characters, `color` is longer than 6 or `cover` longer than 50 characters, or `logo` has no `tmpFile` or a position or size outside 0-1280")]
-    [SwaggerResponse(403, "The source room is archived or private, the caller cannot edit it, or `quota` is set while the storage quota for rooms (for an AI agent, for agents) is turned off")]
+    [SwaggerResponse(403, "The source room is archived or private, the caller cannot edit it, or `quota` is set while the storage quota is turned off (the quota for rooms, or for agents if the source is an AI agent)")]
     [SwaggerResponse(404, "No room with `roomId` exists in the Rooms section")]
     [HttpPost("")]
     public async Task<RoomTemplateStatusDto> CreateRoomTemplate(RoomTemplateDto dto)
@@ -126,9 +126,9 @@ public class RoomTemplatesController(IEventBus eventBus,
     /// <remarks>
     /// Returns the state of the room template job that the caller started with `POST api/2.0/files/roomtemplate`. Any
     /// signed-in user can call it. The call is read-only and reports only the jobs of the caller. If the caller has
-    /// started none, the call returns no status object. This is the call to poll. Repeat it until `isCompleted` is
-    /// true, then read `templateId`. Use `isCompleted`, not `progress`, as the end signal. After the job ends, the call
-    /// returns the same state until the caller starts another job.
+    /// started none, the call returns no status object. Repeat it until `isCompleted` is true, then read `templateId`. Use
+    /// `isCompleted`, not `progress`, as the end signal. After the job ends, the call returns the same state until the
+    /// caller starts another job.
     /// </remarks>
     /// <summary>Get room template creation status</summary>
     /// <path>api/2.0/files/roomtemplate/status</path>
@@ -164,9 +164,9 @@ public class RoomTemplatesController(IEventBus eventBus,
     /// Returns whether a room template is shared with everyone. If `true`, the Everyone group has read access. Then any
     /// user who can create rooms can use the template with `POST api/2.0/files/rooms/fromtemplate`. If `false`, only
     /// the owner of the template and the users it is shared with can use it. Requires read access to the template.
-    /// Other callers get 403, even a DocSpace admin. The user types user and guest always get 403. The call is
-    /// read-only. It returns 404 if `id` is an ordinary room, a deleted template, or unknown. If `id` is less than 1,
-    /// the call returns 400. To change the setting, use `PUT api/2.0/files/roomtemplate/public`.
+    /// Other callers get 403, even a DocSpace admin. Accounts of the user type and the guest type always get 403.
+    /// The call is read-only. It returns 404 if `id` is an ordinary room, a deleted template, or unknown. If `id` is
+    /// less than 1, the call returns 400. To change the setting, use `PUT api/2.0/files/roomtemplate/public`.
     /// </remarks>
     /// <summary>Get room template public access</summary>
     /// <path>api/2.0/files/roomtemplate/{id}/public</path>

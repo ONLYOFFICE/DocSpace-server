@@ -72,7 +72,7 @@ public class SettingsController(
     /// <remarks>
     /// Changes whether the calling account is asked to confirm a deletion of files and folders. It returns the value
     /// that is now stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same
-    /// body. The setting only guides the app. The delete operations under `api/2.0/files/fileops` ignore it. To read
+    /// body. Only the app acts on the setting. The delete operations under `api/2.0/files/fileops` ignore it. To read
     /// the value, use the `confirmDelete` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Ask for delete confirmation</summary>
@@ -96,7 +96,7 @@ public class SettingsController(
     /// <summary>Change the download archive format</summary>
     /// <path>api/2.0/files/settings/downloadtargz</path>
     [Tags("Files / Settings")]
-    [SwaggerResponse(200, "The archive helper for the format that is now selected", typeof(ICompress))]
+    [SwaggerResponse(200, "An object without fields", typeof(ICompress))]
     [HttpPut("settings/downloadtargz")]
     public async Task<ICompress> ChangeDownloadZip(DisplayRequestDto inDto)
     {
@@ -380,10 +380,10 @@ public class SettingsController(
 
     /// <remarks>
     /// Changes whether new documents get the default name without asking the user. The setting is for the calling
-    /// account and only guides the app. It returns the value that is now stored. Any signed-in user can call it. The
-    /// call changes data, and you can repeat it with the same body. Calls that create files, such as `POST
-    /// api/2.0/files/{folderId}/file`, never pick a default name, but may change the extension. To read the value, use
-    /// the `keepNewFileName` field of `GET api/2.0/files/settings`.
+    /// account, and only the app acts on it. It returns the value that is now stored. Any signed-in user can call it.
+    /// The call changes data, and you can repeat it with the same body. Calls that create files, such as `POST
+    /// api/2.0/files/{folderId}/file`, ignore it: they never give a file the default name, but may change its
+    /// extension. To read the value, use the `keepNewFileName` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Keep the default file name</summary>
     /// <path>api/2.0/files/keepnewfilename</path>
@@ -397,8 +397,8 @@ public class SettingsController(
 
     /// <remarks>
     /// Changes whether the calling account sees file names with their extension. It returns the value that is now
-    /// stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same body. The
-    /// setting only guides the app. File titles in the API always include the extension. So send the full title when
+    /// stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same body. Only
+    /// the app acts on the setting. File titles in the API always include the extension. So send the full title when
     /// you rename or search. To read the value, use the `displayFileExtension` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Display a file extension</summary>
@@ -507,10 +507,10 @@ public class SettingsController(
     /// Changes the access rights that the sharing dialog offers the calling account by default. The body is an array
     /// of access rights, not an object. Any signed-in user can call it. The call changes data, and you can repeat it
     /// with the same body. The portal keeps `FillForms`, `CustomFilter`, and `Review` from the array. Then it adds
-    /// `ReadWrite` or `Comment`, the first one the array has. If the array has neither, it adds `Read`. So the
-    /// response can be shorter than the request and have another order. An empty array clears the setting, and the
-    /// call then returns `Read` alone. If a value is not an access right, the call returns 400. Existing shares do
-    /// not change.
+    /// whichever of `ReadWrite` and `Comment` comes first in the array. If the array has neither, it adds `Read`.
+    /// So the response can be shorter than the request and have another order. An empty array clears the setting,
+    /// and the call then returns `Read` alone. If a value is not an access right, the call returns 400. Existing
+    /// shares do not change.
     /// </remarks>
     /// <summary>Change the default access rights</summary>
     /// <path>api/2.0/files/settings/dafaultaccessrights</path>
@@ -528,7 +528,7 @@ public class SettingsController(
     /// <remarks>
     /// Changes whether documents open in the current browser tab for the calling account. It returns the value that
     /// is now stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same
-    /// body. The setting only guides the app. The editor URLs that the API returns are the same either way. To read
+    /// body. Only the app acts on the setting. The editor URLs that the API returns are the same either way. To read
     /// the value, use the `openEditorInSameTab` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Open document in the same browser tab</summary>
@@ -622,7 +622,7 @@ public class SettingsController(
     /// extension comparison is case-sensitive. If a PDF is not a fillable form, the call returns 403. To use a file
     /// that is already in the portal, use `PUT api/2.0/files/settings/defaulttemplate`.
     /// </remarks>
-    /// <summary>Upload a file as the default template setting</summary>
+    /// <summary>Upload a file as the default template</summary>
     /// <path>api/2.0/files/settings/defaulttemplate</path>
     [Tags("Files / Settings")]
     [SwaggerResponse(200, "The blank document configured for each supported extension after the upload", typeof(DefaultTemplateSettingsDto))]
@@ -642,13 +642,15 @@ public class SettingsController(
         return await defaultTemplateSettingsConverter.ConvertToDtoAsync(settings);
     }
 
-    /// <summary>Matches the Kestrel-wide body limit the [DisableRequestSizeLimit] above bypasses.</summary>
+    /// <summary>
+    /// Equals the Kestrel-wide body limit, which the [DisableRequestSizeLimit] above turns off for this action.
+    /// </summary>
     private const long MaxDefaultTemplateSize = 100 * 1024 * 1024;
 
     /// <remarks>
     /// Changes whether the calling account sees rooms arranged by room groups. It returns the value that is now
-    /// stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same body. The
-    /// setting only guides the app. The room groups under `api/2.0/files/group` and the list of
+    /// stored. Any signed-in user can call it. The call changes data, and you can repeat it with the same body. Only
+    /// the app acts on the setting. The room groups under `api/2.0/files/group` and the list of
     /// `GET api/2.0/files/rooms` stay the same either way. To read the value, use the `organizeRoomsGrouping` field
     /// of `GET api/2.0/files/settings`.
     /// </remarks>
