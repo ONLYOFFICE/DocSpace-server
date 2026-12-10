@@ -33,7 +33,7 @@
 
 namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
-/// <summary>Not run in parallel: xUnit runs no other test at the same time.</summary>
+/// <summary>Not run in parallel.</summary>
 [CollectionDefinition(nameof(InstallationWidePluginsCollection), DisableParallelization = true)]
 public class InstallationWidePluginsCollection;
 
@@ -45,7 +45,7 @@ public class InstallationWidePluginsCollection;
 /// </summary>
 /// <remarks>
 /// An installation-wide plugin is listed by every portal of the run and counts toward each portal's plugin limit, so
-/// the class runs alone.
+/// the class is not run in parallel.
 /// </remarks>
 [Trait("Category", "Settings")]
 [Collection(nameof(InstallationWidePluginsCollection))]

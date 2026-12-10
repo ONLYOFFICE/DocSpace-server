@@ -247,9 +247,9 @@ The call SHALL answer 200 with no body and record the change in the audit trail.
 
 A state row SHALL be kept per plugin name, by the portal or for a personal plugin by its member, while
 the plugin is on or has settings, and for an installation-wide one also once switched off; any other
-plugin switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's row, or
-the member's for a personal plugin. With no row, an installation-wide plugin SHALL read as its manifest
-declares, any other as off and empty, as SHALL one whose settings cannot be decrypted.
+plugin switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's or
+member's row. With no row, an installation-wide plugin SHALL read as its manifest declares, any other as
+off and empty. A plugin whose settings cannot be decrypted SHALL read off and empty.
 
 #### Scenario: Installation-wide plugin never touched
 
