@@ -24,7 +24,7 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
 
 ## 3. Visitor page policy
 
-- [ ] 3.1 Extend `PrivateLinkProxyCspTests.cs::ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne` to ask
+- [x] 3.1 Extend `PrivateLinkProxyCspTests.cs::ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne` to ask
   for `share/encrypted` and `share/private`. Update the comment of `PrivateLinkCspTests.cs`. Run it on the stand with
   the `../buildtools` rule of the client change's task 1.2
 

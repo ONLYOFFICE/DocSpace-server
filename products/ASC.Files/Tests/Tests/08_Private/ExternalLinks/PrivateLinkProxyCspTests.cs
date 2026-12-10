@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 
 /// <summary>
-/// The router sets the Content-Security-Policy of a page for the page asked for: <c>share/private</c>, the page that
-/// opens a link of a private item, gets the narrow value (cached under <c>csp:&lt;host&gt;:private</c>, or, when the key
+/// The router sets the Content-Security-Policy of a page for the page asked for: <c>share/encrypted</c>, the page that
+/// opens a link of a private item, and in 4.1 its former path <c>share/private</c>, gets the narrow value (cached under <c>csp:&lt;host&gt;:private</c>, or, when the key
 /// is missing, <c>privateLinkHeader</c> of <c>GET security/csp</c>), and another page the full one. Which of the two
 /// sources answered is not told apart here. Requested as a browser opens a page, through the router of the stand, whose
 /// client pages come from the router's own client server.
@@ -46,8 +46,10 @@ public class PrivateLinkProxyCspTests(AspireAppFixture fixture) : PrivateLinkTes
 {
     private const string ExtraDomain = "https://cdn.example.com";
 
-    [Fact]
-    public async Task ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne()
+    [Theory]
+    [InlineData("share/encrypted")]
+    [InlineData("share/private")]
+    public async Task ThePrivateLinkPage_GetsTheNarrowValue_AndAnotherPage_TheFullOne(string page)
     {
         await Fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
         await _webApiClient.Authenticate(Owner);
@@ -57,10 +59,10 @@ public class PrivateLinkProxyCspTests(AspireAppFixture fixture) : PrivateLinkTes
 
         using var router = Fixture.CreateRouterClient(PortalName);
 
-        var privateLinkPage = await PageCspAsync(router, "share/private");
+        var privateLinkPage = await PageCspAsync(router, page);
         var otherPage = await PageCspAsync(router, "rooms/shared");
 
-        privateLinkPage.Csp.Should().Contain("script-src").And.NotContain(ExtraDomain, "share/private answered {0}", privateLinkPage.Status);
+        privateLinkPage.Csp.Should().Contain("script-src").And.NotContain(ExtraDomain, "{0} answered {1}", page, privateLinkPage.Status);
         otherPage.Csp.Should().Contain(ExtraDomain, "rooms/shared answered {0}", otherPage.Status);
     }
 
