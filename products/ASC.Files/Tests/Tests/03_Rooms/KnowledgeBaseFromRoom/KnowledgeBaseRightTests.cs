@@ -83,7 +83,7 @@ public class KnowledgeBaseRightTests(AspireAppFixture fixture) : KnowledgeBaseFr
 
     [Theory]
     [InlineData(EmployeeType.User, FileShare.ContentCreator)]
-    [InlineData(EmployeeType.Guest, FileShare.Editing)]
+    [InlineData(EmployeeType.Guest, FileShare.ContentCreator)]
     public async Task CreateKnowledgeBase_UserOrGuestInTheRoom_IsFalse(EmployeeType employeeType, FileShare access)
     {
         await SetUpVectorizationAsync();
@@ -94,6 +94,27 @@ public class KnowledgeBaseRightTests(AspireAppFixture fixture) : KnowledgeBaseFr
         await _filesClient.Authenticate(member);
 
         (await CanCreateKnowledgeBaseAsync(room.Id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateKnowledgeBase_RoomAdminWhoFillsFormsInAVirtualDataRoom_IsFalse()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateRoom(new CreateRoomRequestDto("Autotest KB right VDR form filler", roomType: RoomType.VirtualDataRoom));
+        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        await InviteToRoom(room.Id, roomAdmin, FileShare.Read);
+
+        await _filesClient.Authenticate(roomAdmin);
+        (await CanCreateKnowledgeBaseAsync(room.Id)).Should().BeTrue("a reader of the room lists all of it");
+
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, roomAdmin, FileShare.FillForms);
+
+        await _filesClient.Authenticate(roomAdmin);
+        (await CanCreateKnowledgeBaseAsync(room.Id)).Should().BeFalse("a form filler lists only the forms of its step, and the job would read them all");
+
+        using var response = await GetSummaryResponseAsync(room.Id);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

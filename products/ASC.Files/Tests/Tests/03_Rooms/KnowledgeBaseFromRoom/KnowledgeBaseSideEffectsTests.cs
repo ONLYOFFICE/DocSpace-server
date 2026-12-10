@@ -46,26 +46,6 @@ public class KnowledgeBaseSideEffectsTests(AspireAppFixture fixture) : Knowledge
     private const int FileCopiedAction = 5013;
     private const long KnowledgeBaseCreatedTrigger = 1L << 39;
     private const long FileCopiedTrigger = 8192;
-    private const int WebhookTargetPort = 18093;
-
-    /// <summary>
-    /// A target that answers every request with 200: a subscription is saved only when its address answers the HEAD
-    /// probe. It listens on the loopback alias the integration-test blacklist leaves open, on the port this run draws
-    /// for it, as the target of <c>PrivacyRoomTestBase</c> does on its own port.
-    /// </summary>
-    private static readonly Lazy<WireMock.Server.WireMockServer> _webhookTarget = new(() =>
-    {
-        var server = WireMock.Server.WireMockServer.Start(new WireMock.Settings.WireMockServerSettings
-        {
-            Urls = [$"http://{ASC.AppHost.Configuration.Constants.WebhookReceiverHost}:{ASC.AppHost.Configuration.HostPorts.Of(WebhookTargetPort)}"]
-        });
-
-        server.Given(WireMock.RequestBuilders.Request.Create().UsingAnyMethod())
-            .RespondWith(WireMock.ResponseBuilders.Response.Create().WithStatusCode(200).WithBody("ok"));
-
-        return server;
-    });
-
     [Fact]
     public async Task Job_WritesTheAuditRecordsOfACreatedKnowledgeRoomAndOfEachFileCopy()
     {
@@ -104,16 +84,7 @@ public class KnowledgeBaseSideEffectsTests(AspireAppFixture fixture) : Knowledge
     {
         await _webApiClient.Authenticate(Owner);
 
-        var config = await _webhooksApi.CreateWebhookAsync(
-            new CreateWebhooksConfigRequestDto(
-                name: $"webhook-{Guid.NewGuid():N}"[..20],
-                uri: $"{_webhookTarget.Value.Url}/hooks/{Guid.NewGuid():N}",
-                // the secret passes the password rules of the portal: 8 to 30 Latin letters
-                secretKey: "Secret" + new string([.. Guid.NewGuid().ToString("N").Select(c => (char)('a' + (c % 26)))])[..20],
-                enabled: true,
-                ssl: false,
-                triggers: WebhookTrigger.All),
-            TestContext.Current.CancellationToken);
+        var config = await _webhooksApi.CreateWebhookAsync(WebhookTarget.Subscription(WebhookTrigger.All), TestContext.Current.CancellationToken);
 
         return config.Response.Id;
     }

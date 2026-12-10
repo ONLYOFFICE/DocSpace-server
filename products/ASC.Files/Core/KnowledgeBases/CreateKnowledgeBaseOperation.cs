@@ -37,15 +37,17 @@ namespace ASC.Files.Core.KnowledgeBases;
 /// Creates a Knowledge room and copies into its root every file of a source room that
 /// <see cref="KnowledgeBaseSourceReader"/> gives no skip reason. The room is created only when there is a file to
 /// copy. When no file was copied or the job fails as a whole, the job deletes the room again; a room it could not
-/// delete stays, and <see cref="RoomId"/> keeps naming it.
+/// delete or read stays, and <see cref="RoomId"/> keeps naming it. A worker that stops in the middle of the job takes
+/// nothing back.
 /// </summary>
 [Transient]
 public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 {
     /// <summary>
     /// How long the queue keeps the record of a job after its last publish, in seconds: one hour. The record is not
-    /// published while the job waits for the one reader of the queue or reads the source room, and the status is
-    /// read from it after the job ends.
+    /// published while the job waits in the queue, and the status is read from it after the job ends. A job whose
+    /// record the queue dropped while it waited ends with an error when its turn comes
+    /// (<see cref="KnowledgeBaseJobStart.Dropped"/>).
     /// </summary>
     public const int TimeUntilUnregisterInSeconds = 60 * 60;
 
@@ -53,6 +55,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     private const double CopyShare = 90;
 
     private readonly IServiceProvider _serviceProvider;
+    private DateTime _lastPublished;
+    private bool _recordGone;
     private string _title;
     private IDictionary<string, string> _headers;
 
@@ -76,6 +80,12 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     public int SourceRoomId { get; set; }
 
     /// <summary>
+    /// When the caller started the job. The status shows the job of the latest start, whichever record was published
+    /// last; a record written before this property existed has <see cref="DateTime.MinValue"/>.
+    /// </summary>
+    public DateTime RequestedOn { get; set; }
+
+    /// <summary>
     /// The created Knowledge room, or -1 while there is none. A failed job that deleted its room has -1 again; one
     /// that could not delete it keeps the id.
     /// </summary>
@@ -88,6 +98,31 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     /// <summary>Why the job stopped; null while it runs and after a successful one.</summary>
     [JsonIgnore]
     public string Error => string.IsNullOrEmpty(_exeption) ? null : _exeption;
+
+    /// <summary>
+    /// A copy of the record that says the job stopped: ended, with the error of the record or
+    /// <paramref name="error"/>. The record itself is not changed.
+    /// </summary>
+    public CreateKnowledgeBaseOperation AsStopped(string error)
+    {
+        return new CreateKnowledgeBaseOperation
+        {
+            Id = Id,
+            InstanceId = InstanceId,
+            LastModifiedOn = LastModifiedOn,
+            Status = DistributedTaskStatus.Failted,
+            TenantId = TenantId,
+            UserId = UserId,
+            SourceRoomId = SourceRoomId,
+            RequestedOn = RequestedOn,
+            RoomId = RoomId,
+            CopiedCount = CopiedCount,
+            SkippedCount = SkippedCount,
+            Percentage = Percentage,
+            IsCompleted = true,
+            _exeption = string.IsNullOrEmpty(_exeption) ? error : _exeption
+        };
+    }
 
     public void Init(int tenantId, Guid userId, int sourceRoomId, string title, IDictionary<string, string> headers)
     {
@@ -114,16 +149,27 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         var headers = _headers is { Count: > 0 }
             ? _headers.ToDictionary(x => x.Key, x => new StringValues(x.Value))
             : null;
+        var worker = scope.ServiceProvider.GetService<KnowledgeBaseWorker>();
         var copiedIds = new List<int>();
         Folder<int> room = null;
 
-        if (!await scope.ServiceProvider.GetService<KnowledgeBaseWorker>().HasRecordAsync(Id))
+        var start = await DecideStartAsync(worker, logger);
+        if (start != KnowledgeBaseJobStart.Run)
         {
-            // the record was replaced by a later start or dropped by the queue while the job waited: the caller no
-            // longer waits for this job. The queue publishes the record of every job that ends, so this one is
-            // given to no account
-            logger.WarningJobWithoutRecord(Id, SourceRoomId);
-            UserId = Guid.Empty;
+            logger.WarningJobWithoutRecord(Id, SourceRoomId, start);
+
+            if (start == KnowledgeBaseJobStart.Replaced)
+            {
+                // the caller waits for the later job: the queue publishes the record of every job that ends, so this
+                // one is given to no account
+                UserId = Guid.Empty;
+            }
+            else
+            {
+                // nothing replaced it, so the caller still waits for it: its record comes back with the error
+                Exception = new InvalidOperationException(FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
+            }
+
             IsCompleted = true;
 
             return;
@@ -132,13 +178,20 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         try
         {
             Percentage = 0;
-            await PublishProgressAsync(logger);
+            await PublishProgressAsync(worker, logger);
 
             await tenantManager.SetCurrentTenantAsync(TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(UserId);
 
             var source = await reader.GetSourceRoomAsync(SourceRoomId);
-            var files = await reader.ReadAsync(source.Id).ToListAsync(CancellationToken);
+            var files = new List<KnowledgeBaseSourceFile>();
+
+            await foreach (var file in reader.ReadAsync(source.Id).WithCancellation(CancellationToken))
+            {
+                files.Add(file);
+                await PublishProgressAsync(worker, logger, onlyIfDue: true);
+            }
+
             var eligible = files.Where(f => f.Reason == KnowledgeBaseSkipReason.None).Select(f => f.File).ToList();
             SkippedCount = files.Count - eligible.Count;
 
@@ -147,23 +200,23 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_KnowledgeBaseNoEligibleFiles);
             }
 
+            // a later start may have replaced the job while it read the room: it creates no room then
+            await PublishProgressAsync(worker, logger);
+
             try
             {
-                room = await fileStorageService.CreateRoomAsync(_title, RoomType.KnowledgeRoom, false, null, null, null, null, null, null, null, null, null, onCreated: created =>
-                {
-                    room = created;
-                    RoomId = created.Id;
-                });
+                room = await fileStorageService.CreateRoomAsync(_title, RoomType.KnowledgeRoom, false, null, null, null, null, null, null, null, null, null, onSaved: id => RoomId = id);
             }
-            catch (Exception ex) when (room != null && ex is not OperationCanceledException)
+            catch (Exception ex) when (RoomId != -1 && ex is not OperationCanceledException)
             {
-                // the room is saved: what failed is one of the announcements that follow it, and the job goes on
-                logger.WarningCanNotAnnounceRoom(ex, room.Id);
+                // the room is saved: what failed is a step after it, and the job goes on with the room as it is stored
+                logger.WarningCanNotAnnounceRoom(ex, RoomId);
+                room = await folderDao.GetFolderAsync(RoomId) ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
             }
 
             await RecordRoomCreatedAsync(scope.ServiceProvider, room, headers, logger);
             Percentage = CopyStart;
-            await PublishProgressAsync(logger);
+            await PublishProgressAsync(worker, logger);
 
             var roomParents = await folderDao.GetParentFoldersAsync(room.Id).ToListAsync(CancellationToken);
             var sourceFolders = new Dictionary<int, Folder<int>> { [source.Id] = source };
@@ -193,7 +246,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
                 done++;
                 Percentage = CopyStart + CopyShare * done / eligible.Count;
-                await PublishProgressAsync(logger);
+                await PublishProgressAsync(worker, logger);
             }
 
             if (CopiedCount == 0)
@@ -208,7 +261,10 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             logger.ErrorCreateKnowledgeBase(ex, SourceRoomId);
             Exception = ex;
 
-            if (room != null && await RollbackAsync(scope.ServiceProvider, room, copiedIds, headers, logger))
+            // a room saved by a create that failed afterwards is known by its id only
+            room ??= await TryReadRoomAsync(folderDao, logger);
+
+            if (room != null && await RollbackAsync(scope.ServiceProvider, room, copiedIds, headers, logger, () => PublishProgressAsync(worker, logger, onlyIfDue: true, fenced: false)))
             {
                 RoomId = -1;
             }
@@ -216,7 +272,55 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         finally
         {
             IsCompleted = true;
-            await PublishProgressAsync(logger);
+
+            if (_recordGone)
+            {
+                // a later start removed the record: the queue publishes the record of every job that ends, so this one
+                // is given to no account, as a replaced job that never ran is
+                UserId = Guid.Empty;
+            }
+            else
+            {
+                await PublishProgressAsync(worker, logger, fenced: false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the job runs, by <see cref="KnowledgeBaseWorker.DecideStart"/>. When the queue cannot be read the answer
+    /// is unknown, and the job runs: it acts only after its record is read again on the first publish.
+    /// </summary>
+    private async Task<KnowledgeBaseJobStart> DecideStartAsync(KnowledgeBaseWorker worker, ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        try
+        {
+            return await worker.DecideStartAsync(this);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.WarningCanNotReadRecord(ex, Id);
+
+            return KnowledgeBaseJobStart.Run;
+        }
+    }
+
+    /// <summary>The room the job saved, read by its id, or null when there is none or it cannot be read.</summary>
+    private async Task<Folder<int>> TryReadRoomAsync(IFolderDao<int> folderDao, ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        if (RoomId == -1)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await folderDao.GetFolderAsync(RoomId);
+        }
+        catch (Exception ex)
+        {
+            logger.ErrorReadKnowledgeBaseForRollback(ex, RoomId);
+
+            return null;
         }
     }
 
@@ -258,12 +362,45 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     /// <summary>
     /// Publishes the record of the job. The record is what the status shows, not what the job does: a failure to
     /// write it is logged and the job goes on, and the queue publishes the record once more when the job ends.
+    /// <paramref name="onlyIfDue"/> publishes only when <see cref="KnowledgeBaseWorker.HeartbeatInterval"/> passed since
+    /// the last publish. A <paramref name="fenced"/> publish first checks that the record is still there: a later
+    /// start removes it, and a publish would write it back, so the job stops instead and publishes nothing more. When
+    /// the record cannot be read the job goes on.
     /// </summary>
-    private async Task PublishProgressAsync(ILogger<CreateKnowledgeBaseOperation> logger)
+    private async Task PublishProgressAsync(KnowledgeBaseWorker worker, ILogger<CreateKnowledgeBaseOperation> logger, bool onlyIfDue = false, bool fenced = true)
     {
+        if (_recordGone || (onlyIfDue && DateTime.UtcNow - _lastPublished < KnowledgeBaseWorker.HeartbeatInterval))
+        {
+            return;
+        }
+
+        if (fenced)
+        {
+            bool hasRecord;
+
+            try
+            {
+                hasRecord = await worker.HasRecordAsync(Id);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.WarningCanNotReadRecord(ex, Id);
+                hasRecord = true;
+            }
+
+            if (!hasRecord)
+            {
+                _recordGone = true;
+                logger.WarningJobReplaced(Id, SourceRoomId);
+
+                throw new OperationCanceledException(FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
+            }
+        }
+
         try
         {
             await PublishChanges();
+            _lastPublished = DateTime.UtcNow;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -368,7 +505,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         Folder<int> room,
         List<int> copiedIds,
         IDictionary<string, StringValues> headers,
-        ILogger<CreateKnowledgeBaseOperation> logger)
+        ILogger<CreateKnowledgeBaseOperation> logger,
+        Func<Task> heartbeat)
     {
         var daoFactory = serviceProvider.GetService<IDaoFactory>();
         var fileDao = daoFactory.GetFileDao<int>();
@@ -401,6 +539,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                 copiesDeleted = false;
                 logger.ErrorRollbackKnowledgeBaseCopy(ex, fileId, room.Id);
             }
+
+            await heartbeat();
         }
 
         if (!copiesDeleted)
@@ -416,7 +556,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         }
         catch (Exception ex)
         {
-            logger.WarningCanNotAnnounceRollback(ex, room.Id);
+            logger.WarningCanNotPrepareRollbackAnnouncement(ex, room.Id);
         }
 
         var deleted = false;
@@ -432,7 +572,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         }
         catch (Exception ex)
         {
-            logger.WarningCanNotAnnounceRollback(ex, room.Id);
+            logger.WarningCanNotPrepareRollbackAnnouncement(ex, room.Id);
         }
 
         if (!deleted)

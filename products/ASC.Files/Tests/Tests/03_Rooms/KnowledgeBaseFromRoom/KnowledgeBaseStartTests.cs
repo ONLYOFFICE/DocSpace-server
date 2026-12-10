@@ -56,11 +56,11 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
     }
 
     [Theory]
-    [InlineData("{}")]
-    [InlineData("{\"title\": null}")]
-    [InlineData("{\"title\": \"\"}")]
-    [InlineData("{\"title\": \"   \"}")]
-    public async Task Start_MissingOrBlankTitle_Returns400AndCreatesNoRoom(string body)
+    [InlineData("{}", MissingTitleMessage)]
+    [InlineData("{\"title\": null}", BlankTitleMessage)]
+    [InlineData("{\"title\": \"\"}", BlankTitleMessage)]
+    [InlineData("{\"title\": \"   \"}", BlankTitleMessage)]
+    public async Task Start_MissingOrBlankTitle_Returns400AndCreatesNoRoom(string body, string message)
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB start blank title");
@@ -69,6 +69,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var response = await Files.PostRawAsync($"api/2.0/files/rooms/{room.Id}/knowledgebase", body, TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorMessageAsync(response)).Should().Be(message);
         await NoJobAndNoRoomAsync();
     }
 
@@ -82,6 +83,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         using var tooLong = await StartResponseAsync(room.Id, new { title = new string('t', 171) });
 
         tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ErrorMessageAsync(tooLong)).Should().Be("The field Title must be a string with a maximum length of 170. (Parameter 'KnowledgeBase.Title')");
         await NoJobAndNoRoomAsync();
 
         var status = await RunJobAsync(room.Id, new string('t', 170));
@@ -228,14 +230,20 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
         var room = await CreateCustomRoom("Autotest KB start no vectorization");
         await CreateFile("document.docx", room.Id);
 
-        using var createRoom = await CreateHubRoomResponseAsync(new { title = "Autotest KB plain knowledge", roomType = (int)RoomType.KnowledgeRoom });
+        var createRoom = await Assert.ThrowsAsync<ApiException>(
+            async () => await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest KB plain knowledge", roomType: RoomType.KnowledgeRoom), TestContext.Current.CancellationToken));
         using var start = await StartResponseAsync(room.Id, new { title = "Autotest KB no vectorization base" });
 
-        createRoom.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        start.StatusCode.Should().Be(createRoom.StatusCode);
+        createRoom.ErrorCode.Should().Be(403);
+        ((int)start.StatusCode).Should().Be(createRoom.ErrorCode);
         (await ErrorMessageAsync(start)).Should().Be(NoRightMessage, "the room is not a source while vectorization is not set up");
         await NoJobAndNoRoomAsync();
     }
+
+    // the messages of the model validation as the error envelope carries them
+    private const string MissingTitleMessage = "JSON deserialization for type 'ASC.Files.ApiModels.RequestDto.CreateKnowledgeBaseFromRoomRequest' was missing required properties including: 'title'. (Parameter '$')";
+
+    private const string BlankTitleMessage = "A room title cannot be empty or consist of whitespace only. (Parameter 'KnowledgeBase.Title')";
 
     private async Task NoJobAndNoRoomAsync()
     {

@@ -1331,6 +1331,14 @@ public class FileSecurity(
                 return false;
             }
 
+            // a form filler of a virtual data room lists only the forms of its own step (EntryManager.GetEntriesAsync,
+            // applyFormStepFilter), so the summary and the job, which read the whole room, are not offered to it
+            if (folder.FolderType == FolderType.VirtualDataRoom &&
+                await GetShareRecordAsync(folder, userId, isDocSpaceAdmin, shares) is { Share: FileShare.FillForms })
+            {
+                return false;
+            }
+
             action = FilesSecurityActions.Read;
         }
 

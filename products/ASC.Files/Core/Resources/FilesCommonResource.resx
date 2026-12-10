@@ -312,6 +312,9 @@
   <data name="ErrorMessage_InvintationLink" xml:space="preserve">
     <value>The invitation link is invalid or its validity has expired</value>
   </data>
+  <data name="ErrorMessage_KnowledgeBaseJobStopped" xml:space="preserve">
+    <value>The job stopped before it finished. Start it again.</value>
+  </data>
   <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
     <value>The room has no file that a knowledge base accepts</value>
   </data>

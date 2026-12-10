@@ -5,9 +5,9 @@
 ### Requirement: Right to make a knowledge base from a room
 
 The `security` of a room SHALL carry `CreateKnowledgeBase`. It SHALL be true only when the room is a Custom,
-Collaboration, Public, Form filling or Virtual Data Room kept in the Rooms section on the portal's own storage, is
-not private, the caller may read it, the caller may create rooms under the AI rooms root, and vectorization is set
-up on the portal. In every other case it SHALL be false.
+Collaboration, Public, Form filling or Virtual Data Room on the portal's own storage that is not archived, not a
+template and not private, the caller may read it and is not its form filler of a Virtual Data Room, the caller may
+create rooms under the AI rooms root, and vectorization is set up. Otherwise it SHALL be false.
 
 #### Scenario: A room admin on a Custom room
 
@@ -18,6 +18,11 @@ up on the portal. In every other case it SHALL be false.
 
 - **WHEN** a User invited to that room as Content creator, the highest role a User may hold, or a Guest, reads the room
 - **THEN** its `security.CreateKnowledgeBase` is false
+
+#### Scenario: A form filler of a Virtual Data Room
+
+- **WHEN** a Room admin invited to a Virtual Data Room as Form filler reads the room, while the listing of the room shows it only the forms of its step
+- **THEN** its `security.CreateKnowledgeBase` is false, so it reads neither the summary nor the files of the whole room through a job
 
 #### Scenario: Rooms that are never a source
 
@@ -85,10 +90,10 @@ protected.
 
 ### Requirement: Starting a knowledge base from a room
 
-`createKnowledgeBaseFromRoom` SHALL start a background job for a room whose `security.CreateKnowledgeBase` is true
-for the caller and return the job's status. Before queueing it SHALL answer as `createRoom` does for a Knowledge
-room when the caller may not create one, when vectorization is not set up, or when the plan's limit of AI rooms is
-reached, and 400 when `title` is not a room title or the room has no eligible file.
+`createKnowledgeBaseFromRoom` SHALL start a job for a room whose `security.CreateKnowledgeBase` is true for the
+caller and return its status. Before queueing it SHALL answer as `createRoom` does for a Knowledge room the caller
+may not create, without vectorization or at the plan's AI room limit, and 400 for a bad `title` or no eligible file.
+While the caller's job is in progress, it SHALL return that job, whatever room the request names.
 
 #### Scenario: Started
 
@@ -112,8 +117,8 @@ reached, and 400 when `title` is not a room title or the room has no eligible fi
 
 #### Scenario: A second start
 
-- **WHEN** the caller starts a second job while their first one is running
-- **THEN** no second room is created and the status of the running job is returned
+- **WHEN** the caller starts a second job while their first one is queued (within 1 minute of its start) or running (its worker reported within 10 minutes)
+- **THEN** no second room is created and the status of that job is returned, whichever room the second start names
 
 ### Requirement: What the job creates
 
@@ -160,14 +165,18 @@ it could not delete.
 
 `getKnowledgeBaseCreatingStatus` SHALL return the caller's own job: `roomId`, `progress` from 0 to 100, `error`,
 `isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an empty body when the
-caller has no job record. The record stays for at least an hour after the job ends, or until the caller starts the
-next one. The portal SHALL keep one job record per account: a start while the caller's job is queued or running
-returns that job.
+caller has no job record. It SHALL show the job of the caller's latest start, kept at least an hour after its last
+report or until the next start. A job neither ended nor in progress SHALL show `isCompleted` true with an `error`.
 
 #### Scenario: Polling to the end
 
 - **WHEN** the caller polls after a successful start
 - **THEN** a poll ends with `isCompleted` true, `progress` 100, no `error` and the `roomId` of the new Knowledge room
+
+#### Scenario: A job whose worker stopped
+
+- **WHEN** the caller polls a job whose worker took it and then reported nothing for more than 10 minutes
+- **THEN** the answer has `isCompleted` true and an `error`, and the next start is accepted
 
 #### Scenario: Another account
 

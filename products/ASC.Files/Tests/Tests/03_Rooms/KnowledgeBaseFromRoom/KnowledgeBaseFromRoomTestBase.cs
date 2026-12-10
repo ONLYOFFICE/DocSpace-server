@@ -117,28 +117,44 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         return Files.GetAsync("api/2.0/files/rooms/knowledgebase/status", TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Polls the status of the job of the account signed in on the files client until the job ends.</summary>
-    protected async Task<JobStatus> WaitForJobAsync()
+    /// <summary>
+    /// Polls the status of the job of the account signed in on the files client until the job ends or 60 seconds
+    /// pass, and returns the last status read; null when the account had no job record at the last poll.
+    /// </summary>
+    private async Task<JobStatus?> PollJobAsync()
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
 
         while (true)
         {
-            using var response = await GetStatusResponseAsync();
-            var status = await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
+            JobStatus? status = null;
 
-            if (status.IsCompleted)
+            using (var response = await GetStatusResponseAsync())
+            {
+                if (!await HasNoRecordAsync(response))
+                {
+                    status = await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
+                }
+            }
+
+            if (status is { IsCompleted: true } || DateTime.UtcNow >= deadline)
             {
                 return status;
             }
 
-            if (DateTime.UtcNow >= deadline)
-            {
-                status.IsCompleted.Should().BeTrue("the job must end within 60 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
-            }
-
             await Task.Delay(300, TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>The last status of <see cref="PollJobAsync"/>, which has to be of a job that ended.</summary>
+    protected async Task<JobStatus> WaitForJobAsync()
+    {
+        var status = await PollJobAsync();
+
+        status.Should().NotBeNull("the account must keep its job record");
+        status!.IsCompleted.Should().BeTrue("the job must end within 60 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
+
+        return status;
     }
 
     /// <summary>Starts the job, waits for its end and returns the last status.</summary>

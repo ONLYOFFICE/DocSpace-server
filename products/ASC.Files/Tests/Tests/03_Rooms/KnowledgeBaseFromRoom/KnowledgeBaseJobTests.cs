@@ -190,16 +190,12 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
         await _roomsApi.CreateRoomLogoAsync(roomId, new LogoRequest(uploaded.Response.Data?.ToString() ?? string.Empty, 0, 0, 1, 1), TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// The ids of the accounts the room is shared with. Read over raw HTTP: the SDK types <c>sharedTo</c> as an
-    /// untyped object, so the id is taken from the JSON.
-    /// </summary>
+    /// <summary>The ids of the accounts the room is shared with.</summary>
     private async Task<List<string>> ShareOfAsync(int roomId)
     {
-        using var response = await Files.GetAsync($"api/2.0/files/rooms/{roomId}/share", TestContext.Current.CancellationToken);
-        var share = await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+        var share = (await _roomsApi.GetRoomSecurityInfoAsync(roomId, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        return share.EnumerateArray().Select(s => s.GetProperty("sharedTo").GetProperty("id").GetString()!).Order().ToList();
+        return share.Select(s => s.SharedToUser.Id.ToString()).Order().ToList();
     }
 
     private async Task<int> GetAiAgentCountAsync()

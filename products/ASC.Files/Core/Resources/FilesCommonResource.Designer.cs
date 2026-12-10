@@ -619,6 +619,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The job stopped before it finished. Start it again..
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseJobStopped {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseJobStopped", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The room has no file that a knowledge base accepts.
         /// </summary>
         public static string ErrorMessage_KnowledgeBaseNoEligibleFiles {

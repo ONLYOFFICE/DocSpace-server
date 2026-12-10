@@ -47,9 +47,10 @@ public class KnowledgeBaseFromRoomService(
     ILogger<KnowledgeBaseFromRoomService> logger)
 {
     /// <summary>
-    /// Queues the job and returns its record. While the caller's job is queued or running, that job is returned and
-    /// nothing is checked or queued. The job is created by a background operation, so what would make it fail for sure is
-    /// refused here: otherwise the caller is told the start succeeded and learns the opposite from the status.
+    /// Queues the job and returns its record. While the caller's job is in progress (<see cref="KnowledgeBaseWorker.IsInProgress"/>:
+    /// accepted within a minute and with a sign of life within the last ten), that job is returned and nothing is
+    /// checked or queued. The job is created by a background operation, so the checks <c>createRoom</c> makes, the
+    /// protection and the eligible files are refused here, before queueing.
     /// </summary>
     /// <exception cref="ItemNotFoundException">No room has this id.</exception>
     /// <exception cref="SecurityException">The room is not a source for the current user.</exception>
@@ -59,10 +60,10 @@ public class KnowledgeBaseFromRoomService(
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = authContext.CurrentAccount.ID;
 
-        var running = await worker.GetStatusAsync(tenantId, userId);
-        if (running != null && KnowledgeBaseWorker.IsInProgress(running.IsCompleted, running.Status, running.LastModifiedOn, DateTime.UtcNow))
+        var current = await worker.GetAccountJobAsync(tenantId, userId);
+        if (current is { InProgress: true })
         {
-            return running;
+            return current.Record;
         }
 
         var room = await reader.GetSourceRoomAsync(roomId);
@@ -112,12 +113,20 @@ public class KnowledgeBaseFromRoomService(
             }
         }
 
-        return await worker.GetStatusAsync(tenantId, userId);
+        return await GetStatusAsync(tenantId, userId);
     }
 
-    /// <summary>The job the current user started, running or finished, or null when there is none.</summary>
+    /// <summary>
+    /// The job the current user started, running or ended, or null when there is none. A record that neither ended nor
+    /// is in progress is shown as a job that stopped with an error, so a caller polling until it ends gets an end.
+    /// </summary>
     public async Task<CreateKnowledgeBaseOperation> GetStatusAsync()
     {
-        return await worker.GetStatusAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID);
+        return await GetStatusAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID);
+    }
+
+    private async Task<CreateKnowledgeBaseOperation> GetStatusAsync(int tenantId, Guid userId)
+    {
+        return KnowledgeBaseWorker.ToAnswer(await worker.GetAccountJobAsync(tenantId, userId), FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
     }
 }
