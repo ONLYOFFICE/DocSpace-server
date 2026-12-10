@@ -39,15 +39,19 @@ namespace ASC.Files.Core.KnowledgeBases;
 public enum KnowledgeBaseSkipReason
 {
     /// <summary>The file is copied.</summary>
+    [Description("Copied")]
     None,
 
     /// <summary>The caller may not copy or download the file.</summary>
+    [Description("No access")]
     NoAccess,
 
     /// <summary>A Knowledge room does not take files of this format.</summary>
+    [Description("Unsupported format")]
     UnsupportedFormat,
 
     /// <summary>The file is over the size limit of a Knowledge room.</summary>
+    [Description("Too large")]
     TooLarge
 }
 

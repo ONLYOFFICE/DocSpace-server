@@ -50799,6 +50799,44 @@
         },
         "description": "The successful API response containing the KnowledgeBaseCreatingStatusDto object."
       },
+      "KnowledgeBaseSkipReason": {
+        "oneOf": [
+          {
+            "examples": [
+              "None"
+            ],
+            "enum": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ],
+            "type": "string",
+            "description": "[None - Copied, NoAccess - No access, UnsupportedFormat - Unsupported format, TooLarge - Too large]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "type": "integer",
+            "description": "[0 - Copied, 1 - No access, 2 - Unsupported format, 3 - Too large]",
+            "x-enum-varnames": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ]
+          }
+        ],
+        "description": "Why a file of a source room is left out of the Knowledge room made from that room.",
+        "x-enum-type": "integer"
+      },
       "KnowledgeBaseSkippedFilesDto": {
         "required": [
           "noAccess",
@@ -50834,10 +50872,44 @@
         },
         "description": "The files of a room that a knowledge base would leave out, by the reason."
       },
+      "KnowledgeBaseSourceFileDto": {
+        "required": [
+          "id",
+          "reason",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              10245
+            ],
+            "type": "integer",
+            "description": "The ID of the file in the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Annual report 2025.pdf"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The title of the file, with its extension."
+          },
+          "reason": {
+            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\r\nthe first that applies in this order: `NoAccess` (the calling account may not copy or download it),\r\n`UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size limit of a\r\nknowledge base). Each file is counted under this reason in `skipped`.",
+            "$ref": "#/components/schemas/KnowledgeBaseSkipReason"
+          }
+        },
+        "description": "A file of the source room and whether a knowledge base made from the room would take it."
+      },
       "KnowledgeBaseSourceSummaryDto": {
         "required": [
           "eligibleCount",
           "eligibleSize",
+          "files",
           "protected",
           "skipped"
         ],
@@ -50869,6 +50941,17 @@
             ],
             "type": "boolean",
             "description": "Whether the room protects its content with a watermark, a download restriction or the Virtual Data Room type.\r\nThe knowledge base keeps none of them, so `POST api/2.0/files/rooms/{id}/knowledgebase` asks for\r\n`confirmProtected` when this is true."
+          },
+          "files": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A file of the source room and whether a knowledge base made from the room would take it.",
+              "$ref": "#/components/schemas/KnowledgeBaseSourceFileDto"
+            },
+            "description": "Every file the counts above are made of, at any depth of the room, each with the decision for it: the files\r\nthe knowledge base would take and those it would leave out. Lets a client name the files instead of only\r\ncounting them. The job decides again when it runs, so a file changed in between may land on the other side."
           }
         },
         "description": "What a knowledge base made from a room would take from it and what it would leave out."
