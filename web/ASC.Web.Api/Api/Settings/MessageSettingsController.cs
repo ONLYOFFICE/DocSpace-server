@@ -120,7 +120,7 @@ public class MessageSettingsController(
     /// Changes how long a sign-in session of the portal stays valid. Send the limit in minutes as `lifeTime`, and turn
     /// it on with `enabled`. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins
     /// have. Other callers get 403. If the installation hides the cookie section, the call saves nothing and
-    /// returns 402. The call changes a `lifeTime` over 9999 to 9999. A value of 0 or less clears the number. With
+    /// returns 402. A `lifeTime` over 9999 is saved as 9999. A value of 0 or less clears the number. With
     /// `enabled` true, sessions then never expire on their own. Any positive `lifeTime` ends every session issued
     /// before the call. If `enabled` is also true, the portal closes their connections. The call signs the caller in
     /// again and returns a new session cookie. Use that cookie for later calls. The call changes data. Each repeat
@@ -156,8 +156,8 @@ public class MessageSettingsController(
     /// Sends a message to the DocSpace admins from someone who cannot get into the portal. This is the contact form
     /// of the sign-in page. First, turn the form on with `POST api/2.0/settings/messagesettings`. While the portal's
     /// payment has lapsed, the form works without that. The `enableAdmMess` field of `GET api/2.0/settings` shows
-    /// whether the form works. Anyone can call it without signing in. The call returns 400 if `email` is not a valid
-    /// address or `message` is empty without its markup.
+    /// whether the form works. Anyone can call this endpoint without signing in. The call returns 400 if `email` is
+    /// not a valid address or `message` is empty once its markup is stripped.
     /// If the caller is not signed in and the installation has a CAPTCHA, `recaptchaResponse` must carry a solved
     /// challenge. If it is missing or not accepted, the call returns 403. The call queues the letter to the admins
     /// subscribed to admin notifications. So a success means that the portal accepted the message, not that anyone
@@ -222,9 +222,9 @@ public class MessageSettingsController(
     /// Sends an email with a join link to the address in the request. This is the self-registration behind the
     /// register link of the sign-in page. First, the portal needs a trusted-domain policy, which
     /// `POST api/2.0/settings/maildomainsettings` saves. Without one, the call returns 405 to every caller. The
-    /// `enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can call it
-    /// without signing in. The call returns 400 if `email` is not a valid ASCII address or already belongs to a
-    /// member. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a
+    /// `enabledJoin` field of `GET api/2.0/settings` shows whether the portal has such a policy. Anyone can
+    /// call this endpoint without signing in. The call returns 400 if `email` is not a valid ASCII address or
+    /// already belongs to a member. It also returns 400 if the address is outside the trusted domains of the policy. The invitee becomes a
     /// member only after following the link. The trusted-domain settings make the new member a user or a room admin.
     /// When the portal's paid places are taken, the new member is always a user. If the installation limits
     /// invitations, each sent email spends one of `invitationLimit`. A success returns a localized confirmation
@@ -238,7 +238,7 @@ public class MessageSettingsController(
     [Tags("Settings / Messages")]
     [SwaggerResponse(200, "A localized message confirming that the invitation with the join link has been sent", typeof(string))]
     [SwaggerResponse(400, "The request body cannot be read or has no `email`, the email address is malformed, internationalized or longer than 255 characters, lies outside the trusted domains, or already belongs to a member of the portal")]
-    [SwaggerResponse(405, "The portal publishes no trusted-domain policy, so it has nothing to join")]
+    [SwaggerResponse(405, "The portal has no trusted-domain policy")]
     [AllowAnonymous]
     [HttpPost("sendjoininvite")]
     public async Task<string> SendJoinInviteMail(AdminMessageBaseSettingsRequestsDto inDto)

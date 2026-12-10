@@ -50,10 +50,10 @@ public class NotificationController(
     /// To list the muted rooms, use `GET api/2.0/settings/notification/rooms`. To list the delivery channels, use
     /// `GET api/2.0/settings/notification/channels`.
     /// </remarks>
-    /// <summary>Check notification availability</summary>
+    /// <summary>Get notification status</summary>
     /// <path>api/2.0/settings/notification/{type}</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The notification kind that was asked for together with the flag that says whether it is switched on for the calling user", typeof(NotificationSettingsDto))]
+    [SwaggerResponse(200, "The notification kind and the flag that shows whether it is on for the calling user", typeof(NotificationSettingsDto))]
     [SwaggerResponse(400, "The `type` is not one of the notification kinds 0-3")]
     [HttpGet("{type}")]
     public async Task<NotificationSettingsDto> GetNotificationSettings(NotificationTypeRequestsDto inDto)
@@ -100,7 +100,7 @@ public class NotificationController(
     /// <summary>Get muted rooms</summary>
     /// <path>api/2.0/settings/notification/rooms</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The identifiers of the rooms the calling user has silenced", typeof(RoomsNotificationSettingsDto))]
+    [SwaggerResponse(200, "The identifiers of the rooms the calling user has muted", typeof(RoomsNotificationSettingsDto))]
     [HttpGet("rooms")]
     public async Task<RoomsNotificationSettingsDto> GetRoomsNotificationSettings()
     {
@@ -115,14 +115,14 @@ public class NotificationController(
     /// portal room ID or a string ID of a third-party room. The call checks neither that the room exists nor that the
     /// caller can access it. So it stores a mistyped ID as sent. For a muted room, the portal leaves its activity out
     /// of the hourly room digest and the daily feed. It also skips that room's immediate letters. The Files responses
-    /// hide its new-item counters. They stop offering the `mute` action on rooms when badges, room activity, and the
-    /// daily feed are all off. This call still works then. It returns the whole updated list, like
+    /// hide its new-item counters. The Files responses stop offering the `mute` action on rooms when badges, room
+    /// activity, and the daily feed are all off. This call still works then. It returns the whole updated list, like
     /// `GET api/2.0/settings/notification/rooms`.
     /// </remarks>
     /// <summary>Mute or unmute a room</summary>
     /// <path>api/2.0/settings/notification/rooms</path>
     [Tags("Settings / Notifications")]
-    [SwaggerResponse(200, "The identifiers of the rooms the calling user has silenced, as the list stands after the change", typeof(RoomsNotificationSettingsDto))]
+    [SwaggerResponse(200, "The identifiers of the rooms the calling user has muted, as the list stands after the change", typeof(RoomsNotificationSettingsDto))]
     [HttpPost("rooms")]
     public async Task<RoomsNotificationSettingsDto> SetRoomsNotificationStatus(RoomsNotificationsSettingsRequestDto inDto)
     {

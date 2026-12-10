@@ -60,8 +60,8 @@ public class PersonalWebPluginsController(
     /// portal plugin keeps that state but does not run. The list is ordered by `name`, then by the member's ID. The
     /// call pages with `startIndex` and `count`, up to 100 plugins a page. The response gives the number of all the
     /// members' plugins in `total`. If `count` or `startIndex` is out of its range, the call returns 400. After a portal restore,
-    /// the list can miss the restored plugins for up to an hour. An upload of a new personal
-    /// plugin is refused once its member holds 10 by default. To switch a plugin off for its member, use
+    /// the list may not include the restored plugins for up to an hour. An upload of a new personal
+    /// plugin is refused once its member holds the limit, 10 plugins by default. To switch a plugin off for its member, use
     /// `PUT api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
     /// </remarks>
     /// <summary>List members' web plugins</summary>
@@ -97,8 +97,9 @@ public class PersonalWebPluginsController(
     /// while the installation turns off web plugins. It works on the plugins of every member, the owner included. The
     /// call changes data, and you can repeat it with the same body. A call that keeps the state changes nothing.
     /// The call ignores the case of the name. It keeps the settings the member saved. The member can switch the
-    /// plugin on again. A member who is not a DocSpace admin cannot while the portal limits developer tools to
-    /// administrators. Nor can a guest, or anyone while the installation turns off personal plugins. The call returns 400 if `userId` is not a valid GUID or the body
+    /// plugin on again. A member who is not a DocSpace admin cannot switch it on again while the portal limits
+    /// developer tools to administrators. A guest cannot either, and no member can while the installation turns off
+    /// personal plugins. The call returns 400 if `userId` is not a valid GUID or the body
     /// cannot be read. It returns 404 if the member has no plugin with this name. To remove the plugin, use
     /// `DELETE api/2.0/settings/personalwebplugins/plugins/{userId}/{name}`.
     /// The call returns 409 while another change of the member's personal plugins is still running.

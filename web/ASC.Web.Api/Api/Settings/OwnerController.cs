@@ -62,8 +62,8 @@ public class OwnerController(
     /// `message` then shows the owner's address as an HTML `mailto:` link. Do not repeat the call. Each successful call
     /// sends a new letter with a new link. Earlier links keep working until ownership moves. A link works for seven days
     /// by default. The call returns 400 if `ownerId` is missing or the owner's email address is not confirmed. To check
-    /// the address, read `activationStatus` from `GET api/2.0/people/@self`. It also returns 403 if the new owner is a
-    /// guest. To change a user type instead, use `PUT api/2.0/people/type/{type}`.
+    /// the address, read `activationStatus` from `GET api/2.0/people/@self`. The call also returns 403 if the new owner
+    /// is a guest. To change a user type instead, use `PUT api/2.0/people/type/{type}`.
     /// </remarks>
     /// <summary>
     /// Start the portal owner change
@@ -72,7 +72,7 @@ public class OwnerController(
     [Tags("Settings / Owner")]
     [SwaggerResponse(200, "The outcome of the request: `status` 1 with the address the instructions were sent to, or `status` 0 with a localized refusal when the transfer cannot be started", typeof(OwnerChangeInstructionsDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `ownerId`, or the portal owner's own email address has not been confirmed yet, so no instructions can be sent")]
-    [SwaggerResponse(403, "The caller does not hold the portal-settings right of a DocSpace administrator, or the user named as the new owner is a guest")]
+    [SwaggerResponse(403, "The caller does not have the EditPortalSettings permission, or the user named as the new owner is a guest")]
     [HttpPost("")]
     public async Task<OwnerChangeInstructionsDto> SendOwnerChangeInstructions(OwnerIdSettingsRequestDto inDto)
     {
@@ -118,11 +118,11 @@ public class OwnerController(
     /// the link still works, use `POST api/2.0/authentication/confirm`. The call changes data, and a repeated call with
     /// the same link returns 401. If the new owner is not a DocSpace admin yet, the call makes them one first. The
     /// previous owner keeps their account and role but loses the owner's rights. The call returns no body. To read the
-    /// new `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, a new transfer needs the new
-    /// owner. The new owner must be an active account of the portal, not a guest. If promoting the new owner needs a
-    /// paid seat that the portal lacks, the call returns 402. It also returns 402 in that case if the tariff is
-    /// restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. Then ownership does not move. Without
-    /// `ownerId`, the call returns 400.
+    /// new `ownerId`, use `GET api/2.0/settings` as a signed-in user. After this call, only the new owner can start the
+    /// next transfer. The new owner must be an active account of the portal, not a guest. If promoting the new owner
+    /// needs a paid seat that the portal lacks, the call returns 402. The call also returns 402 when the new owner needs
+    /// promoting and the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. Then ownership does
+    /// not move. Without `ownerId`, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Confirm the portal owner change

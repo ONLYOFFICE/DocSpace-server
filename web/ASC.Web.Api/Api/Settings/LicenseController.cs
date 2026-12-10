@@ -161,7 +161,7 @@ public class LicenseController(
     [ApiExplorerSettings(IgnoreApi = true)]
     [Tags("Settings / License")]
     [SwaggerResponse(200, "`true` when the trial started, `false` when the portal already has a trial, a license, or a due date", typeof(bool))]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin")]
     [HttpPost("trial")]
     public async Task<bool> ActivateTrialLicense()
     {
@@ -223,12 +223,12 @@ public class LicenseController(
     /// Returns whether this installation still needs a license file. The setup wizard asks this before it offers a
     /// license upload. Anyone can call it without signing in. The call is read-only, except that its tariff read may
     /// start the 30-day trial. It returns `true` only for an Enterprise installation whose license file is not on disk
-    /// yet. The editing service must also run no trial of its own. While that trial runs, the call returns `false`. The
-    /// wizard then completes without a file. After that, the portal's trial ends by the day the editing service's trial
-    /// ends. If the portal's own trial already ended, the call still returns `true`. It asks the editing service only
+    /// yet. The editing service must also have no trial running. While that trial runs, the call returns `false`. The
+    /// wizard then completes without a file. The portal's trial then ends no later than the editing service's trial.
+    /// If the portal's own trial already ended, the call still returns `true`. It asks the editing service only
     /// about its trial, not the active license. It reuses the editing service's answer for up to 15 minutes. While the
-    /// service does not answer, the call uses its last answer for up to 3 days. With no answer known yet, a silent
-    /// service counts as no trial. It returns `false` on a SaaS or open-source installation, which needs no license. It
+    /// service does not answer, the call uses its last answer for up to 3 days. Without any earlier answer, the call treats the
+    /// service as having no trial. It returns `false` on a SaaS or open-source installation, which needs no license. It
     /// also returns `false` if the portal lets anyone in without an account, or hides the pricing section. The same
     /// applies to an installation set up from cloud image metadata. So `false` does not mean the portal has a license.
     /// An uploaded file makes the answer `false` only once it is activated, not on upload. To activate it, use `POST
@@ -265,7 +265,7 @@ public class LicenseController(
     [Tags("Settings / License")]
     [SwaggerResponse(200, "A localized confirmation that the file was staged, carrying the date support and updates ended when the license is already overdue", typeof(string))]
     [SwaggerResponse(400, "The request carried no license file, or the license does not start until a later date")]
-    [SwaggerResponse(403, "The caller is not a DocSpace administrator, or a confirmation link was used after the setup wizard had already been completed")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin, or a link token was used after the setup wizard had been completed")]
     [SwaggerResponse(415, "The installation has no license path configured, so it cannot be given a license file")]
     [AllowNotPayment]
     [HttpPost("")]

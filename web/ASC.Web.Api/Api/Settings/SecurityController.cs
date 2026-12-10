@@ -69,7 +69,7 @@ public class SecurityController(
     /// <path>api/2.0/settings/security</path>
     /// <collection>list</collection>
     [Tags("Settings / Security")]
-    [SwaggerResponse(200, "The access configuration of every module identifier asked about: the enabled flag, the allowed groups, the allowed users the caller may see, and the sub-module flag", typeof(IAsyncEnumerable<SecurityDto>))]
+    [SwaggerResponse(200, "The access configuration of each requested module: the enabled flag, the allowed groups, the allowed users the caller may see, and the sub-module flag", typeof(IAsyncEnumerable<SecurityDto>))]
     [SwaggerResponse(400, "An `ids` value is not a GUID")]
     [HttpGet("")]
     public async IAsyncEnumerable<SecurityDto> GetWebItemSettingsSecurityInfo(SecuritySettingsRequestDto inDto)
@@ -137,7 +137,7 @@ public class SecurityController(
     /// </summary>
     /// <path>api/2.0/settings/security/{id}</path>
     [Tags("Settings / Security")]
-    [SwaggerResponse(200, "Whether the module is registered, visible and readable by the calling user - false covers a module that is not registered here as well as one the caller may not open", typeof(bool))]
+    [SwaggerResponse(200, "Whether the module is registered, visible and readable by the calling user. The value false covers both a module that is not registered here and one the caller may not open", typeof(bool))]
     [HttpGet("{id:guid}")]
     public async Task<bool> GetWebItemSecurityInfo(IdRequestDto<Guid> inDto)
     {
@@ -404,7 +404,7 @@ public class SecurityController(
     /// </summary>
     /// <path>api/2.0/settings/security/administrator</path>
     [Tags("Settings / Security")]
-    [SwaggerResponse(200, "The module and the user asked about together with the flag that says whether that user administers the module", typeof(ProductAdministratorDto))]
+    [SwaggerResponse(200, "The requested module and user, with the flag that says whether that user administers the module", typeof(ProductAdministratorDto))]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpGet("administrator")]
     public async Task<ProductAdministratorDto> GetIsProductAdministrator(UserProductIdsRequestDto inDto)
@@ -479,9 +479,10 @@ public class SecurityController(
     /// Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get
     /// 403. The call changes data, and you can repeat it with the same body. The new values apply to attempts made
     /// after this call. Running counters and blocks stay as they are. The portal counts failed attempts per user name
-    /// and IP address. So one blocked member does not block the rest of the portal. A blocked pair cannot sign in even
-    /// with the correct password, unless it passes the CAPTCHA. The call returns 400 if the body cannot be read, or a
-    /// value is missing or out of range. It returns the stored settings and whether they match the defaults.
+    /// and IP address. So one blocked member does not block the rest of the portal. A blocked combination of user name
+    /// and IP address cannot sign in even with the correct password, unless it passes the CAPTCHA. The call returns 400
+    /// if the body cannot be read, or a value is missing or out of range. It returns the stored settings and whether
+    /// they match the defaults.
     /// </remarks>
     /// <summary>
     /// Update login settings
