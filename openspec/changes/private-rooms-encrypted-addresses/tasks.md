@@ -39,6 +39,12 @@ Branch `feature/private-rooms-encrypted-addresses` from `release/v4.1.0`, paired
   `getPrivateRoomsFolder` is called by the test of 2.1 and the settings operation by the tests of 2.2. Run
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths
 
+## 5. Shorter slug
+
+- [x] 5.1 The client shortened its section slug to `/encrypted` (owner, 2026-12-10, before any release): write
+  `encrypted/{id}/filter?folder={id}` for the `PrivateRooms` root in `PathProvider.GetFolderUrl`. Verify with the build
+  of `ASC.Files.Core` and a CodeGraph sync; no test reads the address of the section root
+
 ## Workflow follow-up
 
 - Commit the documents with the next regular regeneration, then regenerate `sdk/docspace-api-spec` and the SDKs

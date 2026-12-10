@@ -9,7 +9,7 @@ Found with CodeGraph (index of 2026-12-10) and read in the source:
   folder type (`PrivateRoomSectionTests` asserts `current.rootFolderType` of `getPrivateRoomsFolder`): a private room
   and its folders have the Rooms root type ("Private root"), so letters, `editorConfig.customization.goback.url` and
   audit links name them `rooms/shared/{id}/filter?folder={id}`, which this change does not touch. The `PrivateRooms`
-  case is renamed to `encrypted-rooms/…` so that the server spells the section the way the client serves it; no
+  case is renamed to `encrypted/…` so that the server spells the section the way the client serves it; no
   requirement names it.
 - `ExternalShare.GetLinkDataAsync` (`products/ASC.Files/Core/Core/Security/ExternalShare.cs`) builds the visitor
   address from the constant `PrivateLinkPath = "share/private"`. Callers: `FileEntryDto.GetAsync`,

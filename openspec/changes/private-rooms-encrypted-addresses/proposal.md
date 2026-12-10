@@ -5,14 +5,14 @@
 The web client renamed private rooms to "Encrypted rooms" in every text, and this server followed in its own texts
 (`encrypted-room-title`). Both kept the addresses: the server still writes `share/private?key=…` into `shareLink`,
 spells the section root `private/<id>/filter`, and it serves two routes added in 4.1 under `private`. The client moves its
-section to `/encrypted-rooms` and its visitor page to `/share/encrypted` in its change of the same name
+section to `/encrypted` and its visitor page to `/share/encrypted` in its change of the same name
 (`../client/openspec/changes/private-rooms-encrypted-addresses`). The server has to write the same addresses, and no
 release carries any of these yet.
 
 ## What Changes
 
 - The portal address the server writes for the root folder of the private rooms section becomes
-  `encrypted-rooms/<id>/filter?folder=<id>`. A private room and its folders keep their Rooms address
+  `encrypted/<id>/filter?folder=<id>`. A private room and its folders keep their Rooms address
   (`rooms/shared/<id>/filter?folder=<id>`), because their root folder type is the Rooms root. The client moves such an
   address into the section ("Private rooms open inside the section" in its sidebar-section spec), so letters, the
   editor's back link and audit links do not change for them.
