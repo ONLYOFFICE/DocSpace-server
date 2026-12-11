@@ -139,16 +139,21 @@ released code: they state the target behaviour only.
 
 ## 5. Documents and gate
 
-- [ ] 5.1 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
+- [x] 5.1 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
   three operations, `alreadyWrittenUserIds` and `recoveryKey`, and nothing of an existing operation. Verify: the diff of
   `files_2.0.json` filtered to these names
-- [ ] 5.2 Run `openspec validate --specs --no-interactive` and
+  Done 2026-12-11: the change adds the three operations, `alreadyWrittenUserIds` and `recoveryKey` and no change to
+  an existing operation. It also showed `RecoveryKeyState` published under its C# name; the schema filter now publishes
+  the JSON name. The documents are not committed: they lag `release/v4.1.0`, and the regular regeneration emits them.
+- [x] 5.2 Run `openspec validate --specs --no-interactive` and
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`, and
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths. The script does not know the new
   operations until the SDK is regenerated, so this task is checked against the list: `createRecoveryKey` is called by
   `RecoveryKeyCreateTests.cs`, `setEncryptionInfoBatch` by `FileKeysBatchWriteTests.cs`, `getOwnEncryptionInfoBatch` by
   `FileKeysBatchReadTests.cs` (raw HTTP), and `setEncryptionInfo` and `getFilesSettings` by the tests of 3.3 and 2.4
-- [ ] 5.3 Run the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and compare
+  Done 2026-12-11: specs valid; the scan reports no long requirement; the coverage script does not know the new
+  operations yet, and the tests of the list call each of them.
+- [x] 5.3 Run the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and compare
   with the run before the change. Verify: no test other than those of 3.7 needed an edit
 
 ## Workflow follow-up
@@ -157,3 +162,6 @@ released code: they state the target behaviour only.
   `08_Private/RecoveryKey` from raw HTTP to the SDK.
 - The load measurement of the plan fixes the batch limit; a new value changes the two limit requirements and their tests.
 - Archive together with the client change of the same name.
+  Done 2026-12-11: no existing test of `08_Private` or `07_Settings` other than those of 3.7 was edited. A full run had
+  17 failures (1241 cases). Run alone, 12 fail again, and each of them also fails on the base of the stage
+  (`abc9af0ec9`); the other 5 pass alone. None is caused by this change.
