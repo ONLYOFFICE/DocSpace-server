@@ -135,7 +135,7 @@ released code: they state the target behaviour only.
 - [x] 4.7 Record one `RecoveryKeyWrapsStored` for a whole call of `PUT files/access`, with the number of files a wrap
   for the recovery key was stored for. Extend `RecoveryKeyAuditTests.cs` with the scenario "Batch of three files".
   Verify: green and proven red
-- [ ] 4.6 Record on the coordination page that the batch routes hold logic, with the commit
+- [x] 4.6 Record on the coordination page that the batch routes hold logic, with the commit
 
 ## 5. Documents and gate
 
