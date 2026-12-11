@@ -178,6 +178,17 @@ public class QuotaSocketManager(
         await MakeRequest("change-private-room-links-settings", new { room, enabled });
     }
 
+    /// <summary>
+    /// Tells the clients of the portal that its recovery key was created or changed its state. The payload carries ids
+    /// only: a client reads the key itself from the file settings.
+    /// </summary>
+    public async Task ChangeRecoveryKeyAsync(Guid id, string state)
+    {
+        var room = GetQuotaRoom();
+
+        await MakeRequest("change-recovery-key", new { room, id, state });
+    }
+
     public async Task ChangeExternalSharingSettingsAsync(
         bool externalShare,
         bool defaultShareLinkInternal,

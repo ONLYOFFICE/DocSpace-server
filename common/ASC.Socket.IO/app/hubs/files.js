@@ -706,6 +706,11 @@ module.exports = (io) => {
     filesIO.to(room).emit("s:change-private-room-links-settings", { enabled });
   }
 
+  function changeRecoveryKey({ room, id, state } = {}) {
+    logger.info(`change recovery key in room ${room}, id: ${id}, state: ${state}`);
+    filesIO.to(room).emit("s:change-recovery-key", { id, state });
+  }
+
   function changeExternalSharingSettings({
     room,
     externalShare,
@@ -837,6 +842,7 @@ module.exports = (io) => {
     changeAiConfig,
     changeAiAccessSettings,
     changePrivateRoomLinksSettings,
+    changeRecoveryKey,
     changeExternalSharingSettings,
     externalDbSettings,
     formSuggestedQuestions,

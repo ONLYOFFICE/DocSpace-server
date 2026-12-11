@@ -23,7 +23,7 @@ released code: they state the target behaviour only.
 - [x] 1.3 Add `alreadyWrittenUserIds` to the answer of `setEncryptionInfo`, always an empty list, and the optional
   `recoveryKey` (`id`, `publicKey`, `state`) to the answer of `getFilesSettings`, never set. Verify: the build passes and
   `PrivateRoomFileKeysTests.cs` and the suites of `07_Settings/SharingDefaults` stay green
-- [ ] 1.4 Add the notifier method for `s:change-recovery-key` to the quota socket notifier with its Node route in
+- [x] 1.4 Add the notifier method for `s:change-recovery-key` to the quota socket notifier with its Node route in
   `common/ASC.Socket.IO/app/controllers/files.js` and its emit in `app/hubs/files.js`, not called yet. Verify: the socket
   service starts and `PrivateLinkSocketTests.cs::ThePortalSettingForTheLinks_ReachesTheQuotaRoom_WithItsValue` stays green
 - [ ] 1.5 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
