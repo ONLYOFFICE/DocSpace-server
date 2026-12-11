@@ -54,6 +54,11 @@ released code: they state the target behaviour only.
   `web/ASC.Web.Api.Billing.Tests` has such a fixture). The portal owner gets 403 and `getFilesSettings` has no field.
   If the Files routes cannot be reached from a SaaS stack, this task stays unticked with the reason. Verify: green and
   proven red
+- [ ] 2.8 Add the audit actions `RecoveryKeyCreated` and `RecoveryKeyWrapsStored` with their texts and their mapping
+  in the audit trail (product, module, action type), outside the tracked actions of the file history, and record
+  `RecoveryKeyCreated` on a successful creation. Integration test for the scenarios "Key created" and "Creation refused"
+  of "The recovery key leaves a record in the audit trail": `RecoveryKeyAuditTests.cs` (audit rows polled on a
+  deadline). Verify: green and proven red; both actions appear in `getAuditTrailMappers`
 - [ ] 2.7 Record on the coordination page that the creation and the settings field hold logic, with the commit
 
 ## 3. The recovery key as a recipient
@@ -99,6 +104,9 @@ released code: they state the target behaviour only.
   `PrivateRoomFileKeysMembershipTests.cs::MemberOfOneRoom_CannotReadOrIssueKeysForAFileInAnother`,
   `PrivateRoomFileKeysMembershipTests.cs::FileOfAnArchivedPrivateRoom_CanBeReadButNoKeyCanBeIssued`. Update the two rows
   of `verification.md`. Verify: both classes green
+- [ ] 3.9 Record `RecoveryKeyWrapsStored` once per call of `setEncryptionInfo` that stored a wrap for the recovery key,
+  with the id of the key and 1 file. Extend `RecoveryKeyAuditTests.cs` with the scenarios "One wrap stored", "Nothing
+  stored" and "Together with a member". Verify: green and proven red
 - [ ] 3.8 Record on the coordination page that the write holds logic, with the commit, so that the client team can run
   the released client against the branch
 
@@ -120,6 +128,9 @@ released code: they state the target behaviour only.
   limit test is red under `--mutate` one step on each side
 - [ ] 4.5 Extend `RecoveryKeySaasTests.cs`: both batch routes answer 403 on SaaS and store nothing. Verify: green;
   unticked with the reason if 2.6 is blocked
+- [ ] 4.7 Record one `RecoveryKeyWrapsStored` for a whole call of `PUT files/access`, with the number of files a wrap
+  for the recovery key was stored for. Extend `RecoveryKeyAuditTests.cs` with the scenario "Batch of three files".
+  Verify: green and proven red
 - [ ] 4.6 Record on the coordination page that the batch routes hold logic, with the commit
 
 ## 5. Documents and gate
@@ -141,5 +152,4 @@ released code: they state the target behaviour only.
 - Regenerate `sdk/docspace-api-spec` and the SDKs with the next regular regeneration, then move the tests of
   `08_Private/RecoveryKey` from raw HTTP to the SDK.
 - The load measurement of the plan fixes the batch limit; a new value changes the two limit requirements and their tests.
-- The audit stage adds the event of the recovery wrap and of the key's creation.
 - Archive together with the client change of the same name.

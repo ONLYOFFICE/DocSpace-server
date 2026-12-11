@@ -225,6 +225,45 @@ recovery key among its recipients.
 - **WHEN** a member sends a wrap for the recovery key and a wrap for a member, and both are stored
 - **THEN** one `FileKeysSet` event is recorded and its recipients are the member alone
 
+### Requirement: The recovery key leaves a record in the audit trail
+
+Creating the recovery key SHALL record the audit event `RecoveryKeyCreated` with the caller and the `id` of the key. A
+call of `setEncryptionInfo` or of `PUT files/access` that stored at least one wrap for the recovery key SHALL record one
+audit event `RecoveryKeyWrapsStored` with the caller, the `id` of the key and the number of files, one event for the
+whole call. Neither event is an entry of a file's history. A refused creation and a call that stored no such wrap MUST
+record neither.
+
+#### Scenario: Key created
+
+- **WHEN** the portal owner creates the recovery key and reads `getLastAuditEvents`
+- **THEN** one `RecoveryKeyCreated` event names the owner and the `id` of the key
+
+#### Scenario: Creation refused
+
+- **WHEN** `POST privacyroom/recovery-key` answers 403 or 409
+- **THEN** no `RecoveryKeyCreated` event is recorded
+
+#### Scenario: One wrap stored
+
+- **WHEN** a member stores a wrap for the recovery key with `setEncryptionInfo`
+- **THEN** one `RecoveryKeyWrapsStored` event names the member, the `id` of the key and 1 file
+- **AND** `getFileHistory` of the file has no entry for it
+
+#### Scenario: Batch of three files
+
+- **WHEN** a member stores wraps for the recovery key for 3 files with one call of `PUT files/access`
+- **THEN** one `RecoveryKeyWrapsStored` event is recorded, with 3 files
+
+#### Scenario: Nothing stored
+
+- **WHEN** every wrap for the recovery key of a call is answered in `alreadyWrittenUserIds`
+- **THEN** no `RecoveryKeyWrapsStored` event is recorded
+
+#### Scenario: Together with a member
+
+- **WHEN** one call stores a wrap for the recovery key and a wrap for a member
+- **THEN** `FileKeysSet` is recorded for the member and `RecoveryKeyWrapsStored` for the recovery key
+
 ### Requirement: File keys of several files are written in one call
 
 `PUT files/access` SHALL take a list of `{ fileId, keys }` and handle each item as `setEncryptionInfo` handles that file,

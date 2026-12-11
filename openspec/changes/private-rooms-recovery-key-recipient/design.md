@@ -62,7 +62,7 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
 **Non-Goals:**
 
 - The list of recovery administrators, disabling the key, the deletion of its wraps, replacing the key, coverage reports,
-  routes that hand out wraps of the recovery key, audit actions of the recovery key.
+  routes that hand out wraps of the recovery key, the audit actions of those stages.
 - Checking the wrap beyond its length and version byte. The format belongs to the client's specification.
 - A recovery key on SaaS.
 
@@ -94,7 +94,11 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
    file's item, not the call.
 9. **No `FileKeysSet` for the recovery wrap.** The recovery id is left out of the recipients of the event, and a request
    that stores nothing else sends no event. A covering pass over a portal would otherwise write one history entry per
-   file. The audit action of its own comes with the audit stage.
+   file. The recovery key has two audit actions of its own in this stage (decided by the owner on 2026-12-11):
+   `RecoveryKeyCreated`, recorded when the key is created, and `RecoveryKeyWrapsStored`, recorded once per request that
+   stored at least one wrap for the key, with the id of the key and the number of files; the batch write records one
+   event for the whole call. Neither is a tracked action of the file history. A key that can open every covered file
+   must not come into being, or be given wraps, without a record of who did it.
 10. **The link id check also names the recovery key.** `ValidatePrivateLinksAsync` and the check under the lock in
     `SetPrivateLinkAsync` refuse the id of the recovery key. Stage 1 has one key per portal and never retires it, so
     there are no former ids to check yet.
@@ -120,8 +124,8 @@ How the modified requirements stay consistent for existing data:
 - [`SetEncryptionInfoAsync` loads the file once per recipient for the read check; 200 files with several recipients each
   is many loads] → the limit of 200 is provisional until the load measurement of the plan; the batch reuses the file and
   the room per item.
-- [A write of the recovery wrap leaves no audit record in this stage] → accepted for stage 1 by the contract draft; the
-  audit stage adds one event per batch. See open question 6.
+- [A covering pass floods the audit trail] → one `RecoveryKeyWrapsStored` event per request, not per file, and none in
+  the file history (decision 9); a request that stored nothing for the key records none.
 - [A backup holds the recovery key record and not its wraps] → the restored portal reports the key, and clients write
   wraps for it again as files are covered. Deviation PR4 stays as it is.
 - [The SaaS refusals cannot be reached from `ASC.Files.Tests`] → the suite for them runs on the SaaS stack
@@ -151,7 +155,8 @@ The first five come from the contract draft; each has the draft's answer as the 
    is refused in a write and counts once in a read.
 5. Where the ids of former keys are kept for the link id check. Not needed in stage 1; default: a settings record of its
    own in the stage that replaces keys.
-6. The audit record of a recovery wrap before the audit stage. Default: none in stage 1 (decision 9).
+6. Answered on 2026-12-11: the creation of the key and the storing of its wraps are recorded in the audit trail in
+   this stage (decision 9). Open with the client team: the names of the two actions and their texts.
 7. Whether creating the key depends on the `e2e-rooms` app. Default: no, as for the caller's own key operations.
 8. Whether the batch routes need a created key. Default: no; on a self-hosted portal without a key they work for users
    and links.

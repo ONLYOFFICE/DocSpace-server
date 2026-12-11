@@ -27,7 +27,9 @@ change of the same name (`../client/openspec/changes/private-rooms-recovery-key-
   existing file keys store under the key's `id`.
 
 Out of this stage: the list of recovery administrators, disabling the key and deleting its wraps, replacing the key,
-coverage reports, the routes that hand wraps out for recovery, and audit actions of the recovery key.
+coverage reports, the routes that hand wraps out for recovery, and the audit actions of those later stages. The two
+audit events of this stage, the creation of the key and the storing of wraps for it, are part of it (decided by the
+owner on 2026-12-11).
 
 ## Capabilities
 
@@ -54,7 +56,8 @@ Read and left as they are:
   rooms" (`getFilesSettings`).
 - `files-settings`: "Encryption data of a file" (`getEncryptionInfo`). The batch read answers `fileKeys` in its shape.
 - `history-and-audit`: the scenario "File key events of a private room" (`FileKeysSet`) stays true for users and links.
-  That a wrap for the recovery key records no such event is stated in `private-rooms`.
+  That a wrap for the recovery key records no such event, and which events of their own the recovery key records, is
+  stated in `private-rooms`. "What the audit trail records" is not changed: both new actions are audit events by its rule.
 
 ## Breaks current behaviour
 
