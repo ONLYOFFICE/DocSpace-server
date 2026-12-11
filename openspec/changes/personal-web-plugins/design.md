@@ -187,10 +187,12 @@ its own session's.
 - When the header would pass `csp:default:maxSize`, the calls that set the hint cache nothing, and
   `getCspSettings` answers and caches the portal header for the session. A personal POST, and a personal PUT with
   `enabled` true, that add domains then answer 403 "CSP header size exceeds maximum allowed size of N bytes."
-  after the change was saved, as the portal path does (P2), and leave the hint as it was. When the domains
+  before the change is saved, as the portal path does (bug 85956), so the plugin is neither installed nor switched
+  on, and leave the hint as it was. When the domains
   before the call could not be read, nothing counts as added: the call refuses nothing and sets or deletes the
   hint by the domains after it. When those after it could not be read, the call starts a new generation, refuses
-  nothing and leaves the hint. The refusal is
+  nothing and leaves the hint. A header that another change pushed over the limit after the check is not refused
+  once the change is saved: the call answers 200 and the caller's pages get the portal header. The refusal is
   recognised by its own exception type. A call that adds no domain, a personal DELETE, a PUT with `enabled` false
   and the plugin list log a warning with the exception, about once an hour per member and condition (two calls at
   the same moment, or a cache that cannot hold the mark, log it again),
@@ -240,10 +242,11 @@ fails every call. `getPortalSettings` fills `plugins` from these settings throug
 |---|---|---|---|
 | Read of the installed plugins, before the archive is opened | its own status, not wrapped; nothing changed | nothing changed | personal: 409 from the member's lock; portal: no lock |
 | Archive: open, size and ratio checks, extract to a temporary folder, the name and limit checks | 400 with a refusal's reason, otherwise 400 "Wrong plugin archive. …"; the storage unchanged | a temporary folder is left | as above |
+| The Content Security Policy header with the plugin's domains, checked against its size limit (bug 85956) | 403 over the limit; nothing changed. A failure of the check: for a portal plugin its own status, not wrapped, nothing changed; for a personal one it is logged and the upload goes on | a temporary folder is left | as above |
 | Store: the old folder deleted, the new files copied | 500; the storage holds the old, the new, a partial or no plugin | the same, and the cached list keeps the old manifest for up to 1 h | portal: the two copies can mix their files |
 | Cache reset, the script and style addresses read | 500; the new files stored, the state as before | the cached list may keep the old manifest for up to 1 h | as above |
 | State saved: enabled, the settings kept | 500; the new files stored, the earlier state kept, none for a new plugin | as above | as above |
-| Controller: audit, then the Content Security Policy | a policy over its header limit answers 403 with the plugin installed and on (P2) | no audit record, the policy without the plugin's domains | as above |
+| Controller: audit, then the Content Security Policy | a portal policy that another change pushed over its header limit since the check answers 403 with the plugin installed and on; a member's header falls back to the portal header with 200 | no audit record, the policy without the plugin's domains | as above |
 
 A failed re-upload of an enabled plugin leaves its old state serving the new or partial files, with no audit
 record, no policy change and no socket event. Repeating the upload repairs that, so the 500 says the call can be

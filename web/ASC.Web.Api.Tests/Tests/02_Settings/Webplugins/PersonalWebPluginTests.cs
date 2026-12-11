@@ -277,8 +277,11 @@ public class PersonalWebPluginTests(
         personalPlugins.Should().ContainSingle(x => x.Name == "personal-csp-autotest" && x.CspDomains == cspDomain);
     }
 
+    // Bug 85956: the plugin was stored and switched on before the member's header was checked, so a refused upload
+    // left it installed. The header is now checked first.
+    [Trait("Bug", "85956")]
     [Fact]
-    public async Task UploadPersonalWebPlugin_DomainsOverTheHeaderLimit_ForbiddenWithoutCookieAndPluginKept()
+    public async Task UploadPersonalWebPlugin_DomainsOverTheHeaderLimit_ForbiddenWithoutCookieAndNotInstalled()
     {
         // Arrange: each domain goes into every directive, so 120 of them push the header well over the 15 KB limit
         // while the list itself stays far below the 15 KB a manifest may declare
@@ -291,32 +294,38 @@ public class PersonalWebPluginTests(
         using var uploadResponse = await WebPluginsTestData.UploadPluginAsync(
             _webApiClient, manifest, true, TestContext.Current.CancellationToken, ("Cookie", $"{PersonalCspCookieName}=1"));
         var (status, body) = await WebPluginsTestData.ReadAsync(uploadResponse, TestContext.Current.CancellationToken);
-        using var listRequest = new HttpRequestMessage(HttpMethod.Get, "api/2.0/settings/webplugins");
-        listRequest.Headers.TryAddWithoutValidation("Cookie", $"{PersonalCspCookieName}=1");
-        using var listResponse = await _webApiClient.SendAsync(listRequest, TestContext.Current.CancellationToken);
         var personalPlugins = await ListPluginsAsync(personal: true);
 
-        // Assert: the refusal leaves the cookie alone, and the list, which cannot build the header either, clears it
+        // Assert: the refusal leaves the cookie alone and installs nothing
         status.Should().Be(403, body);
         body.Should().Contain("CSP header size exceeds maximum allowed size of 15360 bytes.");
         GetPersonalCspSetCookie(uploadResponse).Should().BeNull();
-        var clearedCookie = GetPersonalCspSetCookie(listResponse);
-        clearedCookie.Should().NotBeNull();
-        ExpiresOf(clearedCookie!).Should().BeBefore(DateTimeOffset.UtcNow);
-        personalPlugins.Should().ContainSingle(x => x.Name == pluginName && x.Enabled);
+        personalPlugins.Should().NotContain(x => x.Name == pluginName);
     }
 
+    // Bug 85956: switching a plugin with domains back on over the limit was refused and left it on. It now stays off.
+    [Trait("Bug", "85956")]
     [Fact]
     public async Task PersonalWebPluginWithoutDomains_HeaderAlreadyOverTheLimit_InstalledAndSwitchedOn()
     {
-        // Arrange: a plugin whose 120 domains push the member's header over the 15 KB limit is kept, switched on
-        var manifest = WebPluginsTestData.Manifest("personal-csp-over");
-        manifest["cspDomains"] = string.Join(',', Enumerable.Range(0, 120).Select(i => $"https://d{i:000}.personal-over.example.com"));
-        await _webApiClient.Authenticate(await InviteMember(EmployeeType.User));
-        using var overResponse = await WebPluginsTestData.UploadPluginAsync(_webApiClient, manifest, true, TestContext.Current.CancellationToken);
-        overResponse.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Arrange: 32 domains of ~40 bytes take ~9 KB of the 15 KB limit in every header that carries them, so the
+        // member's plugin fits, the portal plugin uploaded after it fits the portal header, and together they push
+        // the member's header over the limit
+        var member = await InviteMember(EmployeeType.User);
+        var personalManifest = WebPluginsTestData.Manifest("personal-csp-over");
+        personalManifest["cspDomains"] = string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.personal-over.example.com"));
+        await UploadPersonalAsync(member, personalManifest);
+        var portalManifest = WebPluginsTestData.Manifest("portal-csp-over");
+        portalManifest["cspDomains"] = string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.portal-over.example.com"));
+        await UploadAsOwnerAsync(portalManifest);
+        await _webApiClient.Authenticate(member);
 
-        // Act: a plugin that adds no domains goes in, and is switched off and on again
+        // Act: the list, which cannot build the member's header; a plugin that adds no domains goes in, and is
+        // switched off and on again; then the plugin with the domains is switched on while it is on, which adds
+        // none, and is switched off and on again
+        using var listRequest = new HttpRequestMessage(HttpMethod.Get, "api/2.0/settings/webplugins");
+        listRequest.Headers.TryAddWithoutValidation("Cookie", $"{PersonalCspCookieName}=1");
+        using var listResponse = await _webApiClient.SendAsync(listRequest, TestContext.Current.CancellationToken);
         using var uploadResponse = await WebPluginsTestData.UploadPluginAsync(
             _webApiClient, WebPluginsTestData.Manifest("personal-csp-plain"), true, TestContext.Current.CancellationToken);
         var (uploadStatus, uploadBody) = await WebPluginsTestData.ReadAsync(uploadResponse, TestContext.Current.CancellationToken);
@@ -325,6 +334,9 @@ public class PersonalWebPluginTests(
         using var onResponse = await _webApiClient.PutAsJsonAsync(
             "api/2.0/settings/webplugins/personal-csp-plain?personal=true", new { enabled = true, settings = "" }, TestContext.Current.CancellationToken);
         var (onStatus, onBody) = await WebPluginsTestData.ReadAsync(onResponse, TestContext.Current.CancellationToken);
+        using var overAgainOnResponse = await _webApiClient.PutAsJsonAsync(
+            "api/2.0/settings/webplugins/personal-csp-over?personal=true", new { enabled = true, settings = "" }, TestContext.Current.CancellationToken);
+        var (overAgainOnStatus, overAgainOnBody) = await WebPluginsTestData.ReadAsync(overAgainOnResponse, TestContext.Current.CancellationToken);
         using var overOffResponse = await _webApiClient.PutAsJsonAsync(
             "api/2.0/settings/webplugins/personal-csp-over?personal=true", new { enabled = false, settings = "" }, TestContext.Current.CancellationToken);
         using var overOnResponse = await _webApiClient.PutAsJsonAsync(
@@ -332,14 +344,43 @@ public class PersonalWebPluginTests(
         var (overOnStatus, overOnBody) = await WebPluginsTestData.ReadAsync(overOnResponse, TestContext.Current.CancellationToken);
         var personalPlugins = await ListPluginsAsync(personal: true);
 
-        // Assert: only switching the plugin with the domains back on is refused, and its new state is kept
+        // Assert: the list clears the cookie, and only switching the plugin with the domains back on after it was
+        // off is refused, which leaves it off
+        var clearedCookie = GetPersonalCspSetCookie(listResponse);
+        clearedCookie.Should().NotBeNull();
+        ExpiresOf(clearedCookie!).Should().BeBefore(DateTimeOffset.UtcNow);
         uploadStatus.Should().Be(200, uploadBody);
         offResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         onStatus.Should().Be(200, onBody);
+        overAgainOnStatus.Should().Be(200, overAgainOnBody);
         overOffResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         overOnStatus.Should().Be(403, overOnBody);
         overOnBody.Should().Contain("CSP header size exceeds maximum allowed size of 15360 bytes.");
-        personalPlugins.Should().ContainSingle(x => x.Name == "personal-csp-over" && x.Enabled);
+        personalPlugins.Should().ContainSingle(x => x.Name == "personal-csp-over" && !x.Enabled);
+    }
+
+    // The member's header is checked with the domains of the new version in place of those of the version it
+    // replaces, as the header is built once the package is stored.
+    [Fact]
+    public async Task UploadPersonalWebPlugin_ReuploadWithOtherDomains_ChecksOnlyTheNewDomains()
+    {
+        // Arrange: 32 domains of ~36 bytes take ~8 KB of the 15 KB limit, so either set fits the member's header
+        // and both together do not
+        const string pluginName = "personal-csp-reupload";
+        var manifest = WebPluginsTestData.Manifest(pluginName);
+        manifest["cspDomains"] = string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.reupload-old.example.com"));
+        await UploadPersonalAsync(await InviteMember(EmployeeType.User), manifest);
+        var newDomains = string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.reupload-new.example.com"));
+        manifest["cspDomains"] = newDomains;
+
+        // Act
+        using var uploadResponse = await WebPluginsTestData.UploadPluginAsync(_webApiClient, manifest, true, TestContext.Current.CancellationToken);
+        var (status, body) = await WebPluginsTestData.ReadAsync(uploadResponse, TestContext.Current.CancellationToken);
+        var personalPlugins = await ListPluginsAsync(personal: true);
+
+        // Assert
+        status.Should().Be(200, body);
+        personalPlugins.Should().ContainSingle(x => x.Name == pluginName && x.CspDomains == newDomains);
     }
 
     [Fact]
