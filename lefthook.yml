@@ -4,5 +4,5 @@ pre-push:
       # Only when the pushed commits touch openspec/; the CLI is not a repo
       # dependency, so npx fetches this pinned version on first use.
       glob: "openspec/**"
-      run: OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --no-interactive
+      run: OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict --no-interactive
       fail_text: Fix the change or spec named above, then rerun the same command; it validates every change and main spec, not only yours

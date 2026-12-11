@@ -228,24 +228,29 @@ dotnet run --launch-profile development
 
 `lefthook.yml` defines a pre-push hook: when the commits being pushed change `openspec/` (lefthook
 compares `HEAD` with its upstream; on the first push of a branch that has no upstream yet the step
-always runs), it runs `npx -y @fission-ai/openspec@2.3.0 validate --all` over the working tree and
-stops the push if a change or spec is invalid. It needs Node.js (npx fetches the pinned CLI on first
-use).
+always runs), it runs `npx -y @fission-ai/openspec@2.3.0 validate --all --strict` over the working tree and
+stops the push if a change or spec is invalid; `--strict` also stops it on a warning, such as a
+requirement text over 500 characters. It needs Node.js (npx fetches the pinned CLI on first use).
 
 The build installs the hook. A build of `ASC.Common` (every service depends on it) runs
-`npx -y lefthook@2.3.2 install` when the pre-push hook git uses is missing, or is a lefthook hook
-older than `lefthook.yml`, and prints `Git hooks installed from lefthook.yml`. It is skipped on CI
-(`CI` set to anything but `false`, or `TF_BUILD`, `GITHUB_ACTIONS` or `ContinuousIntegrationBuild`
-set), without a `.git` and with `-p:DocSpaceSkipGitHooks=true`; without git it does nothing. A
-pre-push hook of your own is kept, with a message: lefthook would rename it to `pre-push.old`, which
-git does not run. An install that fails (no Node.js, `core.hooksPath` set) prints its exit code once
-and does not fail the build; the build tries again after `lefthook.yml` changes or a `dotnet clean`.
-The same command installs the hook by hand.
-`.claude/scripts/test-git-hook-install.sh` checks all of this against lefthook 2.3.2.
+`npx -y lefthook@2.3.2 install` when the pre-push hook git uses is missing, is a lefthook hook older
+than `lefthook.yml`, or calls a lefthook binary that is no longer in the npx cache, and prints
+`Git hooks installed from lefthook.yml`. It is skipped on CI (`CI` set to anything but `false`, or
+`TF_BUILD`, `GITHUB_ACTIONS` or `ContinuousIntegrationBuild` set), in `dotnet publish` (the packaging
+scripts of buildtools publish; its `install/common/build-services.sh` also runs `dotnet build`, which
+installs the hook outside CI unless it passes the switch below), without a `.git` and with `-p:DocSpaceSkipGitHooks=true`; without git
+it does nothing. A pre-push hook of your own is kept, with a message: lefthook would rename it to
+`pre-push.old`, which git does not run; remove yours and the next build installs. An install that
+fails (no Node.js, no network, `core.hooksPath` set) prints its exit code once and does not fail the
+build; the build tries again after a day, after `lefthook.yml` changes or after a `dotnet clean`. The same command installs the
+hook by hand.
+
+`bash .claude/scripts/test-git-hook-install.sh` checks all of this against lefthook 2.3.2 and
+OpenSpec 2.3.0, also on an installed .NET SDK 10. No CI runs it: run it after changing the target or `lefthook.yml`.
 
 The installed hook calls the lefthook binary from the npx cache. If a push prints
-`Can't find lefthook in PATH`, the cache was cleared and the hook checked nothing: run the install
-command again. `LEFTHOOK=0 git push` skips the hook.
+`Can't find lefthook in PATH`, the cache was cleared and the hook checked nothing; the next build
+installs it again, or run the install command. `LEFTHOOK=0 git push` skips the hook.
 
 ### HTTPS & Multi-Portal Dev Setup
 

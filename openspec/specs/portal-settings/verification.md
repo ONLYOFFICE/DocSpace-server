@@ -107,7 +107,7 @@ code or the yaml, no test). No row is cited by test name alone. Exception mappin
 | Operation | Covered by |
 |---|---|
 | `aiPromptsCreate`, `aiPromptsUpdate`, `aiPromptsMove`, `aiPromptsDelete`, `aiPromptsList`, `aiPromptsGetById`, `aiPromptsCreateFolder`, `aiPromptsRenameFolder`, `aiPromptsDeleteFolder`, `aiPromptsListFolders`, `aiPromptsExport` | `ai-agents`, "Prompt library" (it names them as "the `aiPrompts*` operations: create, update, move, delete, get-by-id and list ...") |
-| `terminateCustomerOperationsReport`, `createCustomerServiceUsageReport`, `getCustomerServiceUsageReport`, `terminateCustomerServiceUsageReport`, `createCustomerMonthlyUsageReport`, `getCustomerMonthlyUsageReport`, `terminateCustomerMonthlyUsageReport` | `billing`, "Wallet movements, usage and reports" ("Each has a report trio") |
+| `terminateCustomerOperationsReport`, `createCustomerServiceUsageReport`, `getCustomerServiceUsageReport`, `terminateCustomerServiceUsageReport`, `createCustomerMonthlyUsageReport`, `getCustomerMonthlyUsageReport`, `terminateCustomerMonthlyUsageReport` | `billing`, "Wallet usage per service and per month, and their reports" ("Each of the three reads SHALL have a report trio") |
 | `getTotalServiceLimit`, `getGlobalServiceLimit`, `getParticipantServiceLimits`, `setParticipantServiceLimits`, `disableParticipantServiceLimits` | `billing`, "Managing the AI spending limits" (the operations under `portal/payment/servicelimit`) |
 | `getAuditTrailTypes`, `getAuditTrailMappers` | `history-and-audit`, scenario "Types and mappers catalogues" (`audit/types`, `audit/mappers`) |
 | `getLoginEventsByFilter` | `history-and-audit`, "Reading the login history" (`login/filter`) |
