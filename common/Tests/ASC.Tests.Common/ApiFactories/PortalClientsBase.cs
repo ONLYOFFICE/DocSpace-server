@@ -103,6 +103,23 @@ public abstract class PortalClientsBase : IDisposable
         return client;
     }
 
+    /// <summary>
+    /// Creates a client for one of the identity (OAuth2) services. The identity (Spring) side closes idle keep-alive
+    /// connections aggressively; reusing them from the shared pool races with that and dies with "response ended
+    /// prematurely" under parallel load, so each request opens its own connection. Its audit path
+    /// (HttpUtils.getClientBrowser) NPEs into a 500 on a request without a User-Agent, so the client sends
+    /// <paramref name="userAgent"/>, as every real client sends one.
+    /// </summary>
+    protected HttpClient CreateIdentityClient(string resourceName, string userAgent)
+    {
+        var client = CreateClient(resourceName);
+
+        client.DefaultRequestHeaders.ConnectionClose = true;
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent);
+
+        return client;
+    }
+
     /// <summary>The base address of a service, in the form the generated SDK's <c>BasePath</c> expects.</summary>
     protected string BasePathOf(string resourceName)
     {

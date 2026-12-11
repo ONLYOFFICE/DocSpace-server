@@ -36,6 +36,7 @@ import {
   docspaceError,
   http,
   HttpResponse,
+  modelCallGate,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
@@ -81,6 +82,8 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 beforeEach(() => {
+  // The caller's credentials may make a model call; the tests of a refusal answer it otherwise.
+  upstream.use(modelCallGate());
   vi.mocked(logger.info).mockClear();
   vi.mocked(logger.warn).mockClear();
   vi.mocked(logger.error).mockClear();
@@ -117,6 +120,7 @@ describe("chat/completions to a third-party provider", () => {
       },
     ]);
     expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /internal/ai/modelCalls",
       `GET /internal/ai/profiles/${PROFILE_ID}`,
       "POST /v1/chat/completions",
     ]);
@@ -366,7 +370,7 @@ describe("the profile", () => {
     expect(reply.status).toBe(404);
     expect(json(reply)).toEqual(envelope("Profile not found", "invalid_request_error"));
     expect(responseViolations("aiOpenaiChatCompletions", 404, json(reply))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   it("answers 404 for a profile with an empty base URL", async () => {
@@ -383,7 +387,7 @@ describe("the profile", () => {
     ["chat/completions", CHAT, "aiOpenaiChatCompletions"],
     ["images/generations", IMAGES, "aiOpenaiImagesGenerations"],
   ])(
-    "answers a 403 of the AI service on %s in the OpenAI envelope, before any other call",
+    "answers a 403 of the AI service for the profile on %s in the OpenAI envelope, with no call to the provider",
     async (_route, path, operationId) => {
       upstream.use(
         http.get(`${aiServiceBaseUrl}/internal/ai/profiles/:id`, () =>
@@ -397,7 +401,7 @@ describe("the profile", () => {
       expect(json(reply)).toEqual(envelope("Forbidden", "invalid_request_error"));
       expect(responseViolations(operationId, 403, json(reply))).toEqual([]);
       expect(reply.body).not.toContain("secret");
-      expect(upstream.seen).toHaveLength(1);
+      expect(upstream.seen).toHaveLength(2);
       expect(logger.error).not.toHaveBeenCalled();
     },
   );
@@ -500,7 +504,7 @@ describe("the body limits", () => {
     expect(reply.status).toBe(413);
     expect(json(reply)).toEqual(envelope("Request body too large", "invalid_request_error"));
     expect(responseViolations("aiOpenaiChatCompletions", 413, json(reply))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   it("answers 413 on a declared length over 28 MB for the ONLYOFFICE provider (Bug 84415)", async () => {
@@ -528,7 +532,7 @@ describe("the body limits", () => {
 
     expect(reply.status).toBe(413);
     expect(json(reply)).toEqual(envelope("Request body too large", "invalid_request_error"));
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   it("answers nothing and logs a warning when the client goes away during the upload", async () => {
@@ -537,7 +541,7 @@ describe("the body limits", () => {
       path: CHAT,
       headers: { ...CALLER, "Content-Length": "1000" },
     });
-    await until(() => upstream.seen.length === 1);
+    await until(() => upstream.seen.length === 2);
     exchange.abort();
 
     await until(() => vi.mocked(logger.warn).mock.calls.length > 0);
@@ -545,7 +549,7 @@ describe("the body limits", () => {
     expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toMatch(
       /^openai passthrough: reading request body failed: /,
     );
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 });
 
@@ -582,6 +586,7 @@ describe("the ONLYOFFICE provider", () => {
       },
     ]);
     expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /internal/ai/modelCalls",
       `GET /internal/ai/profiles/${PROFILE_ID}`,
       "GET /api/2.0/files/folder/17",
       "POST /api/2.0/ai/gateway/chat/completions",
@@ -848,7 +853,7 @@ describe("images/generations", () => {
       expect(reply.status).toBe(400);
       expect(json(reply)).toEqual(envelope(message, "invalid_request_error"));
       expect(responseViolations("aiOpenaiImagesGenerations", 400, json(reply))).toEqual([]);
-      expect(upstream.seen).toHaveLength(1);
+      expect(upstream.seen).toHaveLength(2);
     },
   );
 
@@ -1008,5 +1013,59 @@ describe("images/generations", () => {
     expect(reply.status).toBe(400);
     expect(json(reply)).toEqual(providerError);
     expect(responseViolations("aiOpenaiImagesGenerations", 400, json(reply))).toEqual([]);
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController): the write the route makes first, so that
+// the AI service checks the caller's scope for it. A profile of a third-party provider is
+// otherwise only read there, and the provider is called with the key the portal keeps.
+describe("the scope check of a model call", () => {
+  it.each([
+    ["chat/completions", CHAT, "aiOpenaiChatCompletions"],
+    ["images/generations", IMAGES, "aiOpenaiImagesGenerations"],
+  ])(
+    "answers 403 on %s when the AI service refuses the model call, and reads no profile and calls no provider",
+    async (_route, path, operationId) => {
+      upstream.use(modelCallGate(403));
+      useProfile();
+      const calls = useProvider(`${PROVIDER}/${_route}`, () => HttpResponse.json(completion));
+
+      const reply = await post(path, '{"prompt":"a cat","messages":[]}');
+
+      expect(reply.status).toBe(403);
+      expect(json(reply)).toEqual(envelope("Forbidden", "invalid_request_error"));
+      expect(responseViolations(operationId, 403, json(reply))).toEqual([]);
+      expect(calls).toEqual([]);
+      expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+        "POST /internal/ai/modelCalls",
+      ]);
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses a profile of the ONLYOFFICE provider the same way, before the gateway is asked", async () => {
+    upstream.use(modelCallGate(403));
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+
+    const reply = await post(CHAT, '{"messages":[]}');
+
+    expect(reply.status).toBe(403);
+    expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /internal/ai/modelCalls",
+    ]);
+  });
+
+  it("answers 500 and calls no provider when the check itself fails", async () => {
+    upstream.use(modelCallGate(500));
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/chat/completions`, () => HttpResponse.json(completion));
+
+    const reply = await post(CHAT, '{"messages":[]}');
+
+    expect(reply.status).toBe(500);
+    expect(json(reply)).toEqual(envelope("Internal Server Error", "server_error"));
+    expect(responseViolations("aiOpenaiChatCompletions", 500, json(reply))).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(upstream.seen).toHaveLength(1);
   });
 });

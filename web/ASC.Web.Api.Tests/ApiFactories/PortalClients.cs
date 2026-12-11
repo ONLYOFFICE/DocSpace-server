@@ -135,16 +135,7 @@ public sealed class PortalClients : PortalClientsBase
 
         WebStudioHttpClient = CreateClient(ResourceNames.WebStudio);
 
-        IdentityHttpClient = CreateClient(ResourceNames.IdentityRegistration);
-
-        // The identity (Spring) side closes idle keep-alive connections aggressively; reusing them
-        // from the shared pool races with that and dies with "response ended prematurely" under
-        // parallel load. One connection per request costs little here and removes the race.
-        IdentityHttpClient.DefaultRequestHeaders.ConnectionClose = true;
-
-        // Identity's audit path (HttpUtils.getClientBrowser) NPEs into a 500 on a request without
-        // a User-Agent — every real client sends one, so these tests do too.
-        IdentityHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");
+        IdentityHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.Web.Api.Tests/1.0");
 
         var identityConfig = new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) };
         ClientManagementApi = new ClientManagementApi(IdentityHttpClient, identityConfig);

@@ -188,6 +188,12 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
 
+    // the wait is shared by the run, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForRouterAsync()
+    {
+        return fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
     protected Task<MySqlConnector.MySqlConnection> OpenDatabaseAsync()
     {
         return fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
@@ -241,6 +247,13 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected UserDataApi UserDataApi => _clients.UserDataApi;
     protected DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi => _clients.PeopleQuotaApi;
     protected DocSpace.API.SDK.Api.Group.GroupApi GroupApi => _clients.GroupApi;
+    protected DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi => _clients.ApiKeysApi;
+
+    // Identity (OAuth2): the applications, the token endpoint and the signature both identity services ask for
+    protected HttpClient IdentityRegistrationHttpClient => _clients.IdentityRegistrationHttpClient;
+    protected HttpClient IdentityAuthorizationHttpClient => _clients.IdentityAuthorizationHttpClient;
+    protected DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi => _clients.ClientManagementApi;
+    protected DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api => _clients.OAuth2Api;
 
     // Web.Api, for portal settings and quotas. Starts unsigned: authenticate it before the first call.
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;

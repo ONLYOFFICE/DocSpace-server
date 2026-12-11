@@ -32,7 +32,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { delay, http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstream.js";
+import {
+  delay,
+  http,
+  HttpResponse,
+  modelCallGate,
+  useUpstream,
+} from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
 import { ioTurn, listen, send, until } from "../../__tests__/helpers/rawHttp.js";
 import type { Exchange } from "../../__tests__/helpers/rawHttp.js";
@@ -67,6 +73,7 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 beforeEach(() => {
+  upstream.use(modelCallGate());
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
   });
@@ -136,7 +143,7 @@ describe("the SSE relay", () => {
     useProvider(upstream, `${PROVIDER}/chat/completions`, () => sse(provider.stream));
     const exchange = start(CHAT, streamBody);
 
-    await until(() => upstream.seen.length === 2);
+    await until(() => upstream.seen.length === 3);
     provider.push('data: {"a":1}\n\n');
     await until(() => bodyOf(exchange) === 'data: {"a":1}\n\n');
     provider.push('data: {"b"');
@@ -156,7 +163,7 @@ describe("the SSE relay", () => {
     const provider = controlledStream();
     useProvider(upstream, `${PROVIDER}/chat/completions`, () => sse(provider.stream));
     const exchange = start(CHAT, streamBody);
-    await until(() => upstream.seen.length === 2);
+    await until(() => upstream.seen.length === 3);
 
     provider.push("data: 1\n\n");
     await until(() => bodyOf(exchange) === "data: 1\n\n");
@@ -200,7 +207,7 @@ describe("the SSE relay", () => {
     const provider = controlledStream();
     useProvider(upstream, `${PROVIDER}/chat/completions`, () => sse(provider.stream));
     const exchange = start(CHAT, streamBody);
-    await until(() => upstream.seen.length === 2);
+    await until(() => upstream.seen.length === 3);
 
     provider.push("data: 1\n\n");
     await until(() => bodyOf(exchange) === "data: 1\n\n");
@@ -592,7 +599,7 @@ describe("a profile read that never answers", () => {
       }),
     );
     const exchange = start(CHAT, streamBody);
-    await until(() => upstream.seen.length === 1);
+    await until(() => upstream.seen.length === 2);
 
     await vi.advanceTimersByTimeAsync(299_999);
     await settle();
@@ -605,6 +612,6 @@ describe("a profile read that never answers", () => {
       error: { message: "Internal server error", type: "server_error", code: null, param: null },
     });
     expect(responseViolations("aiOpenaiChatCompletions", 500, JSON.parse(reply.body))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 });

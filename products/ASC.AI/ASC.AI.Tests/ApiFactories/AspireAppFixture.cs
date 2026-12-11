@@ -46,9 +46,14 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
     protected override IEnumerable<string> Resources =>
         [ResourceNames.AiChat, ResourceNames.Ai, ResourceNames.AiWorker, ResourceNames.Files, ResourceNames.People];
 
-    // The third-party room tests connect to Nextcloud and the logo test of the agent conversion reads through
-    // Web.Studio; they wait for them themselves.
-    protected override IEnumerable<string> LazyResources => [ResourceNames.Nextcloud, ResourceNames.WebStudio];
+    // The third-party room tests connect to Nextcloud, the logo test of the agent conversion reads through
+    // Web.Studio, and the OAuth token test of the scope suites registers an application and gets its token from the
+    // two identity services; they wait for them themselves.
+    protected override IEnumerable<string> LazyResources =>
+    [
+        ResourceNames.Nextcloud, ResourceNames.WebStudio,
+        ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization
+    ];
 
     /// <summary>The model provider shared by the run: profiles are created against it, chats answered by it.</summary>
     public StubModelProvider ModelProvider { get; } = StubModelProvider.CreateShared();

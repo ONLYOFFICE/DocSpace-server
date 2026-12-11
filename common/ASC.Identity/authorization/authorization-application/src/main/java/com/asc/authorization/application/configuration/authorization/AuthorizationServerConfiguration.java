@@ -169,7 +169,8 @@ public class AuthorizationServerConfiguration {
             "accounts:read", "accounts:write",
             "rooms:read", "rooms:write",
             "accounts.self:read", "accounts.self:write",
-            "files:read", "files:write");
+            "files:read", "files:write",
+            "ai:read", "ai:write");
 
     http.securityMatcher(endpointsMatcher)
         .authorizeHttpRequests(

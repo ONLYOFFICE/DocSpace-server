@@ -6760,6 +6760,18 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         },
                         new
                         {
+                            Name = "ai:read",
+                            Group = "ai",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Name = "ai:write",
+                            Group = "ai",
+                            Type = "write"
+                        },
+                        new
+                        {
                             Name = "files:read",
                             Group = "files",
                             Type = "read"

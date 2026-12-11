@@ -137,6 +137,27 @@ public class ApiKeyAuthenticationTests(
     }
 
     [Fact]
+    public async Task AiScopes_OpenNoOtherArea()
+    {
+        // Arrange: the owner reads both in a session, so a refusal below is the key's scopes and nothing else
+        var key = await CreateOwnersKeyAsync(["ai:read", "ai:write"]);
+        await _filesClient.Authenticate(Owner);
+        (await _foldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Should().NotBeNull();
+        (await _profilesApi.GetSelfProfileAsync(TestContext.Current.CancellationToken)).Response.Id.Should().Be(Owner.Id);
+        _filesClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key.Key);
+
+        // Act
+        var files = await Assert.ThrowsAsync<ApiException>(
+            async () => await _foldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken));
+        var self = await AsApiKeyAsync(key.Key, () => Assert.ThrowsAsync<ApiException>(
+            async () => await _profilesApi.GetSelfProfileAsync(TestContext.Current.CancellationToken)));
+
+        // Assert
+        files.ErrorCode.Should().Be(403);
+        self.ErrorCode.Should().Be(403);
+    }
+
+    [Fact]
     public async Task AccountsWriteScope_ReadsThePeopleList()
     {
         // Arrange: a GET of a mapped route takes the write scope as well as the read one

@@ -40,6 +40,11 @@ import { http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstrea
 import { AiServiceHttpError } from "../../storage/httpClient.js";
 import * as h from "./aiController.harness.js";
 
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 // The boundary of the controller: the engine class, the storage, the chat-context aggregate,
 // the AI-project binding, the Files reads of the context folders and of the source, the custom
 // MCP servers, the tools prompt of the AI service and the thread gate. The request context,

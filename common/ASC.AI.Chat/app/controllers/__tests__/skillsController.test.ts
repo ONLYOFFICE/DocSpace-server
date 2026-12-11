@@ -43,6 +43,7 @@ import {
   docspaceError,
   http,
   HttpResponse,
+  modelCallGate,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
@@ -159,6 +160,8 @@ function answerUpload(dto: unknown = UPLOADED_FILE_DTO): void {
 const requested = (): string[] => calls.map((c) => `${c.method} ${c.path}`);
 
 beforeEach(() => {
+  // The caller's credentials may make a model call; the test of a refusal answers it otherwise.
+  upstream.use(modelCallGate());
   calls.length = 0;
   mocks.readDisabled.mockReset().mockResolvedValue({});
   mocks.readByType
@@ -812,5 +815,24 @@ describe("skillsController.generate", () => {
     expect(reply.body).toEqual({ error });
     expect(responseViolations("aiSkillsGenerate", status, reply.body)).toEqual([]);
     expect(mocks.customSync).not.toHaveBeenCalled();
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("skillsController.generate and the scope check of a model call", () => {
+  it("answers 403 when the AI service refuses the model call, and the model is not called", async () => {
+    upstream.use(modelCallGate(403));
+    answerFolder();
+
+    const reply = await invoke(skillsController.generate, {
+      body: { destId: "42", title: "Sales Report", description: "Write weekly sales reports" },
+    });
+
+    expect(reply.status).toBe(403);
+    expect(reply.body).toEqual({ error: "Forbidden" });
+    expect(mocks.customSync).not.toHaveBeenCalled();
+    expect(responseViolations("aiSkillsGenerate", 403, reply.body)).toEqual([]);
   });
 });

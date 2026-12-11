@@ -34,6 +34,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { assistantText, FakeDocspaceApiHttpError, logger } from "./mocks.js";
 
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("../../requestContext.js", () => ({ markForwardHeadersToProvider: vi.fn() }));
 vi.mock("../../storage/docspaceFilesApi.js", () => ({
   DocspaceApiHttpError: FakeDocspaceApiHttpError,
@@ -222,5 +227,23 @@ describe("generateMeta", () => {
     const result = await generateMeta({ kind: "file", id: "1" });
     expect(result.fields).toEqual([]);
     expect(result.sources).toHaveLength(1);
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("generateMeta and the scope check of a model call", () => {
+  it("rejects with the refusal of the AI service, before the profile is read or the model called", async () => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+    const refusal = Object.assign(new Error("Forbidden"), { status: 403 });
+    vi.mocked(assertModelCallAccess).mockRejectedValueOnce(refusal);
+    vi.mocked(storage.profiles.readById).mockClear();
+    customSync.mockClear();
+
+    await expect(generateMeta({ kind: "folder", id: "7" })).rejects.toBe(refusal);
+
+    expect(storage.profiles.readById).not.toHaveBeenCalled();
+    expect(customSync).not.toHaveBeenCalled();
   });
 });

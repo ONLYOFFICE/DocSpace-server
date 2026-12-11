@@ -50,6 +50,12 @@ public static class AuthorizationExtension
         { "(POST|PUT|DELETE|UPDATE) api/[^/]+/people", [ "accounts:write" ] },
         { "GET api/[^/]+/group", [ "accounts:read" ] },
         { "(POST|PUT|DELETE|UPDATE) api/[^/]+/group", [ "accounts:write" ] },
+        // The AI routes: the storage routes the chat service calls with the caller's credentials (internal/ai) and
+        // the routes the AI service publishes itself (api/{version}/ai). Each ends at a segment boundary.
+        { "GET internal/ai(/|$)", [ "ai:read", "ai:write" ] },
+        { "(POST|PUT|PATCH|DELETE) internal/ai(/|$)", [ "ai:write" ] },
+        { "GET api/[^/]+/ai(/|$)", [ "ai:read", "ai:write" ] },
+        { "(POST|PUT|PATCH|DELETE) api/[^/]+/ai(/|$)", [ "ai:write" ] },
         { "GET api/[^/]+/keys/@self?", [ "*" ] }
     };
 

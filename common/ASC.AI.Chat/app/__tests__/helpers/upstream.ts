@@ -172,6 +172,19 @@ export function aiGate(status = 200): ReturnType<typeof http.get> {
 }
 
 /**
+ * `POST internal/ai/modelCalls` (SettingsController), the write `assertModelCallAccess`
+ * makes before a model provider is called: 204 lets the route go on, 403 is a token or an API
+ * key without the write scope.
+ *
+ *   upstream.use(modelCallGate());     // or modelCallGate(403)
+ */
+export function modelCallGate(status = 204): ReturnType<typeof http.post> {
+  return http.post("*/internal/ai/modelCalls", () =>
+    status === 204 ? new HttpResponse(null, { status: 204 }) : docspaceError(status),
+  );
+}
+
+/**
  * The resolver of an upstream that takes the request and never answers it; with
  * `afterUpstreamTimeout` of `time.ts`, the timeout of the call under test.
  *

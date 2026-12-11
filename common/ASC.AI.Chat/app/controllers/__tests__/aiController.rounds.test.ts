@@ -52,6 +52,11 @@ import { buildContextFoldersLines, buildLocationLines } from "../../storage/cont
 import * as h from "./aiController.harness.js";
 import { ndjsonFrames, schemaViolations, sseFrames } from "../../__tests__/helpers/frames.js";
 
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 // The boundary of the controller: the engine class, the storage, the chat-context aggregate,
 // the AI-project binding, the Files reads of the context folders and of the source, the custom
 // MCP servers, the tools prompt of the AI service and the thread gate. The request context,
@@ -1611,6 +1616,42 @@ describe("the log of a stream", () => {
 
     expect(vi.mocked(logger.info)).toHaveBeenCalledWith(
       "ai/deny-tool-call: tool result f (callId=cf) -> a function",
+    );
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("the scope check before the provider is called", () => {
+  const ROUTES = Object.keys(VALID) as Route[];
+
+  it.each(ROUTES)(
+    "answers 403 to %s when the AI service refuses the model call, and the engine is not asked",
+    async (route) => {
+      const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+      vi.mocked(assertModelCallAccess).mockRejectedValueOnce(
+        new AiServiceHttpError(403, "Forbidden", "", "u"),
+      );
+
+      const reply = await h.call(aiController[route], VALID[route]);
+
+      expect(reply.status).toBe(403);
+      expect(reply.body).toEqual({ error: "Forbidden" });
+      expect(h.engine[route]).not.toHaveBeenCalled();
+      expect(responseViolations(OPERATION[route], 403, reply.body)).toEqual([]);
+    },
+  );
+
+  it.each(ROUTES)("asks once for %s before the engine runs", async (route) => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+
+    await h.call(aiController[route], VALID[route]);
+
+    expect(assertModelCallAccess).toHaveBeenCalledTimes(1);
+    expect(h.engine[route]).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(assertModelCallAccess).mock.invocationCallOrder[0]).toBeLessThan(
+      h.engine[route].mock.invocationCallOrder[0] ?? 0,
     );
   });
 });

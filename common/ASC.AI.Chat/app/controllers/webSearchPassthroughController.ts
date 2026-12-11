@@ -41,6 +41,7 @@ import type { SourceMeta } from "../storage/docspaceFilesApi.js";
 import { storage } from "../storage/index.js";
 import { asyncHandler, ENTITY_ID_PARAM, ENTITY_KIND_PARAM, sourceKindOf } from "./_helpers.js";
 import { refusalForLog } from "../storage/errorBody.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { providerFetch, readBodyCapped, withTimeout } from "../storage/httpClient.js";
 
 // Web-search passthrough for the document editor's AI plugin.
@@ -200,6 +201,9 @@ function passthrough(subPath: "search" | "contents") {
     // the caller's forwarded auth headers, same as the chat engine does.
     markForwardHeadersToProvider();
 
+    // First, before the configuration is read: a caller whose token or API key
+    // lacks the write scope is refused whatever provider is configured.
+    await assertModelCallAccess();
     const config = await engine.getActiveConfig(undefined);
     if (!config) {
       res.status(404).json({ error: "Web search is not configured" });

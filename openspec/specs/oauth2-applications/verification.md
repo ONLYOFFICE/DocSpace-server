@@ -43,9 +43,9 @@ They prove the no-signature refusal only. Only the `CQ/` guest tests (`GetClient
 | Claim | Source | Status |
 |---|---|---|
 | No signature 403 on write operations | `CM/CreateClientPermissionsTests.cs:57`, `CM/UpdateClientPermissionsTests.cs:59`, `CM/DeleteClientPermissionsTests.cs:56`, `CM/DeleteUserClientsPermissionsTests.cs:56`, `CM/DeleteTenantClientsPermissionsTests.cs:56`, `CM/RegenerateSecretPermissionsTests.cs:57`, `CM/ChangeActivationPermissionsTests.cs:59`, `CM/RevokeUserClientPermissionsTests.cs:57` | TEST-CONFIRMED [run: PASS] |
-| No signature 403 on read operations | `CQ/GetClientTests.cs:102`, `CQ/GetClientInfoTests.cs:100`, `CQ/GetClientsTests.cs:200`, `CQ/GetClientsInfoTests.cs:201`, `CQ/GetConsentsTests.cs:89`, `SM:89` | TEST-CONFIRMED [run: PASS] (`GetConsents_Guest_ThrowsForbidden` beside it is OA3) |
+| No signature 403 on read operations | `CQ/GetClientTests.cs:102`, `CQ/GetClientInfoTests.cs:100`, `CQ/GetClientsTests.cs:200`, `CQ/GetClientsInfoTests.cs:201`, `CQ/GetConsentsTests.cs:89`, `ScopeManagementTests.cs::GetScopes_WithoutSignature_ThrowsForbidden` | TEST-CONFIRMED [run: PASS] (`GetConsents_Guest_ThrowsForbidden` beside it is OA3) |
 | Guest on `getConsents`: the server answers 200 with an empty page; the 500 of run 365d87fe60 was the SDK failing to read the null cursor | `CQ/ClientReadContractTests.cs:164`; `CQ/GetConsentsTests.cs:110` (raw, red with 200) | TEST-CONFIRMED [run: FAIL-BUG] |
-| Portal session without a signature 403 | `CM/CreateClientPermissionsTests.cs:74`, `CM/UpdateClientPermissionsTests.cs:78`, `CM/DeleteClientPermissionsTests.cs:72`, `CM/DeleteUserClientsPermissionsTests.cs:72`, `CM/DeleteTenantClientsPermissionsTests.cs:72`, `CM/RegenerateSecretPermissionsTests.cs:74`, `CM/ChangeActivationPermissionsTests.cs:78`, `CM/RevokeUserClientPermissionsTests.cs:74`, `SM:107` | TEST-CONFIRMED [run: PASS] |
+| Portal session without a signature 403 | `CM/CreateClientPermissionsTests.cs:74`, `CM/UpdateClientPermissionsTests.cs:78`, `CM/DeleteClientPermissionsTests.cs:72`, `CM/DeleteUserClientsPermissionsTests.cs:72`, `CM/DeleteTenantClientsPermissionsTests.cs:72`, `CM/RegenerateSecretPermissionsTests.cs:74`, `CM/ChangeActivationPermissionsTests.cs:78`, `CM/RevokeUserClientPermissionsTests.cs:74`, `ScopeManagementTests.cs::GetScopes_GuestWithoutSignature_ThrowsForbidden` | TEST-CONFIRMED [run: PASS] |
 
 ## Registering a client
 
@@ -63,7 +63,7 @@ They prove the no-signature refusal only. Only the `CQ/` guest tests (`GetClient
 | `scopes` empty | `CM/CreateClientPermissionsTests.cs:121` | TEST-CONFIRMED [run: PASS-ON-RERUN] |
 | `logo` missing | `CM/CreateClientPermissionsTests.cs:234` | TEST-CONFIRMED [run: PASS-ON-RERUN] |
 | Not-a-URL in `redirect_uris`, `allowed_origins`, `website_url`, `terms_url`, `policy_url`, `logout_redirect_uri` | `CM/CreateClientPermissionsTests.cs:136,151,166,181,196,211` | TEST-CONFIRMED [run: PASS-ON-RERUN] |
-| Unknown scope 400; 1 to 12 entries | unknown scope `CM/ClientWriteAccessTests.cs:266`; the upper bound of 12 stays yaml only (the catalogue has 9 scopes, 13 entries need duplicates) | TEST-CONFIRMED [run: PASS-ON-RERUN] (partly; 12-entry bound CODE-ONLY) |
+| Unknown scope 400; 1 to 12 entries | unknown scope `CM/ClientWriteAccessTests.cs:266`; the upper bound of 12 stays yaml only (the catalogue has 11 scopes, 13 entries need duplicates) | TEST-CONFIRMED [run: PASS-ON-RERUN] (partly; 12-entry bound CODE-ONLY) |
 
 ## Which clients a caller sees
 
@@ -133,7 +133,7 @@ They prove the no-signature refusal only. Only the `CQ/` guest tests (`GetClient
 | Caller's own consents, any role including Guest; range; 503 | Guest 200 `CQ/ClientReadContractTests.cs:164`, range 400 `:147`; a non-empty list needs the browser flow (`CQ/GetConsentsTests.cs:36-46`) and a 503 an unreachable authorization service: yaml `getConsents` | TEST-CONFIRMED [run: PASS] (partly; non-empty list and 503 CODE-ONLY) |
 | Revoke without prior consent 200; unknown client 200 | `CM/RevokeUserClientTests.cs:58`, `CM/RevokeUserClientPermissionsTests.cs:88` | TEST-CONFIRMED [run: PASS-ON-RERUN] |
 | Touches only the caller's grant; re-authorization needed | yaml `revokeUserClient` | CODE-ONLY |
-| Catalogue per role: seven scopes with group and type | `SM:74` | TEST-CONFIRMED [run: NO-LINK] |
+| Catalogue per role: nine scopes with group and type, `ai:read` and `ai:write` among them (change `add-ai-oauth-scopes`) | `ScopeManagementTests.cs::GetScopes_Member_ReturnsScopeCatalog` | TEST-CONFIRMED |
 | Order, any valid signature including a Guest's | `CQ/ClientReadContractTests.cs:178-180` (Guest's own signature; alphabetical with `openid` LAST, the spec followed the yaml's "first" and was corrected) | TEST-CONFIRMED [run: PASS] |
 | Stale grants purged: authorizations whose tokens expired and that are unchanged for 30 days, then consents with no authorization left; revoked consents and invalidated clients with their grants removed (36c56eeba9) | identity MySQL migration `V1_17__purge_stale_grants.sql` (scheduled event) | CODE-ONLY |
 
@@ -174,7 +174,7 @@ flow, and `authorization.permissions.spec.ts` is empty.
 | `setTenantDevToolsAccessSettings` | Restricts the `User` role; `RoomAdmin` is never affected | The signature's administrator flag is true only for a DocSpace admin (`IdentityClient.cs::GenerateJwtTokenAsync`), so a Room admin is restricted too; `webhooks-and-api-keys` records the same for API keys |
 | `createClient` | The body "must carry" a description | `description` is not in `required` of `CreateClientRequest`, and the suite's default request has none (`08_OAuth2/OAuth2TestBase.cs`, `NewClientRequest`) and is accepted |
 | `getScopes` order | Alphabetical with `openid` first | `openid` comes last, the rest alphabetical (`CQ/ClientReadContractTests.cs:178-180`, run 2026-11-10) |
-| `ScopeResponse.group` | files, rooms, contacts, profiles or openid | `accounts:read` and `accounts:write` have group `accounts` (`SM:74`) |
+| `ScopeResponse.group` | files, rooms, contacts, profiles or openid | `accounts:read` and `accounts:write` have group `accounts` (`ScopeManagementTests.cs::GetScopes_Member_ReturnsScopeCatalog`) |
 | `PageableResponse` cursors | Null when the page is empty | Per the comment in `CQ/ClientQueryingTestBase.cs:39-49` they are null whenever the caller sent no cursor, also on a non-empty page; the generated models type them as non-nullable, so the typed SDK list calls throw and the tests read raw JSON |
 | Route prefix | `/api/2.0/oauth2/clients` | The tests talk to the identity service directly; raw list calls use `api/2.0/clients` (`CQ/GetClientsTests.cs`, `CM/DeleteTenantClientsTests.cs:78`), a raw create uses `api/2.0/oauth2/clients` (`CM/CreateClientPermissionsTests.cs:230`). The router maps the published prefix (`../buildtools/config/nginx/onlyoffice.conf:646-647`); which prefixes the service itself answers was not traced |
 | Signature transport | `x-signature` header (`generateJwtToken`), cookie (`authorizeOAuth`) | The tests send both on every call (`08_OAuth2/OAuth2TestBase.cs`, `ApplySignature`), so neither alone is test-confirmed |

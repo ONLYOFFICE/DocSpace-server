@@ -91,13 +91,13 @@ code or the yaml, no test). No row is cited by test name alone. Exception mappin
 | 400 for a missing parameter | `AiSkills/SkillReadRulesTests.cs:47` | TEST-CONFIRMED [run: PASS] |
 | 256 KiB cut | `AiSkills/SkillReadRulesTests.cs:61` | TEST-CONFIRMED [run: PASS] |
 | **Requests to generate a skill** | | |
-| Other folder 400 before the model | `Unit/skills/__tests__/generateSkill.test.ts:230-234` | TEST-CONFIRMED [run: NO-LINK] |
-| Control characters only: 400, model not called | `Unit/skills/__tests__/generateSkill.test.ts:222-228` | TEST-CONFIRMED [run: NO-LINK] |
+| Other folder 400 before the model | `Unit/skills/__tests__/generateSkill.test.ts` "refuses a folder that is not an Instructions room before calling the model" | TEST-CONFIRMED [run: NO-LINK] |
+| Control characters only: 400, model not called | `Unit/skills/__tests__/generateSkill.test.ts` "refuses a description of control characters only before calling the model" | TEST-CONFIRMED [run: NO-LINK] |
 | Access first; field limits; 404; 403 | `AiSkills/SkillGenerateRulesTests.cs:67,88,104,118` | TEST-CONFIRMED [run: PASS] |
 | **Result of generating a skill** | | |
-| Frontmatter rebuilt, tag dropped, nothing saved | `Unit/skills/__tests__/generateSkill.test.ts:154-166` | TEST-CONFIRMED [run: NO-LINK] |
-| Name folding and 64 characters | `Unit/skills/__tests__/generateSkill.test.ts:66-76` | TEST-CONFIRMED [run: NO-LINK] |
-| Fallback description | `Unit/skills/__tests__/generateSkill.test.ts:204-208` | TEST-CONFIRMED [run: NO-LINK] |
+| Frontmatter rebuilt, tag dropped, nothing saved | `Unit/skills/__tests__/generateSkill.test.ts` "writes the frontmatter itself and returns the file without saving it" | TEST-CONFIRMED [run: NO-LINK] |
+| Name folding and 64 characters | `Unit/skills/__tests__/generateSkill.test.ts` "lower-cases the title and folds everything else into single hyphens" | TEST-CONFIRMED [run: NO-LINK] |
+| Fallback description | `Unit/skills/__tests__/generateSkill.test.ts` "falls back to the user's words when the model wrote no description" | TEST-CONFIRMED [run: NO-LINK] |
 | **Failures of generating a skill** | | |
 | No profile: error type asserted; the 503 comes from that type | `Unit/skills/__tests__/generateSkill.test.ts` "answers 503 without a profile"; `Skills::NoSkillProfileError` | TEST-CONFIRMED [run: NO-LINK] |
 | `empty_answer` 502; `providerMessage` filter | `AiSkills/SkillGenerateRulesTests.cs:169,186,205` (a blank answer; a 401 whose text is not relayed; a 429 whose text is) | TEST-CONFIRMED [run: PASS] — the lack-of-credit and spending-limit branches of the filter stay CODE-ONLY |

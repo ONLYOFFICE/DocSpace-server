@@ -51,6 +51,7 @@ import {
 import { asString, parseInteger, isObject, getString } from "../narrow.js";
 import { assertEntityAccessible, primeSourceMeta } from "../storage/docspaceFilesApi.js";
 import { getSourceMeta, markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { readAiProjectChatContext } from "../storage/aiProjectChatContext.js";
 import { readStoredProfile, resolveStoredProfile } from "./storedProfile.js";
 import { clientFault } from "../httpErrors.js";
@@ -269,6 +270,11 @@ export const threadsController = {
     // which the profile picks up only when marked before it is resolved;
     // without them the gateway refused the title request and the route
     // answered 500 (Bug 82826). Mirrors the aiController round handlers.
+    // Opening a thread that exists only reads; a new one gets its title from
+    // the provider before anything is stored, so the scope is asked here.
+    if (creating) {
+      await assertModelCallAccess();
+    }
     markForwardHeadersToProvider();
     // The title generated on create must reach the provider with the same
     // source metadata a chat round sends. Resolved server-side into the
@@ -468,6 +474,7 @@ export const threadsController = {
     // needs the caller's forwarded auth headers, marked before the profile is
     // resolved below, or the gateway refuses it and the route answers 500
     // (Bug 82828, the same cause as Bug 82826).
+    await assertModelCallAccess();
     markForwardHeadersToProvider();
     // Only the id of the sent profile is trusted (see storedProfile.ts).
     const profile = await resolveStoredProfile(args.profile);

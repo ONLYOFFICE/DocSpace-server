@@ -40,6 +40,7 @@ import {
   docspace,
   docspaceError,
   http,
+  modelCallGate,
   useUpstream,
   stalled,
 } from "../../__tests__/helpers/upstream.js";
@@ -55,6 +56,10 @@ vi.mock("@onlyoffice/ai-chat/core", async (importOriginal) => ({
 }));
 
 const upstream = useUpstream();
+// The writes of the questions: every POST but the scope check that precedes a generation
+// (`POST internal/ai/modelCalls`, storage/modelCallAccess.ts).
+const savesSeen = (): typeof upstream.seen =>
+  upstream.seen.filter((r) => r.method === "POST" && r.path !== "/internal/ai/modelCalls");
 
 const PROFILE: Profile = {
   id: "p-forms",
@@ -146,6 +151,8 @@ async function settled(done: () => boolean): Promise<void> {
 }
 
 beforeEach(() => {
+  // The caller's credentials may make a model call; the test of a refusal answers it otherwise.
+  upstream.use(modelCallGate());
   saved.length = 0;
   vi.mocked(customSync).mockRejectedValue(new Error("customSync was not expected to run"));
 });
@@ -295,7 +302,7 @@ describe("getSuggestedQuestions", () => {
       signal: expect.any(AbortSignal),
     });
     expect(saved).toEqual([{ questions: [Q1, Q2] }]);
-    const save = upstream.seen.find((r) => r.method === "POST");
+    const save = savesSeen()[0];
     expect(save).toMatchObject({ path: "/internal/ai/form-analysis/att%2F1/questions" });
     expect(save?.headers["cookie"]).toBe("asc_auth_key=K");
   });
@@ -353,9 +360,7 @@ describe("getSuggestedQuestions", () => {
     await settled(() => saved.length === 1);
 
     expect(customSync).toHaveBeenCalledTimes(1);
-    expect(
-      upstream.seen.filter((r) => r.method === "POST").map((r) => r.headers["cookie"]),
-    ).toEqual(["asc_auth_key=A"]);
+    expect(savesSeen().map((r) => r.headers["cookie"])).toEqual(["asc_auth_key=A"]);
   });
 
   it("runs separate generations for different forms", async () => {
@@ -370,8 +375,7 @@ describe("getSuggestedQuestions", () => {
 
     expect(customSync).toHaveBeenCalledTimes(2);
     expect(
-      upstream.seen
-        .filter((r) => r.method === "POST")
+      savesSeen()
         .map((r) => r.path)
         .sort(),
     ).toEqual([
@@ -391,7 +395,7 @@ describe("getSuggestedQuestions", () => {
     await settled(() => vi.mocked(storage.assignments.readByType).mock.calls.length === 2);
 
     expect(customSync).not.toHaveBeenCalled();
-    expect(upstream.seen.filter((r) => r.method === "POST")).toEqual([]);
+    expect(savesSeen()).toEqual([]);
   });
 
   it.each<[string, unknown, string]>([
@@ -408,7 +412,7 @@ describe("getSuggestedQuestions", () => {
     expect(logger.warn).toHaveBeenCalledWith(
       `suggestedQuestions: generation failed for attachment a1: ${text}`,
     );
-    expect(upstream.seen.filter((r) => r.method === "POST")).toEqual([]);
+    expect(savesSeen()).toEqual([]);
   });
 
   it("warns when the questions cannot be saved", async () => {
@@ -597,5 +601,26 @@ describe("getSuggestedQuestions", () => {
 
       expect(vi.getTimerCount()).toBe(0);
     });
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("getSuggestedQuestions and the scope check of a model call", () => {
+  it("rejects with the 403 of the AI service instead of answering pending, and starts no generation", async () => {
+    upstream.use(modelCallGate(403));
+    answerAnalysis(GENERATE);
+    useProfile("p-forms");
+
+    const failure = await getSuggestedQuestions("a1").catch((err: unknown) => err);
+
+    expect(failure).toBeInstanceOf(AiServiceHttpError);
+    expect((failure as AiServiceHttpError).status).toBe(403);
+    expect(customSync).not.toHaveBeenCalled();
+    expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "GET /internal/ai/form-analysis/a1",
+      "POST /internal/ai/modelCalls",
+    ]);
   });
 });

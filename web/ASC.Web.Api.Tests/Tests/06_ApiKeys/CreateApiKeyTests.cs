@@ -55,7 +55,7 @@ public class CreateApiKeyTests(
             data.Add(actor, ["*:read"], null);
             data.Add(actor, ["*:read"], 7);
             data.Add(actor, ["files:read", "rooms:read", "accounts.self:read", "accounts:read"], null);
-            data.Add(actor, ["files:write", "files:read", "rooms:write", "rooms:read", "accounts.self:write", "accounts.self:read", "accounts:write", "accounts:read"], null);
+            data.Add(actor, ["files:write", "files:read", "rooms:write", "rooms:read", "ai:write", "ai:read", "accounts.self:write", "accounts.self:read", "accounts:write", "accounts:read"], null);
         }
 
         data.Add(ApiKeyActor.User, null, null);
@@ -63,7 +63,7 @@ public class CreateApiKeyTests(
         data.Add(ApiKeyActor.User, ["*:read"], null);
         data.Add(ApiKeyActor.User, ["*:read"], 7);
         data.Add(ApiKeyActor.User, ["files:read", "rooms:read", "accounts.self:read"], null);
-        data.Add(ApiKeyActor.User, ["files:write", "files:read", "rooms:write", "rooms:read", "accounts.self:write", "accounts.self:read"], null);
+        data.Add(ApiKeyActor.User, ["files:write", "files:read", "rooms:write", "rooms:read", "ai:write", "ai:read", "accounts.self:write", "accounts.self:read"], null);
 
         return data;
     }
