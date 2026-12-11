@@ -15,8 +15,8 @@ released code: they state the target behaviour only.
 
 - [x] 1.1 Agree the open questions of design.md with the client team on the contract page and write the answers into
   design.md and the delta before task 1.2. Verify: every open question has an answer or the word "default" with a date
-- [ ] 1.2 Add the three routes with their request and response models, XML docs and Swagger responses, and no logic:
-  `POST privacyroom/recovery-key` (`createRecoveryKey`), `PUT files/access` (`setEncryptionInfoBatch`),
+- [x] 1.2 Add the three routes with their request and response models, XML docs and Swagger responses, and no logic:
+  `POST privacyroom/recoveryKey` (`createRecoveryKey`), `PUT files/access` (`setEncryptionInfoBatch`),
   `POST files/access/own` (`getOwnEncryptionInfoBatch`). Each answers 403 when the installation is not self-hosted and
   an empty result of its shape otherwise. Verify: the build of `ASC.Files` passes, and on the running stack each route
   is reached under its address and `PUT files/{fileId}/access` still answers as before

@@ -2,7 +2,7 @@
 
 ### Requirement: The portal owner creates the recovery key
 
-On a self-hosted installation `POST privacyroom/recovery-key` SHALL create the portal's recovery key from `publicKey`
+On a self-hosted installation `POST privacyroom/recoveryKey` SHALL create the portal's recovery key from `publicKey`
 and answer 201 with `id`, `publicKey` and `state` `active`; the server issues the `id`. Only the portal owner may call
 it: anybody else gets 403, anonymous 401. A portal holds one recovery key: a call on a portal that has one MUST answer
 409 and change nothing. The request carries the public half only.
@@ -29,7 +29,7 @@ it: anybody else gets 403, anonymous 401. A portal holds one recovery key: a cal
 
 ### Requirement: The public key of the recovery key has a fixed size
 
-`publicKey` of `POST privacyroom/recovery-key` SHALL be canonical base64 of exactly 32 bytes. A missing, empty,
+`publicKey` of `POST privacyroom/recoveryKey` SHALL be canonical base64 of exactly 32 bytes. A missing, empty,
 malformed or differently sized value MUST be refused with 400, creating nothing.
 
 #### Scenario: Public key of another length
@@ -87,19 +87,19 @@ not answer, the creation still answers 201 and no event arrives. A refused creat
 
 #### Scenario: Refused creation
 
-- **WHEN** a DocSpace admin who is not the portal owner calls `POST privacyroom/recovery-key`
+- **WHEN** a DocSpace admin who is not the portal owner calls `POST privacyroom/recoveryKey`
 - **THEN** no `s:change-recovery-key` event arrives
 
 ### Requirement: The recovery key exists only on a self-hosted installation
 
-On an installation that is not self-hosted, `POST privacyroom/recovery-key`, `PUT files/access` and
+On an installation that is not self-hosted, `POST privacyroom/recoveryKey`, `PUT files/access` and
 `POST files/access/own` MUST answer 403 to every signed-in caller, the portal owner included, and `getFilesSettings`
 SHALL NOT report `recoveryKey`. `setEncryptionInfo` there has no recovery recipient: every id is handled as "Issuing file
 keys" states.
 
 #### Scenario: Creating a key on SaaS
 
-- **WHEN** the portal owner of a SaaS portal sends a valid `publicKey` to `POST privacyroom/recovery-key`
+- **WHEN** the portal owner of a SaaS portal sends a valid `publicKey` to `POST privacyroom/recoveryKey`
 - **THEN** the answer is 403 and `getFilesSettings` has no `recoveryKey` field
 
 #### Scenario: Batch routes on SaaS
@@ -247,7 +247,7 @@ record neither.
 
 #### Scenario: Creation refused
 
-- **WHEN** `POST privacyroom/recovery-key` answers 403 or 409
+- **WHEN** `POST privacyroom/recoveryKey` answers 403 or 409
 - **THEN** no `RecoveryKeyCreated` event is recorded
 
 #### Scenario: One wrap stored

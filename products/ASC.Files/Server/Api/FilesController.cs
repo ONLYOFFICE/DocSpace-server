@@ -1374,9 +1374,79 @@ public class FilesControllerCommon(
         FileStorageService fileStorageService,
         FilesControllerHelper filesControllerHelperInternal,
         FolderDtoHelper folderDtoHelper,
-        FileDtoHelper fileDtoHelper)
+        FileDtoHelper fileDtoHelper,
+        CoreBaseSettings coreBaseSettings)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
+    /// <remarks>
+    /// Stores the file keys of several files of private rooms in one call. Each item handles one file as
+    /// `PUT api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in
+    /// the order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored
+    /// for that file, and the other files are not affected. Any signed-in user can call it. Each file requires read
+    /// access and the right to create content in its room. The call exists on a self-hosted installation only. On
+    /// other installations, every caller gets 403. The call changes data, and you can repeat it with the same body.
+    /// The call returns 400 if the list has more than 200 items, names a file twice, or has an id that is not a
+    /// number. An empty list returns an empty list. To read your own keys of several files, use
+    /// `POST api/2.0/files/access/own`.
+    /// </remarks>
+    /// <summary>
+    /// Set encryption information of several files
+    /// </summary>
+    /// <path>api/2.0/files/access</path>
+    /// <collection>list</collection>
+    [Tags("Files / Files")]
+    [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped or already written, or the refusal of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
+    [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
+    [SwaggerResponse(403, "The installation is not self-hosted")]
+    [HttpPut("access")]
+    public IEnumerable<FileKeysBatchWrittenDto> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequestDto> inDto)
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, nothing is stored; the write lands with task 4.1 of the stage.
+        _ = inDto;
+
+        return [];
+    }
+
+    /// <remarks>
+    /// Returns the file keys issued to the caller for several files. Each item reads one file as
+    /// `GET api/2.0/files/{fileId}/access` does, with the same check. The call never returns the keys of other users,
+    /// and it does not repeat `userKeys`. The answer has one item per file, and a file named twice gets one item. A file
+    /// the caller cannot read gets `error` with its status code instead of `fileKeys`. The other files are not
+    /// affected. Any signed-in user can call it. The call exists on a self-hosted installation only. On other
+    /// installations, every caller gets 403. The call is read-only, although it uses POST. The call returns 400 if
+    /// `fileIds` is missing, has more than 200 ids, or has an id that is not a number. An empty list returns an empty
+    /// list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
+    /// </remarks>
+    /// <summary>
+    /// Get own encryption information of several files
+    /// </summary>
+    /// <path>api/2.0/files/access/own</path>
+    /// <collection>list</collection>
+    [Tags("Files / Files")]
+    [SwaggerResponse(200, "One item per file: the caller's own file keys, or the refusal of that file in `error`", typeof(IEnumerable<OwnFileKeysBatchDto>))]
+    [SwaggerResponse(400, "The body cannot be read, has no `fileIds`, has more than 200 ids, or has an id that is not a number")]
+    [SwaggerResponse(403, "The installation is not self-hosted")]
+    [HttpPost("access/own")]
+    public IEnumerable<OwnFileKeysBatchDto> GetOwnEncryptionInfoBatch(GetOwnEncryptionInfoBatchRequestDto inDto)
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, nothing is read; the read lands with task 4.2 of the stage.
+        _ = inDto;
+
+        return [];
+    }
+
+    private void DemandStandalone()
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+    }
+
     /// <remarks>
     /// Creates a file in the "My documents" section of the caller and returns it. The extension in the title sets the
     /// format. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title

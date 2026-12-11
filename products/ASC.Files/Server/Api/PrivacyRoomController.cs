@@ -44,9 +44,35 @@ public class PrivacyRoomControllerCommon(
     AuthContext authContext,
     PermissionContext permissionContext,
     EncryptionKeyPairDtoHelper encryptionKeyPairHelper,
-    MessageService messageService)
+    MessageService messageService,
+    CoreBaseSettings coreBaseSettings)
     : ControllerBase
 {
+    /// <remarks>
+    /// Creates the recovery key of the portal from its public half and returns it with the id the server issues.
+    /// Clients then wrap the keys of files of private rooms for this key. Only the portal owner can call it. Other
+    /// callers get 403. The key exists on a self-hosted installation only. On other installations, every caller gets
+    /// 403. The call changes data. A portal holds one recovery key, so a repeated call returns 409. The call returns
+    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. To read the key later, use the
+    /// `recoveryKey` field of `GET api/2.0/files/settings`.
+    /// </remarks>
+    /// <summary>
+    /// Create the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey</path>
+    [SwaggerResponse(201, "The recovery key is created, with the id the server issued", typeof(RecoveryKeyDto))]
+    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, or does not decode to 32 bytes")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(409, "The portal already has a recovery key")]
+    [HttpPost("recoveryKey")]
+    public ActionResult<RecoveryKeyDto> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, nothing is stored; the creation lands with task 2.1 of the stage.
+        return Created(Request.Path.Value, new RecoveryKeyDto { Id = Guid.Empty, PublicKey = inDto?.PublicKey ?? string.Empty, State = RecoveryKeyState.Active });
+    }
+
     /// <remarks>
     /// Creates an encryption key pair for the calling user. A user needs at least one key before anyone can invite
     /// them to a private room. Any signed-in user can call it, except a guest. A guest gets 403. The call changes data,
@@ -251,6 +277,14 @@ public class PrivacyRoomControllerCommon(
         messageService.Send(MessageAction.PrivacyRoomKeyDeleted, MessageTarget.Create(inDto.Id), inDto.Id.ToString());
 
         return NoContent();
+    }
+
+    private void DemandStandalone()
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
     }
 
     private async Task Demand()

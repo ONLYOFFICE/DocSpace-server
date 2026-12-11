@@ -10,7 +10,7 @@ change of the same name (`../client/openspec/changes/private-rooms-recovery-key-
 
 ## What Changes
 
-- The portal owner creates one recovery key for the portal: `POST api/2.0/privacyroom/recovery-key` takes the public
+- The portal owner creates one recovery key for the portal: `POST api/2.0/privacyroom/recoveryKey` takes the public
   half and answers 201 with an `id` the server issues. The private half and the secret it is derived from never reach
   the server.
 - `getFilesSettings` reports the key as one optional field, `recoveryKey` (`id`, `publicKey`, `state`), to every
@@ -44,7 +44,7 @@ None.
     `alreadyWrittenUserIds`;
   - modifies "A link of a private item takes an id of its own" (`setExternalLink`, `linkId`): the recovery key's `id`
     is refused too;
-  - adds the requirements of the recovery key (`POST privacyroom/recovery-key`, `recoveryKey` of `getFilesSettings`),
+  - adds the requirements of the recovery key (`POST privacyroom/recoveryKey`, `recoveryKey` of `getFilesSettings`),
     of the recovery key as a recipient of `setEncryptionInfo`, and of the batch routes (`PUT files/access`,
     `POST files/access/own`).
 

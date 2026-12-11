@@ -56,7 +56,7 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
 - A portal that never creates a recovery key answers every existing route as before, with one added empty list in the
   answer of `setEncryptionInfo`.
 - No schema change: no table, column or index.
-- Names without the word "organization" (`recoveryKey`, `recovery-key`): a SaaS scheme shares this core.
+- Names without the word "organization" (`recoveryKey`, `privacyroom/recoveryKey`): a SaaS scheme shares this core.
 - The rights of the existing write are not widened: a Read member still cannot write a wrap.
 
 **Non-Goals:**
@@ -150,7 +150,9 @@ the stores unread, and the wraps can be deleted by the key's id.
 Settled on 2026-12-11 for stage 1. The client's change of the same name lists the same questions without another
 proposal; each answer is recorded in the log of the contract page. "Default" marks the draft's answer kept unchanged.
 
-1. Names: `recoveryKey`, `recovery-key`, `alreadyWrittenUserIds`, `s:change-recovery-key`. Default, 2026-12-11.
+1. Names: `recoveryKey`, `alreadyWrittenUserIds`, `s:change-recovery-key` as drafted. The route is
+   `POST privacyroom/recoveryKey`, not `recovery-key`: route segments of this repository are camelCase (decided by
+   the developer on 2026-12-11, recorded on the contract page before the shapes landed).
 2. A wrap of another version for the recovery key: 400 for the request, and in a batch `error` 400 for the file's item.
    Default, 2026-12-11.
 3. The date of the planned deletion: `state` only in stage 1; the date field arrives with the stage that adds

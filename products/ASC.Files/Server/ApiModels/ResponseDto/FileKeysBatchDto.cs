@@ -1,0 +1,118 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+
+namespace ASC.Files.Core.ApiModels.ResponseDto;
+
+/// <summary>
+/// The refusal of one file in a call that handles several files.
+/// </summary>
+public class FileKeysBatchErrorDto
+{
+    /// <summary>
+    /// The HTTP status code the call for this file alone would have returned.
+    /// </summary>
+    /// <example>403</example>
+    public required int StatusCode { get; set; }
+
+    /// <summary>
+    /// The text of the refusal, as the call for this file alone would have returned it.
+    /// </summary>
+    /// <example>You don't have enough permission to perform the operation</example>
+    public required string Message { get; set; }
+}
+
+/// <summary>
+/// The outcome of issuing the file keys of one file in a call that handles several files.
+/// </summary>
+public class FileKeysBatchWrittenDto
+{
+    /// <summary>
+    /// The file this item is about.
+    /// </summary>
+    /// <example>12345</example>
+    public required int FileId { get; set; }
+
+    /// <summary>
+    /// The recipients whose key was not stored, because they cannot read the file. Empty when the file was refused.
+    /// </summary>
+    /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
+    public required List<Guid> SkippedUserIds { get; set; }
+
+    /// <summary>
+    /// The recipients whose key was kept as it was, because the file already holds one for them and it is written only
+    /// once. Only the recovery key of the portal is reported here.
+    /// </summary>
+    /// <example>["3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"]</example>
+    public required List<Guid> AlreadyWrittenUserIds { get; set; }
+
+    /// <summary>
+    /// Set only when the file was refused; then nothing was stored for it.
+    /// </summary>
+    public FileKeysBatchErrorDto Error { get; set; }
+}
+
+/// <summary>
+/// The caller's own file keys of one file in a call that reads several files.
+/// </summary>
+public class OwnFileKeysBatchDto
+{
+    /// <summary>
+    /// The file this item is about.
+    /// </summary>
+    /// <example>12345</example>
+    public required int FileId { get; set; }
+
+    /// <summary>
+    /// The file keys issued to the caller for the file, in the shape of `fileKeys` of
+    /// `GET api/2.0/files/{fileId}/access`. Absent when the file was refused.
+    /// </summary>
+    /// <example type="array">
+    /// [
+    /// {
+    /// "userId": "9924256B-447C-4F19-9dbd-8ad8c39e8ff5",
+    /// "publicKeyId": "9924256B-447C-4F19-9dbd-8ad8c39e8ff5",
+    /// "privateKeyEnc": "SFBLRQMB...",
+    /// "tenantId": 1,
+    /// "fileId": 12345,
+    /// "createOn": "2026-12-11T10:00:00"
+    /// }
+    /// ]
+    /// </example>
+    public List<FileKeysDto> FileKeys { get; set; }
+
+    /// <summary>
+    /// Set only when the file was refused.
+    /// </summary>
+    public FileKeysBatchErrorDto Error { get; set; }
+}
