@@ -79,7 +79,7 @@ public class PrivateLinkSocketTests(AspireAppFixture fixture) : PrivateLinkTestB
         await socket.SubscribeAsync(false, cancellationToken, "quota");
 
         await _filesClient.Authenticate(Owner);
-        using (var off = await new RawApiClient(_filesClient).PutAsync("api/2.0/files/settings/external/private", new { set = false }, cancellationToken))
+        using (var off = await new RawApiClient(_filesClient).PutAsync("api/2.0/files/settings/external/encrypted", new { set = false }, cancellationToken))
         {
             ((int)off.StatusCode).Should().Be(200);
         }

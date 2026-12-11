@@ -88,7 +88,7 @@ public class PrivateRoomSectionMetadataFilterTests(AspireAppFixture fixture) : P
         await CreatePrivateRoom($"Bare {suffix}", RoomType.CustomRoom);
         await _metadataApi.AssignFolderTemplatesAsync(assigned.Id, new AssignMetadataTemplates([template.Id], cascade: false), TestContext.Current.CancellationToken);
 
-        var sectionId = (await _foldersApi.GetPrivateRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
+        var sectionId = (await ReadEncryptedRoomsSection()).GetProperty("current").GetProperty("id").GetInt32();
 
         return (template, sectionId, assigned.Title);
     }
