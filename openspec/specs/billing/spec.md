@@ -69,13 +69,17 @@ grace period; a portal with no payment and no free quota SHALL become NotPaid.
 - **WHEN** the billing service stops reporting the payment of a portal on a priced plan
 - **THEN** the tariff's due date becomes yesterday and the portal is in the grace period on the next read
 
+#### Scenario: Not-found answer under a failing status
+
+- **WHEN** the billing service answers the payments request of a portal on a priced plan with "error: cannot find" under a 5xx, 408 or 429
+- **THEN** the answer counts as a billing failure, not as a stop of reporting, and the tariff keeps its due date
+
 ### Requirement: Single tariff of a self-hosted installation
 
 A self-hosted installation SHALL have one tariff shared by all its portals, read from the licence file
-(`branding-and-licensing`), never from a billing service. An Enterprise installation without an activated
-licence SHALL get a 30-day trial tariff on first read; one without a licence path (open source) SHALL report
-`openSource` true and is never treated as not paid. Every operation that needs the billing service SHALL
-answer 403 "Tariff service is not configured" there.
+(`branding-and-licensing`), never from a billing service. An Enterprise one without an activated licence
+SHALL get a 30-day trial tariff on first read, which the editing service's trial may end sooner; one without a licence path (open source) SHALL report `openSource` true and is never treated as not paid.
+Operations needing billing SHALL answer 403 "Tariff service is not configured" there.
 
 #### Scenario: Integration host without billing
 
@@ -86,6 +90,16 @@ answer 403 "Tariff service is not configured" there.
 
 - **WHEN** the owner reads `getPortalTariff` on an installation without a licence path
 - **THEN** `openSource` is true, `enterprise` and `developer` false and `state` Paid
+
+#### Scenario: Enterprise installation next to an editing service on trial
+
+- **WHEN** the owner reads `getPortalTariff` on an Enterprise installation without a licence file whose editing service reports an active trial ending on day D, earlier than 30 days after the first read, once the wizard was completed during the editing service's active trial or the daily re-read has run
+- **THEN** `dueDate` is day D
+
+#### Scenario: Enterprise installation before the editing service is read
+
+- **WHEN** the owner reads `getPortalTariff` on such an installation before the wizard was completed during the editing service's active trial and before the daily re-read
+- **THEN** `dueDate` is still 30 days after the first read
 
 ### Requirement: Reading the tariff
 
@@ -98,12 +112,12 @@ portal-settings right also `id`, `customerId`, `licenseDate`, `openSource`, `ent
 #### Scenario: Owner and DocSpace admin read the full tariff
 
 - **WHEN** the owner or a DocSpace admin calls `getPortalTariff`
-- **THEN** the system answers 200 with `state` Paid, `id` of 0 or more and a non-empty `quotas`
+- **THEN** the system answers 200 with `state` Paid, `restricted` false, `id` of 0 or more and a non-empty `quotas`
 
 #### Scenario: Other members get the state only
 
 - **WHEN** a Room admin, a User or a Guest calls `getPortalTariff`
-- **THEN** the system answers 200 with `id` 0 and `state` Paid, and no `customerId` or `quotas`
+- **THEN** the system answers 200 with `id` 0, `state` Paid and `restricted` false, and no `customerId` or `quotas`
 
 ### Requirement: Upcoming payments
 
@@ -138,7 +152,7 @@ installation with a licence path. During the grace period no gate applies.
 
 #### Scenario: Grace period
 
-- **WHEN** a portal is in the grace period and the owner creates a room
+- **WHEN** a portal is in the grace period, its billing customer has no delayed payment method, and the owner creates a room
 - **THEN** the system answers 402 "Your pricing plan does not support this option" (the count limits of `quotas`), while every other call is answered
 
 #### Scenario: No request header opens the gate
@@ -535,11 +549,11 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 ### Requirement: Automatic top-up settings
 
-`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with `enabled`,
-`minBalance`, `upToBalance`, `currency`, `lowBalanceThreshold`, `lowBalanceNotified`, `lastModified`,
-defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403)
-and a balance (404 "Balance could not be found"), take `settings` with `enabled`, `minBalance` 5–1000,
-`upToBalance` 6–5000 and above `minBalance` (400 naming `UpToBalance`), `currency`.
+`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with the stored settings,
+defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403) and a
+balance (404 "Balance could not be found"), take `settings`: `enabled`, `minBalance` 5–1000, `upToBalance` 6–5000
+and above `minBalance` (400 naming `UpToBalance`), and a `currency`, if sent, a wallet sub-account has exactly (400
+"Unsupported currency", nothing stored).
 
 #### Scenario: Owner and DocSpace admin read the settings
 
@@ -555,6 +569,12 @@ and a balance (404 "Balance could not be found"), take `settings` with `enabled`
 
 - **WHEN** the owner sends `minBalance` 5 and `upToBalance` 6 on an installation without a billing service
 - **THEN** the body passes validation and the system answers 403 from the configuration check
+
+#### Scenario: Currency the wallet has no sub-account in
+
+- **WHEN** the payer of a wallet with a USD sub-account only sends `currency` `XXX`, `EUR` or `zzz` with `enabled` true, or `XXX` with `enabled` false
+- **THEN** the system answers 400 "Unsupported currency" and `getTenantWalletSettings` still reports the settings stored before
+- **AND** the payer of a wallet with an EUR sub-account stores `currency` `EUR`
 
 #### Scenario: Enabling re-arms the warning
 
@@ -587,10 +607,10 @@ With it off, a balance below the threshold (1 by default) SHALL send the low-bal
 
 ### Requirement: Wallet services switched on per portal
 
-`getTenantWalletServiceSettings` SHALL answer a DocSpace admin (403 otherwise and without billing) with
+`getTenantWalletServiceSettings` SHALL answer a DocSpace admin (else 403, also without billing) with
 `enabledServices` and `lastModified`. `changeTenantWalletServiceState` SHALL require the portal-settings
 right, a DocSpace admin and a customer (404), take `service` (`Storage`, `Backup`, `AITools`, `Admin`,
-`DocsCloud`, `DocsCloudDevPack`, `AISearch`; 400 otherwise) and `enabled`, refuse an AI service while AI is
+`DocsCloud`, `DocsCloudDevPack`, `AISearch`, `AdminYear`; else 400) and `enabled`, refuse an AI service while AI is
 disabled and `AISearch` while `AITools` is off (403), and answer the set.
 
 #### Scenario: Owner switches AI tools, backup and storage on and off
@@ -612,6 +632,11 @@ disabled and `AISearch` while `AITools` is off (403), and answer the set.
 
 - **WHEN** `AISearch` is on and the owner switches `AITools` off
 - **THEN** `enabledServices` holds neither, the change is audited and the clients receive the AI configuration event
+
+#### Scenario: Administrators plans in the set
+
+- **WHEN** the owner posts `service` `Admin` or `AdminYear` with `enabled` true
+- **THEN** the system answers 200 and `enabledServices` holds that member
 
 ### Requirement: What the wallet pays for
 
@@ -671,7 +696,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Additional wallet service while the tariff is overdue
 
-- **WHEN** the due date of an additional wallet service comes near while the portal's tariff is overdue
+- **WHEN** the due date of an additional wallet service comes near while the portal's tariff is restricted
 - **THEN** it is not renewed and no failure letter is sent
 
 #### Scenario: Interrupted and already extended
@@ -829,14 +854,12 @@ few minutes and kept while accounting is down. User socket events carry none.
 - **WHEN** the accounting service does not answer within a second and no limits are cached yet
 - **THEN** the people list is served with `aiServicesLimit` empty rather than failing or waiting
 
-### Requirement: Wallet movements, usage and reports
+### Requirement: Wallet movements
 
 `getCustomerOperations` SHALL page the wallet movements for a DocSpace admin (`offset` 0 and `limit` 25 by
 default, echoed with `totalQuantity`, `totalPage`, `currentPage`), filtered by `serviceName` (404 for a
 name not sold), `startDate`/`endDate` in the portal time zone, `participantName`, `credit`, `debit`, `type`,
-`status`, sorted by `orderBy`/`orderType`. `getCustomerServiceUsage` SHALL sum them per service, also
-filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
-`getCustomerMonthlyUsage` per month. Each has a report trio.
+`status`, sorted by `orderBy`/`orderType`.
 
 #### Scenario: Owner pages the movements
 
@@ -859,15 +882,21 @@ filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
 - **THEN** the name is accepted when its AI service is sold, and each movement reads like its AI service with `byok` true and the AI `provider` that ran it
 - **AND** the operations and usage report files mark those rows "(BYOK)"
 
-#### Scenario: BYOK totals merged
-
-- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
-- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
-
 #### Scenario: Period without a start
 
 - **WHEN** `getCustomerOperations`, `getCustomerServiceUsage`, `getCustomerMonthlyUsage` or `getCustomerDeposits` is called without `startDate`
 - **THEN** the period starts at the portal's creation moment taken as UTC, not shifted by the portal time zone, and ends now
+
+### Requirement: Wallet usage per service and per month, and their reports
+
+`getCustomerServiceUsage` SHALL sum the wallet movements of `getCustomerOperations` per service, also
+filtered by `metadata` pairs (a pair with an empty or blank value is ignored), and `getCustomerMonthlyUsage`
+per month. Each of the three reads SHALL have a report trio: create, get and terminate.
+
+#### Scenario: BYOK totals merged
+
+- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
+- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
 
 #### Scenario: Usage per service
 
@@ -899,6 +928,11 @@ reach the accounting service.
 - **WHEN** the accounting service lists the expired rest of a bonus and a charge paid partly from the bonus, both with negative parts
 - **THEN** the expiration is `GoodwillExpiration` described "Bonus expiration" with one bonus part, and the charge has a bonus and a wallet part, all of them zero or more
 
+#### Scenario: Refund of wallet money
+
+- **WHEN** the accounting service lists a `Refund` movement, which has no service
+- **THEN** the movement is described "Refund" with `quantity` 0
+
 #### Scenario: Usage total with a split
 
 - **WHEN** a usage total comes with its parts per sub-account
@@ -916,23 +950,38 @@ reach the accounting service.
 
 #### Scenario: Bonus columns in the report files
 
-- **WHEN** the operations report or the service usage report is built
-- **THEN** the operations file has "Credit (bonuses)" and "Debit (bonuses)" columns and the usage file a "Debit (bonuses)" column, each the bonus part of the amount next to it
+- **WHEN** the operations report is built without a name in `serviceName` (omitted, an empty list, or only empty names), or the service usage report is built
+- **THEN** the operations file has "Credit", "Credit (bonuses)", "Debit" and "Debit (bonuses)" columns and the usage file a "Debit (bonuses)" column, each bonus column the bonus part of the amount next to it
 
-### Requirement: Wallet top-ups and their invoices
+#### Scenario: Operations report of a service has no credit columns
+
+- **WHEN** `createCustomerOperationsReport` is called with one or more names in `serviceName`
+- **THEN** the operations file has "Debit" and "Debit (bonuses)" and neither "Credit" nor "Credit (bonuses)", and every row has one value per column of the header
+
+### Requirement: List of wallet top-ups
 
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals; each entry has `id`, `date`, `amount`, `currency`,
-`status`, `initiator` (null when accounting does not report it or reports an unknown kind), `hasInvoice`.
-A portal without a customer or a readable wallet gets an empty result.
-`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or a readable wallet
+gets an empty result.
 
 #### Scenario: Portal that never topped up
 
 - **WHEN** the owner of a portal that is a billing customer but never paid into the wallet calls `getCustomerDeposits`
 - **THEN** the system answers 200 with an empty result
+
+#### Scenario: Paging window of the top-up list
+
+- **WHEN** `offset` is negative or `limit` is 0 or above 100
+- **THEN** the system answers 400 naming the field, even on an installation without a billing service
+- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
+
+### Requirement: Entries of the top-up list and the invoice of a top-up
+
+Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency`, `status`, `initiator`
+(null when accounting does not report it or reports an unknown kind) and `hasInvoice`.
+`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
 
 #### Scenario: Invoice of a card payment
 
@@ -944,17 +993,11 @@ A portal without a customer or a readable wallet gets an empty result.
 - **WHEN** the `id` names a top-up listed with `hasInvoice` false, a top-up of another portal, or the portal is not a customer
 - **THEN** the system answers 404; when the accounting or billing service fails or does not answer, 402, so the client can retry
 
-#### Scenario: Paging window of the top-up list
-
-- **WHEN** `offset` is negative or `limit` is 0 or above 100
-- **THEN** the system answers 400 naming the field, even on an installation without a billing service
-- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
-
 ### Requirement: Accounting price list of a wallet service
 
 `getAccountingServicePrices` SHALL return to a DocSpace admin (403 otherwise and without the billing and
 accounting services; 401 anonymous) the price records of one wallet service as the accounting service
-keeps them — time unit, cost, resulting price, validity, status and discount category —
+keeps them — time unit, cost, resulting price, validity and status —
 all records by default and the ones in force with `active=true`. `serviceName` is limited to 255
 characters (400). The list is cached for all portals for up to an hour.
 
@@ -966,10 +1009,10 @@ characters (400). The list is cached for all portals for up to an hour.
 ### Requirement: Buying wallet services
 
 `updateWalletPayment` SHALL require the billing service, a DocSpace admin and a customer, one wallet
-product and `productQuantityType` `Set` or `Add` (400 "Invalid product quantity type"). `Add` buys
-from the wallet (404 if known to have no sub-account and no bonus not ended in the accounting currency;
-402 for an add-on while the plan is overdue; minimums: storage 100, Dev Pack 10, the portal's
-administrators; 400 "Invalid quantity"). `Set` writes the next period's quantity, zero cancelling it.
+product and `productQuantityType` `Set` or `Add` (400 "Invalid product quantity type"), each 402 for
+an add-on on a restricted tariff. `Add` buys from the wallet (404 if known to have no sub-account and no
+bonus not ended in the accounting currency; minimums: storage 100, Dev Pack 10, the current admins; 400
+"Invalid quantity"). `Set` writes the next period's quantity, zero cancelling it.
 
 #### Scenario: Owner adds, lowers and cancels storage
 
@@ -997,10 +1040,10 @@ administrators; 400 "Invalid quantity"). `Set` writes the next period's quantity
 ### Requirement: Moving the subscription balance to the wallet
 
 `getSubscriptionBalanceInfo` SHALL show the payer (403) the unused balance of the subscription period
-(402 when the plan is not paid, 404 without a subscription, 400 for a wallet plan).
-`moveSubscriptionToWallet` SHALL, for the payer with a payment method set (403), take the administrators
-product only (400 "Invalid product") in a count above 0 and not below the portal's administrators (400),
-move the balance, pay price times count from the wallet (402 when short) and buy the administrators.
+(402 on trial or restricted plans, 404 without a subscription, 400 for a wallet plan).
+`moveSubscriptionToWallet` SHALL, for the payer with a payment method set (403), take a wallet
+administrators plan only (400 "Invalid product") in a count over 0 and not under the portal's administrators (400),
+move the balance, pay price times count from the wallet (402 if short) and buy the administrators.
 
 #### Scenario: Fewer administrators than the portal has
 
@@ -1021,6 +1064,12 @@ move the balance, pay price times count from the wallet (402 when short) and buy
 
 - **WHEN** the administrators cost 40 USD, the moved balance leaves 0 in the wallet and the bonus holds 15 USD
 - **THEN** the wallet is topped up by 25 USD and the administrators are bought
+
+#### Scenario: Monthly or yearly plan
+
+- **WHEN** the payer names `adminwallet` or `adminwalletyear`
+- **THEN** the call goes on to the count checks for either
+- **AND** any other wallet product answers 400 "Invalid product"
 
 ### Requirement: Paying from the wallet with the bonus counted
 
@@ -1137,7 +1186,7 @@ never retried as if refused. Error messages SHALL name the call, never the servi
 The number of DocSpace admins and Room admins a portal may hold SHALL be the `manager` count of its tariff;
 the checks are in `quotas` ("Count limits of the tariff"): the invitation link of a paid role answers 402
 once the paid seats are used up, a bulk invitation over the limit is refused as a whole, and the same
-checks answer 402 "Your pricing plan does not support this option" in the grace period and after. Buying
+checks answer 402 "Your pricing plan does not support this option" while the tariff is restricted. Buying
 `Admin` units from the wallet SHALL raise the seats of a hosted portal.
 
 #### Scenario: Paid seats used up
@@ -1185,3 +1234,222 @@ write none. A renewal resumed after it was started SHALL write one when billing 
 
 - **WHEN** a personal AI spending limit is created, updated or deleted
 - **THEN** the audit record names the service group, the scope and the user's name, and targets the user's id
+
+### Requirement: Grace period of a delayed payment method
+
+A hosted portal in the grace period SHALL be restricted unless its billing customer pays by a delayed method
+(`isDelayedPaymentMethod` of `getCustomerInfo`, as billing last reported it). A restricted tariff refuses what the grace period refuses; an
+unrestricted one SHALL let those actions through as a paid tariff does, keeping `state` Delay, `delayDueDate`,
+the grace letters and the payment URL. NotPaid and the grace period of a self-hosted installation SHALL always be
+restricted.
+
+#### Scenario: Grace period with a delayed payment method
+
+- **WHEN** the due date of a hosted portal's plan was two days ago, within the portal's grace days, and its billing customer has a delayed payment method
+- **THEN** `getPortalTariff` reports `state` Delay and `restricted` false
+- **AND** the owner creates the invitation link of a Room admin with 200 and adds a Room admin, who keeps that type
+
+#### Scenario: Grace period without a delayed payment method
+
+- **WHEN** the due date of a hosted portal's plan was two days ago, within the portal's grace days, and its billing customer pays by card
+- **THEN** `getPortalTariff` reports `state` Delay and `restricted` true
+- **AND** creating the invitation link of a Room admin answers 402 "Your pricing plan does not support this option"
+
+#### Scenario: Grace period over with a delayed payment method
+
+- **WHEN** the due date of a hosted portal's plan passed more than the grace days ago and its billing customer has a delayed payment method
+- **THEN** `getPortalTariff` reports `state` NotPaid and `restricted` true, and the payment gate answers 402 to reading the portal logo
+
+#### Scenario: Portal that is not a billing customer
+
+- **WHEN** a hosted portal is in the grace period and billing reports no customer for it
+- **THEN** `getPortalTariff` reports `restricted` true
+
+### Requirement: Delayed payment method when billing does not answer
+
+Without a customer answer, the last answer of billing for the portal SHALL decide for the grace days plus one
+after it was given, while the distributed cache answers; with none, the grace period SHALL be restricted. A
+changed answer SHALL take effect once a call reads the customer again after its 10-minute cache, at once after
+`getCustomerInfo` or `getPortalTariff` with `refresh=true`, and SHALL queue `change-tariff` to the portal's
+quota room once remembered.
+
+#### Scenario: Billing fails after a delayed answer
+
+- **WHEN** billing reported a delayed payment method for a portal in the grace period and then answers the customer request with 500
+- **THEN** `getPortalTariff` keeps reporting `restricted` false and creating the invitation link of a Room admin answers 200
+
+#### Scenario: Billing fails with no earlier answer
+
+- **WHEN** a portal in the grace period has never had a customer answer from billing and billing answers the customer request with 500
+- **THEN** `getPortalTariff` reports `restricted` true
+
+#### Scenario: Customer switches to a delayed payment method
+
+- **WHEN** the billing customer of a portal in the grace period switches from card to a delayed payment method and a DocSpace admin calls `getCustomerInfo` with `refresh=true`
+- **THEN** `change-tariff` is queued for the portal's quota room and `getPortalTariff` reports `restricted` false
+
+#### Scenario: Refresh of the tariff after a switch
+
+- **WHEN** the billing customer of a portal in the grace period switches from card to a delayed payment method and a member calls `getPortalTariff` with `refresh=true`
+- **THEN** it reports `restricted` false
+
+### Requirement: Restricted flag of the tariff
+
+`getPortalTariff` SHALL give `restricted` to every member who gets `state`: true while the tariff refuses what
+the grace period refuses (a restricted grace period, NotPaid), false on a trial, a paid tariff and an
+unrestricted grace period.
+
+#### Scenario: Paid tariff
+
+- **WHEN** any member of a portal on a paid or free plan calls `getPortalTariff`
+- **THEN** `restricted` is false
+
+#### Scenario: Not paid
+
+- **WHEN** a member of a NotPaid hosted portal calls `getPortalTariff`
+- **THEN** `state` is NotPaid and `restricted` true
+
+### Requirement: Tariff writes are announced
+
+Every write of a tariff, and its deletion, SHALL send `s:change-tariff`, with no data, to the quota room of each
+portal it applies to, then the storage, paid-user and room limits of the written tariff as quota feature values and
+the free flag when it changed. The shared tariff of a self-hosted installation applies to every active portal, the
+default tariff of a hosted one to none. These are best effort: what cannot be read or sent is logged and left out,
+and never fails the write.
+
+#### Scenario: Shared tariff written
+
+- **WHEN** the background re-read of a self-hosted installation brings its trial end closer
+- **THEN** every active portal's quota room receives `s:change-tariff` and the quota feature values of the tariff
+
+#### Scenario: Tariff deleted
+
+- **WHEN** the tariff of a self-hosted installation is deleted, as when a license is rejected
+- **THEN** every active portal's quota room receives `s:change-tariff` and no quota feature value
+
+#### Scenario: Tariff day passed
+
+- **WHEN** a trial tariff becomes not paid only because its end day passed, with no write
+- **THEN** no `s:change-tariff` is sent; a client reads the new state when it reads the tariff again
+
+#### Scenario: Quota of the tariff unreadable
+
+- **WHEN** the quota of a written tariff cannot be read
+- **THEN** the portals receive `s:change-tariff` without quota feature values, and a warning is logged
+
+#### Scenario: Portals or state unreadable
+
+- **WHEN** the portals of a written tariff, or its state, cannot be read
+- **THEN** nothing is sent, a warning is logged, and the write stands
+
+#### Scenario: Socket service address unusable
+
+- **WHEN** a tariff write cannot build the request to the socket service
+- **THEN** the write stands and one warning names the number of portals not told
+
+### Requirement: Yearly administrators plan paid from the wallet
+
+`updateWalletPayment` SHALL take the product `adminwalletyear`, the administrators plan paid from the wallet
+with the `year` feature, under the rules of `adminwallet`, and `getPaymentQuotas` with `wallet=true` lists
+it. The billing service decides the purchase and its period. With `Add`, the call SHALL refuse one
+administrators plan while the tariff holds the other with its period not ended (400 "Quota is already set").
+
+#### Scenario: Yearly plan bought from the wallet
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` and `adminwalletyear` in a count not below the portal's administrators, and the tariff holds no wallet administrators plan
+- **THEN** the system answers 200 `true`
+- **AND** the billing service is asked for the yearly product in that count
+
+#### Scenario: Fewer administrators than the portal has
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` and `adminwalletyear` in a count below the portal's administrators, and the plan is not active
+- **THEN** the system answers 400 "Invalid quantity" and nothing is bought
+
+#### Scenario: The other administrators plan is in force
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` for `adminwalletyear` while the tariff holds `adminwallet` with a due date in the future, or for `adminwallet` while it holds `adminwalletyear` with a due date in the future
+- **THEN** the system answers 400 "Quota is already set" and nothing is paid
+
+#### Scenario: Both plans asked for at the same moment
+
+- **WHEN** two `updateWalletPayment` requests with `Add`, one for `adminwallet` and one for `adminwalletyear`, reach a portal without an administrators plan together, and the billing service lists a product as paid once it sells it
+- **THEN** one answers 200 `true`, the other 400 "Quota is already set", and the billing service is asked for one product
+
+#### Scenario: The other administrators plan has ended
+
+- **WHEN** the due date of the other administrators plan in the tariff has passed and the owner calls `updateWalletPayment` with `Add` for `adminwalletyear` or `adminwallet`
+- **THEN** the system answers 200 `true` and the billing service is asked for that product
+
+#### Scenario: More administrators of the plan the portal holds
+
+- **WHEN** the tariff holds `adminwalletyear` in force and the owner calls `updateWalletPayment` with `Add` and `adminwalletyear`
+- **THEN** the system answers 200 `true` and the billing service is asked for the yearly product
+
+#### Scenario: Next quantity of a plan the portal does not hold
+
+- **WHEN** the tariff holds `adminwallet` and the owner calls `updateWalletPayment` with `Set` and `adminwalletyear`
+- **THEN** the system answers 200 `false` and nothing is bought
+
+#### Scenario: Yearly plan in the catalogue
+
+- **WHEN** the owner calls `getPaymentQuotas` with `wallet=true` on a hosted portal
+- **THEN** the list holds the yearly plan with the `year` feature, at the catalogue price of 220 when the accounting service gives no price for `adminyear`
+
+#### Scenario: Seats of the yearly plan
+
+- **WHEN** the tariff holds 3 units of `adminwalletyear` next to a storage add-on
+- **THEN** the merged quota of the portal carries 3 paid seats (`manager`), the price of 660 and the `year` feature, as `Admin` units give the seats of "Paid seats and tariff limits"
+
+### Requirement: An administrators plan is bought on the billing service's own answer
+
+Before `updateWalletPayment` with `Add` buys `adminwallet` or `adminwalletyear`, it SHALL ask the billing
+service for the portal's current payments and check the other plan on that answer. If the billing service
+answers with an error or cannot be reached, the call answers 402 and buys nothing. If another such purchase
+holds the portal's lock until the wait for it ends, the call answers 409 and buys nothing.
+
+#### Scenario: Billing service does not list the payments
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` for `adminwallet` or `adminwalletyear` and the billing service answers 500 to the request for the current payments
+- **THEN** the system answers 402 "Billing request failed", and neither a purchase nor a deposit is sent to the billing service
+
+#### Scenario: Answer that is not a list of payments
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` for `adminwalletyear` and the request for the current payments is answered 200 with an HTML page
+- **THEN** the system answers 500, and neither a purchase nor a deposit is sent to the billing service
+
+#### Scenario: Billing service knows no payment of the portal
+
+- **WHEN** the owner calls `updateWalletPayment` with `Add` for `adminwalletyear` and the billing service answers the request for the current payments with "error: cannot find"
+- **THEN** the system answers 200 `true` and the billing service is asked for the yearly product
+
+### Requirement: Moving a subscription keeps its period
+
+`moveSubscriptionToWallet` SHALL move a subscription to the administrators plan of its own period only:
+`adminwalletyear` for a subscription that carries the `year` feature, `adminwallet` for one that does not.
+The plan of the other period answers 400 "Invalid product" before the balance is moved.
+
+#### Scenario: Plan of the other period
+
+- **WHEN** the payer of a portal on a paid yearly subscription calls `moveSubscriptionToWallet` with `adminwallet`, or the payer of one on a paid monthly subscription calls it with `adminwalletyear`
+- **THEN** the system answers 400 "Invalid product", the balance is not moved and nothing is bought
+
+#### Scenario: Yearly subscription to the yearly plan
+
+- **WHEN** the payer of a portal on a paid yearly subscription calls `moveSubscriptionToWallet` with `adminwalletyear` for 2 administrators, with an empty wallet, no bonus and nothing left of the period to move
+- **THEN** the wallet is topped up by 440 USD and the billing service is asked for 2 of the yearly product
+
+### Requirement: Yearly administrators plan as a wallet service
+
+`getWalletService` SHALL answer `service` `AdminYear` with the yearly administrators plan on a hosted portal:
+its `serviceName` `adminyear` and its price. The `serviceName` filter of `getCustomerOperations` SHALL take
+`adminyear` and pass the request to the accounting service.
+
+#### Scenario: Yearly plan read as a service
+
+- **WHEN** the owner calls `getWalletService` with `service` `AdminYear` on a hosted portal
+- **THEN** the system answers 200 with `serviceName` `adminyear`, at the catalogue price of 220 when the accounting service gives no price for it
+
+#### Scenario: Wallet movements of the yearly plan
+
+- **WHEN** a billing customer calls `getCustomerOperations` with `serviceName` `adminyear`
+- **THEN** the system answers 200 with what the accounting service returns

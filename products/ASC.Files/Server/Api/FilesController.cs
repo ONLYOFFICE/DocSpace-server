@@ -183,6 +183,7 @@ public abstract class FilesController<T>(
     /// body has no `version`, the call returns 400. If the file or the version does not exist, the call returns 404.
     /// If copying the current version exceeds the room or user storage quota, the call returns 402. A file that another
     /// user locked also returns 403. The call does not work for a file in the trash or on a third-party storage.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Change version history
@@ -193,7 +194,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The versions of the file after the change", typeof(IAsyncEnumerable<FileDto<int>>))]
     [SwaggerResponse(400, "The request body cannot be read or has no `version`")]
     [SwaggerResponse(402, "Completing the current version needs more space than the room or user storage quota leaves")]
-    [SwaggerResponse(403, "The caller may not change the version history of the file, or the file is locked by somebody else")]
+    [SwaggerResponse(403, "The caller may not change the version history of the file, or the file is locked by somebody else, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [HttpPut("file/{fileId}/history")]
     public IAsyncEnumerable<FileDto<T>> ChangeVersionHistory(ChangeHistoryRequestDto<T> inDto)
@@ -288,7 +289,8 @@ public abstract class FilesController<T>(
     /// room. If the file or the folder does not exist, the call returns 404. If the copy exceeds the storage quota or
     /// the converted content exceeds the maximum upload size, the call returns 402. If the installation does not
     /// accept the format of the new title, the call returns 415. If the new title is empty and the source has no
-    /// extension, the call returns 400. To copy many items without conversion, use `PUT api/2.0/files/fileops/copy`.
+    /// extension, the call returns 400. It also returns 400 if `destFolderId` is a number that is not a 32-bit integer.
+    /// To copy many items without conversion, use `PUT api/2.0/files/fileops/copy`.
     /// If the destination folder is in a full connected storage other than SharePoint, the call returns 400.
     /// The user has to free up space there first.
     /// </remarks>
@@ -300,17 +302,19 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileUploaded, When = "as well when the copy is converted to another format")]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The copy that was created", typeof(FileEntryBaseDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `destTitle` or `destFolderId`, or the new title is empty while the source file has no extension, or the connected storage other than SharePoint that holds the destination folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `destTitle` or `destFolderId`, `destFolderId` is a number that is not a 32-bit integer, the new title is empty while the source file has no extension, the document service refuses the source (it is protected with a password, too large, or cannot be converted to the new format), or the connected storage other than SharePoint that holds the destination folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The copy does not fit into the storage quota of the portal, the room or the user, or the converted content exceeds the maximum upload size")]
     [SwaggerResponse(403, "The caller may not read the file, the destination folder does not exist, the caller may not create files in it, or the file or the destination lies in a private room")]
     [SwaggerResponse(404, "The file or the destination folder does not exist")]
     [SwaggerResponse(415, "The installation filters uploads and does not accept the format of the new title")]
+    [SwaggerResponse(502, "The document service did not answer the conversion request or failed the conversion")]
     [HttpPost("file/{fileId}/copyas")]
     public async Task<FileEntryBaseDto> CopyFileAs(CopyAsRequestDto<T> inDto)
     {
+        // ReadInt32Id answers a destFolderId that is not a 32-bit integer with 400; GetInt32 threw a 500.
         return inDto.File.DestFolderId.ValueKind switch
         {
-            JsonValueKind.Number => await filesControllerHelper.CopyFileAsAsync(inDto.FileId, inDto.File.DestFolderId.GetInt32(), inDto.File.DestTitle, inDto.File.Password, inDto.File.ToForm),
+            JsonValueKind.Number => await filesControllerHelper.CopyFileAsAsync(inDto.FileId, FileOperationsManager.ReadInt32Id(inDto.File.DestFolderId), inDto.File.DestTitle, inDto.File.Password, inDto.File.ToForm),
             JsonValueKind.String => await filesControllerHelper.CopyFileAsAsync(inDto.FileId, inDto.File.DestFolderId.GetString(), inDto.File.DestTitle, inDto.File.Password, inDto.File.ToForm),
             _ => null
         };
@@ -339,10 +343,12 @@ public abstract class FilesController<T>(
     /// request. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail
     /// immediately, and the call returns 502. This holds for all portals of the server process. The gallery
     /// availability check can still return `true` then. If the new file exceeds the storage quota, the call returns
-    /// 402. The call returns 400 if `title` is missing, empty, or too long. To create the file in your own section, use
+    /// 402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if `templateId` is a
+    /// number that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A guest without My
+    /// documents gets 404 for it. To create the file in your own section, use
     /// `POST api/2.0/files/@my/file`.
     /// If the folder is in a full connected storage other than SharePoint, the call returns 400.
-    /// The user has to free up space there first.
+    /// The user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Create a file
@@ -351,10 +357,10 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileCreated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file created in the folder: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, or the title is empty or longer than 165 characters, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
-    [SwaggerResponse(404, "The folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
+    [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
     [SwaggerResponse(502, "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds")]
     [HttpPost("{folderId}/file")]
     public async Task<FileDto<T>> CreateFile(CreateFileRequestDto<T> inDto)
@@ -502,6 +508,7 @@ public abstract class FilesController<T>(
     /// session stores them, and an uploaded version has none. If there is no earlier version, `previous` points to a
     /// blank template. The addresses carry their own time-limited keys. If the file or the version does not exist,
     /// the call returns 404. To list the versions, use `GET api/2.0/files/file/{fileId}/edit/history`.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Get changes URL
@@ -510,7 +517,7 @@ public abstract class FilesController<T>(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The addresses and keys the editor needs to show the changes", typeof(EditHistoryDataDto))]
-    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage")]
+    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}/edit/diff")]
@@ -595,6 +602,7 @@ public abstract class FilesController<T>(
     /// third-party storage also get 403. The call is read-only. If no file has this id, the call returns 404. To show
     /// the changes of an entry, use `GET api/2.0/files/file/{fileId}/edit/diff`. To restore an entry, use
     /// `POST api/2.0/files/file/{fileId}/restoreversion`.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Get version history
@@ -604,7 +612,7 @@ public abstract class FilesController<T>(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The editing revisions of the file, oldest first", typeof(IAsyncEnumerable<EditHistoryDto>))]
-    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage")]
+    [SwaggerResponse(403, "The caller may not read the history of the file, as with an anonymous caller, read-only or commenting access, or a file in a third-party storage, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}/edit/history")]
@@ -614,13 +622,14 @@ public abstract class FilesController<T>(
     }
 
     /// <remarks>
-    /// Returns a file with its state for the caller. The state includes the actions that the caller may perform and
-    /// the sharing rights that give access. A `version` of -1 means the current version. Requires read access to the
-    /// file. Other callers get 403. An anonymous caller without an external link gets 401. The call is read-only.
-    /// Some files lie in another person's section, in a folder that the caller cannot read. For them, the answer
-    /// names the Shared with me section as the folder. If the file or the version does not exist, the call
-    /// returns 404. For a caller who may only fill forms, a form whose filling has not started also returns 404. To
-    /// read every version, use `GET api/2.0/files/file/{fileId}/history`.
+    /// Returns a file with its state for the caller. The state includes the actions that the caller may perform and the
+    /// sharing rights that give access. A `version` of -1 means the current version. Requires read access to the file.
+    /// Other callers get 403. An anonymous caller without an external link gets 401. The call is read-only. Some files
+    /// lie in another person's section, in a folder that the caller cannot read. For them, the answer names the Shared
+    /// with me section as the folder. If the file or the version does not exist, the call returns 404. For a caller who
+    /// may only fill forms, a form whose filling has not started also returns 404. To read every version, use `GET
+    /// api/2.0/files/file/{fileId}/history`. While the end-to-end encrypted rooms app is off, a private room and its
+    /// items also return 404.
     /// </remarks>
     /// <summary>
     /// Get file information
@@ -631,7 +640,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The file as it is stored, with the state it has for the caller", typeof(FileDto<int>))]
     [SwaggerResponse(401, "An anonymous caller has no external link")]
     [SwaggerResponse(403, "The caller cannot read the file")]
-    [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing, or the file is a PDF form in a form-filling room whose filling has not started and the caller may only fill forms there")]
+    [SwaggerResponse(404, "The file id, or the requested version of it, resolves to nothing, or the file is a PDF form in a form-filling room whose filling has not started and the caller may only fill forms there, or it is a private room or lies in one while the encrypted rooms app is off")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}")]
     public async Task<FileDto<T>> GetFileInfo(FileInfoRequestDto<T> inDto)
@@ -649,6 +658,7 @@ public abstract class FilesController<T>(
     /// If `fileId` is neither a number nor the id of a third-party file, the call returns 404. To restore a version,
     /// use `POST api/2.0/files/file/{fileId}/restoreversion`. To close or reopen a revision group, use
     /// `PUT api/2.0/files/file/{fileId}/history`.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Get file versions
@@ -658,7 +668,7 @@ public abstract class FilesController<T>(
     /// <requiresAuthorization>false</requiresAuthorization>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "Every stored version of the file, newest first", typeof(IAsyncEnumerable<FileDto<int>>))]
-    [SwaggerResponse(403, "The caller may not read the history of the file, or the file id resolves to nothing")]
+    [SwaggerResponse(403, "The caller may not read the history of the file, or the file id resolves to nothing, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
     [AllowAnonymous]
     [HttpGet("file/{fileId}/history")]
@@ -676,6 +686,7 @@ public abstract class FilesController<T>(
     /// creator have. Other callers get 403. A file in the trash also returns 403. Only a room manager can remove a lock
     /// that another user set. The call changes data. You can repeat it with the same body. A repeated call changes
     /// nothing and returns the file again. If no file has this id, the call returns 404.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Lock a file
@@ -684,7 +695,7 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileUpdated, When = "on every call, even one that changes nothing, and twice for an unlock in portal storage")]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file with its lock state as it now stands", typeof(FileDto<int>))]
-    [SwaggerResponse(403, "The caller may not lock or unlock the file")]
+    [SwaggerResponse(403, "The caller may not lock or unlock the file, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [HttpPut("file/{fileId}/lock")]
     public async Task<FileDto<T>> LockFile(LockFileRequestDto<T> inDto)
@@ -700,6 +711,7 @@ public abstract class FilesController<T>(
     /// manager, or a DocSpace admin can turn it off. Other users get 403. The call
     /// changes data, and you can repeat it with the same body. If the format does not support the mode, the call
     /// returns 400. If no file has this id, the call returns 404.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Set the Custom Filter editing mode
@@ -708,7 +720,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The spreadsheet with its Custom Filter state as it now stands", typeof(FileDto<int>))]
     [SwaggerResponse(400, "The file is not in a format that supports the Custom Filter mode")]
-    [SwaggerResponse(403, "The caller may not use the Custom Filter mode on the file, or somebody else switched the mode on and the caller is neither a room manager nor a DocSpace admin")]
+    [SwaggerResponse(403, "The caller may not use the Custom Filter mode on the file, or somebody else switched the mode on and the caller is neither a room manager nor a DocSpace admin, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [HttpPut("file/{fileId}/customfilter")]
     public async Task<FileDto<T>> SetCustomFilterTag(FileCustomFilterRequestDto<T> inDto)
@@ -741,10 +753,11 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileUpdated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The editing revisions of the file after the restore", typeof(IAsyncEnumerable<EditHistoryDto>))]
-    [SwaggerResponse(400, "The version is missing or is already the current one")]
+    [SwaggerResponse(400, "The version is missing or is already the current one, `url` is not an absolute address, or the document service refuses to convert the content at `url`")]
     [SwaggerResponse(402, "The restored content does not fit into the storage quota")]
     [SwaggerResponse(403, "The caller may not change the version history of the file, the file is locked by somebody else, or, with `url`, may not edit the file or the file is being edited")]
-    [SwaggerResponse(404, "Without `url`, the file id or the requested version resolves to nothing")]
+    [SwaggerResponse(404, "The file id or the requested version resolves to nothing")]
+    [SwaggerResponse(502, "With `url`, the address did not answer or answered with an error, or the document service failed to convert the content")]
     [AllowAnonymous]
     [HttpPost("file/{fileId}/restoreversion")]
     public IAsyncEnumerable<EditHistoryDto> RestoreFileVersion(RestoreVersionRequestDto<T> inDto)
@@ -788,8 +801,9 @@ public abstract class FilesController<T>(
     /// Requires the right to change the version history, which a room manager and a content creator have. Other
     /// callers get 403, including an editor of another user's file. The call changes data, and you can repeat it with
     /// the same body. If the version does not exist, the call returns 400. If no file has this id, the call
-    /// returns 404. A file that another user locked or a file in the trash also returns 403. To
-    /// read the comments of all versions, use `GET api/2.0/files/file/{fileId}/edit/history`.
+    /// returns 404. A file that another user locked or a file in the trash also returns 403. An encrypted file of a
+    /// private room returns 403 for every caller. To read the comments of all versions, use
+    /// `GET api/2.0/files/file/{fileId}/edit/history`.
     /// </remarks>
     /// <summary>
     /// Update a comment
@@ -799,7 +813,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Operations")]
     [SwaggerResponse(200, "The comment as it was stored", typeof(string))]
     [SwaggerResponse(400, "The request body cannot be read or has no `version`, the version is below 1 or does not exist, or the comment is longer than 255 characters")]
-    [SwaggerResponse(403, "The caller may not change the version history of the file, or the file is locked by somebody else")]
+    [SwaggerResponse(403, "The caller may not change the version history of the file, the file is locked by somebody else, or it is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id resolves to nothing")]
     [HttpPut("file/{fileId}/comment")]
     public async Task<string> UpdateFileComment(UpdateCommentRequestDto<T> inDto)
@@ -823,6 +837,7 @@ public abstract class FilesController<T>(
     /// exceeds the room or user storage quota, the call returns 402. A file that another user locked also returns 403.
     /// If the file is in a full connected storage other than SharePoint, the call can return 400. The user has to free
     /// up space there first.
+    /// An encrypted file of a private room returns 403 for every caller.
     /// </remarks>
     /// <summary>
     /// Update a file
@@ -835,7 +850,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(400, "The title is longer than 165 characters, or `lastVersion` is the current version, or the connected storage other than SharePoint that holds the file has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(401, "An anonymous caller has no external link")]
     [SwaggerResponse(402, "Restoring `lastVersion` needs more space than the room or user storage quota leaves")]
-    [SwaggerResponse(403, "The caller may not read or rename the file or change its version, or the file is locked by somebody else")]
+    [SwaggerResponse(403, "The caller may not read or rename the file or change its version, or the file is locked by somebody else, or the file is an encrypted file of a private room")]
     [SwaggerResponse(404, "The file id, or `lastVersion` of it, resolves to nothing, or the file is a PDF form in a form-filling room whose filling has not started and the caller may only fill forms there")]
     [AllowAnonymous]
     [HttpPut("file/{fileId}")]
@@ -868,17 +883,29 @@ public abstract class FilesController<T>(
     }
 
     /// <remarks>
-    /// Returns the primary external link of a file, and creates it if the file has none. The body sets only a new link:
-    /// its rights, lifetime, password, download restriction, and sign-in requirement. In a personal section, a link
-    /// without `expirationDate` never expires. A new link to a PDF allows filling, except in a public room, where it is
-    /// read-only. For a form in a form-filling room, the call returns the link of the room. Requires the right to share
-    /// the file. Other callers get 403. The call changes data only when it creates the link. You can repeat it. Later
-    /// calls return the existing link and ignore the body. If the primary link was revoked, the call creates a new one
-    /// with a new ID. Until then, `GET api/2.0/files/file/{id}/link` returns 404. The call returns 403 if links to this
-    /// file cannot have this access level, or the link limit is reached. It also returns 403 if the portal allows
+    /// Returns the primary external link of a file, and creates it if the file has none. The body sets only a new link: its
+    /// rights, lifetime, password, download restriction, and sign-in requirement. In a personal section, a link without
+    /// `expirationDate` never expires. A new link to a PDF allows filling, except in a public room, where it is read-only.
+    /// For a form in a form-filling room, the call returns the link of the room. Requires the right to share the file,
+    /// except in a private room. Other callers get 403. The call changes data only when it creates the link. You can repeat
+    /// it. Later calls return the existing link and ignore the body. If the primary link was revoked, the call creates a
+    /// new one with a new ID. Until then, `GET api/2.0/files/file/{id}/link` returns 404. The call returns 403 if links to
+    /// this file cannot have this access level, or the link limit is reached. It also returns 403 if the portal allows
     /// external links only in public rooms. It returns 400 if the password does not meet the password policy or
     /// `expirationDate` is over 10 years ahead. If no file has this id, the call returns 404. The address is in
-    /// `sharedTo.shareLink`. To change the link, use `PUT api/2.0/files/file/{id}/links`.
+    /// `sharedTo.shareLink`. To change the link, use `PUT api/2.0/files/file/{id}/links`. On an item of a private room, a
+    /// link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. It may also carry `linkSecretWraps`, the
+    /// link's secret wrapped for the room owner and room managers. Such a link reads only and takes `passwordRequired`
+    /// instead of `password`. A new link without `passwordRequired` asks for a password. Only a file link with
+    /// `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
+    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
+    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers create links. Other
+    /// callers get 403. Such a link without key fields also returns 403. One with other access or with `denyDownload` also
+    /// returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such links are closed while the
+    /// portal setting for them or the encrypted rooms app is off. An archived room and a Virtual Data Room that restricts
+    /// downloading also close them. Then the call returns 403. It returns 400 if `linkPublicKey` or `linkProofHash` is not
+    /// base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also returns 400. A
+    /// wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400.
     /// </remarks>
     /// <summary>
     /// Create the file primary external link
@@ -886,8 +913,8 @@ public abstract class FilesController<T>(
     /// <path>api/2.0/files/file/{id}/link</path>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The primary external link of the file", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead")]
-    [SwaggerResponse(403, "The caller may not share the file, the access level is not available for links to this file, the link limit is reached, or the admin restricts external links to public rooms")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, or `linkSecretWraps` names anybody but the room owner and room managers")]
+    [SwaggerResponse(403, "The caller may not share the file or, in a private room, manage its links, the access level is not available for links to this file, the link limit is reached, or the admin restricts external links to public rooms, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
     [SwaggerResponse(404, "The file does not exist")]
     [HttpPost("file/{id}/link")]
     public async Task<FileShareDto> CreateFilePrimaryExternalLink(FileLinkRequestDto<T> inDto)
@@ -901,19 +928,22 @@ public abstract class FilesController<T>(
             allowUnlimitedDate: true,
             denyDownload: inDto.File.DenyDownload,
             password: inDto.File.Password,
-            recreateRevoked: true);
+            recreateRevoked: true,
+            keyMaterial: LinkKeyMaterial.From(inDto.File.LinkPublicKey, inDto.File.LinkPrivateKeyEnc, inDto.File.LinkProofHash, inDto.File.LinkSecretWraps.Map()),
+            passwordRequired: inDto.File.PasswordRequired);
 
         return await fileShareDtoHelper.Get(linkAce);
     }
 
     /// <remarks>
-    /// Returns the primary external link of a file, and creates it on the first call if the file has none. The new
-    /// link has read rights, no password, and no expiration date. For a PDF form in a form-filling room, the call
-    /// returns the link of the room. Requires the right to share the file, which its author and a room manager have.
-    /// Other callers get 403. An anonymous caller gets 401. The call changes data only on the first call, and later
-    /// calls return the same link. If the primary link was revoked, the call returns 404 and does not create it
-    /// again. The address is in `sharedTo.shareLink`. If `count` is outside its allowed range, the call returns 400.
-    /// To list all links of the file, use `GET api/2.0/files/file/{id}/links`.
+    /// Returns the primary external link of a file, and creates it on the first call if the file has none. The new link
+    /// has read rights, no password, and no expiration date. For a PDF form in a form-filling room, the call returns
+    /// the link of the room. Requires the right to share the file, which its author and a room manager have. Other
+    /// callers get 403. In a private room, only the room owner and room managers get the link. There the call never
+    /// creates one. If the file has no link, it returns 403. An anonymous caller gets 401. The call changes data only
+    /// on the first call, and later calls return the same link. If the primary link was revoked, the call returns 404
+    /// and does not create it again. The address is in `sharedTo.shareLink`. If `count` is outside its allowed range,
+    /// the call returns 400. To list all links of the file, use `GET api/2.0/files/file/{id}/links`.
     /// </remarks>
     /// <summary>
     /// Get the file primary external link
@@ -937,12 +967,13 @@ public abstract class FilesController<T>(
 
     /// <remarks>
     /// Returns the external links of a file. Requires read access to the file. Other callers get 403. A caller who
-    /// cannot share the file gets no links, except in a public room, where reading links is enough. The call is
-    /// read-only. The response headers carry the total number of links, not the body. A file without links returns an
-    /// empty list. The list includes the primary link after `GET api/2.0/files/file/{id}/link` creates it. For a PDF
-    /// form in a form-filling room, the call adds the link of the room at the end. If no file has this id, the call
-    /// returns 404. If `count` is outside its allowed range, the call returns 400. To change or revoke a link, use `PUT
-    /// api/2.0/files/file/{id}/links` with its id.
+    /// cannot share the file gets no links, except in a public room, where reading links is enough. In a private room,
+    /// the room owner and room managers see the links of its files. The call is read-only. The response headers carry
+    /// the total number of links, not the body. A file without links returns an empty list. The list includes the
+    /// primary link after `GET api/2.0/files/file/{id}/link` creates it. For a PDF form in a form-filling room, the
+    /// call adds the link of the room at the end. If no file has this id, the call returns 404. If `count` is outside
+    /// its allowed range, the call returns 400. To change or revoke a link, use `PUT api/2.0/files/file/{id}/links`
+    /// with its id.
     /// </remarks>
     /// <summary>
     /// Get file external links
@@ -974,14 +1005,33 @@ public abstract class FilesController<T>(
     /// Creates an external link of a file, or changes or revokes one, and returns the link. The value of `linkId`
     /// decides the action. An unused id, including the empty one, creates a link. The id of an existing link changes
     /// that link. The call applies every field each time, so a field that you leave out goes back to its default. An
-    /// `access` of `None` revokes the link, and the call returns an empty body. A later read does not create a
-    /// revoked primary link again. With `primary=true`, the link becomes the primary link of the file. For a PDF form
-    /// in a form-filling room, `FillForms` and `None` change the link of the room. Requires the right to share the
-    /// file. Other callers get 403. The call changes data. Do not repeat a call with an empty `linkId`. Each such
-    /// call creates another link. With any other `linkId`, you can repeat it with the same body. The call returns
-    /// 403 if links to this file cannot have this access level, or the link limit is reached. It also returns 403 if
-    /// the portal settings for external links forbid the change. It returns 400 if the password does not meet the
-    /// password policy or `expirationDate` is over 10 years ahead. If no file has this id, the call returns 404.
+    /// `access` of `None` revokes the link, and the call returns an empty body. A later read does not create a revoked
+    /// primary link again. With `primary=true`, the link becomes the primary link of the file. For a PDF form in a
+    /// form-filling room, `FillForms` and `None` change the link of the room. Requires the right to share the file,
+    /// except in a private room. Other callers get 403. The call changes data. Do not repeat a call with an empty
+    /// `linkId`. Each such call creates another link. With any other `linkId`, you can repeat it with the same body.
+    /// The call returns 403 if links to this file cannot have this access level, or the link limit is reached. It also
+    /// returns 403 if the portal settings for external links forbid the change. It returns 400 if the password does not
+    /// meet the password policy or `expirationDate` is over 10 years ahead. A past `expirationDate` leaves the date of
+    /// the link as it is. If no file has this id, the call returns 404. On an item of a private room, a new link needs `linkPublicKey`, `linkPrivateKeyEnc`, and `linkProofHash`. A
+    /// change of a link may leave them out. It may send only `linkSecretWraps`, to add a manager's wrap of the link's
+    /// secret. A new password sends a new `linkPrivateKeyEnc` and `linkProofHash` with the same `linkPublicKey`. Such a
+    /// link reads only and takes `passwordRequired` instead of `password`. A new link without `passwordRequired` asks
+    /// for a password. A changed link keeps its value, and only new key fields may change it. Only a file link with
+    /// `expirationDate` may set `passwordRequired` to false. On other items, the call ignores `passwordRequired`,
+    /// `linkSecretWraps`, and the key fields. A visitor opens such a link only with its proof, through `POST
+    /// api/2.0/files/share/{key}/password`. In a private room, only the room owner and room managers set and revoke
+    /// links. Other callers get 403. A new such link without key fields also returns 403. One with other access or with
+    /// `denyDownload` also returns 403. It also returns 403 if `passwordRequired` is false on any other link. Such
+    /// links are closed while the portal setting for them or the encrypted rooms app is off. An archived room and a
+    /// Virtual Data Room that restricts downloading also close them. Then setting a link returns 403. Revoking returns
+    /// 403 too in an archived room and while the app is off. It returns 400 if `linkPublicKey` or `linkProofHash` is
+    /// not base64 of 32 bytes. An empty or too long `linkPrivateKeyEnc` also returns 400. A sent `password` also
+    /// returns 400. A wrap in `linkSecretWraps` for anybody but the room owner and room managers also returns 400. A
+    /// new `linkId` that belongs to a user, a group, or another link also returns 400. A changed link with another
+    /// `linkPublicKey` also returns 400. A changed `passwordRequired` without new key fields also returns 400. A change
+    /// that meets a revocation of the link under way returns 404. A change sent after the revocation sets a new link
+    /// under that id.
     /// </remarks>
     /// <summary>
     /// Set a file external link
@@ -989,9 +1039,9 @@ public abstract class FilesController<T>(
     /// <path>api/2.0/files/file/{id}/links</path>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The link as it now stands, or nothing when it was revoked", typeof(FileShareDto))]
-    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead")]
-    [SwaggerResponse(403, "The caller may not share the file, the access level is not available for links to this file, the link limit is reached, or the admin's restriction on external links forbids the change")]
-    [SwaggerResponse(404, "The file id resolves to nothing")]
+    [SwaggerResponse(400, "The title or password is longer than 255 characters, the password does not meet the portal password policy, or `expirationDate` lies more than 10 years ahead, a key field of a link of a private item is not of its size or not canonical base64, such a link carries `password`, a new `linkId` belongs to a user, a group, or another link, `linkSecretWraps` names anybody but the room owner and room managers, a changed link carries another `linkPublicKey`, or a changed `passwordRequired` comes without new key fields")]
+    [SwaggerResponse(403, "The caller may not share the file or, in a private room, manage its links, the access level is not available for links to this file, the link limit is reached, or the admin's restriction on external links forbids the change, or a link of a private item lacks key fields, asks for more than reading or for `denyDownload`, or breaks the `passwordRequired` rule, or links of private items are closed by the portal setting, the encrypted rooms app, an archived room, or a Virtual Data Room that restricts downloading")]
+    [SwaggerResponse(404, "The file id resolves to nothing, or a revocation of the link took effect while the change was under way")]
     [HttpPut("file/{id}/links")]
     public async Task<FileShareDto> SetFileExternalLink(FileLinkRequestDto<T> inDto)
     {
@@ -1005,7 +1055,9 @@ public abstract class FilesController<T>(
             inDto.File.Password,
             inDto.File.DenyDownload,
             inDto.File.Internal,
-            inDto.File.Primary);
+            inDto.File.Primary,
+            LinkKeyMaterial.From(inDto.File.LinkPublicKey, inDto.File.LinkPrivateKeyEnc, inDto.File.LinkProofHash, inDto.File.LinkSecretWraps.Map()),
+            inDto.File.PasswordRequired);
 
         return linkAce is not null ? await fileShareDtoHelper.Get(linkAce) : null;
     }
@@ -1077,11 +1129,12 @@ public abstract class FilesController<T>(
     /// Other callers get 403. The call changes data. Do not repeat it. Each call adds another PDF with the same
     /// title. In a third-party storage, each PDF gets a unique title instead. The call marks the result as new in the
     /// room. It saves the result as a PDF form if the portal recognizes the source as a form. If the body has no
-    /// `folderId` or `title`, the call returns 400. If the file or the folder does not exist, the call returns 404.
-    /// If the PDF exceeds the storage quota, the call returns 402. To convert the file itself, use
-    /// `PUT api/2.0/files/file/{fileId}/checkconversion`.
-    /// If the destination folder is in a full connected storage other than SharePoint, the call returns 400.
-    /// The user has to free up space there first.
+    /// `folderId` or `title`, the call returns 400. A source with a password, a too large source, or a format without
+    /// PDF conversion also returns 400. If the file or the folder does not exist, the call returns 404. If the PDF
+    /// exceeds the storage quota, the call returns 402. To convert the file itself, use `PUT
+    /// api/2.0/files/file/{fileId}/checkconversion`. If the destination folder is in a full connected storage other
+    /// than SharePoint, the call returns 400. The user has to free up space there first. If the document service does
+    /// not answer or fails, the call returns 502 and creates no PDF.
     /// </remarks>
     /// <summary>
     /// Save a file as PDF
@@ -1090,10 +1143,11 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileCreated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The PDF file that was created", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `folderId` or `title`, or the connected storage other than SharePoint that holds the destination folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `folderId` or `title`, the document service refuses the source (it is protected with a password, too large, or cannot be converted to PDF), or the connected storage other than SharePoint that holds the destination folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The PDF does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller cannot read the source file or may not create files in the destination folder")]
     [SwaggerResponse(404, "The source file or the destination folder does not exist")]
+    [SwaggerResponse(502, "The document service did not answer, failed to convert the file, or the converted copy could not be fetched from it; no PDF is created")]
     [HttpPost("file/{id}/saveaspdf")]
     public async Task<FileDto<T>> SaveFileAsPdf(SaveAsPdfRequestDto<T> inDto)
     {
@@ -1111,7 +1165,8 @@ public abstract class FilesController<T>(
     /// a room. Requires the right to start or reset the filling, which a room manager and a content creator have.
     /// Other callers get 403. The call changes data. Do not repeat it. In a virtual data room, a repeated call
     /// returns 403. In a form-filling room, each call notifies the users in the roles again. If `roles` is missing,
-    /// the call returns 400. To read the stored roles, use `GET api/2.0/files/file/{fileId}/formroles`.
+    /// the call returns 400. If the form does not exist, the call returns 403. To read the stored roles, use
+    /// `GET api/2.0/files/file/{fileId}/formroles`.
     /// </remarks>
     /// <summary>
     /// Save form role mapping
@@ -1120,7 +1175,7 @@ public abstract class FilesController<T>(
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The roles were stored and the filling was started or reset")]
     [SwaggerResponse(400, "The request body cannot be read or has no `formId` or `roles`, or `roles` is null")]
-    [SwaggerResponse(403, "The caller may not start or reset the filling of this form, or the file is not a PDF or lies outside a room")]
+    [SwaggerResponse(403, "The caller may not start or reset the filling of this form, the form does not exist, or the file is not a PDF or lies outside a room")]
     // The handler reads the id from the body (`formId`), not from the route, so nothing binds this
     // placeholder; the client sends the same value in both places.
     [SwaggerPathParameter("fileId", "The form the role mapping belongs to. Send the same value as the `formId` of the request body, which is the one the handler reads.")]
@@ -1167,7 +1222,8 @@ public abstract class FilesController<T>(
     /// A content creator gets 403 there. In a form-filling room, `Edit` requires editing access to the form. The call
     /// changes data. You can repeat `Resume` and `Edit` with the same body. A repeated `Stop` returns 403 in a
     /// virtual data room and changes nothing in a form-filling room. Do not repeat `Start` in a form-filling room. A
-    /// repeat can delete the drafts that users started after the first call. If the body has no `formId`, the call
+    /// repeat can delete the drafts that users started after the first call. In a virtual data room the action waits
+    /// for the active fill. If the lock wait expires (30 seconds by default), the call returns 503 and can be retried. If the body has no `formId`, the call
     /// returns 400. If `action` is not a known value, the call returns 403. To read the resulting state, use
     /// `GET api/2.0/files/file/{fileId}/formroles`.
     /// </remarks>
@@ -1180,6 +1236,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The action was applied to the form")]
     [SwaggerResponse(400, "The request body cannot be read or has no `formId`")]
     [SwaggerResponse(403, "The form does not exist, is not a PDF or lies outside a room, the caller may not start or stop its filling or, in a form-filling room, put it back into editing, or `action` is not one of the known values")]
+    [SwaggerResponse(503, "The virtual data room form is busy. Try again later.")]
     // Same shape as formrolemapping above: the id travels in the body, the route placeholder is
     // unbound, and the client fills both with the same value.
     [SwaggerPathParameter("fileId", "The form the action applies to. Send the same value as the `formId` of the request body, which is the one the handler reads.")]
@@ -1286,14 +1343,16 @@ public abstract class FilesController<T>(
 
     /// <remarks>
     /// Stores the file keys that let the named users open a file of an end-to-end encrypted private room. Each entry
-    /// names the account, the public key, and the key encrypted with it. So the portal never gets the plain key.
-    /// Before the call, encrypt the key for each recipient with the public key from
-    /// `GET api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all
-    /// other keys. Requires read access to the file and the right to create content in the room. Other callers
-    /// get 403. The call changes data. You can repeat it with the same body. If the file does not exist or is not in
-    /// a private room, the call also returns 403. If `fileId` is neither a number nor the id of a third-party file,
-    /// the call returns 404. The call skips recipients without read access to the file. It returns them in
-    /// `skippedUserIds`. To read the keys, use `GET api/2.0/files/{fileId}/access`.
+    /// names the account, the public key, and the key encrypted with it. So the portal never gets the plain key. Before
+    /// the call, encrypt the key for each recipient with the public key from `GET
+    /// api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all other
+    /// keys. Requires read access to the file and the right to create content in the room. Other callers get 403. The
+    /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also
+    /// returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns 404. A recipient
+    /// may also be a working external link that covers the file. Take its id and public key from the `isLink` entries
+    /// of `GET api/2.0/privacyroom/{roomId}/access`. The call skips other recipients without read access to the file,
+    /// and links of other items or revoked links. It returns them in `skippedUserIds`. To read the keys, use `GET
+    /// api/2.0/files/{fileId}/access`.
     /// </remarks>
     /// <summary>
     /// Set file encryption information
@@ -1327,23 +1386,24 @@ public class FilesControllerCommon(
     /// nonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal
     /// uses its blank template for the format and the language of the caller. If there is no such template, or
     /// `enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has
-    /// My documents gets 403. The call changes data. Do not repeat it. Each call creates another file. The returned
-    /// title shows the extension that the portal stored. To create a file in a room or another folder, use `POST
-    /// api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or too long. It returns 402
-    /// if the file does not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the
-    /// caller cannot read it. It returns 404 for an unknown `formId` or a gallery template without a file of the
-    /// title's format. A `formId` without a configured gallery also returns 404. If a string `templateId` is not a file
-    /// of a connected third-party storage, the call also returns 404. The call returns 502 if the template gallery is
-    /// unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no
-    /// template list or a list over 1 MB. A gallery or file address the server cannot request also returns 502. A file
-    /// over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX,
-    /// or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file
-    /// requests. The server counts download requests per gallery host over 30 seconds. A request fails if it cannot
-    /// connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's
-    /// error status is not a failure. The server stops asking that host for 30 seconds after a failed request. This
-    /// happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and
-    /// the call returns 502. This holds for all portals of the server process. The gallery availability check can still
-    /// return `true` then.
+    /// My documents gets 403. A guest without it gets 404. The call changes data. Do not repeat it. Each call creates
+    /// another file. The returned title shows the extension that the portal stored. To create a file in a room or
+    /// another folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or
+    /// too long. A `templateId` number that is not a 32-bit integer also returns 400. It returns 402 if the file does
+    /// not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the caller cannot read
+    /// it. It returns 404 for an unknown `formId` or a gallery template without a file of the title's format. A
+    /// `formId` without a configured gallery also returns 404. If a string `templateId` is not a file of a connected
+    /// third-party storage, the call also returns 404. The call returns 502 if the template gallery is unreachable,
+    /// takes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no template list or a
+    /// list over 1 MB. A gallery or file address the server cannot request also returns 502. A file over 50 MB also
+    /// returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without
+    /// a ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file requests. The
+    /// server counts download requests per gallery host over 30 seconds. A request fails if it cannot connect or times
+    /// out. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's error status is
+    /// not a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at
+    /// least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call returns
+    /// 502. This holds for all portals of the server process. The gallery availability check can still return `true`
+    /// then.
     /// </remarks>
     /// <summary>
     /// Create a file in My documents
@@ -1352,10 +1412,10 @@ public class FilesControllerCommon(
     [RaisesWebhook(WebhookTrigger.FileCreated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file created in My documents: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, or the title is empty or longer than 165 characters")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, or `templateId` is a number that is not a 32-bit integer")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read")]
-    [SwaggerResponse(404, "`templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
+    [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured")]
     [SwaggerResponse(502, "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds")]
     [HttpPost("@my/file")]
     public async Task<FileDto<int>> CreateFileInMyDocuments(CreateFileRequest<JsonElement> inDto)

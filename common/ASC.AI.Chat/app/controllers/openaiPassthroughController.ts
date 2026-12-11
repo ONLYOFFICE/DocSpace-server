@@ -420,7 +420,9 @@ function isJsonContentType(contentType: string | undefined): boolean {
 //   may accept extras of its own. A JSON body over `MAX_PARSE_BYTES` is
 //   refused as too large instead of forwarded unchecked: the request carries
 //   a prompt and a few options, no image, so the checks cannot be skipped by
-//   padding the body. A body that is not sent as JSON is not checked.
+//   padding the body. The route takes JSON only, so the checks run whatever
+//   Content-Type the body is sent with: an empty or garbage body labelled
+//   otherwise used to reach the provider and come back as a 502.
 // - `chat/completions`: fill in `model` from the profile when the body
 //   names none, which is what this route has always documented (Bug 84416).
 //   A `model` the body carries wins, so the plugin's own choice stands.
@@ -430,7 +432,7 @@ function shapeBody(
   subPath: string,
   modelId: string | undefined,
 ): ShapedBody {
-  if (!isJsonContentType(contentType)) {
+  if (!isJsonContentType(contentType) && subPath !== "images/generations") {
     return { body };
   }
   if (body.length > MAX_PARSE_BYTES) {

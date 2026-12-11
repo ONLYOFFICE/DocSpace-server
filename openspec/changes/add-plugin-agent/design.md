@@ -43,8 +43,10 @@ See proposal.md for the motivation. What shapes the approach:
 - A general "skill runner": the loop and its tools are written for this one skill.
 - Tasks that survive a restart of the service, or that keep running after the reply is stopped.
 - A preview of the plugin (the skill's `preview-plugin.mjs`, Chromium) and screenshots.
-- Per-portal settings of the agent (a switch, a model profile, limits). The installation's configuration and
-  the caller's role decide; a settings object like the document agent's can follow in its own change.
+- Per-portal settings of the agent (a switch, a model profile, limits). The installation's configuration,
+  the caller's role, the installation's plugin switches and, for a member who is neither the owner nor a DocSpace admin, the portal's
+  limit of the developer tools decide; a settings object like the document agent's can follow in its own
+  change.
 - Building, changing or deploying the sandbox: its gateway, its image and its network policy belong to
   their owner. This change only connects to a sandbox service and uses it; the same goes for the document
   agent.
@@ -58,8 +60,8 @@ and reports steps through the engine's `ProgressCallback`, as `document_agent` d
 async function bound to a timer and to the signal of the round's reply, which the controller now leaves in
 the request context: a tool call is handed no signal of its own; a registry in memory holds the running
 tasks, keyed by a task id, for the concurrency limit and for the registry tokens (decision 6). An entry
-holds a random id and a random token and nothing of a portal or a user, and nothing in it is read across
-tasks.
+holds a random id, a random token and, for a member's plugin of their own, that member's id, which only the
+start of that member's next task compares; nothing else in it is read across tasks.
 
 *Alternatives:* a child process or a worker thread per task isolates memory, but the work is network I/O and
 the model profile, the request context and the progress callback would have to be passed across; a
@@ -89,13 +91,15 @@ The model's tools:
 The sub-agent can ask nobody (the nudge above), so questions belong before the call. The description of
 `plugin_agent` gives the chat's model three things: what a plugin can add to the portal (the entry points and
 surfaces of the skill's scopes, in the product's words), what it cannot do (anything inside an open
-document, work without a user's open tab, settings over 255 characters, a package over 5 MB), and what to
+document, work without a user's open tab, settings over 4096 characters, a package over 5 MB), and what to
 ask the user before the call - where the feature starts, what it shows or does and on what, who sees it,
 the domains of an external service, what an admin configures - with the chat's own `ask_user_question`
 tool when the client offers it. A request no plugin can serve is to be answered with the closest thing
 that can be built, not with a task. This is guidance to a model, not a check of the service: a call with a
 short `task` still starts a task. The text retells the skill and is not derived from it, so a move of the
-submodule is the moment to read it again.
+submodule is the moment to read it again. For a member who installs for themselves the descriptions say that
+the plugin is theirs alone, in their own browser only, and leave out the questions of its audience and of an
+admin's settings: such a plugin has a settings form of the member's own.
 
 *Alternatives:* hand the chat's model the skill's own texts through a reading tool (an extra round and
 the SDK's vocabulary for a handful of questions); build the list from the skill's "Pick scopes" table at
@@ -151,13 +155,14 @@ our own, two more dependencies and a generated file to keep in step with another
    same 5 MiB.
 4. Save both files under the caller's session where `document_agent` would (among the artifacts of a
    conversation of an AI project, else the current folder when the caller may create there, else My
-   documents; the chat beside the plugins page of the settings sends no folder, so a plugin asked for
+   documents; the chat beside the Plugin SDK page of the Developer Tools sends no folder, so a plugin asked for
    there lands in My documents). Each save answers for itself: a refusal says "not saved", an unknown answer "may have been
    saved", and the package alone is returned with a warning when only the sources fail.
 
 What the gate is not: a defence against the model. The commands run in the sandbox, where the model can
 write any file, the project's scripts and the copied validator included. The gate catches a plugin that does
-not build or load; the admin-only offer and the approval of an installation are the security boundary.
+not build or load; the offer by role (a portal installation for admins only) and the approval of an
+installation are the security boundary.
 
 A package over the portal's upload limit is still saved: the portal judges it at installation ("Uploading a
 plugin package", 5 MB), and the result names its size in bytes.
@@ -205,7 +210,7 @@ takes many minutes of a sandbox and of the model. The user may pre-approve it, a
 tool unasked runs it as well.
 
 `install_plugin` has a server type of its own and must never run on a standing permission, because the
-package then runs in every user's browser. The engine (`@onlyoffice/ai-chat`, `resolveAutoAllow`) pauses the
+package then runs in every user's browser, or in the browser of the member who installs it for themselves. The engine (`@onlyoffice/ai-chat`, `resolveAutoAllow`) pauses the
 call under "ask" always and under "auto" unless the tool is on the user's always-allow list; under "allow"
 it pauses nothing, and it has no way to pin one tool to "always ask". The adapter closes both gaps before it
 reads the file:
@@ -224,10 +229,17 @@ A per-tool "always ask" in the library would turn both refusals into a dialog (a
 `@onlyoffice/ai-chat`).
 
 The upload itself is a multipart `POST api/2.0/settings/webplugins` with the caller's forwarded headers,
-through the portal's People/settings client. The portal's answer is the truth: the tool checks nothing the
-portal checks (role, switches, archive, name, limit). A 400 says that nothing was installed. A 403 does not:
-the portal answers it before the installation (no right, uploads off) and after it (the plugin's domains do
-not fit into the CSP header), so the answer relays the status and message and says that it is not known.
+through the portal's People/settings client, with `personal=true` for a member who is neither the owner nor a DocSpace admin. Before it the
+tool reads the caller's role (`GET people/@self`) and, for any caller but a Guest, the installation's plugin
+switches and the portal's limit of the developer tools (`getPortalSettings`: `plugins.enabled` and `upload`
+for every scope, `personal` and `limitedAccessDevToolsForUsers` for a member's), and refuses a caller they
+leave without a scope, so an admin is not offered a build whose installation the portal would refuse; whom the plugin was
+installed for is then taken from the `personal` of the portal's answer; it checks nothing else the portal checks (archive, name, limit). A 4xx
+but 403 says that nothing was installed (a 400 for the package, which the portal answers only before it
+starts to store the package, a member's 409 while another change of their
+personal plugins runs). A 403 does not: the portal answers it before the installation (no right, uploads off)
+and after it, for either scope (the plugin's domains do not fit into the CSP header), so the answer relays
+the status and message and says that it is not known.
 After a 5xx, a timeout or a 200 it cannot read, the answer says that the plugin may have been installed.
 
 ### 8. Configuration
@@ -280,17 +292,35 @@ list is the request to its owner, and the place to change first when the answer 
   package", "Plugin name and uniqueness", "Re-uploading a plugin under the same name", "Portal plugin count
   limit": every check of an installation, and the replacement of an installed plugin that makes a follow-up
   task installable. "Audit trail of plugin changes", "Clients are told when a plugin changes", "Plugins in
-  backup and restore": what follows an installation.
+  backup and restore": what follows an installation. For a member's installation, the requirements of the
+  open change `personal-web-plugins`: "Switch for personal plugins", "Personal plugins while developer tools
+  are limited", "Personal plugins", "A plugin name belongs to the higher level", "Personal plugin count
+  limit", "Size limit of a member's policy header". The 409 a member's upload gets while another change of
+  their personal plugins runs is no requirement's: it is CODE-ONLY there (`WebPluginsController`
+  remarks, `WebPluginManager`), and the adapter only relays it.
+- `webhooks-and-api-keys` — "Reading and changing the Developer Tools restriction": the portal's
+  `limitedAccessForUsers` (`setTenantDevToolsAccessSettings`), which keeps members from installing for
+  themselves.
+- `portal-settings` — `getPortalSettings`: the `plugins` switches and `limitedAccessDevToolsForUsers` a
+  member's scope is read from. No requirement specifies `limitedAccessDevToolsForUsers` there yet; the
+  adapter reads it as the value of the Developer Tools restriction above.
 
-"Breaks current behaviour" lists nothing, so there is no existing data to keep consistent: the change stores
-only ordinary workspace files and the files of the cache directory.
+"Breaks current behaviour" lists one modified requirement, "Pre-approving tools", and what it changes only
+takes `install_plugin` off a user's existing list of pre-approvals, so there is no other data to keep
+consistent: the change stores only ordinary workspace files and the files of the cache directory.
 
 ## Risks / Trade-offs
 
 - **A generated plugin runs in every user's browser and may bundle any npm package** → only the owner and
-  DocSpace admins are offered the tools; the validator runs before delivery; an installation always asks,
-  and the task's result names the direct dependencies the admin is about to trust. The portal's own archive
-  checks and CSP handling apply on upload.
+  DocSpace admins install for the portal, any other member only for themselves, where the installation
+  switches plugins, their upload and personal plugins on and the portal does not limit its developer tools
+  to admins; the validator runs before delivery; an
+  installation always asks, and the task's result names the direct dependencies the caller is about to
+  trust. The portal's own archive checks and CSP handling apply on upload.
+- **The task limit is shared by every portal of an instance, and members may now start tasks** → a member's
+  task never takes the last free place while the limit is above 1, so the admins keep one, and a member runs
+  one task at a time; members of different portals still wait for one another, as a quota per portal is not
+  kept.
 - **Install scripts of arbitrary packages run in the sandbox** → the sandbox is a VM whose egress is what its
   profile allows (a registry, or this service with the registry route on), holds no portal credential, and
   is removed when the task ends.
@@ -315,7 +345,8 @@ only ordinary workspace files and the files of the cache directory.
 ## Known limitations
 
 - **One quota for all portals.** The limit of concurrent tasks is per instance of the service, not per
-  portal or user: two long tasks of one caller keep every other portal of that instance out until they end.
+  portal: two long tasks keep every other portal of that instance out until they end. A member holds one
+  place at most and, while the limit is above 1, never the last one.
 - **One instance, with the registry route on.** The registry token of a task is known to the instance that
   runs it, so with several instances behind one address the configured address has to lead to the instance
   itself.
@@ -324,7 +355,7 @@ only ordinary workspace files and the files of the cache directory.
   to disk and to the client would remove that cost.
 - **A file route's 404 is read as "no such file".** The gateway answers 404 for an unknown sandbox too, so a
   sandbox that expired mid-task first shows as a missing file; the next command reports it as lost.
-- **`install_plugin` installs any zip archive the admin can read**, by the file id the model names. The
+- **`install_plugin` installs any zip archive the caller can read**, by the file id the model names. The
   approval shows that id, not the content: a file replaced by another room member between the build and the
   approval, or an archive the model was talked into naming, is installed if approved.
 - **The delivery gate does not hold against the model** (decision 5).

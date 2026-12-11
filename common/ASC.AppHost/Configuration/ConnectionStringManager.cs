@@ -286,6 +286,27 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         return this;
     }
 
+    /// <summary>
+    /// Points the CSP block of the router's own conf.d copy (<see cref="NginxConfiguration.ConfigureOpenResty"/> with
+    /// cspFromRedis) at this run's Redis: the published port, with localhost swapped for host.docker.internal, as the
+    /// editors reach it. The router waits for Redis, so the address is known when its start command runs. Called
+    /// before <see cref="AddRedis"/>, it throws: the router's start would otherwise stop on the empty address.
+    /// </summary>
+    public ConnectionStringManager WithCspRedis(IResourceBuilder<ContainerResource> router)
+    {
+        if (RedisResource == null)
+        {
+            throw new InvalidOperationException("The router's CSP block needs Redis: call AddRedis before WithCspRedis.");
+        }
+
+        router
+            .WithEnvironment(NginxConfiguration.CspRedisHostVariable, () => SubstituteLocalhost(Redis?.Host) ?? string.Empty)
+            .WithEnvironment(NginxConfiguration.CspRedisPortVariable, () => Redis?.Port ?? string.Empty)
+            .WaitFor(RedisResource);
+
+        return this;
+    }
+
     public ConnectionStringManager AddOpenTelemetryCollector()
     {
         var configPath = Path.Combine(basePath, "server", "common", "ASC.AppHost", "Configuration", "otel-collector-config.yaml");
@@ -376,8 +397,16 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // supervisor reports the panel running. reset-admin-password on later starts keeps the parameter the
             // source of truth (the hash lives in the bind-mounted Data/runtime.json). Editions without the panel
             // (community image) skip it.
+            // A submitted form is signed by the document service (DocumentBuilderFormFiller.SignAsync), which signs
+            // with the key store at Data/signing-keystore.p12 and fails the build without one. The image ships none,
+            // so a self-signed key store without a password is made once in the bind-mounted Data folder; an image
+            // without openssl skips it.
             .WithEntrypoint("/bin/bash")
             .WithArgs("-c",
+                "k=/var/www/onlyoffice/Data/signing-keystore.p12; " +
+                "if [ ! -s \"$k\" ] && command -v openssl >/dev/null; then t=$(mktemp -d) && " +
+                "openssl req -x509 -newkey rsa:2048 -nodes -keyout \"$t/k.pem\" -out \"$t/c.pem\" -days 3650 -subj '/CN=DocSpace development signing' >/dev/null 2>&1 && " +
+                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass: && chown ds:ds \"$k\" && chmod 600 \"$k\"; rm -rf \"$t\"; fi; " +
                 "( command -v documentserver-admin >/dev/null || exit 0; " +
                 "for i in $(seq 150); do supervisorctl status ds:adminpanel 2>/dev/null | grep -q RUNNING && break; sleep 2; done; " +
                 "f=$(mktemp) && chmod 644 \"$f\" && printf '%s' \"$ADMINPANEL_PASSWORD\" > \"$f\"; " +

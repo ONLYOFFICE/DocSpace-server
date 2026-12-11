@@ -193,6 +193,111 @@ public class FileLinkSetTests(
         link.SharedLink.ShareLink.Should().NotBeNullOrEmpty();
     }
 
+    /// <summary>
+    /// A client that sends back the settings it read sends the past date of an expired link. The link keeps that date
+    /// and stays expired; reading the date as "none" would revive it without an end.
+    /// </summary>
+    [Fact]
+    public async Task SetFileExternalLink_ExpiredLinkSentBackWithItsPastDate_StaysExpired()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy("Autotest Expired Link Sent Back.docx", Owner);
+        var created = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id,
+            new FileLinkRequest(
+                access: FileShare.Read,
+                primary: false,
+                title: "Short Link",
+                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(10) }),
+            TestContext.Current.CancellationToken)).Response;
+
+        var expired = await ReadLinkUntilExpired(file.Id, created.SharedLink.Id);
+        expired.SharedLink.IsExpired.Should().BeTrue();
+
+        // Act
+        var resent = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id,
+            new FileLinkRequest(
+                linkId: created.SharedLink.Id,
+                access: FileShare.Read,
+                primary: false,
+                title: "Short Link",
+                expirationDate: expired.SharedLink.ExpirationDate),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        resent.SharedLink.IsExpired.Should().BeTrue();
+        resent.SharedLink.ExpirationDate.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task SetFileExternalLink_PastDateOnALinkWithAFutureDate_KeepsTheFutureDate()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy("Autotest Past Date Over Future Date.docx", Owner);
+        var future = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var created = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id,
+            new FileLinkRequest(access: FileShare.Read, primary: false, title: "Future Link", expirationDate: new ApiDateTime { UtcTime = future }),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Act
+        var link = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id,
+            new FileLinkRequest(
+                linkId: created.SharedLink.Id,
+                access: FileShare.Read,
+                primary: false,
+                title: "Future Link",
+                expirationDate: new ApiDateTime { UtcTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc) }),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        link.SharedLink.IsExpired.Should().BeFalse();
+        link.SharedLink.ExpirationDate.UtcTime.Should().Be(future);
+    }
+
+    [Fact]
+    public async Task SetFileExternalLink_NewLinkWithAPastDate_HasNoExpirationDate()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy("Autotest New Link Past Date.docx", Owner);
+
+        // Act
+        var link = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id,
+            new FileLinkRequest(
+                access: FileShare.Read,
+                primary: false,
+                title: "Past Link",
+                expirationDate: new ApiDateTime { UtcTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc) }),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        link.SharedLink.IsExpired.Should().BeFalse();
+        link.SharedLink.ExpirationDate.Should().BeNull();
+    }
+
+    /// <summary>Reads the file's link on a deadline until it reports itself expired, and returns the last read.</summary>
+    private async Task<FileShareDto> ReadLinkUntilExpired(int fileId, Guid linkId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var link = (await _filesApi.GetFileLinksAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response
+                .Single(l => l.SharedLink.Id == linkId);
+            if (link.SharedLink.IsExpired == true || DateTime.UtcNow > deadline)
+            {
+                return link;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public async Task SetFileExternalLink_WithPassword_ShareLinkIsCreated()
     {

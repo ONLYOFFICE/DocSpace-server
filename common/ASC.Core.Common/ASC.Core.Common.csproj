@@ -7,7 +7,6 @@
     <AssemblyTitle>ASC.Core.Common</AssemblyTitle>
     <Product>ASC.Core.Common</Product>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
     <NoWarn>1701;1702;1591</NoWarn>
   </PropertyGroup>

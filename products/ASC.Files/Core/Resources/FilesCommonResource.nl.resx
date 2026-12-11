@@ -614,7 +614,7 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
     <value>De instructie van een AI-agent mag niet langer zijn dan {0} tekens</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Deze actie is alleen beschikbaar in een privékamer</value>
+    <value>Deze actie is alleen beschikbaar in een versleutelde kamer</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Chat-uitvoer</value>
@@ -651,5 +651,11 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>De naam van de skill moet 1 tot 64 tekens lang zijn, mag alleen kleine letters, cijfers en enkele koppeltekens bevatten en mag niet met een koppelteken beginnen of eindigen</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>De documentserver die met deze portal is verbonden, kan niet met versleutelde bestanden werken</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Een versleutelde kamer kan niet worden gemaakt op opslag van derden</value>
   </data>
 </root>

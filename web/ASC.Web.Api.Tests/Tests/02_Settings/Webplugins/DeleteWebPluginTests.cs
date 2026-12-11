@@ -61,7 +61,7 @@ public class DeleteWebPluginTests(
 
         // Act
         var result = await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync(
-            pluginName, TestContext.Current.CancellationToken);
+            pluginName, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);

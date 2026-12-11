@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>表单</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>私密</value>
+  </data>
 </root>

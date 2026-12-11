@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>向量化</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>退款</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>余额充值</value>
   </data>
@@ -897,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>插件存档错误</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains 值包含无效地址或过长</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>插件已存在</value>
   </data>
@@ -908,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>禁止更改系统插件</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>已为整个门户安装了具有相同名称或 pluginName 的插件</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>插件数量超出限制</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook 目标不是现有的用户或群组</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

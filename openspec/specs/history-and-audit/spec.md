@@ -104,7 +104,8 @@ Guest) SHALL receive it without a `profileUrl`.
 The system SHALL write a history entry for a fixed set of tracked actions and for no others; an audit
 event whose action is not tracked SHALL never appear in an entry history even when it references the
 entry. The entry is written by the initiator of the action. The tracked set covers files, folders, room
-lifecycle and settings, room links, room members, forms (see `form-filling-workflow`) and AI agents.
+lifecycle and settings, room links, room members, forms (see `form-filling-workflow`), AI agents, skill sets
+and knowledge bases; an AI project and the entries inside it have no history.
 
 #### Scenario: The complete tracked set
 
@@ -115,7 +116,7 @@ lifecycle and settings, room links, room members, forms (see `form-filling-workf
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
 - **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
-- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, and the agent actions `AgentCreated` and `AgentRenamed`
+- **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated`, `SkillSetRenamed` and `SkillSetCopied` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated`, `KnowledgeBaseRenamed` and `KnowledgeBaseCopied` (a Knowledge room)
 
 #### Scenario: Room creation, rename, archive and restore
 
@@ -360,11 +361,11 @@ in these events is in `private-rooms`.
 
 ### Requirement: Location (`context`) of an audit event
 
-The system SHALL set the `context` of an audit event from the module of its action — Files, Folders,
-Rooms, Settings, Contacts, AI agents — and, for Documents events that carry room information, SHALL
-replace it with `Rooms: <room title>` (for `RoomRenamed`, the title before the rename), `AI agents:
-<agent title>` for agent entries, and the root folder title (My documents or Trash) for entries outside
-rooms. No product or "General" prefix is written.
+The system SHALL set an audit event's `context` from its action's module — Files, Folders, Rooms,
+Settings, Contacts, AI Chat — and, for Documents events with room information, SHALL replace it with
+`<module>: <room title>` (on a rename, the old title): AI Chat for an AI agent, and for an AI project,
+Instructions or Knowledge room whose event carries the AI Chat mark, otherwise Rooms; outside rooms, the
+root folder title (My documents or Trash). No product or "General" prefix is written.
 
 #### Scenario: Action inside a room
 
@@ -375,6 +376,17 @@ rooms. No product or "General" prefix is written.
 
 - **WHEN** a file is created in My documents
 - **THEN** the event's `context` is the title of the My documents root
+
+#### Scenario: AI Chat entries
+
+- **WHEN** an AI project, an Instructions room or a Knowledge room is created, renamed and deleted, or an Instructions or a Knowledge room is duplicated
+- **THEN** the events are `AgentCreated`/`AgentRenamed`/`AgentDeleted`, `SkillSetCreated`/`SkillSetRenamed`/`SkillSetDeleted` or `KnowledgeBaseCreated`/`KnowledgeBaseRenamed`/`KnowledgeBaseDeleted`, and for a duplicate `SkillSetCopied` or `KnowledgeBaseCopied` ("AI agent created", "Skill set created", "Skill set copied: <title of the copy>" …), in the AI Chat location (`location` `Agents`), never `RoomCreated` or `RoomCopied`
+- **AND** their `context` is `AI Chat: <title>` — for a rename the title before it
+
+#### Scenario: A file event in an AI Chat room
+
+- **WHEN** a file is uploaded to an Instructions room
+- **THEN** the event's `context` is `AI Chat: <title of the room>` and its `location` stays `Files`
 
 ### Requirement: Reading the audit trail
 
@@ -672,7 +684,7 @@ naming another account requires the DocSpace owner or a DocSpace admin.
 ### Requirement: Logging out everywhere with a password reset
 
 `PUT /api/2.0/security/activeconnections/logoutallchangepassword` (`logOutAllActiveConnectionsChangePassword`) SHALL close every connection of the
-calling account, record `UserSentPasswordChangeInstructions` and answer 200 with the confirmation URL
+calling account, record `UserSentPasswordChangeInstructions` in the caller's name and answer 200 with the confirmation URL
 the caller has to open to set a new password (`/confirm/PasswordChange` with `type=PasswordChange`,
 `key` and `uid`). The password itself is not changed. Any signed-in user may call it for their own
 account.

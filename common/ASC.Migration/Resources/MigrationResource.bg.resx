@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Мигриране на потребители {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Пропуснато {0}: записите от тип {1} не се разархивират</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Пропусната е снимката на {0}: {1}x{2} пиксела е повече от допустимото за профилна снимка</value>
+  </data>
 </root>

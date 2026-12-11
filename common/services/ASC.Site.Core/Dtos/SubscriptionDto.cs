@@ -53,6 +53,68 @@ public record SubscribeRequestDto(string UnsubscribeId);
 /// <param name="Result">Whether the subscription was added or was already there.</param>
 public record SubscribeResponseDto(string Email, SubscribeType Type, SubscribeResult Result);
 
+/// <summary>The body of <c>POST /subscription/status</c>.</summary>
+/// <param name="Email">The address to look up, such as <c>user@example.com</c>.</param>
+/// <param name="Type">The list, by its name (<c>SkillUpdates</c>) or its number (<c>4</c>).</param>
+public record SubscriptionStatusRequestDto(string Email, [property: JsonConverter(typeof(SubscribeTypeRequestConverter))] SubscribeType? Type);
+
+/// <summary>
+/// Reads the list of a status request: a JSON number as it is, or a string that is the name of a member, in any case
+/// and with spaces around it. Anything else reads as <see langword="null"/>, which the action refuses with 400: a
+/// list of names such as <c>"AppServer, Opensource"</c>, which <see cref="JsonStringEnumConverter{TEnum}"/> would
+/// combine into another member, a number in a string, a fraction, <c>true</c>, an object.
+/// A number that names no list is read too; <see cref="SubscriptionRules.IsKnownType"/> refuses it.
+/// </summary>
+public sealed class SubscribeTypeRequestConverter : JsonConverter<SubscribeType?>
+{
+    private static readonly SubscribeType[] _members = Enum.GetValues<SubscribeType>();
+
+    public override SubscribeType? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        switch (reader.TokenType)
+        {
+            case JsonTokenType.Number:
+                return reader.TryGetInt32(out var number) ? (SubscribeType)number : null;
+            case JsonTokenType.String:
+                var name = reader.GetString()?.Trim();
+
+                foreach (var member in _members)
+                {
+                    if (string.Equals(member.ToString(), name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return member;
+                    }
+                }
+
+                return null;
+            default:
+                // A converter gets the whole value, so an object or an array is skipped here.
+                reader.Skip();
+
+                return null;
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, SubscribeType? value, JsonSerializerOptions options)
+    {
+        if (value is null)
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            writer.WriteStringValue(value.Value.ToString());
+        }
+    }
+}
+
+/// <summary>The answer of <c>POST /subscription/status</c>.</summary>
+/// <param name="Email">The address that was looked up, trimmed and lowercased.</param>
+/// <param name="Type">The list that was looked up.</param>
+/// <param name="Subscribed">Whether the address confirmed a subscription to this list.</param>
+/// <param name="Unsubscribed">Whether the address is in <c>template_unsubscribe</c>: it asked for no marketing letters, whatever the list.</param>
+public record SubscriptionStatusResponseDto(string Email, SubscribeType Type, bool Subscribed, bool Unsubscribed);
+
 /// <summary>What <c>POST /subscription/subscribe</c> did.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SubscribeResult>))]
 public enum SubscribeResult
@@ -76,5 +138,6 @@ public enum SubscribeType
     Common = 0,
     AppServer = 1,
     Opensource = 2,
-    SecurityAlerts = 3
+    SecurityAlerts = 3,
+    SkillUpdates = 4
 }

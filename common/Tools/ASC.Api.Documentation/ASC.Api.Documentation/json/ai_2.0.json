@@ -200,10 +200,7 @@
             }
           },
           "400": {
-            "description": "A parameter has the wrong type, the `count` is outside its allowed range, or the `startIndex` is negative"
-          },
-          "500": {
-            "description": "`tags` is not a JSON array of strings"
+            "description": "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings"
           },
           "401": {
             "description": "Unauthorized",
@@ -230,11 +227,21 @@
               }
             }
           },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -266,7 +273,7 @@
           "AI / Agents"
         ],
         "summary": "Create an ai agent",
-        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. The call returns 402 if the portal reached the AI agent limit of its plan. It also\r\nreturns 402 if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does\r\nnot fit into the storage quota also returns 402. The call returns 403 if `private` is set and the caller has no\r\nencryption keys. It also returns 403 if `quota` is set while the AI agent quota is turned off. A `quota` over\r\nthe portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already used, the call\r\nreturns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
+        "description": "Creates an AI agent in the AI Agents section and returns it. Requires a room admin, a DocSpace admin or the\r\nportal owner. Other callers get 403. At the AI agent limit or on a restricted tariff, a user or a guest gets\r\n402. It comes instead of the 403 for the user type, not of the other 403s. The call changes data, and a repeated\r\ncall creates another agent. The call ignores the members in `share`. To invite them, use\r\n`PUT api/2.0/files/rooms/{id}/share` after this call. The call returns 400 if the body cannot be read, or\r\n`title` is blank or too long. It also returns 400 for a malformed address in `share`, or for more addresses than\r\nthe portal allows at once. An AI agent cannot be private, so `private` also returns 400. Nothing is created\r\nthen. The call returns 402 if the portal reached the AI agent limit of its plan. It also returns 402 if the\r\ntariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows. A logo that does not fit into the\r\nstorage quota also returns 402. The call returns 403 if `quota` is set while the AI agent quota is turned off. A\r\n`quota` over the portal limit also returns 403. If `logo.tmpFile` names no uploaded picture, or one already\r\nused, the call returns 404. A `logo.width` or `logo.height` above 2147483647 returns 500.\n\nRaises the `agent.created` webhook.",
         "operationId": "createAgent",
         "requestBody": {
           "content": {
@@ -301,19 +308,16 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, or a tag name is empty"
+            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, `color` is longer than 6 characters, `cover` is longer than 50 characters or not a known cover, an `email` in `share` is malformed or longer than 255 characters, `share` invites more addresses by email than the portal allows at once, `lifetime` has an unknown `period` or a `value` outside 1-999, the `watermark` text is longer than 255 characters, `logo` has no `tmpFile`, a position outside 0-1280, a size outside 1-1280 or a position outside the uploaded picture, a tag name is empty, or `private` is set"
           },
           "402": {
             "description": "The portal has reached the AI agent limit of its pricing plan, its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows, or the logo does not fit into the portal storage quota"
           },
           "403": {
-            "description": "The caller is a user or a guest, `private` is set while the caller has no encryption keys or the connected document server cannot work with encrypted files, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
+            "description": "The caller is a user or a guest, `quota` is set while the storage quota for AI agents is turned off or exceeds the portal storage limit, or `logo.tmpFile` is not a picture the caller uploaded"
           },
           "404": {
             "description": "`logo.tmpFile` names no uploaded picture, or one already used"
-          },
-          "500": {
-            "description": "`logo.width` or `logo.height` is larger than 2147483647"
           },
           "401": {
             "description": "Unauthorized",
@@ -340,11 +344,21 @@
               }
             }
           },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -383,7 +397,7 @@
           "AI / Agents"
         ],
         "summary": "Return an ai agent",
-        "description": "Returns an ai agent.",
+        "description": "Returns one AI agent of the portal by its ID. Requires the right to read the agent. Other callers get 403.\r\nThe call also returns 403 if AI is turned off on the portal. It is read-only. If no AI agent has this ID, the\r\ncall returns 404. A room or folder that is not an AI agent also returns 404.",
         "operationId": "getAgentInfo",
         "parameters": [
           {
@@ -421,6 +435,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The caller cannot read the AI agent, or AI is turned off on the portal"
           },
           "404": {
             "description": "The AI agent is not found"
@@ -471,10 +488,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -569,9 +586,6 @@
           "404": {
             "description": "The AI agent is not found, or the uploaded image named by `logo.tmpFile` or `watermark.imageUrl` no longer exists"
           },
-          "500": {
-            "description": "`logo.width` or `logo.height` is larger than 2147483647"
-          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -597,11 +611,21 @@
               }
             }
           },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -742,10 +766,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -785,7 +809,7 @@
           "AI / Agents"
         ],
         "summary": "Change the AI agent quota limit",
-        "description": "Changes the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Changes the storage quota of the listed AI agents to `quota` bytes and returns them. Requires the right to edit\r\neach listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents changed before a refused one keep the new quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also changes a listed ordinary room or folder. To return agents to the portal default, use\r\n`PUT internal/ai/agents/resetquota`. If AI or the AI agent quota is turned off, the call returns 403. It also\r\nreturns 403 if `quota` exceeds the portal limit. An agent in Trash or the archive also returns 403. If the body\r\ncannot be read or an ID is not a 32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent, even when its quota does not change. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "updateAgentsQuota",
         "requestBody": {
           "content": {
@@ -818,6 +842,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer"
+          },
+          "403": {
+            "description": "AI or the storage quota for AI agents is turned off, `quota` exceeds the storage limit of the portal, the caller may not edit a listed agent, or a listed agent is in Trash or the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -854,21 +884,11 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -906,6 +926,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent, even when its quota does not change"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }
@@ -916,7 +944,7 @@
           "AI / Agents"
         ],
         "summary": "Reset the AI agents quota limit",
-        "description": "Resets the quota limit for the AI agents with the IDs specified in the request.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
+        "description": "Resets the storage quota of the listed AI agents to the portal default and returns them. Requires the right to\r\nedit each listed agent. Other callers get 403. The call changes data, and you can repeat it with the same body.\r\nAgents reset before a refused one keep the default quota. The call skips unknown IDs and IDs that are not whole\r\nnumbers. It also resets a listed ordinary room or folder. If AI or the AI agent quota is turned off, the call\r\nreturns 403. An agent in Trash or the archive also returns 403. If the body cannot be read or an ID is not a\r\n32-bit integer, the call returns 400.\n\nRaises the `agent.updated` webhook for every listed agent. Raises the `room.updated` webhook instead for a listed ID that is an ordinary room, which the operation does not refuse. Raises the `skillSet.updated` webhook instead for a listed skill set, which the operation does not refuse. Raises the `knowledgeBase.updated` webhook instead for a listed knowledge base, which the operation does not refuse. Raises the `folder.updated` webhook instead for a listed ID that is a folder rather than a room, which the operation does not refuse.",
         "operationId": "resetAgentsQuota",
         "requestBody": {
           "content": {
@@ -949,6 +977,12 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The request body cannot be read, or a number in `roomIds` is not a 32-bit integer"
+          },
+          "403": {
+            "description": "AI or the storage quota for AI agents is turned off, the caller may not edit a listed agent, or a listed agent is in Trash or the archive"
           },
           "401": {
             "description": "Unauthorized",
@@ -985,21 +1019,11 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1037,6 +1061,14 @@
           {
             "trigger": "agent.updated",
             "when": "for every listed agent"
+          },
+          {
+            "trigger": "skillSet.updated",
+            "when": "instead for a listed skill set, which the operation does not refuse"
+          },
+          {
+            "trigger": "knowledgeBase.updated",
+            "when": "instead for a listed knowledge base, which the operation does not refuse"
           }
         ]
       }
@@ -1107,10 +1139,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1144,7 +1176,7 @@
           "AI / Settings"
         ],
         "summary": "Set the vectorization settings",
-        "description": "Configures the document vectorization embedding provider.",
+        "description": "Sets the embedding provider and its API key that the portal uses to vectorize documents. With `type` set to\r\n`None`, the call removes the provider and its key. For any other type, the call first checks `key` with the\r\nprovider. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the\r\nportal. An installation with an AI gateway also returns 403. The call changes data, and you can repeat it with\r\nthe same body. The call returns 400 if `type` is `PortalAi` or unknown, or `key` is empty. It also returns 400\r\nif the provider refuses `key` or the body cannot be read. If the provider does not answer or fails, the call\r\nreturns 502.",
         "operationId": "setVectorizationSettings",
         "requestBody": {
           "description": "The embedding provider configuration parameters.",
@@ -1180,6 +1212,15 @@
               }
             }
           },
+          "400": {
+            "description": "The request body cannot be read, `type` is `PortalAi` or not a known provider type, `key` is empty for a provider, or the provider rejects `key`"
+          },
+          "403": {
+            "description": "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal"
+          },
+          "502": {
+            "description": "The embedding provider did not answer or answered with an error status (a server error, a limit of the requests, or any other refusal)"
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -1215,21 +1256,8 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
-          },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1261,7 +1289,7 @@
           "AI / Settings"
         ],
         "summary": "Get the vectorization settings",
-        "description": "Returns the document vectorization settings.",
+        "description": "Returns the embedding provider that the portal uses to vectorize documents. The answer does not include the API\r\nkey. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if AI is turned off on the\r\nportal or the installation has an AI gateway. It is read-only. If `needReset` is true, the stored key cannot be\r\nread. Then set the provider again with `PUT api/2.0/ai/config/vectorization`.",
         "operationId": "getVectorizationSettings",
         "responses": {
           "200": {
@@ -1284,6 +1312,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The installation has an AI gateway configured, which manages these settings, the caller is not a DocSpace administrator, or AI is turned off on the portal"
           },
           "401": {
             "description": "Unauthorized",
@@ -1321,10 +1352,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1418,10 +1449,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1515,10 +1546,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1630,10 +1661,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1730,10 +1761,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1843,10 +1874,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -1954,10 +1985,10 @@
             }
           },
           "502": {
-            "description": "Bad Gateway. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
           "503": {
-            "description": "Service Unavailable. Returned by the reverse proxy, response body may be HTML and not JSON."
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -2120,6 +2151,102 @@
           }
         },
         "description": "The successful API response containing the AiSettingsDto object."
+      },
+      "AiSummaryDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "description": "The chat model chosen for the project itself. Null when the project has no model of its own and chats with the\r\nportal's default one, and also when the model chosen for it is no longer available, so that the project chats\r\nwith the default one as well. While the list of available models cannot be read, a model of its own is reported\r\nwith a null `name`, whether it is still available or not.",
+            "$ref": "#/components/schemas/AiSummaryModelDto"
+          },
+          "skillSets": {
+            "examples": [
+              [
+                {
+                  "id": 17001,
+                  "title": "Brand voice"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Instructions rooms linked to the project, all of them, sorted by title and then by ID. Empty when no\r\nInstructions room is linked."
+          },
+          "knowledgeBases": {
+            "examples": [
+              [
+                {
+                  "id": 17005,
+                  "title": "Product docs"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A room linked to an AI project.",
+              "$ref": "#/components/schemas/AiSummaryRoomDto"
+            },
+            "description": "The Knowledge rooms linked to the project, all of them, sorted by title and then by ID. Empty when no Knowledge\r\nroom is linked."
+          }
+        },
+        "description": "What an AI project works with: its own chat model and the rooms linked to it."
+      },
+      "AiSummaryModelDto": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "examples": [
+              "0198b6a2-6c1e-7f3a-9d42-5e8c1b7a2f10"
+            ],
+            "type": "string",
+            "description": "ID of the AI profile of the model, the one `GET api/2.0/files/rooms/{id}/model` reports for the project.",
+            "format": "uuid"
+          },
+          "name": {
+            "examples": [
+              "GPT-4.1"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The display name of the model. Null when the list of available models could not be read, because of an error\r\nor no answer within the wait; the profile ID is reported all the same."
+          }
+        },
+        "description": "The chat model chosen for an AI project."
+      },
+      "AiSummaryRoomDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              17001
+            ],
+            "type": "integer",
+            "description": "ID of the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Brand voice"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Title of the room."
+          }
+        },
+        "description": "A room linked to an AI project."
       },
       "AiUserSettingsDto": {
         "type": "object",
@@ -3085,6 +3212,17 @@
             ],
             "type": "boolean",
             "description": "Whether one of the entry's links is open to people outside the portal, as opposed to a link that only its own\r\nmembers can follow. This is the flag to watch when the concern is who can reach the content from outside."
+          },
+          "externalLinksCount": {
+            "examples": [
+              2
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "For a private room or an item in one, read by the room owner or a room manager: how many external links are set\r\non this entry itself, not counting revoked or expired ones and links of the folders around it. A link that a gate\r\nkeeps closed (an archived room, the portal setting) still counts. The field is absent for every other reader and\r\nentry.",
+            "format": "int32"
           },
           "parentShared": {
             "examples": [
@@ -4473,6 +4611,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }
@@ -5196,7 +5338,7 @@
               "null",
               "string"
             ],
-            "description": "The API key for the selected embedding provider. Pass null to keep the existing key unchanged."
+            "description": "The API key for the selected embedding provider. Required for every type except `None`."
           }
         },
         "description": "Parameters for configuring the embedding provider."
@@ -6274,6 +6416,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "aiSummary": {
+                "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/AiSummaryDto"
               }
             }
           }

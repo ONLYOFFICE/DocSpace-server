@@ -614,7 +614,7 @@
     <value>A instrução de um agente de IA não pode ter mais de {0} caracteres</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Esta ação está disponível apenas em uma sala privada</value>
+    <value>Esta ação está disponível apenas em uma sala criptografada</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Saídas do chat</value>
@@ -651,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>O nome da habilidade deve ter de 1 a 64 caracteres, conter apenas letras minúsculas, dígitos e hifens simples, e não pode começar nem terminar com hífen</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>O servidor de documentos conectado a este portal não consegue trabalhar com arquivos criptografados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Não é possível criar uma sala criptografada em um armazenamento de terceiros</value>
   </data>
 </root>

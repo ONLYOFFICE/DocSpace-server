@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизација</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Повраћај средстава</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Допуна стања</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Погрешна архива додатака</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Вредност cspDomains садржи неважећу адресу или је предугачка</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Додатак већ постоји</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Промене системских додатака су забрањене</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Додатак са истим именом или pluginName већ је инсталиран за цео портал</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Број додатака прелази ограничење</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Циљ webhook-а није постојећи корисник или група</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

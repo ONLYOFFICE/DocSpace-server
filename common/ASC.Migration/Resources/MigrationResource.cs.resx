@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Migrace uživatelů {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Přeskočeno {0}: položky typu {1} se nerozbalují</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Přeskočena fotografie uživatele {0}: {1}x{2} pixelů je více, než může mít profilová fotografie</value>
+  </data>
 </root>

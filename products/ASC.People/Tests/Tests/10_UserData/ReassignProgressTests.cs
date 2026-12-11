@@ -91,7 +91,7 @@ public class ReassignProgressTests(AspireAppFixture fixture) : UserDataTestBase(
             await _userDataApi.GetReassignProgressAsync(target.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -125,6 +125,54 @@ public class ReassignProgressTests(AspireAppFixture fixture) : UserDataTestBase(
             await _userDataApi.GetReassignProgressAsync(admin2.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// Only the owner may start the reassignment of a People administrator, so only the owner may read it.
+    /// </summary>
+    [Fact]
+    public async Task GetReassignProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetReassignProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// The refusal outlives the owner's job that deleted the profile: a deleted account keeps its administrator group,
+    /// so its finished job stays the owner's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetReassignProgress_AsDocSpaceAdminAfterTheOwnersJobDeletedAnAdministrator_ThrowsAccessDenied(bool peopleAdministrator)
+    {
+        var target = await CreateDisabledAdministratorAsync(peopleAdministrator);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(Owner);
+        await _userDataApi.StartReassignAsync(
+            new StartReassignRequestDto(target.Id, Owner.Id, true),
+            cancellationToken: TestContext.Current.CancellationToken);
+        var finished = await PollUntilAsync(
+            async () => (await _userDataApi.GetReassignProgressAsync(target.Id, TestContext.Current.CancellationToken)).Response,
+            p => p.IsCompleted);
+        finished.IsCompleted.Should().BeTrue("the reassignment with deleteProfile should end within the poll deadline; last observed: {0}", finished);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetReassignProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

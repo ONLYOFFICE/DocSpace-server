@@ -260,7 +260,8 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
 
         await _filesClient.Authenticate(null);
 
-        // The folder content route answers 403 where the others answer 401.
+        // The folder content route answers 403 where the others answer 401, and so do the file keys: that call is open
+        // without signing in for the visitors of a link, and a caller without a link session is refused with 403.
         var attempts = new (string Name, Func<Task<(int Status, string Text)>> Call, int Expected)[]
         {
             ("room info", () => Attempt(() => _roomsApi.GetRoomInfoWithHttpInfoAsync(scene.RoomId, Ct)), 401),
@@ -268,7 +269,7 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
             ("room content", () => Attempt(() => _foldersApi.GetFolderByFolderIdWithHttpInfoAsync(scene.RoomId, cancellationToken: Ct)), 403),
             ("subfolders", () => Attempt(() => _foldersApi.GetFoldersWithHttpInfoAsync(scene.OuterId, Ct)), 401),
             ("file info", () => Attempt(() => _filesApi.GetFileInfoWithHttpInfoAsync(scene.RootFile.Id, cancellationToken: Ct)), 401),
-            ("file keys", () => Attempt(() => _sharingApi.GetEncryptionAccessWithHttpInfoAsync(scene.RootFile.Id, Ct)), 401),
+            ("file keys", () => Attempt(() => _sharingApi.GetEncryptionAccessWithHttpInfoAsync(scene.RootFile.Id, Ct)), 403),
             ("download address", () => Attempt(() => _filesApi.GetPresignedUriWithHttpInfoAsync(scene.RootFile.Id, Ct)), 401)
         };
 
@@ -353,14 +354,23 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         async Task<string> RoomListing(SearchArea? area, string? filterValue) =>
             (await Attempt(() => _roomsApi.GetRoomsFolderWithHttpInfoAsync(searchArea: area, filterValue: filterValue, count: 100, cancellationToken: Ct))).Text;
 
-        // The controls: the manager finds the room in the private-rooms views, with and without a title search.
+        async Task<string> SectionText(string? filterValue)
+        {
+            using var response = await GetEncryptedRoomsSection(filterValue == null ? "?count=100" : $"?count=100&filterValue={Uri.EscapeDataString(filterValue)}");
+            return await response.Content.ReadAsStringAsync(Ct);
+        }
+
+        // The controls: the manager finds the room in the private-rooms views, with and without a title search. A title
+        // search goes through the search index, which takes the new room in asynchronously, so it is polled; once the
+        // manager finds it, the outsider's searches below run against an index that has the room.
         await _filesClient.Authenticate(manager);
         foreach (var filterValue in new string?[] { null, scene.Title })
         {
-            MentionsRoom(await RoomListing(SearchArea.PrivateRooms, filterValue), scene.RoomId).Should().BeTrue($"the manager lists the room ({filterValue ?? "no filter"})");
+            var listing = await PollUntil(() => RoomListing(SearchArea.PrivateRooms, filterValue), text => MentionsRoom(text, scene.RoomId), TimeSpan.FromSeconds(30));
+            MentionsRoom(listing, scene.RoomId).Should().BeTrue($"the manager lists the room ({filterValue ?? "no filter"})");
         }
 
-        MentionsRoom((await Attempt(() => _foldersApi.GetPrivateRoomsFolderWithHttpInfoAsync(count: 100, cancellationToken: Ct))).Text, scene.RoomId)
+        MentionsRoom(await SectionText(null), scene.RoomId)
             .Should().BeTrue("the manager lists the room in the Private rooms folder");
 
         await _filesClient.Authenticate(subject);
@@ -377,7 +387,7 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         foreach (var filterValue in new string?[] { null, scene.Title })
         {
             seen.Add(($"getPrivateRoomsFolder({filterValue ?? "no filter"})",
-                (await Attempt(() => _foldersApi.GetPrivateRoomsFolderWithHttpInfoAsync(filterValue: filterValue, count: 100, cancellationToken: Ct))).Text, filterValue != null));
+                await SectionText(filterValue), filterValue != null));
         }
 
         seen.Add(("getRootFolders", (await Attempt(() => _foldersApi.GetRootFoldersWithHttpInfoAsync(cancellationToken: Ct))).Text, false));

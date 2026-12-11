@@ -189,4 +189,7 @@
   <data name="ModelDisabled" xml:space="preserve">
     <value>Mô hình đã bị vô hiệu hóa bởi cài đặt của nhà cung cấp của bạn.</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Mô hình đã chọn không khả dụng với nhà cung cấp này. Hãy chọn mô hình hoặc nhà cung cấp khác</value>
+  </data>
 </root>

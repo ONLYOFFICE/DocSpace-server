@@ -614,7 +614,7 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
     <value>Formulari është ndryshuar. Ky draft është i vjetëruar dhe nuk mund të dorëzohet.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ky veprim është i disponueshëm vetëm në një dhomë private</value>
+    <value>Ky veprim është i disponueshëm vetëm në një dhomë të enkriptuar</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Rezultatet e bisedës</value>
@@ -651,5 +651,11 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Emri i aftësisë duhet të ketë nga 1 deri në 64 karaktere, të përmbajë vetëm shkronja të vogla, shifra dhe viza të vetme, dhe nuk duhet të fillojë ose të mbarojë me vizë</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Serveri i dokumenteve i lidhur me këtë portal nuk mund të punojë me skedarë të enkriptuar</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Një dhomë e enkriptuar nuk mund të krijohet në një hapësirë ruajtjeje të palës së tretë</value>
   </data>
 </root>

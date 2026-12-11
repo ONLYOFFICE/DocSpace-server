@@ -70,6 +70,110 @@ public static class DocSpaceHelper
         }
 
         /// <summary>
+        /// A room the audit trail shows under AI Chat: an AI agent, an AI project (shown as an AI agent), a skill set
+        /// (an Instructions room) or a knowledge base (a Knowledge room).
+        /// </summary>
+        public bool IsAiChatRoom()
+        {
+            return folderType is FolderType.AiRoom || folderType.IsAiHubRoom();
+        }
+
+        public MessageAction RoomCreatedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentCreated,
+                FolderType.InstructionsRoom => MessageAction.SkillSetCreated,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCreated,
+                _ => MessageAction.RoomCreated
+            };
+        }
+
+        public MessageAction RoomRenamedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentRenamed,
+                FolderType.InstructionsRoom => MessageAction.SkillSetRenamed,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseRenamed,
+                _ => MessageAction.RoomRenamed
+            };
+        }
+
+        public MessageAction RoomDeletedAction()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => MessageAction.AgentDeleted,
+                FolderType.InstructionsRoom => MessageAction.SkillSetDeleted,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseDeleted,
+                _ => MessageAction.RoomDeleted
+            };
+        }
+
+        public MessageAction RoomCopiedAction()
+        {
+            return folderType switch
+            {
+                FolderType.InstructionsRoom => MessageAction.SkillSetCopied,
+                FolderType.KnowledgeRoom => MessageAction.KnowledgeBaseCopied,
+                _ => MessageAction.RoomCopied
+            };
+        }
+
+        /// <summary>
+        /// The webhook of a new room: an AI agent and an AI project raise agent.created, an Instructions room
+        /// skillSet.created, a Knowledge room knowledgeBase.created, every other room room.created. The updated and
+        /// deleted webhooks follow the same split.
+        /// </summary>
+        public WebhookTrigger RoomCreatedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentCreated,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCreated,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCreated,
+                _ => WebhookTrigger.RoomCreated
+            };
+        }
+
+        public WebhookTrigger RoomUpdatedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentUpdated,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetUpdated,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseUpdated,
+                _ => WebhookTrigger.RoomUpdated
+            };
+        }
+
+        public WebhookTrigger RoomDeletedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.AiRoom or FolderType.AiProjectRoom => WebhookTrigger.AgentDeleted,
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetDeleted,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseDeleted,
+                _ => WebhookTrigger.RoomDeleted
+            };
+        }
+
+        /// <summary>
+        /// The webhook of a duplicated room: an Instructions room raises skillSet.copied, a Knowledge room
+        /// knowledgeBase.copied, every other room room.copied. An AI agent and an AI project cannot be duplicated.
+        /// </summary>
+        public WebhookTrigger RoomCopiedWebhook()
+        {
+            return folderType switch
+            {
+                FolderType.InstructionsRoom => WebhookTrigger.SkillSetCopied,
+                FolderType.KnowledgeRoom => WebhookTrigger.KnowledgeBaseCopied,
+                _ => WebhookTrigger.RoomCopied
+            };
+        }
+
+        /// <summary>
         /// A folder whose files are vectorized for knowledge search: the agent's knowledge folder
         /// or a knowledge room (the whole room is the knowledge base, subfolders included).
         /// </summary>
@@ -193,6 +297,18 @@ public static class DocSpaceHelper
         var room = await GetParentRoom(file, folderDao);
 
         return LocatedInPrivateRoom(room);
+    }
+
+    /// <summary>Whether the entry is a private room itself, or a folder or a file of one, active or archived.</summary>
+    public static async Task<bool> IsOrLocatedInPrivateRoomAsync<T>(FileEntry<T> entry, IFolderDao<T> folderDao)
+    {
+        if (entry is Folder<T> { IsRoom: true } room)
+        {
+            return room.SettingsPrivate;
+        }
+
+        return entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive
+            && await LocatedInPrivateRoomAsync(entry, folderDao);
     }
 
     /// <summary>

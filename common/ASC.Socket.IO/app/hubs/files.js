@@ -33,10 +33,12 @@
 
 module.exports = (io) => {
   const logger = require("../log.js");
+  const { mayJoinInSpaces } = require("./roomNames.js");
   const moment = require("moment");
   const filesIO = io; //TODO: Restore .of("/files");
 
   const commonRooms = ["storage-encryption"];
+  const adminRoomParts = ["backup", "members-webplugins"];
 
   filesIO.on("connection", (socket) => {
     const session = socket.handshake.session;
@@ -175,9 +177,9 @@ module.exports = (io) => {
       if (!roomParts) return;
 
       if (Array.isArray(roomParts)) {
-        roomParts = roomParts.filter((p) => !isRefusedRoomPart(p));
+        roomParts = roomParts.filter((p) => typeof p === "string" && !isRefusedRoomPart(p));
         if (roomParts.length === 0) return;
-      } else if (isRefusedRoomPart(roomParts)) {
+      } else if (typeof roomParts !== "string" || isRefusedRoomPart(roomParts)) {
         logger.warn(`client ${socket.id} tried to change a refused room subscription: ${roomParts}`);
         return;
       }
@@ -209,7 +211,7 @@ module.exports = (io) => {
       {
         if(!isAdmin() && !isOwner())
         {
-          roomParts = roomParts.filter(rp=> rp != "backup");
+          roomParts = roomParts.filter(rp=> !adminRoomParts.includes(rp));
         }
         const rooms = roomParts.map((p) => getRoom(p));
         logger.info(`client ${socket.id} join rooms [${rooms.join(",")}]`);
@@ -217,7 +219,7 @@ module.exports = (io) => {
       } 
       else 
       {
-        if(roomParts == "backup" && !isAdmin() && !isOwner())
+        if(adminRoomParts.includes(roomParts) && !isAdmin() && !isOwner())
         {
             return;
         }
@@ -249,16 +251,13 @@ module.exports = (io) => {
 
       if (Array.isArray(roomParts)) 
       {
-        if(!isAdmin() && !isOwner())
-        {
-          roomParts = roomParts.filter(rp=> rp != "backup");
-        }
+        roomParts = roomParts.filter(rp=> mayJoinInSpaces(rp, { tenantId: Number(tenantId()), isAdmin: !!(isAdmin() || isOwner()) }));
         logger.info(`client ${socket.id} join rooms [${roomParts.join(",")}]`);
         socket.join(roomParts);
       } 
       else 
       {
-        if(roomParts == "backup" && !isAdmin() && !isOwner())
+        if(!mayJoinInSpaces(roomParts, { tenantId: Number(tenantId()), isAdmin: !!(isAdmin() || isOwner()) }))
         {
             return;
         }
@@ -456,6 +455,16 @@ module.exports = (io) => {
     filesIO.to(room).emit("s:change-web-plugin", { webPluginName, enabled });
   }
 
+  function changePersonalWebPlugin({ room, webPluginName, enabled } = {}) {
+    logger.info(`changed personal web plugin in room ${room}, webPluginName ${webPluginName}, enabled ${enabled}`);
+    filesIO.to(room).emit("s:change-personal-web-plugin", { webPluginName, enabled });
+  }
+
+  function changeMembersWebPlugin({ room, userId, webPluginName, enabled } = {}) {
+    logger.info(`changed a member's web plugin in room ${room}, userId ${userId}, webPluginName ${webPluginName}, enabled ${enabled}`);
+    filesIO.to(room).emit("s:change-members-web-plugin", { userId, webPluginName, enabled });
+  }
+
   function changeAppEnabled({ room, id, enabled } = {}) {
     logger.info(`changed app enabled in room ${room}, id ${id}, enabled ${enabled}`);
     filesIO.to(room).emit("s:change-app-enabled", { id, enabled });
@@ -500,6 +509,10 @@ module.exports = (io) => {
   function logoutSession({ room, loginEventId, redirectUrl } = {}) {
     logger.info(`logout user ${room} session ${loginEventId}, redirectUrl ${redirectUrl}`);
     filesIO.to(room).emit("s:logout-session", { loginEventId, redirectUrl });
+
+    if (!loginEventId) {
+      filesIO.in(room).disconnectSockets();
+    }
   }
 
   // The user's own setting of how documents open in a mobile browser changed (QuotaSocketManager): it goes to all of
@@ -535,6 +548,7 @@ module.exports = (io) => {
   function changeMyType({ tenantId, user, admin, hasPersonalFolder } = {}) {
     var room = `${tenantId}-change-my-type-${user.id}`;
     filesIO.to(room).emit("s:change-my-type",  {id: user.id, data: user, admin: admin, hasPersonalFolder: hasPersonalFolder});
+    filesIO.in(room).disconnectSockets();
   }
 
   function addUser({ tenantId, user } = {}) {
@@ -687,6 +701,11 @@ module.exports = (io) => {
     filesIO.to(room).emit("s:change-ai-access-settings", { enabled });
   }
 
+  function changePrivateRoomLinksSettings({ room, enabled } = {}) {
+    logger.info(`change private room links settings in room ${room}, enabled: ${enabled}`);
+    filesIO.to(room).emit("s:change-private-room-links-settings", { enabled });
+  }
+
   function changeExternalSharingSettings({
     room,
     externalShare,
@@ -780,6 +799,8 @@ module.exports = (io) => {
     markAsNewFolders,
     changeInvitationLimitValue,
     changeWebPlugin,
+    changePersonalWebPlugin,
+    changeMembersWebPlugin,
     changeAppEnabled,
     topUpWallet,
     walletLowBalance,
@@ -815,6 +836,7 @@ module.exports = (io) => {
     quotaExceeded,
     changeAiConfig,
     changeAiAccessSettings,
+    changePrivateRoomLinksSettings,
     changeExternalSharingSettings,
     externalDbSettings,
     formSuggestedQuestions,

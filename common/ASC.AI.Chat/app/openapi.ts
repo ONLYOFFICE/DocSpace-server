@@ -467,7 +467,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiSettingsSetDocumentAgent:
     "Replaces the portal's document agent settings and returns the stored result. The whole object is required, every field as `GET api/2.0/ai/document-agent/settings` returns it; a limit above the agent's ceiling, an unknown reasoning level or a missing field is rejected rather than coerced. The DocSpace AI service stores them and checks the rest: the profile has to exist, and the log folder has to be a portal folder (not a third-party one, not in the trash) the caller may create files in. Only a portal administrator may write.",
   aiSettingsGetPluginAgent:
-    "Reports whether the calling user can have a plugin of the portal built in the chat: `available` is true when the installation configures a plugin agent with its plugin skill and the caller is the portal owner or a DocSpace admin, the same condition under which the chat offers the model its `plugin_agent` and `install_plugin` tools. No reason is given for a false: an installation without a plugin agent and a caller who may not use one answer alike. A client reads it before it offers to build a plugin.",
+    "Reports whether the calling user can have a plugin built in the chat: `available` is true when the installation configures a plugin agent with its plugin skill and switches plugins and their upload on, and the caller is the portal owner or a DocSpace admin, who installs for the portal, or any other member but a Guest when the installation switches personal plugins on too and the portal does not limit the developer tools to admins, who installs for themselves alone. It is the same condition under which the chat offers the model its `plugin_agent` and `install_plugin` tools. No reason is given for a false: an installation without a plugin agent and a caller who may not use one answer alike. A client reads it before it offers to build a plugin.",
 
   // Threads - chat threads and their messages.
   aiThreadsCreate:
@@ -533,7 +533,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
 
   // Web search - the portal's provider configuration, plus the editor passthrough.
   aiWebSearchGetActiveConfig:
-    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. The provider key is not part of the answer, so a client cannot read it back after storing it.",
+    "Returns the web-search configuration in force for a scope - the provider, its endpoint and its settings. `entityId` picks a room and has to name one the caller can open; omitting it reads the portal-wide configuration, and a room with none of its own falls back to that. An unconfigured scope answers an empty result rather than 404. Only a DocSpace admin, whose settings edit it, gets the provider key in the answer; every other caller gets the configuration without it.",
   aiWebSearchIsConfigured:
     "Tells whether web search is available in a scope, as a bare boolean, which is the cheap check for hiding or showing the feature. `entityId` picks a room and has to name one the caller can open. It reports the same state as `GET api/2.0/ai/web-search/get-active-config` without transferring the configuration itself. A true answer means a provider is stored, not that the provider is currently reachable - probe that with `POST api/2.0/ai/web-search/test-connection`.",
   aiWebSearchTestConnection:
@@ -663,49 +663,49 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, no AI " +
       "profile could be resolved for the requested action, or `threadId`, `entityId`, " +
-      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "`contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendWithStreamOpenAI: {
     "400":
       "The prompt is empty, more attachments were sent than the limit allows, `profileId` names no AI profile, " +
-      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "or `threadId`, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "402": true,
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiRegenerateStream: {
     "400":
-      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` is missing or not a string (`threadId is required and must be a string`), or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiApproveToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean.",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`), or `allowAlways` is not a boolean. Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiDenyToolCall: {
     "400":
-      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`).",
+      "The body is not an object, `threadId` or `messageId` is missing or not a string, `idx` is missing or not an integer, or `entityId`, `contextEntityId` or `profileId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "403":
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
 
   // Assignments - every write validates its action type first; reading all
@@ -713,9 +713,9 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   aiSend: {
     "400":
       "`actionType` is missing or unknown, `userMessage` carries neither text nor an attachment, or " +
-      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`).",
+      "`entityId` or `contextEntityId` is neither a string nor null (`<field> must be a string`). Inside an AI project, a model the round would run on (the project's, else the portal's Chat binding) that no profile carries any more (removed, or restricted out of the catalogue) answers `unknown profileId: <id>` with `code: projectModelUnavailable`.",
     "409":
-      "`entityId` names an AI project whose model is gone or cannot chat (`code: projectModelUnavailable`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`).",
   },
   aiSendCustom: {
     "400":
@@ -1717,7 +1717,7 @@ const SUCCESS_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Confirms the indexing was queued. It carries no job handle, so there is nothing to poll.",
 
   aiWebSearchGetActiveConfig:
-    "The configuration in force for the scope, without the provider key, or an empty result when " +
+    "The configuration in force for the scope, with the provider key for a DocSpace admin only, or an empty result when " +
     "web search is not configured.",
   aiWebSearchIsConfigured: "Whether a web-search provider is stored for the scope.",
   aiWebSearchTestConnection:

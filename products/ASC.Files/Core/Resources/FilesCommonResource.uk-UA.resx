@@ -614,7 +614,7 @@
     <value>Інструкція AI-агента не може перевищувати {0} символів</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ця дія доступна лише в приватній кімнаті</value>
+    <value>Ця дія доступна лише в зашифрованій кімнаті</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Виходи чату</value>
@@ -651,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Ім'я навички має містити від 1 до 64 символів, лише малі літери, цифри та поодинокі дефіси, і не повинно починатися або закінчуватися дефісом</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Сервер документів, підключений до цього порталу, не може працювати із зашифрованими файлами</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Зашифровану кімнату не можна створити у сторонньому сховищі</value>
   </data>
 </root>

@@ -259,6 +259,22 @@ public class FolderDto<T> : FileEntryDto<T>
     /// </summary>
     /// <example>2</example>
     public int? LinkedProjectsCount { get; set; }
+
+    /// <summary>
+    /// How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when
+    /// the indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise
+    /// `Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`
+    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge
+    /// room that holds no file queued for indexing, for every other room type and for a folder that is not a room.
+    /// </summary>
+    /// <example>2</example>
+    public VectorizationStatus? VectorizationStatus { get; set; }
+
+    /// <summary>
+    /// The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project
+    /// only: null for every other room type and for a folder that is not a room.
+    /// </summary>
+    public AiSummaryDto AiSummary { get; set; }
 }
 
 [Scope]
@@ -289,30 +305,22 @@ public class FolderDtoHelper(
     BuiltinFormsDatabaseClient builtinFormsDatabaseClient,
     IFusionCache fusionCache,
     MetadataTemplatesCache metadataTemplatesCache,
-    AiProjectRoomDao aiProjectRoomDao,
+    AiHubRoomsInfoProvider aiHubRoomsInfoProvider,
+    ShareLinkKeyDao shareLinkKeyDao,
     ILogger<FileEntryDtoHelper> logger)
-    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, logger)
+    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
 {
     private readonly EmployeeDtoHelper _employeeWrapperHelper = employeeWrapperHelper;
     private readonly TenantManager _tenantManager = tenantManager;
-
-    public async Task<Dictionary<int, int>> GetLinkedProjectsCountsAsync(IEnumerable<FileEntry> entries)
-    {
-        var roomIds = entries.OfType<Folder<int>>().Where(CarriesLinkedProjectsCount).Select(f => f.Id).ToList();
-        if (roomIds.Count == 0)
-        {
-            return null;
-        }
-
-        return await aiProjectRoomDao.GetProjectsCountsAsync(_tenantManager.GetCurrentTenantId(), roomIds);
-    }
 
     public async Task<FolderDto<T>> GetAsync<T>(
         Folder<T> folder,
         List<FileShareRecord<string>> currentUserRecords = null,
         string order = null,
         IFolder contextFolder = null,
-        IReadOnlyDictionary<int, int> linkedProjectsCounts = null)
+        IReadOnlyDictionary<int, int> linkedProjectsCounts = null,
+        IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null,
+        IReadOnlyDictionary<int, VectorizationStatus> vectorizationStatuses = null)
     {
         var result = await GetFolderWrapperAsync(folder);
         result.ParentId = folder.ParentId;
@@ -332,10 +340,22 @@ public class FolderDtoHelper(
             result.Logo = await roomLogoManager.GetLogoAsync(folder);
             result.RoomType = DocSpaceHelper.MapToRoomType(folder.FolderType);
 
-            if (folder is Folder<int> internalRoom && CarriesLinkedProjectsCount(internalRoom))
+            if (folder is Folder<int> internalRoom && AiHubRoomsInfoProvider.CarriesLinkedProjectsCount(internalRoom))
             {
-                linkedProjectsCounts ??= await aiProjectRoomDao.GetProjectsCountsAsync(_tenantManager.GetCurrentTenantId(), [internalRoom.Id]);
+                linkedProjectsCounts ??= await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync([internalRoom]);
                 result.LinkedProjectsCount = linkedProjectsCounts.GetValueOrDefault(internalRoom.Id);
+            }
+
+            if (folder is Folder<int> knowledgeRoom && AiHubRoomsInfoProvider.CarriesVectorizationStatus(knowledgeRoom))
+            {
+                vectorizationStatuses ??= await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeRoom]);
+                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeRoom.Id, out var status) ? status : null;
+            }
+
+            if (folder is Folder<int> { FolderType: FolderType.AiProjectRoom } project)
+            {
+                aiSummaries ??= await aiHubRoomsInfoProvider.GetSummariesAsync([project]);
+                result.AiSummary = aiSummaries.GetValueOrDefault(project.Id);
             }
 
             if (folder.ProviderEntry)
@@ -593,11 +613,6 @@ public class FolderDtoHelper(
         result.Logo = await roomLogoManager.GetLogoAsync(folder);
 
         return result;
-    }
-
-    private static bool CarriesLinkedProjectsCount(Folder<int> folder)
-    {
-        return folder is { FolderType: FolderType.KnowledgeRoom or FolderType.InstructionsRoom, RootFolderType: FolderType.AiHub };
     }
 
     private async Task<FolderDto<T>> GetFolderWrapperAsync<T>(Folder<T> folder)

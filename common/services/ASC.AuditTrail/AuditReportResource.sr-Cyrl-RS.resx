@@ -154,7 +154,7 @@
     <value>Агент преименован: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Агенти</value>
+    <value>АИ разговор</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AI провајдер креиран: {0}</value>
@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ВИ услуге су онемогућене</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је ажуриран</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Лични додатак {0} корисника {1} је обрисан</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ВИ услуге су омогућене</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>Фасцикле [{0}]. Означене као прочитане</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је креиран</value>
+    <value>Кључ за шифровање {0} је креиран</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је обрисан</value>
+    <value>Кључ за шифровање {0} је обрисан</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Кључ за шифровање приватне собе {0} је ажуриран</value>
+    <value>Кључ за шифровање {0} је ажуриран</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Откривена сумњива пријава: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Апликација онемогућена: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Собе повезане са AI пројектом {0}: [{1}]</value>
+    <value>Скупови вештина и базе знања повезани са АИ агентом {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Собе одвезане од AI пројекта {0}: [{1}]</value>
+    <value>Скупови вештина и базе знања одвезани од АИ агента {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI модел AI пројекта {0} је промењен у {1}</value>
+    <value>АИ модел АИ агента {0} је промењен у {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>База знања је копирана: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>База знања је креирана</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>База знања је обрисана</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>База знања преименована: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Скуп вештина је копиран: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Скуп вештина је креиран</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Скуп вештина је обрисан</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Скуп вештина преименован: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Испорука webhook-а је поново покушана: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Промо код је примењен: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Кључеви фајлова издати за {0} за: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Шифрована соба</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Кључеви фајлова у соби {0} уклоњени за: {1}</value>
   </data>
 </root>

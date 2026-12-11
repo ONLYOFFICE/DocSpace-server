@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Migração do Utilizador {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} ignorado: as entradas do tipo {1} não são descompactadas</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Foto de {0} ignorada: {1}x{2} píxeis é mais do que uma foto de perfil pode ter</value>
+  </data>
 </root>

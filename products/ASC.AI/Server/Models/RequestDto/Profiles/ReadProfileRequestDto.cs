@@ -37,4 +37,7 @@ public class ReadProfileRequestDto
 {
     [FromRoute(Name = "id")]
     public required Guid Id { get; init; }
+
+    [FromQuery(Name = "secureMode")]
+    public bool SecureMode { get; init; }
 }

@@ -40,10 +40,17 @@ namespace ASC.AI.Api;
 public class WebSearchStorageController(WebSearchStorageService webSearchStorageService) : ControllerBase
 {
     [HttpGet("web-search")]
-    public async Task<WebSearchConfigDto?> ReadAsync()
+    public async Task<WebSearchConfigDto?> ReadAsync(ReadWebSearchConfigRequestDto inDto)
     {
         var config = await webSearchStorageService.ReadAsync();
-        return config == null ? null : WebSearchConfigMapper.MapToDto(config);
+        if (config == null)
+        {
+            return null;
+        }
+
+        return await webSearchStorageService.MayReadSecretsAsync(inDto.SecureMode)
+            ? WebSearchConfigMapper.MapToDto(config)
+            : WebSearchConfigMapper.MapToDtoWithoutKey(config);
     }
 
     [HttpPut("web-search")]

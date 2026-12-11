@@ -318,7 +318,7 @@ disappeared from the service MUST NOT fail `deleteRecent` or the opening of anot
 ### Requirement: OAuth consent URL
 
 `getThirdPartyCode` SHALL return as a string the consent URL of Google, Dropbox, Docusign, Box, OneDrive, Wordpress or
-Github to any signed-in member, with `response_type=code` and a `state` pointing at this portal's
+Github that the installation registers to any signed-in member, with `response_type=code` and a `state` pointing at this portal's
 `thirdparty/{provider}/code`. It stores nothing. An anonymous caller gets 401.
 
 #### Scenario: Google for any member
@@ -329,7 +329,7 @@ Github to any signed-in member, with `response_type=code` and a `state` pointing
 
 #### Scenario: Other providers
 
-- **WHEN** the provider is a known one outside these seven
+- **WHEN** the provider is a known one outside these seven, or one of them that the installation does not register (by default Docusign, Wordpress and Github)
 - **THEN** the answer is 200 with no URL
 - **AND** a value outside the provider list is 400
 
@@ -466,7 +466,7 @@ and `props` sent. The portal status does not change.
 
 `startStorageEncryption` SHALL need a server installation, the right to edit portal settings and an unlimited access
 space, or answer 403. It answers false where the build has encryption off, 415 where the feature is not offered or the
-storage or CDN of the portal is third-party, and 500 while a portal's backup runs.
+storage or CDN of the portal is third-party, and 409 while a portal's backup runs.
 
 #### Scenario: Hosted portal
 
@@ -535,7 +535,7 @@ right to edit portal settings. A room admin, user or guest gets 403 "Access deni
 ### Requirement: Docs Connect trial
 
 `startDocsCloudTrial` SHALL need a configured billing service (403), a trial quota on the installation (404), a tariff
-not delayed or unpaid (402) and no Docs Connect subscription on the portal (400). It answers true when the trial is
+not restricted (402, `billing`) and no Docs Connect subscription on the portal (400). It answers true when the trial is
 granted, adding the tenant's address to the Content Security Policy domains, and false when billing declines or its
 answer cannot be read; after an unreadable answer the cached tariff is dropped, so the next check reads billing again.
 
@@ -554,11 +554,16 @@ answer cannot be read; after an unreadable answer the cached tariff is dropped, 
 - **WHEN** the billing service answers with something that is not a readable trial result
 - **THEN** the answer is false and the cached tariff is cleared
 
+#### Scenario: Grace period
+
+- **WHEN** the portal is in the grace period, without a delayed payment method, and a DocSpace admin calls `startDocsCloudTrial`
+- **THEN** the answer is 402; with a delayed payment method the call goes on to billing
+
 ### Requirement: Moving to Docs Connect Dev Pack
 
 `calculateDevPack` SHALL price and `switchToDevPack` SHALL perform the move from an active Docs Connect subscription to
 Dev Pack for `quantity` users. Both need a configured billing service and an administrator (403), a billing customer
-(404) and a tariff in good standing (402); a low `quantity`, no subscription or an existing Dev Pack give 400.
+(404) and a tariff not restricted (402, `billing`); a low `quantity`, no subscription or an existing Dev Pack give 400.
 
 #### Scenario: Anonymous
 

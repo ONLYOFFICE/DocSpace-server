@@ -92,14 +92,26 @@ public class DocumentBuilderScriptRunner(
     /// <summary>
     /// The name a script saves a result under, the second argument of SaveFile. It is the key the caller uses to say
     /// where that result goes, so only a literal one can be matched; a name assembled at run time is invisible here
-    /// and its result falls back to the default folder.
+    /// and its result falls back to the default folder. The literal has to end the argument: the first piece of
+    /// <c>"cert_" + i + ".pdf"</c> is not a name.
     /// </summary>
     private static readonly Regex _saveFileCall = new(
-        """\.\s*SaveFile\s*\(\s*(?<q1>["'])[^"']*\k<q1>\s*,\s*(?<q2>["'])(?<name>[^"']*)\k<q2>""",
+        """\.\s*SaveFile\s*\(\s*(?<q1>["'])[^"']*\k<q1>\s*,\s*(?<q2>["'])(?<name>[^"']*)\k<q2>(?=\s*[,)])""",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex _anySaveFileCall = new(
         """\.\s*SaveFile\s*\(""",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// SaveFile on the builder object itself. The document builder runs such a line as a command of its own, which
+    /// takes quoted literals only: a name put together in the script, or the call inside a loop, fails the whole
+    /// build with error -3. The same call on builderJS is ordinary script code. A member or a name that only ends in
+    /// "builder" (<c>cfg.builder</c>, <c>$builder</c>) is not the builder; the text of a string literal is not told
+    /// apart and is moved too.
+    /// </summary>
+    private static readonly Regex _builderSaveFileCommand = new(
+        """(?<![\w$.])builder(?=\s*\.\s*SaveFile\s*\()""",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -124,6 +136,9 @@ public class DocumentBuilderScriptRunner(
 
     // each OpenFile call costs an access check and a full copy of the file in the temporary storage
     private const int MaxOpenFileCalls = 20;
+
+    // a call inside a loop saves more than once, so the files a build produced are counted again after it; that count
+    // bounds what is stored, not the work of the build
     private const int MaxSaveFileCalls = 20;
 
     // a script that never ends would hold a worker slot for good; the document service is not told to stop
@@ -187,13 +202,16 @@ public class DocumentBuilderScriptRunner(
             .Select(match => match.Groups["name"].Value)
             .FirstOrDefault(name => outputs is null || !outputs.ContainsKey(name));
 
+        // a name put together at run time cannot be listed in outputs, so it always needs a folder to fall back to
+        var built = _anySaveFileCall.Count(script) > _saveFileCall.Count(script);
+
         if (folderId.HasValue)
         {
             await GetWritableFolderAsync(folderId.Value);
         }
         else if (source != null)
         {
-            if (homeless != null)
+            if (homeless != null || built)
             {
                 await GetWritableFolderAsync(source.ParentId);
             }
@@ -201,6 +219,10 @@ public class DocumentBuilderScriptRunner(
         else if (homeless != null)
         {
             throw new ArgumentException($"\"{homeless}\" has nowhere to go: name a folder for it, or one for the request", nameof(outputs));
+        }
+        else if (built)
+        {
+            throw new ArgumentException("A file saved under a name the script puts together has nowhere to go: name a folder for the request", nameof(folderId));
         }
         else if (outputs is not { Count: > 0 })
         {
@@ -238,7 +260,7 @@ public class DocumentBuilderScriptRunner(
             await filesMessageService.SendAsync(MessageAction.FileOpenedByDocumentBuilder, file, headers, file.Title);
         }
 
-        var urls = await BuildAsync(prepared, argument, heartbeat, cancellationToken);
+        var urls = await BuildAsync(RouteSaveFileThroughScript(prepared), argument, heartbeat, cancellationToken);
 
         await SaveAsync(urls, targets, source, folderId, headers, saved, heartbeat);
     }
@@ -366,7 +388,7 @@ public class DocumentBuilderScriptRunner(
 
             if (!checkedFiles.TryGetValue(fileId, out var file))
             {
-                file = await fileDao.GetFileAsync(fileId).NotFoundIfNull("File not found");
+                file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
                 // the script can change what it opens, so read or fill-only access is not enough
                 if (!await fileSecurity.CanEditAsync(file))
@@ -411,28 +433,48 @@ public class DocumentBuilderScriptRunner(
     /// sends no such header. The temporary address is authorised by its key alone, and the portal drops the copy as
     /// soon as it has been read.
     /// </summary>
-    private async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
+    internal async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
     {
         await using var stream = await fileDao.GetFileStreamAsync(file);
 
-        var url = await pathProvider.GetTempUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+        return await GetBuilderUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+    }
+
+    /// <summary>
+    /// Publishes a content to the portal temporary storage, as for a file, and answers with the address the document
+    /// builder downloads it from.
+    /// </summary>
+    internal async Task<string> GetBuilderUrlAsync(Stream stream, string extension)
+    {
+        var url = await pathProvider.GetTempUrlAsync(stream, extension);
 
         return documentServiceConnector.ReplaceCommunityAddress(url);
     }
 
-    private async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs the script and answers with the address of each file it saved, keyed by the name it saved it under. An
+    /// error -3 of the document service names no cause; <paramref name="failureHint"/> is added to it, and without one
+    /// the usual causes of an error in a caller's script are.
+    /// </summary>
+    internal async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken, string failureHint = null, BuilderSign sign = null)
     {
-        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(script));
+        failureHint ??= "The script may have an error. A loop cannot create or close a document: create or open " +
+                        "one before the loop, clear it with Api.GetDocument().RemoveAllElements() where each file needs new " +
+                        "content, and save each file under a name of its own";
 
-        // Started asynchronously and polled by the issued key, as DocumentBuilderTask does. No key of our own: the
-        // service reads it as a poll for a build it never started and answers "cannot read run file".
-        var (key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument) });
+        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(script));
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_maxBuildTime);
 
+        Dictionary<string, string> urls;
+
         try
         {
+            // Started asynchronously and polled by the issued key, as DocumentBuilderTask does. No key of our own: the
+            // service reads it as a poll for a build it never started and answers "cannot read run file".
+            (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument), Sign = sign });
+
             while (urls == null)
             {
                 if (string.IsNullOrEmpty(key))
@@ -450,15 +492,43 @@ public class DocumentBuilderScriptRunner(
         {
             throw new TimeoutException($"The build did not finish within {_maxBuildTime.TotalMinutes} minutes");
         }
-
-        if (urls.Count == 0)
+        catch (Exception ex) when (ex.InnerException is DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert })
         {
-            throw new ArgumentException("The script produced no file. It has to save one with SaveFile");
+            // error -3 names neither a cause nor a line, so the answer keeps it and adds the usual causes
+            throw new InvalidOperationException(ex.Message + ". " + failureHint, ex);
         }
+
+        CheckProducedFiles(urls.Count);
 
         logger.InformationScriptProducedFiles(urls.Count);
 
         return urls;
+    }
+
+    /// <summary>
+    /// Moves every SaveFile call made on the builder object to builderJS, where a name put together in the script and
+    /// a call inside a loop work too. Other calls are left alone.
+    /// </summary>
+    public static string RouteSaveFileThroughScript(string script)
+    {
+        return _builderSaveFileCommand.Replace(script, "builderJS");
+    }
+
+    /// <summary>
+    /// Refuses a build that produced no file or more than the script may save. The whole run is refused before any
+    /// file is stored, so a loop that saves too often leaves nothing behind.
+    /// </summary>
+    public static void CheckProducedFiles(int count)
+    {
+        if (count == 0)
+        {
+            throw new ArgumentException("The script produced no file. It has to save one with SaveFile");
+        }
+
+        if (count > MaxSaveFileCalls)
+        {
+            throw new ArgumentException($"The script saved {count} files, and at most {MaxSaveFileCalls} are allowed. None of them was stored");
+        }
     }
 
     /// <summary>
@@ -520,7 +590,7 @@ public class DocumentBuilderScriptRunner(
     // the checks the save runs, so a file that cannot be replaced is refused before the build
     private async Task<File<int>> GetEditableFileAsync(int fileId)
     {
-        var file = await daoFactory.GetFileDao<int>().GetFileAsync(fileId).NotFoundIfNull("File not found");
+        var file = (await daoFactory.GetFileDao<int>().GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
         if (!await fileSecurity.CanEditAsync(file))
         {
@@ -552,7 +622,7 @@ public class DocumentBuilderScriptRunner(
 
     private async Task<Folder<int>> GetWritableFolderAsync(int folderId)
     {
-        var folder = await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId).NotFoundIfNull("Folder not found");
+        var folder = (await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId)).NotFoundIfNull("Folder not found");
 
         if (DocSpaceHelper.IsRoomsSectionRoot(folder.FolderType) || !await fileSecurity.CanCreateAsync(folder))
         {

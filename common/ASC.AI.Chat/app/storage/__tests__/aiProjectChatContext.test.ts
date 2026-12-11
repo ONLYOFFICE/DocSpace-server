@@ -276,10 +276,14 @@ describe("applyAiProjectChatContext inside a project", () => {
   it("refuses an admin outside the project, and a portal whose Chat model is gone", async () => {
     filesApiGet.mockResolvedValueOnce(projectRoom({ access: 0, inRoom: false }));
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({ status: 403 });
+    // A model no profile carries any more is an unknown profile (Bug 84301).
     readById.mockResolvedValueOnce(undefined);
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({
-      status: 409,
-      body: { code: "projectModelUnavailable" },
+      status: 400,
+      body: {
+        error: expect.stringMatching(/^unknown profileId: /),
+        code: "projectModelUnavailable",
+      },
     });
   });
 
@@ -344,9 +348,38 @@ describe("applyAiProjectChatContext inside a project", () => {
     readById.mockImplementation(async (id: string) =>
       id === "own" ? undefined : { id, capabilities: 1 },
     );
-    expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({
-      status: 409,
-      body: { code: "projectModelUnavailable" },
+    expect(await applyAiProjectChatContext({ entityId: "42" })).toEqual({
+      status: 400,
+      body: { error: "unknown profileId: own", code: "projectModelUnavailable" },
     });
+  });
+
+  // The Files service answers no model for a project whose own model was restricted after it was
+  // chosen (it reads the profile through the same catalogue), so the round falls back to the
+  // portal's Chat binding. When that binding names the restricted model too - the api-test of
+  // Bug 84301 assigns the same profile to the project and to Chat - the round answers 400
+  // unknown profileId instead of running on it.
+  it("answers 400 unknown profileId when the binding the round falls back to is restricted", async () => {
+    projectModel = null;
+    readByType.mockResolvedValue("restricted");
+    readById.mockImplementation(async (id: string) =>
+      id === "restricted" ? undefined : { id, capabilities: 1 },
+    );
+    const body: Record<string, unknown> = { entityId: "42" };
+    expect(await applyAiProjectChatContext(body)).toEqual({
+      status: 400,
+      body: { error: "unknown profileId: restricted", code: "projectModelUnavailable" },
+    });
+    expect(body["profileId"]).toBeUndefined();
+  });
+
+  it("runs on the portal's model when only the project's own model is gone", async () => {
+    // What the Files service answers for a restricted own model: none.
+    projectModel = null;
+    readByType.mockResolvedValue("portal");
+    readById.mockResolvedValue({ id: "portal", capabilities: 1 });
+    const body: Record<string, unknown> = { entityId: "42", actionArgs: {} };
+    expect(await applyAiProjectChatContext(body)).toBeNull();
+    expect(body["profileId"]).toBe("portal");
   });
 });

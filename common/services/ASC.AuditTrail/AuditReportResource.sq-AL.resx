@@ -154,7 +154,7 @@
     <value>Agjenti u riemërua: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agjentët</value>
+    <value>Bisedë - IA</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Ofruesi AI u krijua: {0}</value>
@@ -1146,6 +1146,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Shërbimet AI janë çaktivizuar</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u përditësua</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Shtojca personale {0} e përdoruesit {1} u fshi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Shërbimet AI janë aktivizuar</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>Dosjet [{0}]. Shënuar si të lexuara</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u krijua</value>
+    <value>Çelësi i enkriptimit {0} u krijua</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u fshi</value>
+    <value>Çelësi i enkriptimit {0} u fshi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Çelësi i enkriptimit të dhomës private {0} u përditësua</value>
+    <value>Çelësi i enkriptimit {0} u përditësua</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>U zbulua hyrje e dyshimtë: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Aplikacioni u çaktivizua: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Dhoma të lidhura me projektin e IA-së {0}: [{1}]</value>
+    <value>Grupe aftësish dhe baza njohurish të lidhura me agjentin IA {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Dhoma të shkëputura nga projekti i IA-së {0}: [{1}]</value>
+    <value>Grupe aftësish dhe baza njohurish të shkëputura nga agjenti IA {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Modeli AI i projektit të IA-së {0} u ndryshua në {1}</value>
+    <value>Modeli IA i agjentit IA {0} u ndryshua në {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Baza e njohurive u kopjua: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Baza e njohurive u krijua</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Baza e njohurive u fshi</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Baza e njohurive u riemërua: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Grupi i aftësive u kopjua: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Grupi i aftësive u krijua</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Grupi i aftësive u fshi</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Grupi i aftësive u riemërua: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dërgimi i webhook-ut u riprovua: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Kodi promocional u aplikua: {0}</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Çelësat e skedarit në dhomën {0} u hoqën për: {1}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Çelësat e skedarit u lëshuan për {0} te: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Dhomë e enkriptuar</value>
   </data>
 </root>

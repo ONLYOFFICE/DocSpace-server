@@ -104,6 +104,60 @@ public class DocsBuilderTests(
         exception.ErrorCode.Should().Be(400);
     }
 
+    // "cert_" + i + ".pdf" starts with a quoted piece; it used to be read as the name "cert_", so this key was accepted
+    // and the run queued with a destination that no file ever reached
+    [Fact]
+    public async Task RunBuilderScript_OutputsKeyForTheFirstPieceOfABuiltName_Returns400()
+    {
+        // Arrange
+        var (room, _) = await CreateRoomWithDocx("Docs Builder Built Name Key");
+        const string script = "builder.CreateFile(\"docx\");\nfor (var i = 0; i < 2; i++) {\n  builder.SaveFile(\"pdf\", \"cert_\" + i + \".pdf\");\n}\nbuilder.CloseFile();";
+        var outputs = new Dictionary<string, RunBuilderScriptOutputRequest> { ["cert_"] = new(folderId: room.Id) };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await DocsApi.RunBuilderScriptAsync(new RunBuilderScriptRequestDto(script, outputs: outputs), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("The script saves no file named \\\"cert_\\\"");
+    }
+
+    // a built name cannot be an outputs key, so without folderId and an opened file it has nowhere to go
+    [Fact]
+    public async Task RunBuilderScript_BuiltNameWithoutAFolder_Returns400()
+    {
+        // Arrange
+        var (room, _) = await CreateRoomWithDocx("Docs Builder Built Name Homeless");
+        const string script = "builder.CreateFile(\"docx\");\nbuilder.SaveFile(\"docx\", \"result.docx\");\nvar name = \"copy_\" + 1 + \".docx\";\nbuilder.SaveFile(\"docx\", name);\nbuilder.CloseFile();";
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await DocsApi.RunBuilderScriptAsync(new RunBuilderScriptRequestDto(script, outputs: BuilderOutputs(room.Id)), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("A file saved under a name the script puts together has nowhere to go");
+    }
+
+    // the folder of the opened file is the fallback, so the same built name is accepted; the run itself is waited out
+    // and not judged, since this host's document server cannot download the opened file
+    [Fact]
+    public async Task RunBuilderScript_BuiltNameNextToAnOpenedFile_IsQueued()
+    {
+        // Arrange
+        var (_, file) = await CreateRoomWithDocx("Docs Builder Built Name Opened");
+        var script = $"builder.OpenFile(\"{file.Id}\");\nvar name = \"copy_\" + 1 + \".docx\";\nbuilder.SaveFile(\"docx\", name);\nbuilder.CloseFile();";
+
+        // Act
+        var operation = (await DocsApi.RunBuilderScriptAsync(new RunBuilderScriptRequestDto(script), TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        operation.Id.Should().NotBeNullOrEmpty();
+
+        await WaitLongOperation();
+    }
+
     // The first run is only queued: the call answers before the build starts, so the second request meets a script
     // that is still queued or running. The operation is then waited out so it does not outlive the test.
     [Fact]

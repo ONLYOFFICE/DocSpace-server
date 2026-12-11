@@ -312,4 +312,10 @@ $Message</value>
   <data name="subject_YourTurnFormFilling" xml:space="preserve">
     <value>${LetterLogoText} paziņojums.</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Privāta mape</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Šifrētā telpa</value>
+  </data>
 </root>

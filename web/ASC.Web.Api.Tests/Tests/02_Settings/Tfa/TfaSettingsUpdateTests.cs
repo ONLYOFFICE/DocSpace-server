@@ -79,18 +79,34 @@ public class TfaSettingsUpdateTests(
         exception.ErrorCode.Should().Be(405);
     }
 
-    // The DTO's Type is a plain enum, so an out-of-range value ("99") isn't a value the typed
-    // constructor can reject client-side — it's an ordinary int on the wire the server is free to
-    // ignore, so this stays a typed call via an explicit cast.
-    [Fact]
-    public async Task UpdateTfaSettings_OutOfRangeType_IsIgnored_ReturnsFalse()
+    /// <summary>
+    /// A number outside the enum used to be taken as None: the call answered 200 false and switched
+    /// two-factor authentication off for the whole portal. It is refused with 400 now, and the policy
+    /// stays as it was.
+    /// </summary>
+    // The DTO's Type is a plain enum, so an out-of-range value isn't a value the typed
+    // constructor can reject client-side — it's an ordinary int on the wire, so this stays a typed
+    // call via an explicit cast. 3 and -1 are the first values past each end of 0, 1, 2.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(-1)]
+    [InlineData(99)]
+    public async Task UpdateTfaSettings_OutOfRangeType_Returns400AndKeepsThePolicy(int type)
     {
+        // Arrange: switching the method on signs every session out, so the owner signs in again with a code
+        await EnableTfaAppAsync();
+        await LinkTfaAppAsync(Owner);
+
         // Act
-        var result = await _tfaSettingsApi.UpdateTfaSettingsAsync(
-            new TfaRequestDto((TfaType)99), TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _tfaSettingsApi.UpdateTfaSettingsAsync(
+                new TfaRequestDto((TfaType)type), TestContext.Current.CancellationToken));
 
         // Assert
-        result.Response.Should().BeFalse();
+        exception.ErrorCode.Should().Be(400);
+
+        var settings = (await _tfaSettingsApi.GetTfaSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
     }
 
     [Fact]
@@ -113,6 +129,53 @@ public class TfaSettingsUpdateTests(
 
         // Assert
         result.Response.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A body without <c>type</c> used to bind as None: the call answered 200 false and switched two-factor
+    /// authentication off for the whole portal. It is refused with 400 now, on both routes, and the policy stays as
+    /// it was.
+    /// </summary>
+    // The typed constructor always sends type, so the body without it goes raw.
+    [Theory]
+    [InlineData("api/2.0/settings/tfaapp")]
+    [InlineData("api/2.0/settings/tfaappwithlink")]
+    public async Task UpdateTfaSettings_WithoutType_Returns400AndKeepsThePolicy(string route)
+    {
+        // Arrange: switching the method on signs every session out, so the owner signs in again with a code
+        await EnableTfaAppAsync();
+        await LinkTfaAppAsync(Owner);
+
+        // Act
+        using var response = await _webApi.PutAsync(
+            route,
+            new { mandatoryUsers = Array.Empty<string>() },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var settings = (await _tfaSettingsApi.GetTfaSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
+    }
+
+    // The typed model sends the number, so the name of the method goes raw, in either case.
+    [Theory]
+    [InlineData("api/2.0/settings/tfaapp", "App")]
+    [InlineData("api/2.0/settings/tfaappwithlink", "app")]
+    public async Task UpdateTfaSettings_TypeAsMethodName_SwitchesTheMethodOn(string route, string type)
+    {
+        // Act
+        using var response = await _webApi.PutAsync(route, new { type }, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK, body);
+
+        // Switching the method on signs every session out, so the owner signs in again with a code
+        await LinkTfaAppAsync(Owner);
+        var settings = (await _tfaSettingsApi.GetTfaSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        settings.Should().ContainSingle(s => s.Id == "app").Which.Enabled.Should().BeTrue();
     }
 
     // mandatoryUsers is typed List<Guid> — a malformed id ("not-a-guid") is a value the typed

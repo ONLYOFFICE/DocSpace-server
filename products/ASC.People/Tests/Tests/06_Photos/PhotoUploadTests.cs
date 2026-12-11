@@ -72,4 +72,37 @@ public class PhotoUploadTests(
         // Assert
         result.Success.Should().BeTrue();
     }
+
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "85131")]
+    public async Task UploadMemberPhoto_ReplaceOwnAvatar_ChangesAvatarUrls()
+    {
+        // Arrange
+        var member = await ResolveUserAsync(Role.User);
+        var firstUpload = await UploadPhotoAsync(member, member.Id);
+        firstUpload.Success.Should().BeTrue();
+
+        var before = (await _profilesApi.GetSelfProfileAsync(TestContext.Current.CancellationToken)).Response;
+        var photoBefore = (await _photosApi.GetMemberPhotoAsync(member.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        await Task.Delay(TimeSpan.FromSeconds(1.1), TestContext.Current.CancellationToken);
+
+        // Act
+        var secondUpload = await UploadPhotoAsync(member, member.Id, Convert.FromBase64String(SecondTestImageBase64));
+
+        // Assert
+        secondUpload.Success.Should().BeTrue();
+
+        var after = (await _profilesApi.GetSelfProfileAsync(TestContext.Current.CancellationToken)).Response;
+        var photoAfter = (await _photosApi.GetMemberPhotoAsync(member.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        before.AvatarMax.Should().Contain($"/{member.Id}_");
+        after.AvatarMax.Should().NotBe(before.AvatarMax);
+        after.AvatarSmall.Should().NotBe(before.AvatarSmall);
+        photoAfter.Max.Should().NotBe(photoBefore.Max);
+    }
+
+    private const string SecondTestImageBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
 }

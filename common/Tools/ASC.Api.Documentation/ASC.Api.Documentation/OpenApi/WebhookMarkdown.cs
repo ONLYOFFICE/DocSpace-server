@@ -43,7 +43,8 @@ namespace ASC.Api.Documentation;
 /// openapi-generator renders <c>paths</c> only, not the <c>webhooks</c> section of an OpenAPI 3.1 document, so the
 /// trigger pages are written here. A trigger page states what the contract says of it: the description (with the
 /// REST API operations that raise the trigger, linked to their pages in the API reference), the headers, the
-/// delivery model and what the receiver's answer means.
+/// delivery model and what the receiver's answer means. Between the delivery model and the answer it carries the
+/// examples of <see cref="WebhookExamples"/>, when any tabs are configured.
 /// </remarks>
 internal static class WebhookMarkdown
 {
@@ -122,6 +123,8 @@ internal static class WebhookMarkdown
     /// <param name="modelFile">The file name of a model's page, by schema name; null for a schema with none.</param>
     /// <param name="apiPage">The page of a REST API operation, by its endpoint (<c>PUT /api/2.0/...</c>), as a path
     /// relative to the directory that holds both references; null for an operation that has none.</param>
+    /// <param name="groupId">The group the example tabs share with those of the API reference.</param>
+    /// <param name="examples">The examples of the trigger pages; with no tabs the pages have no example section.</param>
     /// <param name="cancellationToken">The token to stop on.</param>
     public static async Task<IReadOnlyList<WebhookPage>> RenderAsync(
         JsonObject contract,
@@ -129,10 +132,14 @@ internal static class WebhookMarkdown
         string title,
         Func<string, string?> modelFile,
         Func<string, string?> apiPage,
+        string groupId,
+        WebhookExamples examples,
         CancellationToken cancellationToken)
     {
         var webhooks = contract["webhooks"] as JsonObject
             ?? throw new Exception("The webhooks contract has no webhooks section");
+
+        var schemas = contract["components"]?["schemas"] as JsonObject ?? [];
 
         var families = (contract["tags"] as JsonArray ?? [])
             .Select(tag => new Family(tag?["name"]?.ToString() ?? string.Empty, tag?["description"]?.ToString()))
@@ -175,10 +182,12 @@ internal static class WebhookMarkdown
 
             foreach (var page in familyPages)
             {
-                await WritePageAsync(
-                    Path.Combine(familyDirectory, page.FileName),
-                    BuildTrigger(page, modelFile, apiPage),
-                    cancellationToken);
+                var path = Path.Combine(familyDirectory, page.FileName);
+
+                await WritePageAsync(path, BuildTrigger(page, modelFile, apiPage), cancellationToken);
+
+                // Onto the escaped page, which would turn the tabs into text (see ExampleTabs).
+                await ExampleTabs.PlaceAsync(path, page.Trigger, groupId, examples.For(page, schemas), cancellationToken);
             }
         }
 
@@ -297,6 +306,9 @@ internal static class WebhookMarkdown
 
         page.AppendLine("## Request body").AppendLine();
         page.AppendLine(ModelLink(trigger.Delivery, modelFile)).AppendLine();
+
+        // where ExampleTabs puts the examples, or takes the line out when there are none
+        page.AppendLine(ExampleTabs.ExampleMarker);
 
         if (operation["responses"] is JsonObject responses)
         {

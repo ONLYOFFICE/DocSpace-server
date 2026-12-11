@@ -73,7 +73,8 @@ public partial class SettingsController(
     CustomQuota customQuota,
     UserSocketManager userSocketManager,
     QuotaSocketManager quotaSocketManager,
-    ExternalDatabaseClient externalDatabaseClient)
+    ExternalDatabaseClient externalDatabaseClient,
+    WebPluginConfigSettings webPluginConfigSettings)
     : BaseSettingsController(fusionCache, webItemManager)
 {
     [GeneratedRegex("^[a-z0-9]([a-z0-9-.]){1,253}[a-z0-9]$")]
@@ -178,22 +179,7 @@ public partial class SettingsController(
                 settings.DebugInfo = debugInfo;
             }
 
-            settings.Plugins = new PluginsDto();
-
-            if (bool.TryParse(configuration["plugins:enabled"], out var pluginsEnabled))
-            {
-                settings.Plugins.Enabled = pluginsEnabled;
-            }
-
-            if (bool.TryParse(configuration["plugins:upload"], out var pluginsUpload))
-            {
-                settings.Plugins.Upload = pluginsUpload;
-            }
-
-            if (bool.TryParse(configuration["plugins:delete"], out var pluginsDelete))
-            {
-                settings.Plugins.Delete = pluginsDelete;
-            }
+            settings.Plugins = webPluginConfigSettings.Map();
 
             var formGallerySettings = configuration.GetSection("files:oform").Get<OFormSettings>();
             settings.FormGallery = formGallerySettings.Map();
@@ -297,8 +283,8 @@ public partial class SettingsController(
     /// the portal owner and DocSpace admins have. Other callers get 403. If the plan of a SaaS portal lacks the
     /// statistics feature, the call returns 402. The call changes data. You can repeat it with the same body. If
     /// `enableQuota` is false, the portal does not apply the default size. A zero or negative size saves 0. It
-    /// returns the saved settings. The call returns 400 if the size is not a whole number or exceeds the storage
-    /// quota of the portal. It also returns 403 if `defaultQuota` is not a JSON number.
+    /// returns the saved settings. The call returns 400 if the size is not a JSON number, not a whole number, or
+    /// exceeds the storage quota of the portal.
     /// </remarks>
     /// <summary>
     /// Save the user quota settings
@@ -315,10 +301,7 @@ public partial class SettingsController(
     {
         await DemandStatisticPermissionAsync();
 
-        if (!inDto.DefaultQuota.TryGetInt64(out var quota))
-        {
-            throw new ArgumentException(Resource.UserQuotaGreaterPortalError);
-        }
+        var quota = ReadDefaultQuota(inDto.DefaultQuota, Resource.UserQuotaGreaterPortalError);
 
         var tenant = tenantManager.GetCurrentTenant();
         var tenantSpaceQuota = await tenantManager.GetTenantQuotaAsync(tenant.Id);
@@ -394,8 +377,9 @@ public partial class SettingsController(
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. If the
     /// plan of a SaaS portal lacks the statistics feature, the call returns 402. The call changes data. You can
     /// repeat it with the same body. If `enableQuota` is false, the portal does not apply the size to new rooms. A
-    /// zero or negative size saves 0. It returns the saved settings, not the usage of rooms. The call returns 403 if
-    /// `defaultQuota` is not a JSON number.
+    /// zero or negative size saves 0. It returns the saved settings, not the usage of rooms. The call returns 400 if
+    /// `defaultQuota` is not a JSON number. A number that is not a whole 64-bit number also returns 400. A size over
+    /// the storage quota of the portal also returns 400.
     /// </remarks>
     /// <summary>
     /// Save the room quota settings
@@ -403,18 +387,17 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/roomquotasettings</path>
     [Tags("Settings / Quota")]
     [SwaggerResponse(200, "Saved default per-room storage quota settings", typeof(EntityQuotaSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `defaultQuota`")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `defaultQuota`, or `defaultQuota` is not a JSON number, not a whole number of the 64-bit range, or greater than the storage quota of the portal")]
     [SwaggerResponse(402, "The portal's pricing plan does not include the statistics feature required for room quotas")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or `defaultQuota` is not a JSON number")]
+    [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPost("roomquotasettings")]
     public async Task<EntityQuotaSettingsDto> SaveRoomQuotaSettings(QuotaSettingsRequestsDto inDto)
     {
         await DemandStatisticPermissionAsync();
 
-        if (!inDto.DefaultQuota.TryGetInt64(out var quota))
-        {
-            throw new Exception(Resource.RoomQuotaGreaterPortalError);
-        }
+        // A size the portal cannot take is the caller's input: 400, as SaveUserQuotaSettings answers for the same
+        // checks. These were plain Exceptions, which nothing maps, so they came back as 500.
+        var quota = ReadDefaultQuota(inDto.DefaultQuota, Resource.RoomQuotaGreaterPortalError);
 
         var tenant = tenantManager.GetCurrentTenant();
         var tenantSpaceQuota = await tenantManager.GetTenantQuotaAsync(tenant.Id);
@@ -422,7 +405,7 @@ public partial class SettingsController(
 
         if (maxTotalSize < quota)
         {
-            throw new Exception(Resource.RoomQuotaGreaterPortalError);
+            throw new ArgumentException(Resource.RoomQuotaGreaterPortalError);
         }
         if (coreBaseSettings.Standalone)
         {
@@ -431,7 +414,7 @@ public partial class SettingsController(
             {
                 if (tenantQuotaSetting.Quota < quota)
                 {
-                    throw new Exception(Resource.RoomQuotaGreaterPortalError);
+                    throw new ArgumentException(Resource.RoomQuotaGreaterPortalError);
                 }
             }
         }
@@ -460,8 +443,8 @@ public partial class SettingsController(
     /// admins have. Other callers get 403. If the plan of a SaaS portal lacks the statistics feature, the call
     /// returns 402. The call changes data. You can repeat it with the same body. If `enableQuota` is false, the
     /// portal does not limit these rooms. A zero or negative size saves 0. It returns the saved settings, not the
-    /// usage of the rooms. The call returns 403 if
-    /// `defaultQuota` is not a JSON number.
+    /// usage of the rooms. The call returns 400 if `defaultQuota` is not a JSON number. A number that is not a
+    /// whole 64-bit number also returns 400. A size over the storage quota of the portal also returns 400.
     /// </remarks>
     /// <summary>
     /// Save the AI Agent quota settings
@@ -469,18 +452,17 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/aiagentquotasettings</path>
     [Tags("Settings / Quota")]
     [SwaggerResponse(200, "Saved default AI agent storage quota settings", typeof(EntityQuotaSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `defaultQuota`")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `defaultQuota`, or `defaultQuota` is not a JSON number, not a whole number of the 64-bit range, or greater than the storage quota of the portal")]
     [SwaggerResponse(402, "The portal's pricing plan does not include the statistics feature required for AI agent quotas")]
-    [SwaggerResponse(403, "The caller has no portal-settings right, or `defaultQuota` is not a JSON number")]
+    [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPost("aiagentquotasettings")]
     public async Task<EntityQuotaSettingsDto> SaveAiAgentQuotaSettings(QuotaSettingsRequestsDto inDto)
     {
         await DemandStatisticPermissionAsync();
 
-        if (!inDto.DefaultQuota.TryGetInt64(out var quota))
-        {
-            throw new Exception(Resource.AiAgentQuotaGreaterPortalError);
-        }
+        // 400 for a size the portal cannot take, as in SaveUserQuotaSettings and SaveRoomQuotaSettings; these were
+        // plain Exceptions that came back as 500.
+        var quota = ReadDefaultQuota(inDto.DefaultQuota, Resource.AiAgentQuotaGreaterPortalError);
 
         var tenant = tenantManager.GetCurrentTenant();
         var tenantSpaceQuota = await tenantManager.GetTenantQuotaAsync(tenant.Id);
@@ -488,7 +470,7 @@ public partial class SettingsController(
 
         if (maxTotalSize < quota)
         {
-            throw new Exception(Resource.AiAgentQuotaGreaterPortalError);
+            throw new ArgumentException(Resource.AiAgentQuotaGreaterPortalError);
         }
 
         if (coreBaseSettings.Standalone)
@@ -496,7 +478,7 @@ public partial class SettingsController(
             var tenantQuotaSetting = await settingsManager.LoadAsync<TenantQuotaSettings>();
             if (tenantQuotaSetting.EnableQuota && tenantQuotaSetting.Quota < quota)
             {
-                throw new Exception(Resource.AiAgentQuotaGreaterPortalError);
+                throw new ArgumentException(Resource.AiAgentQuotaGreaterPortalError);
             }
         }
 
@@ -522,8 +504,8 @@ public partial class SettingsController(
     /// Sets how mobile devices open portal links: in the browser, in the app, or by asking the user. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. It returns the saved settings. To read them without
-    /// signing in, use `GET api/2.0/settings/deeplink`. If the mode is not a defined value, the call returns 400 and
-    /// saves nothing.
+    /// signing in, use `GET api/2.0/settings/deeplink`. Without `deepLinkSettings` or with an undefined mode, the
+    /// call returns 400 and saves nothing.
     /// </remarks>
     /// <summary>
     /// Configure the deep link settings
@@ -531,12 +513,20 @@ public partial class SettingsController(
     /// <path>api/2.0/settings/deeplink</path>
     [Tags("Settings / Common settings")]
     [SwaggerResponse(200, "Saved deep link handling settings", typeof(TenantDeepLinkSettingsDto))]
-    [SwaggerResponse(400, "The handling mode is not one of the supported deep link handling values")]
+    [SwaggerResponse(400, "The body has no `deepLinkSettings`, or the handling mode is not one of the supported deep link handling values")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPost("deeplink")]
     public async Task<TenantDeepLinkSettingsDto> ConfigureDeepLink(DeepLinkConfigurationRequestsDto inDto)
     {
         await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
+
+        // A body without deepLinkSettings reached the mode below, and its NullReferenceException was a 500. It is the
+        // caller's input, refused with 400 like a mode outside the defined set.
+        if (inDto.DeepLinkSettings is null)
+        {
+            throw new ArgumentException("The request has no deepLinkSettings", nameof(inDto.DeepLinkSettings));
+        }
+
         if (!Enum.IsDefined(inDto.DeepLinkSettings.HandlingMode))
         {
             throw new ArgumentException(nameof(inDto.DeepLinkSettings.HandlingMode));
@@ -722,12 +712,16 @@ public partial class SettingsController(
     /// changes to that domain. If `enable` is false or the name is empty, the call removes the custom domain. On
     /// SaaS, the call returns 415. Requires the EditPortalSettings permission, which the portal owner and DocSpace
     /// admins have. Other callers get 403. The call changes data. Do not repeat it with the same domain. You can repeat
-    /// a removal. After the change, CSP settings that named the old domain name the new one.
+    /// a removal. After the change, CSP settings that named the old domain name the new one. The call returns 400 if
+    /// `dnsName` is not a valid domain name, or is too short or too long. A reserved name or the name of another
+    /// portal also returns 400. If the installation hides this section, the call returns 402.
     /// </remarks>
     /// <summary>Save the DNS settings</summary>
     /// <path>api/2.0/settings/dns</path>
     [Tags("Settings / Common settings")]
     [SwaggerResponse(200, "Confirmation that the DNS mapping was updated", typeof(string))]
+    [SwaggerResponse(400, "`dnsName` is not a valid domain name, its length is out of range, or it is reserved or already used by another portal")]
+    [SwaggerResponse(402, "The installation hides the DNS settings section")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [SwaggerResponse(415, "The portal is not a Standalone installation, so a custom domain cannot be mapped")]
     [HttpPut("dns")]
@@ -808,20 +802,21 @@ public partial class SettingsController(
     /// trial.
     /// If the editing service does not answer at that moment, the portal keeps its own trial and its end. Then a
     /// license file is still required if that trial is not in force or already ended. It is also required if the
-    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call fails and
-    /// does not complete the wizard. Sign the request with the confirmation token
-    /// of the setup wizard, whose account also needs the EditPortalSettings permission. Other callers get 403. Take the
-    /// token from `wizardToken` of `GET api/2.0/settings` before setup is complete. The call changes data. Do
-    /// not repeat it. If the email changes, the owner must confirm the new address. It returns the wizard settings with
-    /// `completed` set. The call returns 400 if `email` or `passwordHash` is missing, the email is malformed, or the
-    /// license starts later.
+    /// editing service last said it has no trial, or that its trial ended. Without a required file, the call returns 400
+    /// and does not complete the wizard. Sign the request with the confirmation token of the setup wizard, whose account
+    /// also needs the EditPortalSettings permission. Other callers get 403. Take the token from `wizardToken` of
+    /// `GET api/2.0/settings` before setup is complete. The call changes data. A repeated call returns 409. If the
+    /// email changes, the owner must confirm the new address. It returns the wizard settings with `completed` set. The
+    /// call returns 400 if `email` or `passwordHash` is missing, or the email is malformed. It also returns 400 if the
+    /// new password is the owner's current password. A license that is invalid or starts later also returns 400.
     /// </remarks>
     /// <summary>Complete the Wizard settings</summary>
     /// <path>api/2.0/settings/wizard/complete</path>
     [Tags("Settings / Common settings")]
     [SwaggerResponse(200, "Resulting wizard settings, including the completed flag", typeof(WizardSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `email` or `passwordHash`, the email address is empty or malformed, or the license's start date is in the future")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `email` or `passwordHash`, the email address is empty or malformed, the new password is the current password of the owner, or the license is missing, invalid or starts in the future")]
     [SwaggerResponse(403, "The account the confirmation link was issued for has no portal-settings right")]
+    [SwaggerResponse(409, "The setup wizard has already been completed")]
     [AllowNotPayment]
     [HttpPut("wizard/complete")]
     [Authorize(AuthenticationSchemes = "confirm", Roles = "Wizard")]
@@ -1529,6 +1524,22 @@ public partial class SettingsController(
         {
             throw new BillingException(Resource.ErrorNotAllowedOption);
         }
+    }
+
+    /// <summary>
+    /// Reads <c>defaultQuota</c> as a whole number of the 64-bit range, or refuses it with <paramref name="error"/> (400).
+    /// A value that is not a JSON number (a string, <c>true</c>, an object) made <c>TryGetInt64</c> throw an
+    /// <see cref="InvalidOperationException"/>, which the handler answers with 403; it is the caller's input, as a
+    /// fraction is.
+    /// </summary>
+    private static long ReadDefaultQuota(JsonElement value, string error)
+    {
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out var quota))
+        {
+            throw new ArgumentException(error);
+        }
+
+        return quota;
     }
 
 

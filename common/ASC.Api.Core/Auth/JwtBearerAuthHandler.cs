@@ -78,7 +78,7 @@ public class JwtBearerAuthHandler(
 
         var configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(authority + "/.well-known/openid-configuration",
                                                                                         new OpenIdConnectConfigurationRetriever(),
-                                                                                        httpDocumentRetriever);
+                                                                                        new AuthorityDocumentRetriever(httpDocumentRetriever, authority));
 
         var accessToken = Request.Headers.Authorization.ToString();
 
@@ -177,7 +177,7 @@ public class JwtBearerAuthHandler(
 
             var response = await httpClient.IntrospectTokenAsync(new TokenIntrospectionRequest
             {
-                Address = discoveryDocument.IntrospectionEndpoint,
+                Address = HttpClientTokenIntrospectionExtensions.ResolveIntrospectionEndpoint(issuer, discoveryDocument.IntrospectionEndpoint),
                 Token = token
             });
 
@@ -194,5 +194,18 @@ public class JwtBearerAuthHandler(
 
             return null;
         }
+    }
+}
+
+/// <summary>
+/// Reads the documents of the authority (the discovery document and the JWKS it names) at addresses moved onto the
+/// authority by <see cref="HttpClientTokenIntrospectionExtensions.ResolveOnAuthority"/>: the identity service names
+/// them with the scheme and port of the hop behind the proxy.
+/// </summary>
+internal sealed class AuthorityDocumentRetriever(IDocumentRetriever inner, string authority) : IDocumentRetriever
+{
+    public Task<string> GetDocumentAsync(string address, CancellationToken cancel)
+    {
+        return inner.GetDocumentAsync(HttpClientTokenIntrospectionExtensions.ResolveOnAuthority(authority, address), cancel);
     }
 }

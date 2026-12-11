@@ -34,7 +34,7 @@
 namespace ASC.Web.Api.ApiModel.RequestsDto;
 
 /// <summary>
-/// The state the portal keeps for an installed web plugin: whether it runs, and its own settings blob.
+/// The state kept for an installed web plugin: whether it runs, and its own settings blob.
 /// </summary>
 public class WebPluginRequests
 {
@@ -44,17 +44,15 @@ public class WebPluginRequests
     private const int MaxSettingsLength = 4 * 1024;
 
     /// <summary>
-    /// Whether the plugin runs in this portal. Switching it on adds the domains its manifest declares to the portal
-    /// Content Security Policy and switching it off takes them away again; connected clients are told of the new
-    /// state without a reload.
+    /// Whether the plugin runs: for the whole portal, or for its owner alone when it is a personal plugin.
     /// </summary>
     /// <example>true</example>
     public bool Enabled { get; set; }
 
     /// <summary>
     /// The configuration the plugin reads at run time, as a JSON document serialised into a string. Its shape is
-    /// defined by the plugin and not by the portal, which stores it encrypted for this portal alone. It replaces
-    /// whatever was stored rather than merging into it, so send `{}` when there is nothing to keep.
+    /// defined by the plugin and not by the portal. It replaces whatever was stored rather than merging into it, so
+    /// send `{}` when there is nothing to keep.
     /// </summary>
     /// <example>{"theme":"dark","autoSave":true}</example>
     [StringLength(MaxSettingsLength)]
@@ -69,7 +67,7 @@ public class WebPluginRequestsDto
     /// <summary>
     /// The plugin to change, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched
     /// without regard to case. It is neither the localized display name nor the JavaScript object name in
-    /// `pluginName`, so it cannot be read off the interface; a name that is not installed answers 404.
+    /// `pluginName`, so it cannot be read off the interface.
     /// </summary>
     /// <example>example-plugin</example>
     [FromRoute(Name = "name")]
@@ -82,38 +80,72 @@ public class WebPluginRequestsDto
     /// <example>{"enabled": true, "settings": "{\"theme\":\"dark\"}"}</example>
     [FromBody]
     public required WebPluginRequests WebPlugin { get; set; }
+
+    /// <summary>
+    /// Whether the plugin to change is the calling user's personal plugin rather than a plugin of the portal.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "personal")]
+    public bool Personal { get; set; }
 }
 
 /// <summary>
-/// Which installed web plugin an operation addresses.
+/// Which installed web plugin an operation addresses, a portal plugin or one of the caller's personal plugins.
 /// </summary>
 public class WebPluginNameRequestDto
 {
     /// <summary>
     /// The plugin to act on, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`, matched
     /// without regard to case. It is neither the localized display name nor the JavaScript object name in
-    /// `pluginName`; a name that is not installed answers 404.
+    /// `pluginName`.
+    /// </summary>
+    /// <example>example-plugin</example>
+    [FromRoute(Name = "name")]
+    public required string Name { get; set; }
+
+    /// <summary>
+    /// Whether the plugin addressed is the calling user's personal plugin rather than a plugin of the portal.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "personal")]
+    public bool Personal { get; set; }
+}
+
+/// <summary>
+/// Whether an uploaded plugin package is installed for the whole installation, for this portal, or for the calling
+/// user alone.
+/// </summary>
+public class WebPluginFromFileRequestDto
+{
+    /// <summary>
+    /// Whether the plugin is installed for every portal of the installation rather than only this one. An
+    /// installation-wide plugin hides a portal plugin that carries the same name.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "system")]
+    public bool System { get; set; }
+
+    /// <summary>
+    /// Whether the plugin is installed for the calling user alone rather than for the portal.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "personal")]
+    public bool Personal { get; set; }
+}
+
+/// <summary>
+/// Which portal web plugin is checked against its files in storage.
+/// </summary>
+public class RefreshWebPluginRequestDto
+{
+    /// <summary>
+    /// The plugin to check, by the manifest name `GET api/2.0/settings/webplugins` publishes as `name`. It is neither
+    /// the localized display name nor the JavaScript object name in `pluginName`.
     /// </summary>
     /// <example>example-plugin</example>
     [FromRoute(Name = "name")]
     public required string Name { get; set; }
 }
-
-/// <summary>
-/// Whether an uploaded plugin package is installed for the whole installation or for this portal alone.
-/// </summary>
-public class WebPluginFromFileRequestDto
-{
-    /// <summary>
-    /// Whether the plugin is installed for every portal of the installation rather than only this one. It is
-    /// accepted on a self-hosted installation alone and refused with 403 elsewhere; an installation-wide plugin also
-    /// hides a portal plugin that carries the same name.
-    /// </summary>
-    /// <example>false</example>
-    [FromQuery(Name = "system")]
-    public bool System { get; set; }
-}
-
 
 /// <summary>
 /// Which installed web plugins are listed.
@@ -127,4 +159,85 @@ public class GetWebPluginsRequestDto
     /// <example>true</example>
     [FromQuery(Name = "enabled")]
     public bool? Enabled { get; set; }
+
+    /// <summary>
+    /// Whether to list the calling user's personal plugins alone instead of every plugin available to the caller.
+    /// </summary>
+    /// <example>false</example>
+    [FromQuery(Name = "personal")]
+    public bool Personal { get; set; }
+}
+
+/// <summary>
+/// Which page of the members' personal web plugins is listed.
+/// </summary>
+public class GetMembersWebPluginsRequestDto
+{
+    /// <summary>
+    /// How many plugins one page may hold. The maximum is also the default.
+    /// </summary>
+    /// <example>100</example>
+    [FromQuery(Name = "count")]
+    [Range(1, ApiContext.MaxCount)]
+    public int Count { get; set; } = ApiContext.DefaultCount;
+
+    /// <summary>
+    /// How many plugins to skip before the page begins, in the order of the list. Advance it by `count` to read the
+    /// next page.
+    /// </summary>
+    /// <example>0</example>
+    [FromQuery(Name = "startIndex")]
+    [Range(0, int.MaxValue)]
+    public int StartIndex { get; set; }
+}
+
+/// <summary>
+/// Which personal web plugin of a member an administrator addresses.
+/// </summary>
+public abstract class MemberWebPluginRequestDto
+{
+    /// <summary>
+    /// The member who installed the plugin for themselves: the `id` of the `createBy` object that
+    /// `GET api/2.0/settings/personalwebplugins/plugins` returns with the plugin.
+    /// </summary>
+    /// <example>3e2c6a1f-8f1b-4c2e-9a6d-1b2c3d4e5f60</example>
+    [FromRoute(Name = "userId")]
+    public required Guid UserId { get; set; }
+
+    /// <summary>
+    /// The plugin, by the manifest name that `GET api/2.0/settings/personalwebplugins/plugins` publishes as `name`.
+    /// </summary>
+    /// <example>example-plugin</example>
+    [FromRoute(Name = "name")]
+    public required string Name { get; set; }
+}
+
+/// <summary>
+/// Which personal web plugin of a member an administrator deletes.
+/// </summary>
+public class DeleteMemberWebPluginRequestDto : MemberWebPluginRequestDto;
+
+/// <summary>
+/// Which personal web plugin of a member an administrator switches, and whether it is to run.
+/// </summary>
+public class SetMemberWebPluginRequestDto : MemberWebPluginRequestDto
+{
+    /// <summary>
+    /// The state the plugin is to have for the member.
+    /// </summary>
+    /// <example>{"enabled": false}</example>
+    [FromBody]
+    public required SetMemberWebPluginRequest State { get; set; }
+}
+
+/// <summary>
+/// The state an administrator sets for a personal web plugin of a member.
+/// </summary>
+public class SetMemberWebPluginRequest
+{
+    /// <summary>
+    /// Whether the plugin is switched on for the member.
+    /// </summary>
+    /// <example>false</example>
+    public bool Enabled { get; set; }
 }

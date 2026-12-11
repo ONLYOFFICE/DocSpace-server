@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Μετακίνηση χρήστη {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Παραλείφθηκε το {0}: τα στοιχεία τύπου {1} δεν αποσυμπιέζονται</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Παραλείφθηκε η φωτογραφία του {0}: τα {1}x{2} pixel υπερβαίνουν το επιτρεπόμενο μέγεθος φωτογραφίας προφίλ</value>
+  </data>
 </root>

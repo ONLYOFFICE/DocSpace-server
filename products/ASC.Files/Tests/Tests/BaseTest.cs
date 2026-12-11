@@ -52,8 +52,14 @@ public class BaseTest(
     /// <summary>The id of this test's own portal.</summary>
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>The name this test's portal was registered under: its alias on a server installation.</summary>
+    protected string PortalName => _clients.PortalName;
+
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
+
+    /// <summary>A client of this portal that returns a redirect with its <c>Location</c> instead of following it.</summary>
+    protected HttpClient CreateClientWithoutRedirects(string resourceName) => _clients.CreateClientWithoutRedirects(resourceName);
 
     protected HttpClient _filesClient = null!;
     protected HttpClient _peopleClient = null!;
@@ -66,6 +72,8 @@ public class BaseTest(
     protected RoomsApi _roomsApi = null!;
     protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
+    protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -79,6 +87,7 @@ public class BaseTest(
     protected UserStatusApi _userStatusApi = null!;
     protected UserDataApi _userDataApi = null!;
     protected PhotosApi _photosApi = null!;
+    protected UserTypeApi _userTypeApi = null!;
     protected ProfilesApi _profilesApi = null!;
 
     protected CommonSettingsApi _commonSettingsApi = null!;
@@ -129,6 +138,8 @@ public class BaseTest(
         _roomsApi = _clients.RoomsApi;
         _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
+        _cspApi = _clients.CspApi;
+        _webhooksApi = _clients.WebhooksApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;
@@ -142,6 +153,7 @@ public class BaseTest(
         _userStatusApi = _clients.UserStatusApi;
         _userDataApi = _clients.UserDataApi;
         _photosApi = _clients.PhotosApi;
+        _userTypeApi = _clients.UserTypeApi;
         _profilesApi = _clients.ProfilesApi;
 
         _commonSettingsApi = _clients.CommonSettingsApi;
@@ -152,7 +164,7 @@ public class BaseTest(
 
         if (PlantsAiProfile)
         {
-            await PlantAiProfileAsync();
+            PlantedAiProfileId = await fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
         }
 
         // NOTE: the owner's root folder tree is provisioned lazily on first access. We intentionally
@@ -167,25 +179,9 @@ public class BaseTest(
     protected virtual bool PlantsAiProfile => false;
 
     /// <summary>
-    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c>. Runs before anything
-    /// asks whether the portal has a profile: that answer is cached for three minutes.
+    /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
     /// </summary>
-    private async Task PlantAiProfileAsync()
-    {
-        await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText =
-            """
-            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
-            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
-            """;
-
-        command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
-        command.Parameters.AddWithValue("@tenantId", TenantId);
-
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-    }
+    protected Guid PlantedAiProfileId { get; private set; }
 
     public virtual ValueTask DisposeAsync()
     {
@@ -434,20 +430,17 @@ public class BaseTest(
     }
 
     /// <remarks>
-    /// An <b>empty</b> status list is a terminal state, not "not started yet": publishing an
-    /// operation writes it into the distributed cache before the triggering HTTP call returns
-    /// (<c>DistributedTaskQueue.PublishTask</c>), and reading the statuses prunes every finished
-    /// operation (<c>FileOperationsManagerHolder.GetOperationResults</c> dequeues it and leaves it
-    /// out of the same response). So once the caller's request has returned, "nothing listed" can
-    /// only mean "everything finished" — waiting further would just burn the whole deadline, which
-    /// is exactly what every fast operation used to do here for 30 seconds.
+    /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
+    /// removes finished operations. When the operation holds its result, that read also returns its
+    /// final status. The triggering HTTP response may already contain it. An empty list ends the
+    /// wait and gives the caller no information about whether the operation succeeded.
     /// </remarks>
-    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null)
+    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null, TimeSpan? timeout = null)
     {
         List<FileOperationDto>? statuses;
 
         var sw = Stopwatch.StartNew();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
 
         while (true)
         {
@@ -654,6 +647,19 @@ public class BaseTest(
             EmployeeStatus.Terminated,
             new UpdateMembersRequestDto([user.Id], resendAll: false),
             TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The <c>error.message</c> of an error body, or an empty string when it has none.</summary>
+    protected static string ErrorMessageOf(string? body)
+    {
+        using var json = JsonDocument.Parse(string.IsNullOrEmpty(body) ? "{}" : body);
+
+        return json.RootElement.TryGetProperty("error", out var error)
+            && error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("message", out var message)
+            && message.ValueKind == JsonValueKind.String
+                ? message.GetString() ?? ""
+                : "";
     }
 
     /// <summary>What a GET of an address answered: the status, the body and the Content-Disposition header.</summary>

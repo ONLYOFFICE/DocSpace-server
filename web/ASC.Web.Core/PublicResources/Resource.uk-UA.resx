@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизація</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Повернення коштів</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Поповнення балансу</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Неправильний архів плагінів</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Значення cspDomains містить недійсну адресу або задовге</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плагін вже існує</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Зміни системних плагінів заборонені</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плагін з таким самим іменем або pluginName вже встановлено для всього порталу</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Кількість плагінів перевищує обмеження</value>
@@ -1407,9 +1416,6 @@
   <data name="ConsumersNextcloudDescription" xml:space="preserve">
     <value>Увійдіть до свого робочого простору за допомогою облікового запису Nextcloud</value>
   </data>
-  <data name="AccountingCustomerOperationAgent" xml:space="preserve">
-    <value>Агент</value>
-  </data>
   <data name="AccountingCustomerOperationServiceDesc_chat" xml:space="preserve">
     <value>Чат</value>
   </data>
@@ -1592,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Цільовий об'єкт вебхука не є наявним користувачем або групою</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

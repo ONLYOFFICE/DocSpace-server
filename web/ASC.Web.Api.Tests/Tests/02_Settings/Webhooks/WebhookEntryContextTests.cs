@@ -249,13 +249,15 @@ public class WebhookEntryContextTests(
 
     /// <summary>
     /// The REST API shows the used space of an AI project only to who may edit the project, since the files in it
-    /// belong to the members who added them; the room.* payload carried it to every member who reads the project.
+    /// belong to the members who added them; the agent.* payload carried it to every member who reads the project.
+    /// The pinned SDK enum has no agent.* bits, so catch-all subscriptions stand in for agent.updated.
     /// </summary>
     [Fact]
-    public async Task RoomUpdated_UsedSpaceOfAnAiProject_GoesOnlyToWhoMayEditIt()
+    public async Task AgentUpdated_UsedSpaceOfAnAiProject_GoesOnlyToWhoMayEditIt()
     {
-        // Arrange: a project of the owner with a Content creator, both subscribed to room.updated
+        // Arrange: a project of the owner with a Content creator, both subscribed to every event
         var cancellationToken = TestContext.Current.CancellationToken;
+        await PlantAiProfileAsync();
         var member = await InviteContact(EmployeeType.User);
 
         await _filesClient.Authenticate(Owner);
@@ -267,8 +269,8 @@ public class WebhookEntryContextTests(
             new RoomInvitationRequest(invitations: [new RoomInvitation(member.Id, DocSpace.API.SDK.Model.FileShare.ContentCreator)], notify: false),
             cancellationToken);
 
-        var ownerSubscription = await CreateSubscriptionAsync(CreateReceiver(), WebhookTrigger.RoomUpdated);
-        var memberSubscription = await CreateSubscriptionAsync(CreateReceiver(), WebhookTrigger.RoomUpdated, member);
+        var ownerSubscription = await CreateSubscriptionAsync(CreateReceiver());
+        var memberSubscription = await CreateSubscriptionAsync(CreateReceiver(), creator: member);
 
         // Act
         var title = $"project-{Guid.NewGuid():N}";
@@ -277,8 +279,8 @@ public class WebhookEntryContextTests(
         await _roomsApi.UpdateRoomAsync(projectId, new UpdateRoomRequest(title: title), cancellationToken);
 
         // Assert
-        var ownerPayload = await WaitForEventPayloadAsync<RoomPayload>(ownerSubscription.Id, "room.updated", p => p.Title == title);
-        var memberPayload = await WaitForEventPayloadAsync<RoomPayload>(memberSubscription.Id, "room.updated", p => p.Title == title);
+        var ownerPayload = await WaitForEventPayloadAsync<RoomPayload>(ownerSubscription.Id, "agent.updated", p => p.Title == title);
+        var memberPayload = await WaitForEventPayloadAsync<RoomPayload>(memberSubscription.Id, "agent.updated", p => p.Title == title);
 
         ownerPayload.Should().NotBeNull("the owner may read the project");
         ownerPayload!.Model.UsedSpace.Should().NotBeNull("the owner may edit the project");

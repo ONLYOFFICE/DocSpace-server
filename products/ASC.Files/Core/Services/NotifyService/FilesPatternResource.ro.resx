@@ -312,4 +312,10 @@ $__AuthorName a șters agentul IA: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>Notificare ${LetterLogoText}. Agent IA șters</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Dosar privat</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sală criptată</value>
+  </data>
 </root>

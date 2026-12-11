@@ -177,6 +177,24 @@ public class SettingsController(
     }
 
     /// <remarks>
+    /// Turns external links of items in private rooms on or off for the whole portal. It returns the value that is now
+    /// stored. Requires a DocSpace admin. Other callers get 403. The call changes data, and you can repeat it with the
+    /// same body. This setting turns off only these links. While it is off, setting such a link returns 403 and a
+    /// stored one opens as an invalid link. The call deletes no link, so turning it on again serves the stored links as
+    /// before. To read the value, use the `privateRoomLinks` field of `GET api/2.0/files/settings`.
+    /// </remarks>
+    /// <summary>Change the private room links setting</summary>
+    /// <path>api/2.0/files/settings/external/encrypted</path>
+    [Tags("Files / Settings")]
+    [SwaggerResponse(200, "true if external links of items in private rooms may be created and opened in this portal", typeof(bool))]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin")]
+    [HttpPut("settings/external/encrypted")]
+    public async Task<bool> PrivateRoomLinks(DisplayRequestDto inDto)
+    {
+        return await filesSettingsHelper.ChangePrivateRoomLinksSettingsAsync(inDto.Set);
+    }
+
+    /// <remarks>
     /// Changes the whole external sharing policy of the portal. It returns the policy that is now in force. Requires
     /// a DocSpace admin. Other callers get 403. The call changes data, and you can repeat it with the same body. The
     /// call writes every field, so an omitted field becomes false. Send the whole policy, not only the changed field.
@@ -553,14 +571,14 @@ public class SettingsController(
     /// deletes the previous custom blank of that extension. So a repeated call makes a new copy and deletes the
     /// previous one. If the extension is not in the built-in template set, the call changes nothing. If the caller
     /// cannot copy the file, the call returns 403. The call returns 400 if `selectedFile` is neither a number nor a
-    /// string. It also returns 400 if the file extension is not exactly `fileExtension`, including case. If the file
-    /// does not exist, the call returns 404.
+    /// string. It also returns 400 for a number that is not a 32-bit integer. It also returns 400 if the file
+    /// extension is not exactly `fileExtension`, including case. If the file does not exist, the call returns 404.
     /// </remarks>
     /// <summary>Change the default template setting</summary>
     /// <path>api/2.0/files/settings/defaulttemplate</path>
     [Tags("Files / Settings")]
     [SwaggerResponse(200, "The blank document configured for each supported extension after the change", typeof(DefaultTemplateSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `selectedFile` or `fileExtension`, the file identifier is of an unsupported kind, or its extension is not the one requested")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `selectedFile` or `fileExtension`, the file identifier is of an unsupported kind or a number that is not a 32-bit integer, or its extension is not the one requested")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or may not copy the selected file")]
     [SwaggerResponse(404, "The selected file does not exist")]
     [HttpPut("settings/defaulttemplate")]

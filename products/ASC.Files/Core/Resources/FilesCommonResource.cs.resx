@@ -614,7 +614,7 @@ Je garantována 100% kompatibilita s MS Office formáty.</value>
     <value>Formulář byl změněn. Tento koncept je zastaralý a nelze jej odeslat.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Tato akce je dostupná pouze v soukromé místnosti</value>
+    <value>Tato akce je dostupná pouze v šifrované místnosti</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Výstupy chatu</value>
@@ -651,5 +651,11 @@ Je garantována 100% kompatibilita s MS Office formáty.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Název dovednosti musí mít 1 až 64 znaků, smí obsahovat pouze malá písmena, číslice a jednotlivé pomlčky a nesmí pomlčkou začínat ani končit</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Server dokumentů připojený k tomuto portálu nemůže pracovat se šifrovanými soubory</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Šifrovanou místnost nelze vytvořit na úložišti třetí strany</value>
   </data>
 </root>

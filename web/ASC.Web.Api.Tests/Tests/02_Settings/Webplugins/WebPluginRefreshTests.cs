@@ -83,7 +83,7 @@ public class WebPluginRefreshTests(
         var plugin = json.RootElement.GetProperty("response");
         plugin.GetProperty("name").GetString().Should().Be("ref-served");
         plugin.GetProperty("version").GetString().Should().Be("1.4.0");
-        plugin.GetProperty("url").GetString().Should().EndWith("/ref-served/plugin.js?hash=1.4.0");
+        plugin.GetProperty("url").GetString().Should().MatchRegex(@"/ref-served/plugin\.js\?hash=\d+-\d+\.\d+\.\d+$");
     }
 
     [Theory]

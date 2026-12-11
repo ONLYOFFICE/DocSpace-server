@@ -78,6 +78,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFileQuery> TreeFilesPageAsync(int tenantId, Guid userId, int folderId, int afterId, IEnumerable<FolderType> excludedFolderTypes, int count)
+    {
+        return FileQueries.TreeFilesPageAsync(this, tenantId, userId, folderId, afterId, excludedFolderTypes, count);
+    }
+
+    [PreCompileQuery]
     public Task<int> FileMaxIdAsync()
     {
         return FileQueries.FileMaxIdAsync(this);
@@ -417,12 +423,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<DbFilesFormRoleMapping> FilesFormRoleAsync(int tenantId, int formId, string roleName, Guid userId)
-    {
-        return FileQueries.FilesFormRoleAsyncAsync(this, tenantId, formId, roleName, userId);
-    }
-
-    [PreCompileQuery]
     public Task<int> UpdateDbFilesCategoryForcesaveAsync(int tenantId, int fileId, int fileVersion, int category, ForcesaveType forcesave)
     {
         return FileQueries.UpdateDbFilesCategoryForcesaveAsync(this, tenantId, fileId, fileVersion, category, forcesave);
@@ -677,6 +677,51 @@ static file class FileQueries
                         ).FirstOrDefault(),
                         VectorizationStatus = ctx.FileVectorization
                             .FirstOrDefault(x => x.TenantId == tenantId && x.FileId == r.Id && x.DeletedOn == null).Status
+                    }));
+
+    // the files at any depth under the folder (the tree holds a row of each folder for itself, at level 0), ordered by
+    // id so that a page starts where the last one ended; left out are the files under a folder of the excluded types
+    // and those the user is restricted from, on the file or on a folder above it
+    public static readonly Func<FilesDbContext, int, Guid, int, int, IEnumerable<FolderType>, int, IAsyncEnumerable<DbFileQuery>> TreeFilesPageAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid userId, int folderId, int afterId, IEnumerable<FolderType> excludedFolderTypes, int count) =>
+                ctx.Files
+                    .Where(r => r.TenantId == tenantId && r.CurrentVersion && r.Id > afterId)
+                    .Where(r => ctx.Tree.Any(t => t.FolderId == r.ParentId && t.ParentId == folderId))
+                    .Where(r => !ctx.Tree.Any(t => t.FolderId == r.ParentId &&
+                                                   (ctx.Folders.Any(f => f.TenantId == tenantId && f.Id == t.ParentId && excludedFolderTypes.Contains(f.FolderType)) ||
+                                                    ctx.Security.Any(s => s.TenantId == tenantId && s.InternalEntryId == t.ParentId && s.EntryType == FileEntryType.Folder &&
+                                                                          s.Share == FileShare.Restrict && s.Subject == userId))))
+                    .Where(r => !ctx.Security.Any(s => s.TenantId == tenantId && s.InternalEntryId == r.Id && s.EntryType == FileEntryType.File &&
+                                                       s.Share == FileShare.Restrict && s.Subject == userId))
+                    .OrderBy(r => r.Id)
+                    .Take(count)
+                    .Select(r => new DbFileQuery
+                    {
+                        File = r,
+                        Root = (from f in ctx.Folders
+                                where f.Id ==
+                                      (from t in ctx.Tree
+                                       where t.FolderId == r.ParentId
+                                       orderby t.Level descending
+                                       select t.ParentId
+                                      ).FirstOrDefault()
+                                where f.TenantId == tenantId
+                                select f
+                            ).FirstOrDefault(),
+                        Order = (
+                            from f in ctx.FileOrder
+                            where (
+                                from rs in ctx.RoomSettings
+                                where rs.TenantId == tenantId && rs.RoomId ==
+                                    (from t in ctx.Tree
+                                     where t.FolderId == r.ParentId
+                                     orderby t.Level descending
+                                     select t.ParentId
+                                    ).Skip(1).FirstOrDefault()
+                                select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.File
+                            select f.Order
+                        ).FirstOrDefault()
                     }));
 
     public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> FileIdsAsync =
@@ -1237,11 +1282,6 @@ static file class FileQueries
                 ctx.FilesFormRoleMapping
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.FormId == formId));
-
-    public static readonly Func<FilesDbContext, int, int, string, Guid, Task<DbFilesFormRoleMapping>> FilesFormRoleAsyncAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int formId, string roleName, Guid userId) =>
-                ctx.FilesFormRoleMapping.FirstOrDefault(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == roleName && r.UserId == userId));
 
     public static readonly Func<FilesDbContext, int, int, int, int, ForcesaveType, Task<int>> UpdateDbFilesCategoryForcesaveAsync =
         (FilesDbContext ctx, int tenantId, int fileId, int fileVersion, int category, ForcesaveType forcesave) =>

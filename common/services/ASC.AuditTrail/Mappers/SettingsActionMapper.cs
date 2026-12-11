@@ -120,6 +120,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.InvitationSettingsUpdated,MessageAction.IPRestrictionsSettingsUpdated,MessageAction.LoginSettingsUpdated,
                     MessageAction.AIAccessEnabled,
                     MessageAction.AIAccessDisabled,
+                    MessageAction.PersonalWebPluginUpdated,
                     MessageAction.UserUpdatedAiSettings,
                     MessageAction.DocsCloudConfigUpdated,
                     MessageAction.AiProfileUpdated,
@@ -163,6 +164,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.AiProfileUnassigned,
                     MessageAction.AiByokKeyDeleted,
                     MessageAction.WebpluginDeleted,
+                    MessageAction.PersonalWebPluginDeleted,
                     MessageAction.ScheduledBackupDeleted,
                     MessageAction.CustomerServiceLimitDeleted
                 ]

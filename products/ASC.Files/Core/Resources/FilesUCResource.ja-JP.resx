@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>フォーム</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>プライベート</value>
+  </data>
 </root>

@@ -493,6 +493,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The document server connected to this portal cannot work with encrypted files.
+        /// </summary>
+        public static string ErrorMessage_DocServiceEncryptionNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_DocServiceEncryptionNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Error occurred in the Documents Service.
         /// </summary>
         public static string ErrorMessage_DocServiceException {
@@ -546,15 +555,6 @@ namespace ASC.Files.Core.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
-        /// </summary>
-        public static string ErrorMessage_TemplateGalleryUnavailable {
-            get {
-                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to File larger than {0} will not be copied.
         /// </summary>
@@ -619,11 +619,47 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The room has no file that a knowledge base accepts.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNoEligibleFiles {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNoEligibleFiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No file of the room could be copied into the knowledge base.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNothingCopied {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNothingCopied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseProtectedRoom {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseProtectedRoom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The required folder was not found.
         /// </summary>
         public static string ErrorMessage_FolderNotFound {
             get {
                 return ResourceManager.GetString("ErrorMessage_FolderNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A group cannot be invited to an encrypted room: file keys are issued to each user.
+        /// </summary>
+        public static string ErrorMessage_GroupInPrivateRoom {
+            get {
+                return ResourceManager.GetString("ErrorMessage_GroupInPrivateRoom", resourceCulture);
             }
         }
         
@@ -736,6 +772,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The metadata could not be applied to every entry. Try again later..
+        /// </summary>
+        public static string ErrorMessage_MetadataCascadeFailed {
+            get {
+                return ResourceManager.GetString("ErrorMessage_MetadataCascadeFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The file cannot be moved to this room. Please try to move the ONLYOFFICE PDF form..
         /// </summary>
         public static string ErrorMessage_MoveToFormRoom {
@@ -754,11 +799,92 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This action is only available in a private room.
+        ///   Looks up a localized string similar to An encrypted room cannot be created from a template: the files of a template are not encrypted.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomFromTemplate {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomFromTemplate", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This action is only available in an encrypted room.
         /// </summary>
         public static string ErrorMessage_PrivateRoomOnly {
             get {
                 return ResourceManager.GetString("ErrorMessage_PrivateRoomOnly", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to An encrypted room cannot be created on a third-party storage.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOnThirdPartyNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOnThirdPartyNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The link was revoked while it was being changed.
+        /// </summary>
+        public static string ErrorMessage_PrivateLinkRevoked {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateLinkRevoked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns an archived encrypted room. Restore it from the archive, then change the type.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnedInArchive {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnedInArchive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnerCannotBeGuest {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeGuest", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnerCannotBeDisabled {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Encrypted rooms are turned off on this portal.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomsAppOff {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomsAppOff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} cannot take the encrypted rooms of this account. The recipient needs an encryption key and the keys of every encrypted file in those rooms.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomsCannotPassTo {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomsCannotPassTo", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A public room, a form filling room, or an AI agent cannot be encrypted.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomTypeNotSupported {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomTypeNotSupported", resourceCulture);
             }
         }
         
@@ -879,24 +1005,6 @@ namespace ASC.Files.Core.Resources {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to The document server connected to this portal cannot work with encrypted files.
-        /// </summary>
-        public static string ErrorMessage_DocServiceEncryptionNotSupported {
-            get {
-                return ResourceManager.GetString("ErrorMessage_DocServiceEncryptionNotSupported", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to A private room cannot be created on a third-party storage.
-        /// </summary>
-        public static string ErrorMessage_PrivateRoomOnThirdPartyNotSupported {
-            get {
-                return ResourceManager.GetString("ErrorMessage_PrivateRoomOnThirdPartyNotSupported", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to You don&apos;t have enough permission to create.
         /// </summary>
@@ -1119,6 +1227,15 @@ namespace ASC.Files.Core.Resources {
         public static string ErrorMessage_StartEditing {
             get {
                 return ResourceManager.GetString("ErrorMessage_StartEditing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The template gallery is temporarily unavailable. Try again later..
+        /// </summary>
+        public static string ErrorMessage_TemplateGalleryUnavailable {
+            get {
+                return ResourceManager.GetString("ErrorMessage_TemplateGalleryUnavailable", resourceCulture);
             }
         }
         

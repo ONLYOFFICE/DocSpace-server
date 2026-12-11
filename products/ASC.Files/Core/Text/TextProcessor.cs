@@ -36,12 +36,16 @@ namespace ASC.Files.Core.Text;
 [Singleton]
 public class TextProcessor(IServiceProvider serviceProvider)
 {
-    public IAsyncEnumerable<string> ProcessAsync(
+    /// <summary>
+    /// Splits the text of a file into chunks. A file without text, such as a blank document, yields no chunk. Throws
+    /// <see cref="InvalidDataException"/> for a document the extractor could not parse, a damaged one.
+    /// </summary>
+    public async IAsyncEnumerable<string> ProcessAsync(
         Stream content,
         long contentLength,
         string fileExtension,
         ChunkerSettings settings,
-        CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         IDocumentProcessingStrategy strategy = fileExtension.ToLowerInvariant() switch
         {
@@ -51,6 +55,9 @@ public class TextProcessor(IServiceProvider serviceProvider)
             _ => serviceProvider.GetRequiredService<GenericDocumentProcessingStrategy>()
         };
 
-        return strategy.ProcessAsync(content, contentLength, fileExtension, settings, cancellationToken);
+        await foreach (var chunk in strategy.ProcessAsync(content, contentLength, fileExtension, settings, cancellationToken))
+        {
+            yield return chunk;
+        }
     }
 }

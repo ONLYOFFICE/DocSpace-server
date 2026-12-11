@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vetorização</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Reembolso</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Recarga de saldo</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Arquivo de plugin errado</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>O valor de cspDomains contém um endereço inválido ou é demasiado longo</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>O plug-in já existe</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>São proibidas alterações nos plugins do sistema</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Já existe um plugin com o mesmo nome ou pluginName instalado para todo o portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>O número de plug-ins excede o limite</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>O destino do webhook não é um utilizador ou grupo existente</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

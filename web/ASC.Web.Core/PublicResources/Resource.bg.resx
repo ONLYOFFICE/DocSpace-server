@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизация</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Възстановяване на средства</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Зареждане на баланс</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Грешен плъгин архив</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Стойността на cspDomains съдържа невалиден адрес или е твърде дълга</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плъгинът вече съществува</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Промените в системните плъгини са забранени</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плъгин със същото име или pluginName вече е инсталиран за целия портал</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Броят на плъгините надвишава лимита</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Целта на уеб куката не е съществуващ потребител или група</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

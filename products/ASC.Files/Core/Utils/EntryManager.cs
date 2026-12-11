@@ -510,9 +510,13 @@ public class EntryManager(IDaoFactory daoFactory,
             // per call - and the split offset between folders and files has to be maintained by hand.
             // Reading the readable selection once and slicing it serves both from one pass.
 
+            // A private room or a folder of one is never a favourite, also when it was marked before that rule.
+            var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
             var dbFolders = await fileSecurity.CanReadAsync(folderDao.GetFoldersByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, excludeSubject,
                     location, trashId, folderType, orderBy, 0, -1, metadataFilter))
-                .Where(r => r.Item2).Select(t => (FileEntry)t.Item1).ToListAsync();
+                .Where(r => r.Item2)
+                .Where(async (r, _) => !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(r.Item1, cacheFolderDao))
+                .Select(t => (FileEntry)t.Item1).ToListAsync();
 
             var dbFiles = await fileSecurity.CanReadAsync(fileDao.GetFilesByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, extension, searchInContent,
                     excludeSubject, location, trashId, folderType, orderBy, 0, -1, metadataFilter))
@@ -1515,8 +1519,26 @@ public class EntryManager(IDaoFactory daoFactory,
 
     }
 
+    /// <summary>
+    /// Deletes a fill-form draft for good, once its form has been submitted or the draft is no longer wanted, together
+    /// with its editing session, its properties and its share of the folder size.
+    /// </summary>
+    public async Task DeleteFillFormDraftAsync<T>(File<T> draft)
+    {
+        var fileDao = daoFactory.GetFileDao<T>();
+        var folderDao = daoFactory.GetFolderDao<T>();
+
+        await fileTracker.RemoveAsync(draft.Id);
+        await socketManager.StopEditAsync(draft.Id);
+        await fileDao.SaveProperties(draft.Id, null);
+        await socketManager.DeleteFileAsync(draft);
+        await folderDao.ChangeTreeFolderSizeAsync(draft.ParentId, -1 * draft.ContentLength);
+        await fileDao.DeleteFileAsync(draft.Id, ASC.Core.Configuration.Constants.CoreSystem.ID);
+    }
+
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
-        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null)
+        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
+        FormSubmissionClaim submissionClaim = null)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1656,21 +1678,47 @@ public class EntryManager(IDaoFactory daoFactory,
             }
             else
             {
+                // The content is fetched from an address: the converted copy of a third-party file or the editor's
+                // saved revision, which the document service gives, or the address the caller of restoreversion names.
+                // These failures were plain exceptions, each a 500. An address that is not an http or https one is the
+                // caller's input (400): another scheme (ftp:, file:) made SendAsync throw a NotSupportedException, a 415.
+                // An address that does not answer, or answers with an error, is a failure of the server behind it, a
+                // 502 as in DocumentServiceConnector.GetConvertedFileAsync.
+                if (!Uri.TryCreate(downloadUri, UriKind.Absolute, out var downloadAddress)
+                    || (downloadAddress.Scheme != Uri.UriSchemeHttp && downloadAddress.Scheme != Uri.UriSchemeHttps))
+                {
+                    throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest);
+                }
 
                 using var request = new HttpRequestMessage
                 {
-                    RequestUri = new Uri(downloadUri)
+                    RequestUri = downloadAddress
                 };
 
                 var httpClient = clientFactory.CreateClient(nameof(DocumentService));
-                using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                HttpResponseMessage sent;
+
+                try
+                {
+                    sent = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+                {
+                    // No token is passed, so a cancelled send is the client's timeout, not the caller giving up.
+                    // The message of the failure names the address the content was fetched from: it stays inside.
+                    throw new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
+                }
+
+                using var response = sent;
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
+                    throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
                 }
 
-                await using var editedFileStream = await response.Content.ReadAsStreamAsync();
+                // a body that breaks off is a failure of the same server; a failure of the temporary stream is not
+                await using var editedFileStream = await ResponseStream.FromUpstreamMessageAsync(response,
+                    e => new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e));
                 await editedFileStream.CopyToAsync(tmpStream);
             }
             tmpStream.Position = 0;
@@ -1689,7 +1737,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     case FolderType.FillingFormsRoom:
                         return await SubmitFillingRoomFormAsync(file, rootFolder, fillingSessionId, formsDataUrl, tmpStream, comment, fileDao, folderDao);
                     case FolderType.VirtualDataRoom:
-                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream);
+                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream, submissionClaim);
                 }
             }
 
@@ -1825,9 +1873,11 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // CanEditAsync above already refuses a file in Trash, which allows only reading, deleting and moving; the check
+        // stays as a guard, and throws the type the other Trash checks of the module throw (403), not a 500.
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         checkRight = await fileTracker.ProlongEditingAsync(fileId, tabId, userId, tenant, commonLinkUtility.ServerRootPath, docKey, editingAlone, token, fillingSessionId);
@@ -1890,30 +1940,33 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // The refusals below were plain exceptions, each a 500. They throw what the same refusals throw elsewhere in the
+        // module - SaveEditingAsync for a file being edited or in Trash, the history and owner calls of FileStorageService
+        // for a third-party file and an update in progress: InvalidOperationException, a 403.
         if (checkRight && await fileTracker.IsEditingAsync(file.Id))
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_SecurityException_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_UpdateEditingFile);
         }
 
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         if (file.ProviderEntry)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_BadRequest);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_BadRequest);
         }
 
         if (file.Encrypted)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_NotSupportedFormat);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_NotSupportedFormat);
         }
 
         var exists = cache.Get<string>(UpdateList + fileId) != null;
         if (exists)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
         }
 
         var folderDao = daoFactory.GetFolderDao<T>();
@@ -2051,7 +2104,9 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             logger.ErrorUpdateFile(fileId.ToString(), version, e);
 
-            throw new Exception(e.Message, e);
+            // Rethrown as it is: wrapping it in a plain Exception turned every failure of the restore, a refused quota
+            // or argument included, into a 500.
+            throw;
         }
         finally
         {
@@ -2080,14 +2135,17 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // CanEditHistoryAsync above already refuses a file in Trash and a third-party file when the rights are checked;
+        // the checks stay for the callers that skip them, and throw what the other Trash and third-party checks of the
+        // module throw (403), not a 500.
         if (fileVersion.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         if (fileVersion.ProviderEntry)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_BadRequest);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_BadRequest);
         }
 
         var lastVersionFile = await fileDao.GetFileAsync(fileVersion.Id);
@@ -2138,14 +2196,17 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // Both refusals were plain exceptions, each a 500. They throw what the same refusals throw elsewhere in the module -
+        // the owner change for a file being edited, FolderRenameAsync for an entry in Trash: InvalidOperationException, a 403.
+        // CanRenameAsync above already refuses a file in Trash, so that check stays only as a guard.
         if (file.ProviderEntry && await fileTracker.IsEditingAsync(file.Id))
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
         }
 
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         title = Global.ReplaceInvalidCharsAndTruncate(title);
@@ -2448,7 +2509,15 @@ public class EntryManager(IDaoFactory daoFactory,
                     }
                 }
             }
-            await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            // the completed form is saved: a failed letter must not report the submission as failed
+            try
+            {
+                await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            }
+            catch (Exception e)
+            {
+                logger.WarnFormSubmittedNotNotified(e, originalFormId.ToString());
+            }
 
             if (fillingSessionId != null)
             {
@@ -2602,124 +2671,126 @@ public class EntryManager(IDaoFactory daoFactory,
         return result;
     }
 
-    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream)
+    /// <summary>
+    /// Records the submission of the caller's role in a virtual data room form, and saves the content when it completes
+    /// the form. A <paramref name="claim"/> comes from a caller that holds the submission lock already and built the form
+    /// for that turn; a turn that differs from it refuses the submission.
+    /// </summary>
+    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream, FormSubmissionClaim claim)
     {
-        var allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
+        FormRoleTurn turn;
+        List<FormRole> allRoles;
 
-        var currentStep = GetCurrentFillingStep(allRoles);
-        if (currentStep != -1)
+        // the turn is read and the role marked under one lock, so that two users of one role who submit at once, from
+        // the editor or through docs/fillForm, do not both leave the turn to the other
+        await using (claim == null ? await FormOperationLock.AcquireAsync(distributedLockProvider, logger, FormRoleQueue.GetSubmissionLockKey(form.Id)) : null)
         {
-            var properties = await fileDao.GetProperties(form.Id);
-            var formFilling = properties?.FormFilling;
-            var isFillingStoped = formFilling?.FillingStopedDate != null && !DateTime.MinValue.Equals(formFilling?.FillingStopedDate);
-            if (isFillingStoped)
+            allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
+            var properties = allRoles.Count == 0 ? null : await fileDao.GetProperties(form.Id);
+            turn = FormRoleQueue.Decide(allRoles, securityContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
+            if (turn.Refusal == RoleTurnRefusal.Stopped)
             {
                 throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
             }
 
-            var myRole = GetCurrentUserRole(allRoles, securityContext.CurrentAccount.ID);
-            if (myRole != null && currentStep == myRole.Sequence)
+            // the form was built for the turn of the claim. Under the locks the fill holds the turn does not move, so this is
+            // a guard against a writer of the roles that takes neither lock: content the fill saved before this call stays
+            if (claim != null && !claim.Matches(turn))
             {
-                myRole.Submitted = true;
-                myRole.SubmissionDate = DateTime.UtcNow;
-                await fileDao.ChangeUserFormRoleAsync(form.Id, myRole);
+                throw new InvalidOperationException("The turn of the roles changed while the form was being filled: fill it again");
             }
-            var (nextRoleSequence, nextRoleUserIds) = GetNextRoleUserIds(allRoles, myRole, securityContext.CurrentAccount.ID);
 
-            if (nextRoleSequence != -1)
+            // SaveEditingAsync prepared a new version for a possible write. A role-only submission
+            // returns the stored revision to the socket, webhook and editor callback.
+            if (!turn.Completes)
             {
-                var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
-                if (nextRoleSequence == 0)
-                {
-                    form.IsCompletedForm = true;
-
-                    if (stream.CanSeek)
-                    {
-                        form.ContentLength = stream.Length;
-                        await fileDao.SaveFormFileAsync(form, stream, false);
-                    }
-                    else
-                    {
-                        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-                        try
-                        {
-                            form.ContentLength = buffered.Length;
-                            await fileDao.SaveFormFileAsync(form, buffered, false);
-                        }
-                        finally
-                        {
-                            if (isNew)
-                            {
-                                await buffered.DisposeAsync();
-                            }
-                        }
-                    }
-                    await fileTracker.RemoveAsync(form.Id);
-                    await socketManager.StopEditAsync(form.Id);
-                    await webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form);
-                    await filesMessageService.SendAsync(MessageAction.FormCompletelyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction));
-                }
-                else if (nextRoleUserIds.Count != 0)
-                {
-                    await filesMessageService.SendAsync(MessageAction.FormPartiallyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, nextRoleUserIds,  typeof(YourTurnFormFillingNotifyAction));
-                }
+                form = (await fileDao.GetFileAsync(form.Id)).NotFoundIfNull();
             }
+
+            // a submission out of turn, or of a completed form, changes no role
+            if (turn.Role == null)
+            {
+                return form;
+            }
+
+            // the content first, so that the submitted values are kept whatever stops the submission after it: the form
+            // is then completed with its last role left open, while a role marked over content that was never saved would
+            // leave every role submitted and the form not completed, which no later submission can complete
+            if (turn.Completes)
+            {
+                form.IsCompletedForm = true;
+                await SaveCompletedFormAsync(form, fileDao, stream);
+            }
+
+            turn.Role.Submitted = true;
+            turn.Role.SubmissionDate = DateTime.UtcNow;
+            await fileDao.SubmitFormRoleAsync(form.Id, turn.Role);
         }
+
+        if (turn.NextSequence == FormRoleTurn.NoNext)
+        {
+            return form;
+        }
+
+        // the submission is saved: a failure of what follows must not report it as failed
+        if (turn.Completes)
+        {
+            await RunAfterSubmissionAsync(form, () => fileTracker.RemoveAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => socketManager.StopEditAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form));
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormCompletelyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction)));
+        }
+        else if (turn.NextUserIds.Count != 0)
+        {
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormPartiallyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, turn.NextUserIds.ToList(), typeof(YourTurnFormFillingNotifyAction)));
+        }
+
         return form;
 
+        async Task SendAuditAsync(MessageAction action)
+        {
+            var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
+            var userName = user?.DisplayUserName(false, displayUserSettingsHelper);
+            await filesMessageService.SendAsync(action, form, MessageInitiator.DocsService, userName, form.Title);
+        }
     }
 
-    private int GetCurrentFillingStep(List<FormRole> roles)
+    private async Task SaveCompletedFormAsync<T>(File<T> form, IFileDao<T> fileDao, Stream stream)
     {
-        if (roles?.Count == 0)
+        if (stream.CanSeek)
         {
-            return -1;
+            form.ContentLength = stream.Length;
+            await fileDao.SaveFormFileAsync(form, stream, false);
+            return;
         }
 
-        return roles?
-            .Where(r => !r.Submitted)
-            .Min(r => (int?)r.Sequence)
-            ?? 0;
+        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
+        try
+        {
+            form.ContentLength = buffered.Length;
+            await fileDao.SaveFormFileAsync(form, buffered, false);
+        }
+        finally
+        {
+            if (isNew)
+            {
+                await buffered.DisposeAsync();
+            }
+        }
     }
-    private FormRole GetCurrentUserRole(List<FormRole> roles, Guid userId)
+
+    private async Task RunAfterSubmissionAsync<T>(File<T> form, Func<Task> effect)
     {
-        return roles?.FirstOrDefault(r => r.UserId == userId && !r.Submitted);
-    }
-
-    private (int, List<Guid>) GetNextRoleUserIds(List<FormRole> formRoles, FormRole currentRole, Guid userId)
-    {
-        if (formRoles == null || formRoles.Count == 0)
+        try
         {
-            return (-1, []);
+            await effect();
         }
-
-        var allOthersSubmitted = formRoles
-            .Where(fr => fr.Sequence == currentRole.Sequence &&
-                        fr.RoleName == currentRole.RoleName &&
-                        fr.UserId != userId)
-            .All(fr => fr.Submitted);
-
-        if (!allOthersSubmitted)
+        catch (Exception e)
         {
-            return (-1, []);
+            logger.WarnAfterSubmissionFailed(e, form.Id.ToString());
         }
-        var nextSequence = formRoles
-            .Where(fr => fr.Sequence > currentRole.Sequence)
-            .Select(fr => fr.Sequence)
-            .FirstOrDefault();
-
-        if (nextSequence == 0)
-        {
-            return (0, []);
-        }
-
-        return (nextSequence, formRoles
-            .Where(fr => fr.Sequence == nextSequence)
-            .Select(fr => fr.UserId)
-            .Distinct()
-            .ToList());
     }
 
     public async Task SetOriginsForRecentFileAsync<T>(File<T> file)

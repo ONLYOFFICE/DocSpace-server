@@ -90,6 +90,20 @@ public class QuotaSocketManager(
         await MakeRequest("change-web-plugin", new { room, webPluginName, enabled });
     }
 
+    public async Task ChangePersonalWebPluginAsync(Guid userId, string webPluginName, bool enabled)
+    {
+        var room = $"{_tenantManager.GetCurrentTenantId()}-private-{userId}";
+
+        await MakeRequest("change-personal-web-plugin", new { room, webPluginName, enabled });
+    }
+
+    public async Task ChangeMembersWebPluginAsync(Guid userId, string webPluginName, bool enabled)
+    {
+        var room = $"{_tenantManager.GetCurrentTenantId()}-members-webplugins";
+
+        await MakeRequest("change-members-web-plugin", new { room, userId, webPluginName, enabled });
+    }
+
     /// <summary>
     /// Tells the clients of a portal that its tariff changed (its end, its quotas), so they read it again. The event
     /// carries no data. The tenant is passed explicitly, because a background job that writes the tariff has none.
@@ -152,6 +166,16 @@ public class QuotaSocketManager(
         var room = GetQuotaRoom();
 
         await MakeRequest("change-ai-access-settings", new { room, enabled });
+    }
+
+    /// <summary>
+    /// Tells the clients of the portal that external links of items in private rooms were switched on or off.
+    /// </summary>
+    public async Task ChangePrivateRoomLinksSettingsAsync(bool enabled)
+    {
+        var room = GetQuotaRoom();
+
+        await MakeRequest("change-private-room-links-settings", new { room, enabled });
     }
 
     public async Task ChangeExternalSharingSettingsAsync(

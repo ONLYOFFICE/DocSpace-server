@@ -33,6 +33,8 @@
 
 import { UpstreamShapeError } from "../upstreamShape.js";
 import { describe, expect, it, vi } from "vitest";
+import { inRequestContext } from "../../__tests__/helpers/http.js";
+import { isAiProjectRound } from "../../requestContext.js";
 import { afterUpstreamTimeout } from "../../__tests__/helpers/time.js";
 import {
   docspace,
@@ -158,6 +160,7 @@ describe("readAiProjectChatContext", () => {
       profileId: null,
       effectiveProfileId: PROFILE,
       profileAvailable: true,
+      profileUnknown: false,
       instructionsRoomIds: [7],
       knowledgeRoomIds: [9, 10],
       unavailableRoomIds: [],
@@ -414,6 +417,22 @@ describe("applyAiProjectChatContext", () => {
       },
     });
     expect(upstream.seen.map((r) => r.path)).toContain("/api/2.0/files/@my?count=1");
+  });
+
+  // What `create_skill` reads to stay out of a round whose folder is the project's choice.
+  it("marks the round as one of an AI project, and leaves a round outside a project unmarked", async () => {
+    project();
+    upstream.use(http.get("*/api/2.0/files/folder/5", () => files({ id: 5, title: "Docs" })));
+
+    const marked = (body: Record<string, unknown>) =>
+      inRequestContext({ authorization: "Bearer user" }, async () => {
+        await applyAiProjectChatContext(body);
+        return isAiProjectRound();
+      });
+
+    await expect(marked({ entityId: "42" })).resolves.toBe(true);
+    await expect(marked({ entityId: "5" })).resolves.toBe(false);
+    await expect(marked({ contextEntityId: "5" })).resolves.toBe(false);
   });
 
   it("drops the rooms the composer sent when the project links none, and reads no catalog", async () => {

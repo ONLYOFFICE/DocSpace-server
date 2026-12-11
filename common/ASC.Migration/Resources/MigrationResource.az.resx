@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>İstifadəçi köçürülməsi {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} ötürüldü: {1} tipli elementlər arxivdən çıxarılmır</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>{0} şəxsinin şəkli ötürüldü: {1}x{2} piksel profil şəkli üçün icazə verilən həddən çoxdur</value>
+  </data>
 </root>

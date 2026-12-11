@@ -125,7 +125,7 @@ defaults to `Documents`, and every storage type has the `storageParams` it needs
 or above the integer range for `Documents` (the default type), when it is an integer for
 `ThridpartyDocuments`, when `storageParams` repeats a key, when an item of `storageParams` is null
 or has no key or no value, when the body is empty or `{}`, or when a field has the wrong JSON type
-(the answer then names the field). `Local` without `filePath`, or on a hosted portal, is 500.
+(the answer then names the field), and for `Local` without `filePath` or on a hosted portal.
 
 #### Scenario: Folder id of the wrong kind
 
@@ -144,8 +144,8 @@ or has no key or no value, when the body is empty or `{}`, or when a field has t
 
 #### Scenario: Local storage on a hosted portal
 
-- **WHEN** the owner of a hosted portal calls `startBackup` with `storageType: Local`
-- **THEN** the system answers 500 "Access denied"
+- **WHEN** the owner of a hosted portal calls `startBackup` with `storageType: Local`, or calls it on any installation without `filePath`
+- **THEN** the system answers 400 and nothing is queued
 
 ### Requirement: Storages the job cannot write to
 
@@ -197,20 +197,13 @@ uses more than `maxTotalSize`, the backup is refused with 402.
 
 On a hosted portal the tariff SHALL carry a number of free backups per calendar month
 (`countFreeBackup`; the hosted catalogue gives 0 to Startup and Non-profit, 2 to Business). Beyond
-it `startBackup` SHALL open a paid billing session and switch the backup service on; with no
-billing customer it answers 402 "Your pricing plan does not support this option", with a wallet
-that cannot be charged 402 "Payment required". A standalone installation and a not-paid tariff
-SHALL have no limit.
+it `startBackup` SHALL open a paid billing session and switch the backup service on. A standalone
+installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Free allowance available
 
 - **WHEN** fewer backups than `countFreeBackup` were recorded for the portal since the first day of the current month (UTC)
 - **THEN** the backup is started as a free one and `getBackupsCounts.free` grows by one when it completes
-
-#### Scenario: Allowance used up and the service cannot be charged
-
-- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
-- **THEN** the system answers 402 and nothing is queued
 
 #### Scenario: Allowance used up and the wallet covers it
 
@@ -226,6 +219,29 @@ SHALL have no limit.
 
 - **WHEN** the owner of a standalone installation runs several backups in one month
 - **THEN** every one of them is counted as free and `getBackupsServiceState.enabled` does not change
+
+### Requirement: Billing session of a paid backup
+
+The billing session of a paid backup SHALL be opened for the user who starts the backup, the same user the
+completed backup is charged to; a scheduled backup opens its session for no user. When the session cannot be
+opened, `startBackup` SHALL answer 402 and queue nothing: with no billing customer "Your pricing plan does
+not support this option", with a wallet that cannot be charged "Payment required", and with the reason the
+billing service gave when it refuses the session by a spending limit.
+
+#### Scenario: Allowance used up and the service cannot be charged
+
+- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
+- **THEN** the system answers 402 and nothing is queued
+
+#### Scenario: Allowance used up and a spending limit refuses the session
+
+- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
+- **THEN** the system answers 402 with the reason of the billing service and nothing is queued
+
+#### Scenario: Allowance used up and the backup service is not sold
+
+- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
 
 ### Requirement: Progress and result of a backup job
 
@@ -532,6 +548,11 @@ backup or lacks the parameters it needs, or a field has the wrong JSON type. A m
 - **WHEN** a `Documents` or `ThridpartyDocuments` schedule has no `storageParams` or none named `folderId`, or a `Documents` schedule has `folderId` "invalid_value", or the body names neither `storageType` nor `folderId`
 - **THEN** the system answers 400; a `folderId` "99999999" that matches no folder answers 404
 
+#### Scenario: Item of storageParams without a key or a value
+
+- **WHEN** an item of `storageParams` is null, or has a null key or a null value
+- **THEN** the system answers 400 and the stored schedule survives
+
 ### Requirement: Scheduled backups require the allowance or the paid service
 
 On a hosted portal `createBackupSchedule` SHALL be refused with 402 "Your pricing plan does not
@@ -586,9 +607,9 @@ the archives, audit the deletion and answer true even when there was none.
 
 The scheduler SHALL run every 15 minutes and start the backup of every active portal whose next
 run time (period and hour in the portal time zone, counted from the last run) has passed, unless
-the tariff is in the grace or not-paid state. The run counts against the free allowance; beyond it
-a paid session is opened only when the backup service is on. When the backup is not allowed, the
-schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
+the tariff is restricted (`billing`). The run counts against the free allowance; beyond it
+a paid session is opened only when the backup service is on. When the quota or the payment refuses
+the run, the schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled backup failed".
 
 #### Scenario: Scheduled run on a Business portal
 
@@ -602,8 +623,33 @@ schedule SHALL be deleted and every active DocSpace admin e-mailed "scheduled ba
 
 #### Scenario: Portal in the grace period
 
-- **WHEN** the tariff of the portal is in the grace or not-paid state
+- **WHEN** the tariff of the portal is not paid, or in the grace period without a delayed payment method
 - **THEN** the scheduled backup is skipped and the schedule is kept
+
+#### Scenario: Paid service not sold by the billing service
+
+- **WHEN** the scheduler needs a paid session and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the run is skipped, the schedule is kept with `lastBackupTime` updated, and no letter is sent
+
+#### Scenario: Paid session refused for another reason of the request
+
+- **WHEN** the scheduler needs a paid session and the billing service answers 400 without naming a missing customer or a service that is not sold
+- **THEN** the run is skipped as for a service that is not sold, so the schedule is not tried again on every pass
+
+#### Scenario: Paid session refused by a spending limit
+
+- **WHEN** the scheduler needs a paid session and a spending limit of the portal refuses the charge
+- **THEN** the schedule is deleted and the DocSpace admins get the "scheduled backup failed" letter, as when the wallet cannot pay; the letter carries the reason the billing service gives, in its wording, or "Service limit exceeded" when it gives none
+
+#### Scenario: Billing service does not answer
+
+- **WHEN** the scheduler needs a paid session and the billing service does not answer, or answers with a server error, a 408, a 429 or another status no scenario above names
+- **THEN** `lastBackupTime` is not updated and the schedule is tried again on the next pass
+
+#### Scenario: Grace period of a delayed payment method
+
+- **WHEN** the tariff of a hosted portal is in the grace period, its billing customer has a delayed payment method, and the hour of its schedule passes
+- **THEN** the backup is queued as on a paid tariff and counts against the free allowance
 
 ### Requirement: Stored copies of a schedule are pruned
 

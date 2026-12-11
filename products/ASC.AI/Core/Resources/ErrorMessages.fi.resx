@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>Palvelin on jo lisätty agentille</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Valittu malli ei ole saatavilla tällä palveluntarjoajalla. Valitse toinen malli tai palveluntarjoaja</value>
+  </data>
 </root>

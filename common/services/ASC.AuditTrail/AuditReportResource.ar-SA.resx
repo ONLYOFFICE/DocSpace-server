@@ -154,7 +154,7 @@
     <value>تمت إعادة تسمية الوكيل: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>الوكلاء</value>
+    <value>دردشة الذكاء الاصطناعي</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>تم إنشاء مزود الذكاء الاصطناعي: {0}</value>
@@ -1170,6 +1170,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>تم تعطيل خدمات الذكاء الاصطناعي</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>تم تحديث الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>تم حذف الإضافة الشخصية {0} للمستخدم {1}</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>تم تفعيل خدمات الذكاء الاصطناعي</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>المجلدات [{0}]. تم وضع علامة مقروء</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>تم إنشاء مفتاح تشفير الغرفة الخاصة {0}</value>
+    <value>تم إنشاء مفتاح التشفير {0}</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>تم حذف مفتاح تشفير الغرفة الخاصة {0}</value>
+    <value>تم حذف مفتاح التشفير {0}</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>تم تحديث مفتاح تشفير الغرفة الخاصة {0}</value>
+    <value>تم تحديث مفتاح التشفير {0}</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>تم اكتشاف تسجيل دخول مشبوه: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>تم تعطيل التطبيق: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>الغرف المرتبطة بمشروع الذكاء الاصطناعي {0}: [{1}]</value>
+    <value>مجموعات المهارات وقواعد المعرفة المرتبطة بوكيل الذكاء الاصطناعي {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>الغرف التي تم إلغاء ربطها من مشروع الذكاء الاصطناعي {0}: [{1}]</value>
+    <value>مجموعات المهارات وقواعد المعرفة التي تم إلغاء ربطها من وكيل الذكاء الاصطناعي {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>تم تغيير نموذج الذكاء الاصطناعي لمشروع الذكاء الاصطناعي {0} إلى {1}</value>
+    <value>تم تغيير نموذج الذكاء الاصطناعي لوكيل الذكاء الاصطناعي {0} إلى {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>تم نسخ قاعدة المعرفة: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>تم إنشاء قاعدة المعرفة</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>تم حذف قاعدة المعرفة</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>تمت إعادة تسمية قاعدة المعرفة: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>تم نسخ مجموعة المهارات: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>تم إنشاء مجموعة المهارات</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>تم حذف مجموعة المهارات</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>تمت إعادة تسمية مجموعة المهارات: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>تمت إعادة محاولة تسليم الخطاف التلقائي (Webhook): {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>تم تطبيق رمز العرض الترويجي: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>تم إصدار مفاتيح الملف لـ {0} إلى: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة مشفرة</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>تمت إزالة مفاتيح الملف في الغرفة {0} لـ: {1}</value>
   </data>
 </root>

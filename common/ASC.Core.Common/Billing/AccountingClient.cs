@@ -62,11 +62,12 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     }
 
     public async Task<Session> OpenCustomerSessionAsync(string portalId, string serviceName, string externalRef,
-        int quantity, int duration)
+        int quantity, int duration, string customerParticipantName = null)
     {
         EnsureConfigured();
 
-        return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration));
+        return await accountingApi.OpenCustomerSessionAsync(new SessionOpenOperation(portalId, serviceName, externalRef, quantity, duration,
+            customerParticipantName));
     }
 
     public async Task CloseCustomerSessionAsync(long sessionId)
@@ -1127,17 +1128,6 @@ public class ServicePriceInfo
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime Created { get; init; }
-
-    /// <summary>
-    /// The discount category ID.
-    /// </summary>
-    /// <example>12345</example>
-    public int? DiscountCategoryId { get; init; }
-
-    /// <summary>
-    /// The discount category.
-    /// </summary>
-    public DiscountCategory DiscountCategory { get; init; }
 }
 
 /// <summary>
@@ -1156,36 +1146,6 @@ public class TimeBound
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime? EndDate { get; init; }
-}
-
-/// <summary>
-/// Represents a discount category applied to the price.
-/// </summary>
-public class DiscountCategory
-{
-    /// <summary>
-    /// The discount category unique identifier.
-    /// </summary>
-    /// <example>12345</example>
-    public int Id { get; init; }
-
-    /// <summary>
-    /// The discount value.
-    /// </summary>
-    /// <example>10.5</example>
-    public decimal ValueDiscount { get; init; }
-
-    /// <summary>
-    /// The discount category description.
-    /// </summary>
-    /// <example>Annual subscription discount</example>
-    public string Description { get; init; }
-
-    /// <summary>
-    /// The date and time when the discount category was created.
-    /// </summary>
-    /// <example>2024-01-15T10:30:00Z</example>
-    public DateTime Created { get; init; }
 }
 
 public class BaseReport<T>
@@ -1917,7 +1877,8 @@ public record SessionOpenOperation(
     string ServiceName,
     string ExternalRef,
     int Quantity,
-    int Duration);
+    int Duration,
+    string CustomerParticipantName);
 
 public record SessionExtendOperation(int Duration);
 
@@ -2003,14 +1964,19 @@ public static class AccountingHttpClientExtension
                             return false;
                         }
 
-                        // "Customer not found" is a definitive result, not a transient error - retrying won't change it.
-                        // A 404 counts as one only when its detail names a missing customer ("Customer '...' not
-                        // found"); a 400 counts whenever its body says "not found", whatever it names. Every other 404
-                        // and 400 of a GET is retried.
-                        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
+                        // A 400 is the accounting service's answer about the request or the state it found, so asking
+                        // again cannot change it.
+                        if (response.StatusCode == HttpStatusCode.BadRequest)
+                        {
+                            return false;
+                        }
+
+                        // "Customer not found" is a definitive result as well (see IsCustomerNotFound). Every other 404
+                        // of a GET is retried.
+                        if (response.StatusCode == HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
-                            return !IsCustomerNotFound(response.StatusCode, content);
+                            return !IsCustomerNotFound(response.StatusCode, ReadProblem(content));
                         }
 
                         return true;
@@ -2049,7 +2015,7 @@ public static class AccountingHttpClientExtension
 
         // The route template, not the address: the address names the internal host and the portal key, and the message
         // reaches the logs and the client of the API. What went wrong stays in the inner exception.
-        return new AccountingException($"Accounting request {PaymentServiceOperation.Of(request)} failed", exception);
+        return new AccountingException($"Accounting request {PaymentServiceOperation.Of(request)} failed", exception) { ServiceFailed = true };
     }
     // Maps non-success responses to the domain exceptions the callers expect (payment required / customer not found /
     // resource not found), and wraps any other failure into AccountingException with the status code and response body.
@@ -2066,17 +2032,25 @@ public static class AccountingHttpClientExtension
         }
 
         var content = await response.Content.ReadAsStringAsync();
-        var detail = GetProblemDetail(content);
+        var problem = ReadProblem(content);
+        var detail = problem.Reason;
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
-        // A missing customer is a 404 whose detail names the customer ("Customer '...' not found"), or any 400 whose body
-        // says "not found", whatever it names. On the service limit operations the detail has to start with "Customer":
-        // there a "not found" may name something else - a service group the accounting service does not have, a limit -
-        // and reporting that as a missing customer would hide the real reason.
-        if (IsCustomerNotFound(response.StatusCode, content) &&
-            (!serviceLimitRequest || detail.StartsWith("Customer", StringComparison.OrdinalIgnoreCase)))
+        // A missing customer only: a "not found" of something else - a service that is not approved, a service group, a
+        // limit - is reported with its own reason.
+        if (IsCustomerNotFound(response.StatusCode, problem))
         {
             return new AccountingCustomerNotFoundException();
+        }
+
+        // A service the accounting service does not sell now: it is a draft, rejected, or not there at all. The portal
+        // can neither open a session for it nor buy it, whatever its balance is.
+        if (response.StatusCode == HttpStatusCode.BadRequest && problem.Code == ServiceNotFoundCode)
+        {
+            // Without a reason in the answer, the body itself is not shown to the caller.
+            return problem.Detail == null
+                ? new AccountingServiceNotFoundException()
+                : new AccountingServiceNotFoundException($"The service is not available: {problem.Detail}");
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
@@ -2103,7 +2077,9 @@ public static class AccountingHttpClientExtension
         // the access level, which stays a plain failure.
         if (response.StatusCode == HttpStatusCode.Forbidden && content.Contains(ServiceLimitExceededTitle, StringComparison.OrdinalIgnoreCase))
         {
-            return new AccountingServiceLimitExceededException(detail);
+            // The reason reaches the portal's admins (the 402 of a paid operation, the letter about a deleted backup
+            // schedule), so a body without one is not passed on in its place.
+            return new AccountingServiceLimitExceededException(problem.Detail ?? ServiceLimitExceededTitle);
         }
 
         // A second limit of the same scope or for the same user; elsewhere a 409 stays a plain failure, as before.
@@ -2120,39 +2096,74 @@ public static class AccountingHttpClientExtension
             return new AccountingBadRequestException(detail);
         }
 
-        return new AccountingException($"Accounting request failed with status code {response.StatusCode} {content}");
+        // A server error is a failure of the accounting service itself; any other status answers a request of ours.
+        return new AccountingException($"Accounting request failed with status code {response.StatusCode} {content}")
+        {
+            ServiceFailed = (int)response.StatusCode >= 500,
+            RequestRefused = response.StatusCode == HttpStatusCode.BadRequest
+        };
     }
 
     private const string ServiceLimitExceededTitle = "Service limit exceeded";
 
-    // The accounting service answers errors as ProblemDetails, the reason in "detail"; validation errors come in the
-    // ASP.NET format with an "errors" object instead.
-    private static string GetProblemDetail(string content)
+    private static readonly JsonSerializerOptions _problemJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // The error body of the accounting service, read once. Detail is the reason the body gives, null when it gives
+    // none; Reason falls back to the text of the body.
+    private sealed record AccountingProblem(string Code, string Detail, string Content)
+    {
+        public string Reason => Detail ?? Content;
+    }
+
+    // The fields are taken as they come, so a value of an unexpected kind is skipped and the others are still read.
+    private sealed class AccountingProblemBody
+    {
+        public JsonElement Code { get; set; }
+        public JsonElement Detail { get; set; }
+        public JsonElement Errors { get; set; }
+    }
+
+    // The accounting service answers errors as ProblemDetails, the reason in "detail" and, on some routes, a "code";
+    // validation errors come in the ASP.NET format with an "errors" object instead.
+    private static AccountingProblem ReadProblem(string content)
     {
         try
         {
-            using var document = JsonDocument.Parse(content);
-            var root = document.RootElement;
+            var body = JsonSerializer.Deserialize<AccountingProblemBody>(content, _problemJsonOptions);
 
-            if (root.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
+            if (body != null)
             {
-                return detail.GetString();
-            }
+                var code = body.Code.ValueKind == JsonValueKind.String ? body.Code.GetString() : null;
 
-            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
-            {
-                return string.Join(" ", errors.EnumerateObject()
-                    .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
-                    .Where(message => message.ValueKind == JsonValueKind.String)
-                    .Select(message => message.GetString()));
+                return new AccountingProblem(code, ReadDetail(body), content);
             }
         }
         catch (JsonException)
         {
-            // Not a JSON body: the text itself is the reason.
+            // Not a JSON object (a plain text, a proxy's page, an array): the body carries no code and no reason.
         }
 
-        return content;
+        return new AccountingProblem(null, null, content);
+    }
+
+    private static string ReadDetail(AccountingProblemBody body)
+    {
+        if (body.Detail.ValueKind == JsonValueKind.String)
+        {
+            return body.Detail.GetString();
+        }
+
+        if (body.Errors.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var messages = string.Join(" ", body.Errors.EnumerateObject()
+            .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
+            .Where(message => message.ValueKind == JsonValueKind.String)
+            .Select(message => message.GetString()));
+
+        return messages.Length > 0 ? messages : null;
     }
 
     // Both /serviceLimit itself (create) and every path below it.
@@ -2177,14 +2188,20 @@ public static class AccountingHttpClientExtension
                detail.Contains("not found", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsCustomerNotFound(HttpStatusCode status, string content)
+    private const string CustomerNotFoundCode = "customer_not_found";
+    private const string ServiceNotFoundCode = "service_not_found";
+
+    // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
+    // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
+    // A 400 "Service account '...' not found" (a service that is not approved) is not a missing customer.
+    private static bool IsCustomerNotFound(HttpStatusCode status, AccountingProblem problem)
     {
-        return status switch
+        if (status is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound))
         {
-            HttpStatusCode.BadRequest => content.Contains("not found", StringComparison.OrdinalIgnoreCase),
-            HttpStatusCode.NotFound => IsCustomerNotFoundDetail(GetProblemDetail(content)),
-            _ => false
-        };
+            return false;
+        }
+
+        return problem.Code == CustomerNotFoundCode || IsCustomerNotFoundDetail(problem.Reason);
     }
 
     private static bool IsCustomerNotFoundDetail(string detail)
@@ -2213,6 +2230,18 @@ public class AccountingException : Exception
     public AccountingException(string message, Exception inner) : base(message, inner)
     {
     }
+
+    /// <summary>
+    /// The service gave no answer (no connection, TLS, timeout) or answered with a server error: the failure is on the
+    /// side of the accounting service, not of the request, and the API reports it as 502. False for every other failure.
+    /// </summary>
+    public bool ServiceFailed { get; init; }
+
+    /// <summary>
+    /// The service answered 400 and the answer names neither a missing customer nor another known reason: it refuses
+    /// the request as it was sent. False for every other failure, a 408 or a 429 among them.
+    /// </summary>
+    public bool RequestRefused { get; init; }
 }
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);
@@ -2220,6 +2249,12 @@ public class AccountingNotConfiguredException(string message = "Accounting servi
 public class AccountingPaymentRequiredException(string message = "Payment required") : AccountingException(message);
 
 public class AccountingCustomerNotFoundException(string message = "Customer not found") : AccountingException(message);
+
+/// <summary>
+/// The accounting service answered 400 with the code <c>service_not_found</c>: the service is a draft, rejected or
+/// unknown there, so nothing can be charged to it. The portal still has its customer and its balance.
+/// </summary>
+public class AccountingServiceNotFoundException(string message = "The service is not available") : AccountingException(message);
 
 /// <summary>
 /// The accounting service answered 404: the requested resource (e.g. a service limit) does not exist.

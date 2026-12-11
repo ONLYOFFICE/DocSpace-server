@@ -102,6 +102,13 @@ public class AssignmentsStorage(
         return entity?.ProfileId;
     }
 
+    public async Task<List<EntryAssignedProfile>> ReadByEntriesAsync(int tenantId, ActionType actionType, IEnumerable<int> entryIds)
+    {
+        await using var context = await dbContextFactory.CreateDbContextAsync();
+
+        return await context.GetEntryAssignedProfilesAsync(tenantId, actionType, entryIds).ToListAsync();
+    }
+
     public async Task<Dictionary<ActionType, Guid>> ReadAllAsync(int tenantId, int? entryId = null)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();

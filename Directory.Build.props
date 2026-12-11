@@ -1,28 +1,157 @@
 <Project>
   <PropertyGroup Condition="'$(SolutionName)' == 'ASC.Api.Documentation' OR '$(SolutionFileName)' == 'ASC.Api.Documentation.sln' OR '$(SolutionFileName)' == 'ASC.Api.Documentation.slnx' OR '$(GenerateApiDocs)' == 'true'">
     <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <!--
+      No reference assemblies while the OpenAPI documents are written. GenerateOpenApiDocuments runs only
+      when the service's own DLL changes (Inputs="$(TargetPath)" in the targets of
+      Microsoft.Extensions.ApiDescription.Server 11.0.0). With reference assemblies, an edit in a
+      library that leaves its public surface alone (a doc comment of a DTO in ASC.Files.Core, the body of a
+      Swagger filter in ASC.Api.Core) does not recompile the service, and the document is not written.
+    -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
   </PropertyGroup>
   <!--
-    Strip native .pdb files that come from NuGet packages (e.g. libSkiaSharp.pdb,
-    ~81 MB × ~48 hosts ≈ 3.8 GB). We never step into these C++ libraries, and
-    they bloat bin/, AV-scan time and incremental copies.
-    Our own .pdb (managed, from ASC.* projects) are untouched.
+    Static web assets are off for every project. No project here has a wwwroot folder, Razor views or components,
+    scoped CSS or a JS initializer module, no referenced package ships static web assets, and no host calls
+    MapStaticAssets or UseStaticFiles. The pipeline still ran in every Microsoft.NET.Sdk.Web project, and from SDK
+    11.0.100 on it also builds the Blazor Hot Reload browser tools initializer into every one of them in Debug. In a
+    build of ASC.Web.slnx that failed ASC.Monolith, and ASC.Web.Api built as its reference, in
+    GenerateJSModuleManifestBuildStaticWebAssets: "scoped css bundles do not have matching endpoints"; ASC.Web.Api
+    built on its own passed.
+    A project that starts serving static files sets StaticWebAssetsEnabled to true in its own csproj; the
+    DisableHotReloadBrowserTools target below keeps such a project clear of that failure.
   -->
+  <PropertyGroup>
+    <StaticWebAssetsEnabled Condition="'$(StaticWebAssetsEnabled)' == ''">false</StaticWebAssetsEnabled>
+  </PropertyGroup>
   <!--
     SDK 11 adds a Blazor Hot Reload browser-tools JS module to every Microsoft.NET.Sdk.Web
     project in Debug builds. Our web projects are API hosts without Blazor; the module gets no
-    endpoint there and GenerateJSModuleManifestBuildStaticWebAssets fails with "scoped css bundles
-    do not have matching endpoints". Turn the browser tools off; C# hot reload is not affected.
+    endpoint there, and GenerateJSModuleManifestBuildStaticWebAssets can fail with "scoped css bundles
+    do not have matching endpoints" (seen for the hosts named in the comment above). Turn the browser tools off; C# hot reload is not affected.
     The SDK sets the opt-in properties after Directory.Build.targets is imported, so this has to be
     a target: it runs after ResolveWebAssemblyProjectReferences, the step that precedes
     _DefineHotReloadBrowserToolsAssetsCore, whose condition is evaluated only then. A BeforeTargets
-    hook on the Core target itself runs too late. A no-op on SDK 10.
+    hook on the Core target itself runs too late. A no-op on SDK 10, and while StaticWebAssetsEnabled is false.
   -->
   <Target Name="DisableHotReloadBrowserTools" AfterTargets="ResolveWebAssemblyProjectReferences">
     <PropertyGroup>
       <_HotReloadBrowserToolsEnabled>false</_HotReloadBrowserToolsEnabled>
     </PropertyGroup>
   </Target>
+  <!--
+    Install the git hooks of lefthook.yml (the OpenSpec pre-push check) on a developer machine, so
+    nobody has to run `npx -y lefthook@2.3.2 install` by hand. Only the build of ASC.Common does it,
+    which every service depends on. It runs `lefthook install` when the pre-push hook git uses is
+    missing, is a lefthook hook older than lefthook.yml, or calls a lefthook binary in the npx cache
+    that is gone (such a hook lets every push through). A pre-push hook that is not lefthook's is
+    left alone (lefthook would rename it to pre-push.old, and git no longer runs it). Skipped on CI
+    (CI set to anything but false, TF_BUILD, GITHUB_ACTIONS, ContinuousIntegrationBuild), in
+    `dotnet publish` (_IsPublishing: the packaging scripts of buildtools publish), in design-time
+    builds, without a .git and with -p:DocSpaceSkipGitHooks=true; without git it does nothing.
+    A failed install (no Node.js, no network, core.hooksPath set) prints one message and is tried again
+    after a day, after lefthook.yml changes or after a clean (the stamp in IntermediateOutputPath); a
+    foreign hook prints one message while it stays; neither fails the build. File times are read with
+    GetLastWriteTime: the MSBuild of SDK 10 (18.9) refuses GetLastWriteTimeUtc as a property function.
+    Pinned by .claude/scripts/test-git-hook-install.sh.
+  -->
+  <PropertyGroup>
+    <_DocSpaceGitHooksEnabled Condition="'$(MSBuildProjectName)' == 'ASC.Common'
+        AND '$(DocSpaceSkipGitHooks)' != 'true'
+        AND '$(DesignTimeBuild)' != 'true'
+        AND '$(_IsPublishing)' != 'true'
+        AND ('$(CI)' == '' OR '$(CI)' == 'false') AND '$(TF_BUILD)' == '' AND '$(GITHUB_ACTIONS)' == ''
+        AND '$(ContinuousIntegrationBuild)' != 'true'
+        AND Exists('$(MSBuildThisFileDirectory).git')
+        AND Exists('$(MSBuildThisFileDirectory)lefthook.yml')">true</_DocSpaceGitHooksEnabled>
+  </PropertyGroup>
+  <Target Name="_DocSpaceGitHookState" Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <PropertyGroup>
+      <_DocSpaceNull Condition="$([MSBuild]::IsOSPlatform('Windows'))">nul</_DocSpaceNull>
+      <_DocSpaceNull Condition="'$(_DocSpaceNull)' == ''">/dev/null</_DocSpaceNull>
+    </PropertyGroup>
+    <!-- stderr is discarded: ConsoleOutput would otherwise carry a git warning into the path. -->
+    <Exec Command="git rev-parse --path-format=absolute --git-path hooks/pre-push 2&gt;$(_DocSpaceNull)"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_DocSpaceGitHookOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_DocSpaceGitExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_DocSpaceGitHookPath Condition="'$(_DocSpaceGitExitCode)' == '0' AND '$(_DocSpaceGitHookOutput.Trim())' != ''">$([System.IO.Path]::GetFullPath('$(_DocSpaceGitHookOutput.Trim())'))</_DocSpaceGitHookPath>
+      <_DocSpaceLefthookYml>$(MSBuildThisFileDirectory)lefthook.yml</_DocSpaceLefthookYml>
+      <_DocSpaceGitHooksStamp>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'docspace-git-hooks.stamp'))</_DocSpaceGitHooksStamp>
+      <_DocSpaceYmlTicks>$([System.IO.File]::GetLastWriteTime('$(_DocSpaceLefthookYml)').Ticks)</_DocSpaceYmlTicks>
+      <_DocSpaceStampTicks>$([System.IO.File]::GetLastWriteTime('$(_DocSpaceGitHooksStamp)').Ticks)</_DocSpaceStampTicks>
+      <_DocSpaceStampText Condition="Exists('$(_DocSpaceGitHooksStamp)')">$([System.IO.File]::ReadAllText('$(_DocSpaceGitHooksStamp)').Trim())</_DocSpaceStampText>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_DocSpaceGitHookPath)" Condition="'$(_DocSpaceGitHookPath)' != '' AND Exists('$(_DocSpaceGitHookPath)')"
+                       ContinueOnError="true">
+      <Output TaskParameter="Lines" ItemName="_DocSpaceGitHookLines" />
+    </ReadLinesFromFile>
+    <PropertyGroup Condition="'$(_DocSpaceGitHookPath)' != '' AND Exists('$(_DocSpaceGitHookPath)')">
+      <_DocSpaceGitHookText>@(_DocSpaceGitHookLines)</_DocSpaceGitHookText>
+      <_DocSpaceHookIsLefthook Condition="$(_DocSpaceGitHookText.Contains('LEFTHOOK'))">true</_DocSpaceHookIsLefthook>
+      <_DocSpaceHookTicks>$([System.IO.File]::GetLastWriteTime('$(_DocSpaceGitHookPath)').Ticks)</_DocSpaceHookTicks>
+      <_DocSpaceForeignHook Condition="'$(_DocSpaceHookIsLefthook)' != 'true'">true</_DocSpaceForeignHook>
+      <!--
+        The hook calls the binary `npx lefthook install` ran from by its absolute path in the npx cache
+        ("elif <path> -h"); after the cache is cleared it prints "Can't find lefthook in PATH" and exits 0.
+        Instance methods only: the hook text holds single quotes, which a quoted argument cannot carry.
+        A cache path with a space is written in single quotes; Trim takes them off.
+      -->
+      <_DocSpaceNpxAt>$(_DocSpaceGitHookText.IndexOf('/_npx/'))</_DocSpaceNpxAt>
+      <_DocSpaceBinStart Condition="$(_DocSpaceNpxAt) &gt;= 0">$([MSBuild]::Add($(_DocSpaceGitHookText.LastIndexOf('elif ', $(_DocSpaceNpxAt))), 5))</_DocSpaceBinStart>
+      <_DocSpaceBinEnd Condition="$(_DocSpaceNpxAt) &gt;= 0">$(_DocSpaceGitHookText.IndexOf(' -h', $(_DocSpaceNpxAt)))</_DocSpaceBinEnd>
+      <_DocSpaceHookBin Condition="$(_DocSpaceNpxAt) &gt;= 0 AND $(_DocSpaceBinStart) &gt; 4 AND $(_DocSpaceBinEnd) &gt; $(_DocSpaceBinStart)">$(_DocSpaceGitHookText.Substring($(_DocSpaceBinStart), $([MSBuild]::Subtract($(_DocSpaceBinEnd), $(_DocSpaceBinStart)))).Trim().Trim(`'`).Trim(`"`))</_DocSpaceHookBin>
+      <_DocSpaceHookBinGone Condition="'$(_DocSpaceHookBin)' != '' AND !Exists('$(_DocSpaceHookBin)')">true</_DocSpaceHookBinGone>
+      <_DocSpaceHookCurrent Condition="'$(_DocSpaceHookIsLefthook)' == 'true' AND $(_DocSpaceHookTicks) &gt;= $(_DocSpaceYmlTicks) AND '$(_DocSpaceHookBinGone)' != 'true'">true</_DocSpaceHookCurrent>
+    </PropertyGroup>
+    <!--
+      A refusal waits for lefthook.yml to change, at most a day (its cause may be a network that was down);
+      a kept foreign hook, only while it is still there.
+    -->
+    <PropertyGroup>
+      <_DocSpaceDayAgoTicks>$([System.DateTime]::Now.AddDays(-1).Ticks)</_DocSpaceDayAgoTicks>
+      <_DocSpaceAttempted Condition="$(_DocSpaceStampTicks) &gt;= $(_DocSpaceYmlTicks) AND (('$(_DocSpaceStampText)' == 'foreign' AND '$(_DocSpaceForeignHook)' == 'true') OR ('$(_DocSpaceStampText)' != 'foreign' AND $(_DocSpaceStampTicks) &gt;= $(_DocSpaceDayAgoTicks)))">true</_DocSpaceAttempted>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_DocSpaceGitHookPath)' != '' AND '$(_DocSpaceHookCurrent)' != 'true' AND '$(_DocSpaceAttempted)' != 'true'">
+      <_DocSpaceSkipForeign Condition="'$(_DocSpaceForeignHook)' == 'true'">true</_DocSpaceSkipForeign>
+      <_DocSpaceRunInstall Condition="'$(_DocSpaceForeignHook)' != 'true'">true</_DocSpaceRunInstall>
+    </PropertyGroup>
+  </Target>
+  <Target Name="DocSpaceInstallGitHooks" AfterTargets="Build" DependsOnTargets="_DocSpaceGitHookState"
+          Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <Exec Command="npx -y lefthook@2.3.2 install" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          Condition="'$(_DocSpaceRunInstall)' == 'true'"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" EchoOff="true">
+      <Output TaskParameter="ExitCode" PropertyName="_DocSpaceInstallExitCode" />
+    </Exec>
+    <Message Importance="high" Condition="'$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' == '0'"
+             Text="Git hooks installed from lefthook.yml into $(_DocSpaceGitHookPath)" />
+    <Message Importance="high" Condition="'$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' != '0'"
+             Text="Git hooks not installed: `npx -y lefthook@2.3.2 install` exited with $(_DocSpaceInstallExitCode); run it to see why. The build tries again after a day, after lefthook.yml changes or after a clean." />
+    <Message Importance="high" Condition="'$(_DocSpaceSkipForeign)' == 'true'"
+             Text="Git hooks not installed: $(_DocSpaceGitHookPath) is not a lefthook hook and is kept. Remove it and build again, or run `npx -y lefthook@2.3.2 install` (it renames yours to pre-push.old, which git does not run)." />
+    <!-- The stamp records a refusal only, so a hook deleted or broken after a good install is installed again. -->
+    <WriteLinesToFile File="$(_DocSpaceGitHooksStamp)" Lines="$(_DocSpaceInstallExitCode)$(_DocSpaceSkipForeign.Replace('true', 'foreign'))" Overwrite="true"
+                      Condition="('$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' != '0') OR '$(_DocSpaceSkipForeign)' == 'true'" ContinueOnError="true" />
+    <Delete Files="$(_DocSpaceGitHooksStamp)" Condition="'$(_DocSpaceRunInstall)' == 'true' AND '$(_DocSpaceInstallExitCode)' == '0'" ContinueOnError="true" />
+  </Target>
+  <!-- Registered early, before IncrementalClean records the build's files, so `dotnet clean` deletes the stamp. -->
+  <Target Name="_DocSpaceGitHooksStampFileWrites" AfterTargets="PrepareForBuild" Condition="'$(_DocSpaceGitHooksEnabled)' == 'true'">
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)docspace-git-hooks.stamp" />
+    </ItemGroup>
+  </Target>
+  <!--
+    Strip native .pdb files that come from NuGet packages (e.g. libSkiaSharp.pdb,
+    ~81 MB × ~48 hosts ≈ 3.8 GB). We never step into these C++ libraries, and
+    they bloat bin/, AV-scan time and incremental copies.
+    Our own .pdb (managed, from ASC.* projects) are untouched.
+  -->
   <Target Name="RemoveNativePackagePdbs" AfterTargets="ResolvePackageAssets">
     <ItemGroup>
       <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"

@@ -49,6 +49,7 @@ import { markForwardHeadersToProvider } from "../requestContext.js";
 import { extractText } from "../forms/suggestedQuestions.js";
 import { storage } from "../storage/index.js";
 import { getFolderInfo } from "../storage/docspaceFilesApi.js";
+import type { DocspaceFolderInfo } from "../storage/docspaceFilesApi.js";
 import logger from "../log.js";
 import { GENERATION_BUDGET_MS, ModelCallError, runModel } from "../meta/common.js";
 import { clientFault } from "../httpErrors.js";
@@ -56,7 +57,7 @@ import { clientFault } from "../httpErrors.js";
 /** `SkillFrontmatter.MaxNameLength`: the title is cut to it as well. */
 export const MAX_NAME_LENGTH = 64;
 /** `SkillFrontmatter.MaxDescriptionLength`. */
-const MAX_DESCRIPTION_LENGTH = 1_024;
+export const MAX_DESCRIPTION_LENGTH = 1_024;
 /** Length of the user's description of the skill. */
 export const MAX_REQUEST_CHARS = 2_000;
 
@@ -163,9 +164,14 @@ export function toSkillName(title: string): string {
   return name.replace(/-+$/, "");
 }
 
+/** A description on one line, without tags; its length is the one `SkillFrontmatter` counts. */
+export function flattenDescription(text: string): string {
+  return text.replace(XML_TAG, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
 /** A description `SkillFrontmatter` accepts: one line, no tags, within the limit. */
 export function cleanDescription(text: string): string {
-  const flat = text.replace(XML_TAG, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  const flat = flattenDescription(text);
   if (flat.length <= MAX_DESCRIPTION_LENGTH) {
     return flat;
   }
@@ -288,13 +294,18 @@ async function resolveSkillProfile(): Promise<Profile | undefined> {
 // in a description and could break the user message apart.
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
+/** Whether the folder is an Instructions room, by either of the two types its DTO carries. */
+export function isInstructionsRoom(info: DocspaceFolderInfo): boolean {
+  return info.folderType === INSTRUCTIONS_FOLDER_TYPE || info.roomType === INSTRUCTIONS_ROOM_TYPE;
+}
+
 /** The folder is an Instructions room the caller may create files in, or the matching 4xx. */
 export async function assertInstructionsRoom(destId: string): Promise<void> {
   const info = await getFolderInfo(destId);
   if (!info) {
     throw clientFault(404, "The folder does not exist");
   }
-  if (info.folderType !== INSTRUCTIONS_FOLDER_TYPE && info.roomType !== INSTRUCTIONS_ROOM_TYPE) {
+  if (!isInstructionsRoom(info)) {
     throw clientFault(400, "Skills are created in an Instructions room only");
   }
   if (info.canCreate === false) {

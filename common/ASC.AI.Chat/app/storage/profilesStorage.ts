@@ -252,7 +252,7 @@ function logResolvedProfile(id: string, profile: Profile | undefined, source: un
 // too - so only the AI service, which knows the caller's employee type, can
 // decide to drop them, and only Node knows which reads leave the process.
 // Every other read goes without the flag and keeps the secrets.
-const CLIENT_READ = { query: { forClient: true } };
+const CLIENT_READ = { query: { secureMode: true } };
 
 function parseProfileList(raw: unknown, call: string): Profile[] {
   const result: Profile[] = [];
@@ -319,7 +319,7 @@ export class HttpProfilesStorage implements ProfilesStorage {
   // on SaaS — the same object `readAll` returns). This is the only variant
   // an HTTP response may echo: the override's internal service address and
   // forwarded auth headers must never reach a client (Bug 82821). Read with
-  // `forClient=true` like `readAllForClient`; get-by-id drops `key` and
+  // `secureMode=true` like `readAllForClient`; get-by-id drops `key` and
   // `headers` on top for every caller.
   async readByIdRaw(id: string): Promise<DocspaceProfile | undefined> {
     if (namesNoEntity(id)) {
@@ -342,7 +342,7 @@ export class HttpProfilesStorage implements ProfilesStorage {
   }
 
   // The profile list as an HTTP response may echo it: read with
-  // `forClient=true`, which tells the AI service the answer leaves this
+  // `secureMode=true`, which tells the AI service the answer leaves this
   // process, so it strips `key` and `headers` unless the caller administers
   // the portal (an administrator needs them to edit a profile). Never served
   // from the round snapshot, which carries the secrets for in-process use.

@@ -58,7 +58,11 @@ public class FileSharingAceHelper(
     SettingsManager settingsManager,
     PasswordSettingsManager passwordSettingsManager,
     EncryptionLoginProvider encryptionLoginProvider,
-    FilesMessageService filesMessageService)
+    FilesMessageService filesMessageService,
+    ShareLinkKeyDao shareLinkKeyDao,
+    FilesSettingsHelper filesSettingsHelper,
+    PrivateRoomsGate privateRoomsGate,
+    ILogger<FileSharingAceHelper> logger)
 {
     private const int MaxInvitationLinks = 1;
 
@@ -81,6 +85,22 @@ public class FileSharingAceHelper(
         var file = entry as File<T>;
         var room = folder is { IsRoom: true } ? folder : null;
 
+        // The private room the entry lies in, or the entry itself when it is one.
+        var privateRoom = room != null
+            ? DocSpaceHelper.LocatedInPrivateRoom(room) ? room : null
+            : await fileSharingHelper.GetPrivateRoomOfItemAsync(entry);
+        var isPrivate = privateRoom != null;
+        var shares = await fileSecurity.GetPureSharesAsync(entry, aceWrappers.Select(a => a.Id)).ToDictionaryAsync(r => r.Subject);
+
+        // Nobody shares a file or a folder of a private room with members (FileSecurity refuses EditAccess there), but
+        // its external links belong to whoever manages the room's links. A request made of external links only is
+        // checked against the room; one member ace keeps the check of the entry, which refuses it. The stored record
+        // decides what a subject is, so a member cannot be passed off as a link.
+        var accessEntry = privateRoom != null && room == null && aceWrappers.Count > 0
+            && aceWrappers.TrueForAll(r => (shares.Get(r.Id)?.SubjectType ?? r.SubjectType) is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink)
+                ? (FileEntry<T>)privateRoom
+                : entry;
+
         // TrueForAll is vacuously true on an empty list, which would skip the CanSetAccess guard for
         // callers whose requested shares were all filtered out upstream (e.g. a guest sharing to users).
         var selfLeave = aceWrappers.Count > 0 && aceWrappers.TrueForAll(r => r.Id == authContext.CurrentAccount.ID && r.Access == FileShare.None);
@@ -99,22 +119,12 @@ public class FileSharingAceHelper(
                 return roomType == FolderType.PublicRoom && r.SubjectType == SubjectType.PrimaryExternalLink && r.Access == FileShare.Read;
             }) &&
             !beforeOwnerChange &&
-            !await fileSharingHelper.CanSetAccessAsync(entry))
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
-
-        // Somebody who enters through a link holds no key, so a link cannot give access to end-to-end
-        // encrypted content. Revoking a link that already exists stays possible.
-        if (aceWrappers.Exists(r => r.IsLink && r.Access != FileShare.None) &&
-            (room is { SettingsPrivate: true } || (room == null && await DocSpaceHelper.LocatedInPrivateRoomAsync(entry, cachedFolderDao))))
+            !await fileSharingHelper.CanSetAccessAsync(accessEntry))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
         var handledAces = new List<ProcessedItem<T>>(aceWrappers.Count);
-        var usersLeavingPrivateRoom = new List<Guid>();
-
 
         var roomUrl = room != null
             ? room.FolderType == FolderType.AiRoom
@@ -126,7 +136,38 @@ public class FileSharingAceHelper(
         var usersWithoutRight = new List<Guid>();
         var changed = false;
         string warning = null;
-        var shares = await fileSecurity.GetPureSharesAsync(entry, aceWrappers.Select(a => a.Id)).ToDictionaryAsync(r => r.Subject);
+
+        // Every refusal of a link of a private item comes before the first write of the request.
+        if (isPrivate)
+        {
+            await ValidatePrivateLinksAsync(aceWrappers, entry, privateRoom, shares);
+        }
+        else
+        {
+            ClearPrivateLinkOptions(aceWrappers);
+        }
+
+        // Every key check of the request comes before its first write too, and whoever leaves loses their file keys
+        // before their access goes, so that nobody is out of the room while still holding keys.
+        if (room is { SettingsPrivate: true })
+        {
+            var usersLeavingPrivateRoom = await ValidatePrivateRoomMembersAsync(aceWrappers, room, shares, beforeOwnerChange);
+            await RevokeFileKeysAsync(room, usersLeavingPrivateRoom);
+
+            // A room manager who gets a lower role stays a member, but no longer manages the links: the wraps of their
+            // secrets go before the role does. The owner keeps them whatever their own record says, except when a change
+            // of owner gives the previous owner a lower role.
+            var demotedManagers = aceWrappers
+                .Where(w => !w.IsLink && w.Access is not (FileShare.RoomManager or FileShare.None) &&
+                            (w.Id == room.CreateBy ? beforeOwnerChange : shares.Get(w.Id) is { Share: FileShare.RoomManager }))
+                .Select(w => w.Id)
+                .ToList();
+
+            if (demotedManagers.Count > 0 && room.Id is int privateRoomId)
+            {
+                await shareLinkKeyDao.DeleteSecretWrapsInRoomAsync(privateRoomId, demotedManagers);
+            }
+        }
 
         foreach (var w in aceWrappers.OrderByDescending(ace => ace.SubjectGroup))
         {
@@ -210,8 +251,11 @@ public class FileSharingAceHelper(
             }
             else if (folder != null)
             {
-                var folderAccesses = await fileSecurity.GetAccesses(folder);
-                if (folderAccesses == null || !folderAccesses.TryGetValue(w.SubjectType, out var access) || !access.Contains(w.Access))
+                // The access table lets only the folder's author revoke; a link of a private item is revoked by whoever
+                // manages the room's links, which the guard above has checked against the room.
+                var revokesPrivateLink = isPrivate && w.Access == FileShare.None && w.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink;
+                var folderAccesses = revokesPrivateLink ? null : await fileSecurity.GetAccesses(folder);
+                if (!revokesPrivateLink && (folderAccesses == null || !folderAccesses.TryGetValue(w.SubjectType, out var access) || !access.Contains(w.Access)))
                 {
                     throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
                 }
@@ -269,12 +313,6 @@ public class FileSharingAceHelper(
 
             if (room != null && !w.IsLink && (existedShare == null || (!existedShare.IsLink && existedShare.SubjectType != SubjectType.Group)))
             {
-
-                if (room.SettingsPrivate)
-                {
-                    await encryptionLoginProvider.ThrowIfKeysAreNotSetAsync(currentUser.Id);
-                }
-
                 if (room.FolderType == FolderType.AiRoom &&
                     currentUserType == EmployeeType.Guest &&
                     w.Access is FileShare.RoomManager or FileShare.ContentCreator)
@@ -369,8 +407,8 @@ public class FileSharingAceHelper(
             {
                 if (w.IsLink && eventType == EventType.Create)
                 {
-                    var additionalLinksSettings = await fileSecurity.GetLinksSettings(entry, SubjectType.ExternalLink);
-                    var primaryLinksSettings = await fileSecurity.GetLinksSettings(entry, SubjectType.PrimaryExternalLink);
+                    var additionalLinksSettings = await fileSecurity.GetLinksSettings(entry, SubjectType.ExternalLink, isPrivate);
+                    var primaryLinksSettings = await fileSecurity.GetLinksSettings(entry, SubjectType.PrimaryExternalLink, isPrivate);
 
                     if (primaryLinksSettings == 0)
                     {
@@ -410,7 +448,17 @@ public class FileSharingAceHelper(
                     }
                 }
 
-                if (share == FileShare.None &&
+                if (isPrivate && share == FileShare.None && existedShare is { SubjectType: SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
+                {
+                    // Only a link record of this entry proves the id is its link: the store also holds the file keys of
+                    // users under their own ids.
+                    await RevokePrivateLinkAsync(entry, entryType, w, existedShare);
+                }
+                else if (isPrivate && w.IsLink && share != FileShare.None)
+                {
+                    await SetPrivateLinkAsync(entry, entryType, w, share, existedShare);
+                }
+                else if (share == FileShare.None &&
                     !beforeOwnerChange &&
                     existedShare is { SubjectType: SubjectType.User } &&
                     room is { FolderType: FolderType.AiProjectRoom, Id: int projectId } &&
@@ -449,13 +497,6 @@ public class FileSharingAceHelper(
 
             changed = true;
             handledAces.Add(new ProcessedItem<T>(eventType, existedShare, w, file != null ? file : folder));
-
-            // Before a change of owner the new owner's own share is what gets removed here: they are not leaving.
-            // Neither is the owner, who may hold a share of their own: the room stays theirs without it.
-            if (room is { SettingsPrivate: true } && eventType == EventType.Remove && !w.IsLink && !w.SubjectGroup && !beforeOwnerChange && w.Id != room.CreateBy)
-            {
-                usersLeavingPrivateRoom.Add(w.Id);
-            }
 
             if (emailInvite && share != FileShare.None)
             {
@@ -575,10 +616,9 @@ public class FileSharingAceHelper(
         {
             await documentServiceHelper.CheckUsersForDropAsync((File<T>)entry);
         }
-        else if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } privateRoom)
+        else if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } sharedRoom)
         {
-            await RevokeFileKeysAsync(privateRoom, usersLeavingPrivateRoom);
-            await documentServiceHelper.CheckRoomUsersForDropAsync(privateRoom);
+            await documentServiceHelper.CheckRoomUsersForDropAsync(sharedRoom);
         }
 
         if (recipients.Count > 0 && entry.RootFolderType is FolderType.USER or FolderType.Privacy)
@@ -630,6 +670,13 @@ public class FileSharingAceHelper(
         var currentShare = await fileSecurity.GetSharesAsync(entry, [currentId]);
         var currentShareIsNullOrEmpty = currentShare == null || !currentShare.Any();
 
+        // The keys go before the access does, so that nobody is out of the room while still holding them. The owner
+        // stays the owner whatever their own list says, and still has to open the files.
+        if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } leftRoom && leftRoom.CreateBy != currentId)
+        {
+            await RevokeFileKeysAsync(leftRoom, [currentId]);
+        }
+
         if (!currentShareIsNullOrEmpty || entry is Folder<T>)
         {
             var defaultShare = entry.RootFolderType == FolderType.USER
@@ -654,12 +701,6 @@ public class FileSharingAceHelper(
         }
         else if (entry is Folder<T> { IsRoom: true, SettingsPrivate: true } privateRoom)
         {
-            // The owner stays the owner whatever their own list says, and still has to open the files.
-            if (privateRoom.CreateBy != currentId)
-            {
-                await RevokeFileKeysAsync(privateRoom, [currentId]);
-            }
-
             await documentServiceHelper.CheckRoomUsersForDropAsync(privateRoom);
         }
 
@@ -685,14 +726,428 @@ public class FileSharingAceHelper(
             return;
         }
 
+        List<Guid> holders;
         var fileDao = daoFactory.GetFileDao<T>();
-        var fileIds = await fileDao.GetFilesAsync(room.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true)
-            .Select(f => f.Id)
-            .ToListAsync();
+        if (room.Id is int internalRoomId && daoFactory.GetFileDao<int>() is FileDao internalFileDao)
+        {
+            // One statement for the whole room, without listing its files: an account leaving many rooms pays per room.
+            holders = await internalFileDao.DeleteFileKeysInRoomAsync(internalRoomId, userIds);
+        }
+        else
+        {
+            var fileIds = await fileDao.GetFilesAsync(room.Id, new OrderBy(SortedByType.AZ, true), FilterType.FilesOnly, false, Guid.Empty, string.Empty, null, false, withSubfolders: true)
+                .Select(f => f.Id)
+                .ToListAsync();
 
-        await fileDao.DeleteFileKeysAsync(fileIds, userIds);
+            holders = await fileDao.DeleteFileKeysAsync(fileIds, userIds);
+        }
 
-        await filesMessageService.SendAsync(MessageAction.RoomFileKeysRevoked, room, room.Title, string.Join(", ", userIds));
+        // Whoever leaves no longer manages the links either: the wraps of their secrets go, and the links stay.
+        if (room is { SettingsPrivate: true, Id: int roomId })
+        {
+            await shareLinkKeyDao.DeleteSecretWrapsInRoomAsync(roomId, userIds);
+        }
+
+        // The record names the members who held a file key when the deletion looked, not the list read before: a member
+        // who held none is not named, also next to one who held some, and of an API action and the Files worker revoking
+        // the keys of one account one after the other, only the first names it. Two that run at the same moment may
+        // both find the rows and both name the account.
+        if (holders.Count == 0)
+        {
+            return;
+        }
+
+        // the array overload records the revocation outside a request too (the Files worker revokes the keys of an account
+        // disabled by a directory synchronization); the two-string one drops the record when there is no request
+        await filesMessageService.SendAsync(MessageAction.RoomFileKeysRevoked, room, [room.Title, string.Join(", ", holders)]);
+    }
+
+    /// <summary>
+    /// Checks the people and groups of a request on a private room before anything of the request is written, and
+    /// returns the members it takes out of the room. A key is asked of a user only when the request gives them access
+    /// to the room for the first time: a member without a key can still leave, be removed or get another role, and the
+    /// owner, also the previous one during a change of owner, is never asked. A group is refused, because file keys
+    /// are issued per user; revoking a group stays possible.
+    /// </summary>
+    private static void ThrowIfRoomRoleNotAvailable<T>(Folder<T> room, SubjectType subjectType, FileShare access)
+    {
+        if (!FileSecurity.AvailableRoomAccesses.TryGetValue(room.FolderType, out var subjectAccesses)
+            || !subjectAccesses.TryGetValue(subjectType, out var roomAccesses) || !roomAccesses.Contains(access))
+        {
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
+        }
+    }
+
+    private async Task<List<Guid>> ValidatePrivateRoomMembersAsync<T>(
+        List<AceWrapper> aceWrappers,
+        Folder<T> room,
+        Dictionary<Guid, FileShareRecord<T>> shares,
+        bool beforeOwnerChange)
+    {
+        var leaving = new List<Guid>();
+
+        foreach (var w in aceWrappers)
+        {
+            if (w.IsLink)
+            {
+                continue;
+            }
+
+            var existedShare = shares.Get(w.Id);
+            if (existedShare is { IsLink: true })
+            {
+                // The write loop checks an entry whose stored record is a link by the link's kind.
+                ThrowIfRoomRoleNotAvailable(room, existedShare.SubjectType, w.Access);
+                continue;
+            }
+
+            var isGroup = w.SubjectGroup || existedShare?.SubjectType == SubjectType.Group;
+            if (!isGroup && existedShare == null && string.IsNullOrEmpty(w.Email))
+            {
+                var group = await userManager.GetGroupInfoAsync(w.Id);
+                isGroup = group.ID != Constants.LostGroupInfo.ID && !group.Removed;
+            }
+
+            if (isGroup)
+            {
+                if (w.Access != FileShare.None)
+                {
+                    throw new InvalidOperationException(FilesCommonResource.ErrorMessage_GroupInPrivateRoom);
+                }
+
+                ThrowIfRoomRoleNotAvailable(room, SubjectType.Group, w.Access);
+                continue;
+            }
+
+            var userId = w.Id;
+            UserInfo user = null;
+
+            if (string.IsNullOrEmpty(w.Email))
+            {
+                // The loop skips a disabled or deleted user before any check when the entry gives access or the user has
+                // no record, so nothing is asked of them here either.
+                user = await userManager.GetUsersAsync(userId, false);
+                if ((user.Status == EmployeeStatus.Terminated || user.Removed) && (w.Access != FileShare.None || existedShare == null))
+                {
+                    continue;
+                }
+            }
+
+            // The role checks of the write loop are made here too, for every entry the loop checks (the owner's own entry
+            // and a removal included), before the revocation that follows this pass: a request that the loop refuses
+            // revokes nobody's keys. The loop takes the type of the user its entry names by id, also for an entry by
+            // address, whose id names no account as a rule; this pass does the same.
+            ThrowIfRoomRoleNotAvailable(room, existedShare?.SubjectType ?? SubjectType.User, w.Access);
+
+            if (!FileSecurity.AvailableUserAccesses.TryGetValue(await userManager.GetUserTypeAsync(user ?? await userManager.GetUsersAsync(userId, false)), out var userAccesses)
+                || !userAccesses.Contains(w.Access))
+            {
+                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_RoleNotAvailable);
+            }
+
+            if (w.Id == room.CreateBy)
+            {
+                continue;
+            }
+
+            if (w.Access == FileShare.None)
+            {
+                // Before a change of owner the new owner's own share is what gets removed: they are not leaving.
+                if (existedShare != null && !beforeOwnerChange)
+                {
+                    leaving.Add(w.Id);
+                }
+
+                continue;
+            }
+
+            if (user != null)
+            {
+                if (existedShare != null)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                if (existedShare != null)
+                {
+                    continue;
+                }
+
+                // Somebody invited by an address that names no account yet holds no key either.
+                userId = (await userManager.GetUserByEmailAsync(w.Email)).Id;
+
+                if (userId != Constants.LostUser.Id && await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync())
+                {
+                    continue;
+                }
+            }
+
+            await encryptionLoginProvider.ThrowIfKeysAreNotSetAsync(userId);
+        }
+
+        return leaving;
+    }
+
+    /// <summary>
+    /// Checks every external link of the request on an item of a private room, before anything of the request is
+    /// written. Somebody who enters through a link holds no key of their own, so a link is accepted only with key
+    /// material made for it by the creator's browser, for reading only, and by those who manage the room's links.
+    /// Revoking a link is always possible.
+    /// </summary>
+    private async Task ValidatePrivateLinksAsync<T>(
+        List<AceWrapper> aceWrappers,
+        FileEntry<T> entry,
+        Folder<T> privateRoom,
+        Dictionary<Guid, FileShareRecord<T>> shares)
+    {
+        var links = aceWrappers.Where(r => r.IsLink && r.Access != FileShare.None).ToList();
+
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        // A content creator may share what they created elsewhere, but the links of a private room belong to whoever
+        // manages its members: those are the people the link's secret is wrapped for.
+        // Checked here too: a change of owner skips the guard of SetAceObjectAsync.
+        if (!await fileSharingHelper.CanSetAccessAsync(privateRoom))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        // The gates that close a stored link (ExternalShare) refuse a new one too; revoking stays possible.
+        if (!await filesSettingsHelper.GetPrivateRoomLinks() || !await privateRoomsGate.IsEnabledAsync() ||
+            !ExternalShare.IsPrivateLinkAllowedIn(privateRoom))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        foreach (var w in links)
+        {
+            var existedShare = shares.Get(w.Id);
+            var subjectType = existedShare?.SubjectType ?? w.SubjectType;
+            var options = w.FileShareOptions;
+
+            if (subjectType is not (SubjectType.ExternalLink or SubjectType.PrimaryExternalLink) || options == null)
+            {
+                throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+            }
+
+            var storedKey = await shareLinkKeyDao.GetAsync(w.Id);
+
+            // A new link takes an id nobody holds: another link would lose its key material or its record to this one,
+            // and a user or a group would have their file keys deleted with the link.
+            if (existedShare == null && (storedKey != null || await IsUserOrGroupAsync(w.Id) || await IsShareSubjectAsync<T>(w.Id)))
+            {
+                throw new ArgumentException(null, "linkId");
+            }
+
+            if (w.KeyMaterial is not { HasKeys: true })
+            {
+                // A change of an existing link may leave its key material as it is; a new link has to bring it.
+                if (storedKey == null)
+                {
+                    throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+                }
+            }
+
+            if (w.KeyMaterial != null)
+            {
+                w.KeyMaterial.Validate();
+
+                // A new password seals the same key pair again: the wraps made for the link stay valid only with
+                // the same public key.
+                if (w.KeyMaterial.HasKeys && storedKey != null && storedKey.PublicKey != w.KeyMaterial.PublicKey)
+                {
+                    throw new ArgumentException(null, "linkPublicKey");
+                }
+
+                // The secret is wrapped only for those who manage the room's links: nobody else may copy the address.
+                if (w.KeyMaterial.SecretWraps.Count > 0)
+                {
+                    var managers = await fileSharingHelper.GetLinkManagersAsync(privateRoom);
+                    if (w.KeyMaterial.SecretWraps.Any(r => !managers.Contains(r.UserId)))
+                    {
+                        throw new ArgumentException(null, "linkSecretWraps");
+                    }
+                }
+            }
+
+            if (w.Access != FileShare.Read || options.DenyDownload)
+            {
+                throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+            }
+
+            if (!string.IsNullOrEmpty(options.Password))
+            {
+                throw new ArgumentException(null, "password");
+            }
+
+            // Whether a visitor types a password is sealed into the key material: the flag changes only with a new sealed
+            // key and proof hash, or managers and visitors would be told of a protection the link does not have.
+            if (existedShare?.Options?.PasswordRequired is { } storedPasswordRequired && options.PasswordRequired is { } sentPasswordRequired &&
+                sentPasswordRequired != storedPasswordRequired && w.KeyMaterial is not { HasKeys: true })
+            {
+                throw new ArgumentException(null, "passwordRequired");
+            }
+
+            var passwordRequired = options.PasswordRequired ?? existedShare?.Options?.PasswordRequired ?? true;
+            options.PasswordRequired = passwordRequired;
+
+            if (!passwordRequired && !(entry is File<T> && options.ExpirationDate != default))
+            {
+                throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+            }
+        }
+
+    }
+
+    private async Task<bool> IsShareSubjectAsync<T>(Guid id)
+    {
+        return await daoFactory.GetSecurityDao<T>().GetSharesAsync([id]).AnyAsync();
+    }
+
+    private async Task<bool> IsUserOrGroupAsync(Guid id)
+    {
+        return !Equals(await userManager.GetUsersAsync(id, false), Constants.LostUser)
+               || (await userManager.GetGroupInfoAsync(id)).ID != Constants.LostGroupInfo.ID;
+    }
+
+    /// <summary>
+    /// An ordinary link keeps no key material and no <see cref="FileShareOptions.PasswordRequired"/>, whatever the
+    /// request sent.
+    /// </summary>
+    private static void ClearPrivateLinkOptions(List<AceWrapper> aceWrappers)
+    {
+        foreach (var w in aceWrappers.Where(r => r.IsLink && r.FileShareOptions != null))
+        {
+            w.FileShareOptions.PasswordRequired = null;
+        }
+    }
+
+    /// <summary>
+    /// Writes a link of a private item. The key material goes first: until the share record exists the link resolves
+    /// to nothing, so a key row alone opens nothing. If the record cannot be written, the key material is put back as
+    /// it was right before this request wrote it. Every write of a private link - set, change and revoke - holds the
+    /// lock of the link, so no other write of it falls between the two steps.
+    /// </summary>
+    private async Task SetPrivateLinkAsync<T>(
+        FileEntry<T> entry,
+        FileEntryType entryType,
+        AceWrapper w,
+        FileShare share,
+        FileShareRecord<T> existedShare)
+    {
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(PrivateLinkLockKey(w.Id));
+
+        try
+        {
+            var storedKey = await shareLinkKeyDao.GetAsync(w.Id);
+
+            // ValidatePrivateLinksAsync checked the id before the lock: a concurrent request may have taken it since.
+            if (existedShare == null && storedKey != null)
+            {
+                throw new ArgumentException(null, "linkId");
+            }
+
+            // A change of a link read before the lock: a concurrent revocation may have removed it since, and writing it
+            // again would bring back a revoked link.
+            if (existedShare != null && !await fileSecurity.GetPureSharesAsync(entry, [w.Id]).AnyAsync())
+            {
+                throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_PrivateLinkRevoked);
+            }
+
+            if (w.KeyMaterial is not { HasKeys: true })
+            {
+                await fileSecurity.ShareAsync(entry.Id, entryType, w.Id, share, w.SubjectType, w.FileShareOptions, owner: existedShare?.Owner);
+                await SaveLinkSecretWrapsAsync(w);
+
+                return;
+            }
+
+            await shareLinkKeyDao.SaveAsync(w.Id, w.KeyMaterial);
+
+            try
+            {
+                await fileSecurity.ShareAsync(entry.Id, entryType, w.Id, share, w.SubjectType, w.FileShareOptions, owner: existedShare?.Owner);
+            }
+            catch
+            {
+                await PutBackLinkKeyAsync(w.Id, storedKey);
+
+                throw;
+            }
+
+            await SaveLinkSecretWrapsAsync(w);
+        }
+        finally
+        {
+            if (handle != null)
+            {
+                await handle.ReleaseAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Revokes a link of a private item under the lock of the link. The key material goes before the share record, so
+    /// a failure in between leaves a link that opens nothing and that a repeated revocation removes.
+    /// </summary>
+    private async Task RevokePrivateLinkAsync<T>(FileEntry<T> entry, FileEntryType entryType, AceWrapper w, FileShareRecord<T> existedShare)
+    {
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(PrivateLinkLockKey(w.Id));
+
+        try
+        {
+            await shareLinkKeyDao.DeleteAsync(w.Id);
+            await fileSecurity.ShareAsync(entry.Id, entryType, w.Id, FileShare.None, w.SubjectType, w.FileShareOptions, owner: existedShare.Owner);
+        }
+        finally
+        {
+            if (handle != null)
+            {
+                await handle.ReleaseAsync();
+            }
+        }
+    }
+
+    private static string PrivateLinkLockKey(Guid linkId) => $"{linkId}_private_link";
+
+    /// <summary>
+    /// Stores the wraps of the link's secret the request sent, after the share record: a wrap without its link opens
+    /// nothing, and a failure here leaves a working link that a repeated request gives the wraps.
+    /// </summary>
+    private async Task SaveLinkSecretWrapsAsync(AceWrapper w)
+    {
+        if (w.KeyMaterial is { SecretWraps.Count: > 0 })
+        {
+            await shareLinkKeyDao.SaveSecretWrapsAsync(w.Id, w.KeyMaterial.SecretWraps);
+        }
+    }
+
+
+    private async Task PutBackLinkKeyAsync(Guid linkId, DbFilesShareLinkKey storedKey)
+    {
+        try
+        {
+            if (storedKey == null)
+            {
+                await shareLinkKeyDao.DeleteAsync(linkId);
+            }
+            else
+            {
+                await shareLinkKeyDao.SaveAsync(linkId, storedKey.ToKeyMaterial());
+            }
+        }
+        catch (Exception rollback)
+        {
+            // The share record failure is what the caller has to see. A key row left behind for a new link opens nothing,
+            // since no share record names it; for a changed link it is the new key material under the old record, so the
+            // link opens only against the proof of the new secret until a repeated request writes the record again.
+            logger.WarningPrivateLinkKeyRollbackFailed(linkId, rollback);
+        }
     }
 }
 
@@ -702,8 +1157,62 @@ public class FileSharingHelper(
     GlobalFolderHelper globalFolderHelper,
     FileSecurity fileSecurity,
     AuthContext authContext,
-    UserManager userManager)
+    UserManager userManager,
+    IDaoFactory daoFactory)
 {
+    /// <summary>
+    /// Those who manage the links of a private room, and so the only users a link's secret is wrapped for: its owner and
+    /// its room managers. Read once per room and request.
+    /// </summary>
+    public async Task<HashSet<Guid>> GetLinkManagersAsync<T>(Folder<T> room)
+    {
+        var key = room.Id.ToString();
+        if (_linkManagers.TryGetValue(key, out var managers))
+        {
+            return managers;
+        }
+
+        managers = [room.CreateBy];
+        await foreach (var r in fileSecurity.GetPureSharesAsync(room, ShareFilterType.UserOrGroup, null, null))
+        {
+            if (r is { SubjectType: SubjectType.User, Share: FileShare.RoomManager })
+            {
+                managers.Add(r.Subject);
+            }
+        }
+
+        // The DTOs of a listing are built in parallel, so two entries of one room can get here at the same time.
+        return _linkManagers.GetOrAdd(key, managers);
+    }
+
+    private readonly ConcurrentDictionary<string, HashSet<Guid>> _linkManagers = new();
+
+    /// <summary>
+    /// Whether the current user may set or revoke an external link of the entry. Nobody manages the access of a file
+    /// or a folder of a private room (<see cref="FileSecurity"/> refuses EditAccess there), so its links belong to
+    /// whoever manages the room's links; anywhere else this is <see cref="CanSetAccessAsync{T}"/> of the entry.
+    /// </summary>
+    public async Task<bool> CanSetLinkAsync<T>(FileEntry<T> entry)
+    {
+        return await CanSetAccessAsync(await GetPrivateRoomOfItemAsync(entry) ?? entry);
+    }
+
+    /// <summary>
+    /// The private room a file or a folder lies in; null for a room itself and for an entry outside private rooms.
+    /// </summary>
+    public async Task<Folder<T>> GetPrivateRoomOfItemAsync<T>(FileEntry<T> entry)
+    {
+        // Private rooms live under the rooms root, or the archive once archived: anything else is outside them.
+        if (entry is null or Folder<T> { IsRoom: true } || entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive))
+        {
+            return null;
+        }
+
+        var room = await DocSpaceHelper.GetParentRoom(entry, daoFactory.GetCacheFolderDao<T>());
+
+        return DocSpaceHelper.LocatedInPrivateRoom(room) ? room : null;
+    }
+
     public async Task<bool> CanSetAccessAsync<T>(FileEntry<T> entry)
     {
         if (entry == null)
@@ -752,7 +1261,8 @@ public class FileSharing(
     InvitationService invitationService,
     ExternalShare externalShare,
     IUrlShortener urlShortener,
-    PermissionContext permissionContext)
+    PermissionContext permissionContext,
+    ShareLinkKeyDao shareLinkKeyDao)
 {
     public async Task<bool> CanSetAccessAsync<T>(FileEntry<T> entry)
     {
@@ -822,9 +1332,11 @@ public class FileSharing(
         var canEditAccess = await fileSecurity.CanEditAccessAsync(entry);
         var canEditInternal = await fileSecurity.CanEditInternalAsync(entry);
         var canEditExpiration = await fileSecurity.CanEditExpirationAsync(entry);
-        await foreach (var record in fileSecurity.GetPureSharesAsync(entry, subjects))
+        var records = await fileSecurity.GetPureSharesAsync(entry, subjects).ToListAsync();
+        var linkMaterial = await GetPrivateLinkMaterialAsync(entry, records);
+        foreach (var record in records)
         {
-            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration);
+            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
         }
     }
 
@@ -856,16 +1368,17 @@ public class FileSharing(
         offset = Math.Max(defaultAces.Count > 0 ? 0 : offset - allDefaultAces.Count, 0);
         count -= defaultAces.Count;
 
-        var records = fileSecurity.GetPureSharesAsync(entry, filterType, status, text, offset, count);
+        var records = await fileSecurity.GetPureSharesAsync(entry, filterType, status, text, offset, count).ToListAsync();
+        var linkMaterial = await GetPrivateLinkMaterialAsync(entry, records);
 
         foreach (var record in defaultAces)
         {
             yield return record;
         }
 
-        await foreach (var record in records)
+        foreach (var record in records)
         {
-            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration);
+            yield return await ToAceAsync(entry, record, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
         }
     }
 
@@ -921,9 +1434,25 @@ public class FileSharing(
 
     private async Task<bool> CanSeeSharesAsync<T>(FileEntry<T> entry, ShareFilterType filterType, bool canEditAccess)
     {
-        return entry is Folder<T> { IsRoom: true } || entry.ParentRoomType is FolderType.PublicRoom
-            ? await CheckAccessAsync(entry, filterType)
-            : canEditAccess;
+        if (entry is Folder<T> { IsRoom: true } || entry.ParentRoomType is FolderType.PublicRoom)
+        {
+            return await CheckAccessAsync(entry, filterType);
+        }
+
+        if (canEditAccess)
+        {
+            return true;
+        }
+
+        // Nobody manages the access of a file or a folder of a private room, but its links belong to whoever manages
+        // the room's links (FileSharingAceHelper.SetAceObjectAsync): they see those links, and only the links.
+        if (filterType == ShareFilterType.UserOrGroup || (filterType & ~ShareFilterType.Link) != 0)
+        {
+            return false;
+        }
+
+        return await fileSharingHelper.GetPrivateRoomOfItemAsync(entry) is { } privateRoom
+               && await fileSharingHelper.CanSetAccessAsync(privateRoom);
     }
 
     public async Task<int> GetPureSharesCountAsync<T>(FileEntry<T> entry, ShareFilterType filterType, string text)
@@ -971,7 +1500,9 @@ public class FileSharing(
             .GroupBy(r => r.Subject)
             .Select(g => g.OrderBy(r => r.Level)
                 .ThenBy(r => r.Level)
-                .ThenByDescending(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType)).FirstOrDefault());
+                .ThenByDescending(r => r.Share, new FileShareRecord<T>.ShareComparer(entry.RootFolderType)).FirstOrDefault())
+            .ToList();
+        var linkMaterial = canReadLinks ? await GetPrivateLinkMaterialAsync(entry, records) : null;
 
         foreach (var r in records)
         {
@@ -985,7 +1516,7 @@ public class FileSharing(
                 continue;
             }
 
-            var ace = await ToAceAsync(entry, r, canEditAccess, canEditInternal, canEditExpiration);
+            var ace = await ToAceAsync(entry, r, canEditAccess, canEditInternal, canEditExpiration, linkMaterial);
 
             if (ace.SubjectType == SubjectType.Group && ace.Id == Constants.LostGroupInfo.ID)
             {
@@ -1316,7 +1847,7 @@ public class FileSharing(
         return true;
     }
 
-    private async Task<AceWrapper> ToAceAsync<T>(FileEntry<T> entry, FileShareRecord<T> record, bool canEditAccess, bool canEditInternal, bool canEditExpiration)
+    private async Task<AceWrapper> ToAceAsync<T>(FileEntry<T> entry, FileShareRecord<T> record, bool canEditAccess, bool canEditInternal, bool canEditExpiration, PrivateLinkMaterial linkMaterial)
     {
         var w = new AceWrapper
         {
@@ -1391,8 +1922,55 @@ public class FileSharing(
             w.CanRevoke = true;
         }
 
+        // Only those who manage the room's links read them (FileSecurity), so the reader gets the wrap made for them.
+        // The material of every link of the list was read in one batch before it (GetPrivateLinkMaterialAsync).
+        if (linkMaterial != null && linkMaterial.LinkIds.Contains(record.Subject))
+        {
+            var wraps = linkMaterial.Wraps.GetValueOrDefault(record.Subject) ?? [];
+            var currentId = authContext.CurrentAccount.ID;
+            w.OwnLinkSecretWrap = wraps.Find(r => r.UserId == currentId)?.ToSecretWrap();
+            w.ManagersWithoutLinkSecretWrap = [.. linkMaterial.Managers.Where(id => !wraps.Exists(r => r.UserId == id)).Order()];
+            w.LinkPublicKey = linkMaterial.PublicKeys.GetValueOrDefault(record.Subject);
+        }
+
         return w;
     }
+
+    /// <summary>
+    /// The key material of the links of a private item among the records, read in one batch for the whole list: their
+    /// public keys, the wraps of their secrets, and who manages the room's links. Null when no record is such a link, and
+    /// for a caller who may not read the links of the item, whichever list asked for it.
+    /// </summary>
+    private async Task<PrivateLinkMaterial> GetPrivateLinkMaterialAsync<T>(FileEntry<T> entry, IEnumerable<FileShareRecord<T>> records)
+    {
+        var linkIds = records
+            .Where(r => r is { Options.PasswordRequired: not null, SubjectType: SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
+            .Select(r => r.Subject)
+            .ToHashSet();
+
+        if (linkIds.Count == 0 || !await fileSecurity.CanReadLinksAsync(entry))
+        {
+            return null;
+        }
+
+        var room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(entry is Folder<T> folder ? folder.Id : entry.ParentId).FirstOrDefaultAsync(f => f.IsRoom);
+        if (room is not { SettingsPrivate: true })
+        {
+            return null;
+        }
+
+        return new PrivateLinkMaterial(
+            linkIds,
+            await shareLinkKeyDao.GetPublicKeysAsync(linkIds),
+            await shareLinkKeyDao.GetSecretWrapsOfLinksAsync(linkIds),
+            [.. await fileSharingHelper.GetLinkManagersAsync(room)]);
+    }
+
+    private sealed record PrivateLinkMaterial(
+        HashSet<Guid> LinkIds,
+        Dictionary<Guid, string> PublicKeys,
+        Dictionary<Guid, List<DbFilesShareLinkSecretWrap>> Wraps,
+        List<Guid> Managers);
 }
 
 public record AceProcessingResult<T>(bool Changed, string Warning, List<ProcessedItem<T>> ProcessedItems);

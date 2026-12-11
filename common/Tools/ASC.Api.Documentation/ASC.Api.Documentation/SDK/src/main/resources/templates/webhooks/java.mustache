@@ -1,0 +1,39 @@
+{{! A receiver of the page's trigger on the router of the Java webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The frame is the one of the REST Java tab: class Example with main, the models }}
+{{! imported with a wildcard. body, signature and eventId come from the reader's HTTP handler, as in the C# }}
+{{! tab. A getter returns null for a property the body leaves out, so the field is printed through }}
+{{! Objects.toString with "", not as null. Two comments and the router's arguments are split to keep the lines }}
+{{! short, as in the Go tab. }}
+{{! field FileDelivery: delivery.getPayload().getTitle() }}
+{{! field FolderDelivery: delivery.getPayload().getTitle() }}
+{{! field RoomDelivery: delivery.getPayload().getTitle() }}
+{{! field UserDelivery: delivery.getPayload().getEmail() }}
+{{! field GroupDelivery: delivery.getPayload().getName() }}
+{{! field FormSubmitDelivery: delivery.getPayload().getSubmittedForm().getTitle() }}
+```java
+import com.onlyoffice.docspace.webhooks.sdk.InMemoryWebhookEventStore;
+import com.onlyoffice.docspace.webhooks.sdk.WebhookHandleResult;
+import com.onlyoffice.docspace.webhooks.sdk.WebhookRouter;
+import com.onlyoffice.docspace.webhooks.sdk.model.*;
+import java.util.Objects;
+
+public class Example {
+    public static void main(String[] args) {
+        // DocSpace retries a delivery with the same event.id;
+        // keep these ids in a database in production (WebhookEventStore)
+        WebhookRouter router = new WebhookRouter("YOUR_WEBHOOK_SECRET",
+                new InMemoryWebhookEventStore());
+
+        router.on{{method}}(({{delivery}} delivery) -> {
+            System.out.println("{{trigger}}: " + Objects.toString({{field}}, ""));
+        });
+
+        // In your HTTP handler: the raw body and the x-docspace-signature-256
+        // and x-docspace-event-id headers of the request
+        WebhookHandleResult result = router.handle(body, signature, eventId);
+        // Answer DocSpace with result.statusCode()
+    }
+}
+```

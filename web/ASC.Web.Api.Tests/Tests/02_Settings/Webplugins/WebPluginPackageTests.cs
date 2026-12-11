@@ -34,8 +34,9 @@
 namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
 /// <summary>
-/// POST /api/2.0/settings/webplugins — what the archive and its manifest must contain. Every refusal raised
-/// while the archive is read comes back as 400 "Wrong plugin archive. &lt;reason&gt;".
+/// POST /api/2.0/settings/webplugins — what the archive and its manifest must contain. A fault of the archive or
+/// its manifest comes back as 400 "Wrong plugin archive. &lt;reason&gt;"; a refusal by the installed plugins or the
+/// limit comes back as 400 with its reason alone.
 /// </summary>
 [Trait("Category", "Settings")]
 public class WebPluginPackageTests(
@@ -81,7 +82,7 @@ public class WebPluginPackageTests(
 
         // Assert
         plugin.CssUrl.Should().Be(plugin.Url!.Replace("plugin.js", "plugin.css"));
-        plugin.CssUrl.Should().EndWith("/pkg-css/plugin.css?hash=1.0.0");
+        plugin.CssUrl.Should().MatchRegex(@"/pkg-css/plugin\.css\?hash=\d+-\d+\.\d+\.\d+$");
     }
 
     [Fact]
@@ -164,9 +165,42 @@ public class WebPluginPackageTests(
         await UploadAsOwnerAsync("pkg-first");
         var manifest = WebPluginsTestData.Manifest("pkg-second");
         manifest["pluginName"] = WebPluginsTestData.JsName("pkg-first");
+        await _webApiClient.Authenticate(Owner);
 
-        // Act + Assert
-        await AssertUploadRefusedAsync(WebPluginsTestData.CreatePluginZip(manifest), 400, "Plugin already exist");
+        // Act
+        using var response = await WebPluginsTestData.UploadAsync(
+            _webApiClient, WebPluginsTestData.CreatePluginZip(manifest), "plugin.zip", TestContext.Current.CancellationToken);
+        var (status, body) = await WebPluginsTestData.ReadAsync(response, TestContext.Current.CancellationToken);
+
+        // Assert
+        status.Should().Be(400, body);
+        body.Should().Contain("Plugin already exist").And.NotContain("Wrong plugin archive");
         (await ListPluginsAsync()).Select(p => p.Name).Should().NotContain("pkg-second");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Upload_ManifestLinksOutsideThePackageOrTheWeb_InstalledWithoutThem(bool personal)
+    {
+        // Arrange
+        var pluginName = personal ? "pkg-links-personal" : "pkg-links";
+        var manifest = WebPluginsTestData.Manifest(pluginName);
+        manifest["homePage"] = "javascript:fetch('/api/2.0/people')";
+        manifest["image"] = "https://example.com/logo.png";
+        await _webApiClient.Authenticate(personal ? await InviteMember(EmployeeType.User) : Owner);
+
+        // Act
+        using var response = await WebPluginsTestData.UploadPluginAsync(_webApiClient, manifest, personal, TestContext.Current.CancellationToken);
+        var (status, body) = await WebPluginsTestData.ReadAsync(response, TestContext.Current.CancellationToken);
+        var read = await GetPluginAsync(pluginName, personal);
+
+        // Assert
+        status.Should().Be(200, body);
+        var uploaded = JsonDocument.Parse(body).RootElement.GetProperty("response");
+        uploaded.TryGetProperty("homePage", out _).Should().BeFalse(body);
+        uploaded.TryGetProperty("image", out _).Should().BeFalse(body);
+        read.HomePage.Should().BeNull();
+        read.Image.Should().BeNull();
     }
 }

@@ -614,7 +614,7 @@
     <value>تم تغيير النموذج. هذا المسودة قديمة ولا يمكن إرسالها.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>هذا الإجراء متاح فقط في غرفة خاصة</value>
+    <value>هذا الإجراء متاح فقط في غرفة مشفرة</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>مخرجات الدردشة</value>
@@ -651,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>يجب أن يتراوح طول اسم المهارة بين 1 و64 حرفًا، وأن يحتوي فقط على أحرف صغيرة وأرقام وشرطات مفردة، وألا يبدأ أو ينتهي بشرطة</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>لا يمكن لخادم المستندات المتصل بهذه البوابة العمل مع الملفات المشفرة</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>لا يمكن إنشاء غرفة مشفرة على تخزين تابع لجهة خارجية</value>
   </data>
 </root>

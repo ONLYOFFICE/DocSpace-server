@@ -91,3 +91,69 @@ export function selfDto(overrides: Record<string, unknown> = {}): Record<string,
     statusCode: 200,
   };
 }
+
+/**
+ * `SettingsDto` as `GET api/2.0/settings` answers a signed-in member who is no admin
+ * (web/ASC.Web.Api/ApiModels/ResponseDto/SettingsDto.cs with PluginsDto.cs,
+ * SettingsController.GetPortalSettings), in the envelope: the properties the class declares, what
+ * only an anonymous caller or an admin is sent left null, the nested DTOs Node does not read left
+ * empty, enums as numbers.
+ */
+export function portalSettingsDto(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    response: {
+      timezone: "UTC",
+      trustedDomains: [],
+      trustedDomainsType: 0,
+      culture: "en-US",
+      utcOffset: "00:00:00",
+      utcHoursOffset: 0,
+      greetingSettings: "Web Office",
+      ownerId: "b5f3a1c2-0d4e-4f6a-8b9c-1d2e3f4a5b6c",
+      nameSchemaId: "Common",
+      enabledJoin: null,
+      enableAdmMess: false,
+      thirdpartyEnable: null,
+      docSpace: true,
+      standalone: false,
+      isAmi: false,
+      baseDomain: "portal.example",
+      wizardToken: null,
+      passwordHash: null,
+      firebase: {},
+      version: "4.1.0",
+      recaptchaType: 0,
+      recaptchaPublicKey: null,
+      debugInfo: false,
+      socketUrl: "/socket.io",
+      tenantStatus: 0,
+      tenantAlias: "portal",
+      displayAbout: true,
+      domainValidator: {},
+      zendeskKey: null,
+      tagManagerId: null,
+      cookieSettingsEnabled: false,
+      limitedAccessSpace: false,
+      limitedAccessDevToolsForUsers: false,
+      displayBanners: true,
+      aiEnabled: true,
+      walletLowBalance: null,
+      userNameRegex: "^[\\p{L}\\p{M}' \\-]+$",
+      invitationLimit: 50,
+      plugins: { enabled: true, upload: true, delete: true, personal: true },
+      deepLink: {},
+      formGallery: {},
+      maxImageUploadSize: 1048576,
+      logoText: "ONLYOFFICE",
+      externalResources: {},
+      defaultFolderType: 0,
+      externalDbEnabled: false,
+      ...overrides,
+    },
+    count: 1,
+    status: 0,
+    statusCode: 200,
+  };
+}

@@ -160,6 +160,24 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; created a new knowledge base: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionKnowledgeBaseCreated {
+            get {
+                return ResourceManager.GetString("ActionKnowledgeBaseCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; renamed the knowledge base: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href=&quot;{2}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionKnowledgeBaseRenamed {
+            get {
+                return ResourceManager.GetString("ActionKnowledgeBaseRenamed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; added a new comment to the document version: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; in the room: &lt;a href=&quot;{3}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;.
         /// </summary>
         public static string ActionNewComment {
@@ -219,6 +237,24 @@ namespace ASC.Web.Core.PublicResources {
         public static string ActionRoomUpdateAccessForUser {
             get {
                 return ResourceManager.GetString("ActionRoomUpdateAccessForUser", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; created a new skill set: &lt;a href=&quot;{1}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionSkillSetCreated {
+            get {
+                return ResourceManager.GetString("ActionSkillSetCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &lt;b&gt;{0}&lt;/b&gt; renamed the skill set: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href=&quot;{2}&quot; style=&quot;color:#FF6F3D;&quot;&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;.
+        /// </summary>
+        public static string ActionSkillSetRenamed {
+            get {
+                return ResourceManager.GetString("ActionSkillSetRenamed", resourceCulture);
             }
         }
         
@@ -455,7 +491,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ButtonContactSupport", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Deactivate Portal.
         /// </summary>
@@ -536,7 +572,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ButtonJoinRoom", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Keep my space.
         /// </summary>
@@ -545,7 +581,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ButtonKeepPortal", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Keep my space and funds.
         /// </summary>
@@ -554,7 +590,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ButtonKeepSpaceAndFunds", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Leave feedback.
         /// </summary>
@@ -653,7 +689,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("ButtonShareFeedback", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Start free trial.
         /// </summary>
@@ -1434,7 +1470,16 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The portal ${PortalUrl} has been blocked by the retention policy: it was not used, or its subscription was not renewed - the category below tells which. [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to The portal ${PortalUrl} has been blocked by the retention policy: it was not used, or its subscription was not renewed - the category below tells which.
+        ///
+        ///*Portal:* ${PortalUrl}
+        ///*Owner:* ${UserName} ${UserEmail}
+        ///*Category:* ${Category}
+        ///*Deletion date:* ${DeleteDate}
+        ///
+        ///Unless it is unblocked, the portal and all its data will be deleted on that date.
+        ///
+        ///If the owner asks to keep it, make the portal active again before that date..
         /// </summary>
         public static string pattern_portal_retention_blocked_to_support {
             get {
@@ -1917,7 +1962,12 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1.Your space is blocked, but nothing is lost yet [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to h1.Your space is blocked, but nothing is lost yet
+        ///
+        ///#if($Unpaid == &quot;True&quot;)
+        ///Since the subscription of your ${LetterLogoText} space, *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;*, has ended, we&apos;ve blocked it for now. That means no one on your team can sign in at the moment, but all your documents and settings are still safe.
+        ///#else
+        ///Since your ${LetterLogoText} space, *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;*, hasn&apos;t been used for a while, we&apos;ve blocked it for now. That means no one on your team can sign [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_blocked {
             get {
@@ -1926,7 +1976,16 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1.Your space has been deleted [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to h1.Your space has been deleted
+        ///
+        ///#if($Unpaid == &quot;True&quot;)
+        ///Since the subscription of your ${LetterLogoText} space, *$PortalName*, ended and was not renewed, we&apos;ve now deleted it along with all its data, as described in our &quot;Privacy Policy&quot;:&quot;$URL1&quot;.
+        ///#else
+        ///Since your ${LetterLogoText} space, *$PortalName*, hasn&apos;t been used for a long time, we&apos;ve now deleted it along with all its data, as described in our &quot;Privacy Policy&quot;:&quot;$URL1&quot;.
+        ///#end
+        ///
+        ///#if($Unpaid == &quot;True&quot;)
+        ///Thank you for working with us. We&apos;d really love to know [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_deleted {
             get {
@@ -1935,7 +1994,13 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1.Your space will be deleted soon [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to h1.Your space will be deleted soon
+        ///
+        ///#if($Unpaid == &quot;True&quot;)
+        ///#if($FinalNotice == &quot;True&quot;)
+        ///Your ${LetterLogoText} space, *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;*, is still blocked because its subscription has ended. This is a friendly last reminder: on *$DeleteDate*, the space and all its data will be permanently deleted.
+        ///#else
+        ///Your ${LetterLogoText} space, *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;*, is still blocked because its subscription has ended. This is a friendly reminder: on *$DeleteDate*,  [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_deletion_reminder {
             get {
@@ -1944,7 +2009,14 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1.We haven&apos;t seen you in a while [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to h1.We haven&apos;t seen you in a while
+        ///
+        ///It&apos;s been some time since anyone signed in to your ${LetterLogoText} space, *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;*. We wanted to reach out before anything happens to your documents and settings.
+        ///
+        ///To keep things running smoothly for everyone, we block free spaces that haven&apos;t been used for a while. Here&apos;s what that means for yours:
+        ///
+        ///*$BlockDate*: your space will be blocked, and you won&apos;t be able to sign in.
+        ///*$DeleteDate*: the space and all its data will be permanen [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_inactivity_warning {
             get {
@@ -1953,7 +2025,14 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1.Your subscription has ended, but your space is still here [rest of string was truncated]&quot;;.
+        ///   Looks up a localized string similar to h1.Your subscription has ended, but your space is still here
+        ///
+        ///Your ${LetterLogoText} subscription for *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;* ended on *$DueDate*. Thank you for working with us. We hope ${LetterLogoText} made your work a little easier.
+        ///
+        ///To keep things running smoothly, we block spaces once their subscription has ended. Here&apos;s what that means for yours:
+        ///
+        ///*$BlockDate*: your space will be blocked, and you won&apos;t be able to sign in.
+        ///*$DeleteDate*: the space and all its data will be perman [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_unpaid_warning {
             get {
@@ -1963,7 +2042,13 @@ namespace ASC.Web.Core.PublicResources {
         
         /// <summary>
         ///   Looks up a localized string similar to #if($Unpaid == &quot;True&quot;)
-        ///h1.Your subscription has ended, but your space and funds are still here [rest of string was truncated]&quot;;.
+        ///h1.Your subscription has ended, but your space and funds are still here
+        ///
+        ///Your ${LetterLogoText} subscription for *&quot;${__VirtualRootPath}&quot;:&quot;${__VirtualRootPath}&quot;* ended on *$DueDate*. Thank you for working with us. There are still funds left in your wallet (&quot;check your balance&quot;:&quot;$URL1&quot;), and we didn&apos;t want you to lose them without knowing.
+        ///
+        ///To keep things running smoothly, we block spaces once their subscription has ended. Here&apos;s what that means for yours:
+        ///
+        ///*$BlockDate*: your space will [rest of string was truncated]&quot;;.
         /// </summary>
         public static string pattern_saas_owner_retention_wallet_warning {
             get {
@@ -2401,14 +2486,14 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
+        ///   Looks up a localized string similar to Encrypted room.
         /// </summary>
         public static string PrivateRoomTitle {
             get {
                 return ResourceManager.GetString("PrivateRoomTitle", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to ${LetterLogoText}. Please activate your email address.
         /// </summary>
@@ -3038,7 +3123,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("subject_saas_owner_retention_deletion_reminder", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Last chance to keep your ${LetterLogoText} space (deleted on $DeleteDateShort).
         /// </summary>
@@ -3047,7 +3132,7 @@ namespace ASC.Web.Core.PublicResources {
                 return ResourceManager.GetString("subject_saas_owner_retention_final_reminder", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Your ${LetterLogoText} space misses you (action needed by $BlockDateShort).
         /// </summary>

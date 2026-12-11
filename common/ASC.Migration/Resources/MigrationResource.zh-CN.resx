@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>用户迁移 {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>已跳过 {0}：不会解压类型为 {1} 的条目</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>已跳过 {0} 的照片：{1}x{2} 像素超出了头像照片允许的大小</value>
+  </data>
 </root>

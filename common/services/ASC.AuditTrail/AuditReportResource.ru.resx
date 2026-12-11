@@ -154,7 +154,7 @@
     <value>Агент переименован: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Агенты</value>
+    <value>ИИ-чат</value>
   </data>
   <data name="AIDefaultProviderDeleted" xml:space="preserve">
     <value>Провайдер по умолчанию удален</value>
@@ -1227,6 +1227,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>ИИ-сервисы были отключены</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Личный плагин {0} пользователя {1} обновлен</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Личный плагин {0} пользователя {1} удален</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>ИИ-сервисы были включены</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>Профиль ИИ-модели обновлён: {0}</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} создан</value>
+    <value>Ключ шифрования {0} создан</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} удалён</value>
+    <value>Ключ шифрования {0} удалён</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Ключ шифрования приватной комнаты {0} обновлён</value>
+    <value>Ключ шифрования {0} обновлён</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Обнаружен подозрительный вход: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Приложение отключено: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Комнаты привязаны к ИИ-проекту {0}: [{1}]</value>
+    <value>Наборы навыков и базы знаний привязаны к ИИ-агенту {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Комнаты отвязаны от ИИ-проекта {0}: [{1}]</value>
+    <value>Наборы навыков и базы знаний отвязаны от ИИ-агента {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>ИИ-модель ИИ-проекта {0} изменена на {1}</value>
+    <value>ИИ-модель ИИ-агента {0} изменена на {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Скопирована база знаний: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>База знаний создана</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>База знаний удалена</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>База знаний переименована: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Скопирован набор навыков: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Набор навыков создан</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Набор навыков удален</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Набор навыков переименован: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Повторная попытка доставки вебхука: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Промокод применён: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Ключи файлов для {0} выданы: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Зашифрованная комната</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Ключи файлов в комнате {0} удалены для: {1}</value>
   </data>
 </root>

@@ -614,7 +614,7 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
     <value>A instrução de um agente de IA não pode ter mais de {0} caracteres</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Esta ação está disponível apenas numa sala privada</value>
+    <value>Esta ação está disponível apenas numa sala encriptada</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Saídas do chat</value>
@@ -651,5 +651,11 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>O nome da competência deve ter entre 1 e 64 caracteres, conter apenas letras minúsculas, algarismos e hífenes simples, e não pode começar nem terminar com hífen</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>O servidor de documentos ligado a este portal não consegue trabalhar com ficheiros encriptados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Não é possível criar uma sala encriptada num armazenamento de terceiros</value>
   </data>
 </root>

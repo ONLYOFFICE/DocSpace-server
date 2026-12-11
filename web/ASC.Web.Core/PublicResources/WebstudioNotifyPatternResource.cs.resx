@@ -2022,8 +2022,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; nahrál/a nový dokument: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; v: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; vytvořil novou znalostní bázi: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; přejmenoval/a znalostní bázi: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; přidal/a nový komentář k verzi dokumentu: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; v: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; vytvořil novou sadu dovedností: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; přejmenoval/a sadu dovedností: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Podezřelé přihlášení k vašemu účtu ${LetterLogoText}</value>
@@ -2059,5 +2071,8 @@ $TrulyYours</value>
   </data>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Vyžadována akce: Automatické doplňování není pro váš ${LetterLogoText} Wallet k dispozici</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Šifrovaná místnost</value>
   </data>
 </root>

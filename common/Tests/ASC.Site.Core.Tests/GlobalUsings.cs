@@ -36,9 +36,13 @@ global using System.Text.Json;
 
 global using ASC.Security.Cryptography;
 global using ASC.Site.Core.Classes;
+global using ASC.Site.Core.Controllers;
 global using ASC.Site.Core.Dtos;
 
 global using FluentAssertions;
 
+global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.WebUtilities;
 global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging.Abstractions;

@@ -63,7 +63,7 @@ public class UpdateWebPluginTests(
 
         // Act
         var result = await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync(
-            pluginName, request, TestContext.Current.CancellationToken);
+            pluginName, request, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);

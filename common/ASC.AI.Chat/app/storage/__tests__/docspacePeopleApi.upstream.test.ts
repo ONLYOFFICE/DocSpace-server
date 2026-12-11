@@ -36,10 +36,10 @@ import type { JsonBodyType } from "msw";
 import { describe, expect, it } from "vitest";
 import { http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstream.js";
 import { DocspaceApiHttpError } from "../docspaceFilesApi.js";
-import { getSelf, getSelfId, isPortalAdmin, mayCreateAiRooms } from "../docspacePeopleApi.js";
+import { getSelf, getSelfId, mayCreateAiRooms, pluginInstallScope } from "../docspacePeopleApi.js";
 import { proxyBaseUrl } from "../httpClient.js";
 import { inRequest } from "../../__tests__/fixtures/filesApi.js";
-import { selfDto } from "../../__tests__/fixtures/peopleApi.js";
+import { portalSettingsDto, selfDto } from "../../__tests__/fixtures/peopleApi.js";
 
 // The People API client over a stubbed network, with the real httpClient.js and requestContext.js.
 const upstream = useUpstream();
@@ -81,7 +81,13 @@ describe("getSelf", () => {
 
     await expect(
       inRequest(() => getSelf(), { headers: { cookie: "asc_auth_key=1", authorization: "B t" } }),
-    ).resolves.toStrictEqual({ isAdmin: true, isOwner: false, isRoomAdmin: true });
+    ).resolves.toStrictEqual({
+      id: "a0d6bc40-2b3c-4c1a-9a7d-1f1b2c3d4e5f",
+      isAdmin: true,
+      isOwner: false,
+      isRoomAdmin: true,
+      isVisitor: false,
+    });
     expect(upstream.seen).toEqual([
       expect.objectContaining({ method: "GET", path: "/api/2.0/people/@self" }),
     ]);
@@ -94,17 +100,21 @@ describe("getSelf", () => {
   it.each(["isAdmin", "isOwner", "isRoomAdmin"])(
     "reads %s as false when it is missing, null, a string or a number",
     async (flag) => {
+      const flags = { isAdmin: true, isOwner: true, isRoomAdmin: true, isVisitor: true };
       for (const value of [undefined, null, "true", 1]) {
-        answer(selfDto({ isAdmin: true, isOwner: true, isRoomAdmin: true, [flag]: value }));
-        expect(await getSelf()).toStrictEqual({
-          isAdmin: true,
-          isOwner: true,
-          isRoomAdmin: true,
-          [flag]: false,
-        });
+        answer(selfDto({ ...flags, [flag]: value }));
+        expect(await getSelf()).toMatchObject({ ...flags, [flag]: false });
       }
     },
   );
+
+  it("reads isVisitor as true when it is missing, null, a string or a number", async () => {
+    const flags = { isAdmin: false, isOwner: false, isRoomAdmin: false, isVisitor: false };
+    for (const value of [undefined, null, "false", 0]) {
+      answer(selfDto({ ...flags, isVisitor: value }));
+      expect(await getSelf()).toMatchObject({ ...flags, isVisitor: true });
+    }
+  });
 
   it.each([
     ["response is missing", { status: 0 }],
@@ -137,23 +147,184 @@ describe("getSelf", () => {
   });
 });
 
-describe("isPortalAdmin", () => {
-  it.each([
-    ["the owner", { isOwner: true }, true],
-    ["a DocSpace admin", { isAdmin: true }, true],
-    ["a room admin", { isRoomAdmin: true }, false],
-    ["a User", {}, false],
-    ["a Guest", { isVisitor: true, isCollaborator: false }, false],
-  ])("answers for %s", async (_case, flags, expected) => {
-    answer(selfDto(flags));
+describe("pluginInstallScope", () => {
+  const SETTINGS = `${proxyBaseUrl}/api/2.0/settings`;
+  const PLUGINS = { enabled: true, upload: true, delete: true, personal: true };
+  // GET settings (SettingsController.GetPortalSettings).
+  const settings = (overrides: Record<string, unknown> = {}) =>
+    upstream.use(http.get(SETTINGS, () => HttpResponse.json(portalSettingsDto(overrides))));
+  const settingsReads = () => upstream.seen.filter((r) => r.path === "/api/2.0/settings").length;
 
-    await expect(isPortalAdmin()).resolves.toBe(expected);
+  it.each([
+    ["the owner", {}, { isOwner: true }],
+    ["a DocSpace admin", {}, { isAdmin: true }],
+    ["a DocSpace admin", { plugins: { ...PLUGINS, personal: false } }, { isAdmin: true }],
+    ["a DocSpace admin", { limitedAccessDevToolsForUsers: true }, { isAdmin: true }],
+    ["the owner", { limitedAccessDevToolsForUsers: undefined }, { isOwner: true }],
+  ])(
+    "installs for the portal for %s where plugins and their upload are on (%j)",
+    async (_case, overrides, flags) => {
+      answer(selfDto({ ...flags, isCollaborator: false }));
+      settings(overrides);
+
+      await expect(
+        inRequest(() => pluginInstallScope(), { headers: { cookie: "asc_auth_key=1" } }),
+      ).resolves.toStrictEqual({ scope: "portal" });
+      expect(upstream.seen.find((r) => r.path === "/api/2.0/settings")?.headers).toMatchObject({
+        cookie: "asc_auth_key=1",
+      });
+    },
+  );
+
+  it.each([
+    [
+      "the owner",
+      "plugins are off",
+      { isOwner: true },
+      { plugins: { ...PLUGINS, enabled: false } },
+    ],
+    [
+      "a DocSpace admin",
+      "plugins are off",
+      { isAdmin: true },
+      { plugins: { ...PLUGINS, enabled: false } },
+    ],
+    [
+      "a DocSpace admin",
+      "uploads are off",
+      { isAdmin: true },
+      { plugins: { ...PLUGINS, upload: false } },
+    ],
+    ["a DocSpace admin", "uploads are not sent", { isAdmin: true }, { plugins: { enabled: true } }],
+  ])("installs for nobody for %s when %s", async (_case, _off, flags, overrides) => {
+    answer(selfDto({ ...flags, isCollaborator: false }));
+    settings(overrides);
+
+    await expect(pluginInstallScope()).resolves.toStrictEqual({ scope: "none" });
+  });
+
+  it("refuses the portal's settings for an admin when a switch is sent as no boolean", async () => {
+    answer(selfDto({ isAdmin: true, isCollaborator: false }));
+    settings({ plugins: { ...PLUGINS, personal: null } });
+
+    expect(await failure(pluginInstallScope())).toEqual(new UpstreamShapeError("GET settings"));
+  });
+
+  it.each([true, undefined, null, "false"])(
+    "installs for nobody for a caller whose isVisitor is %j, without reading the portal's settings",
+    async (isVisitor) => {
+      answer(selfDto({ isVisitor, isCollaborator: false }));
+
+      await expect(pluginInstallScope()).resolves.toStrictEqual({ scope: "none" });
+      expect(settingsReads()).toBe(0);
+    },
+  );
+
+  it.each([
+    ["a room admin", { isRoomAdmin: true }],
+    ["a User", {}],
+  ])(
+    "installs for themselves for %s where the portal allows personal plugins",
+    async (_case, flags) => {
+      answer(selfDto(flags));
+      settings();
+
+      await expect(
+        inRequest(() => pluginInstallScope(), { headers: { cookie: "asc_auth_key=1" } }),
+      ).resolves.toStrictEqual({
+        scope: "personal",
+        memberId: "a0d6bc40-2b3c-4c1a-9a7d-1f1b2c3d4e5f",
+      });
+      expect(upstream.seen.find((r) => r.path === "/api/2.0/settings")?.headers).toMatchObject({
+        cookie: "asc_auth_key=1",
+      });
+    },
+  );
+
+  it.each([
+    ["plugins are off", { plugins: { ...PLUGINS, enabled: false } }],
+    ["uploads are off", { plugins: { ...PLUGINS, upload: false } }],
+    ["personal plugins are off", { plugins: { ...PLUGINS, personal: false } }],
+    ["the developer tools are limited to admins", { limitedAccessDevToolsForUsers: true }],
+  ])("installs for nobody for a User when %s", async (_case, overrides) => {
+    answer(selfDto());
+    settings(overrides);
+
+    await expect(pluginInstallScope()).resolves.toStrictEqual({ scope: "none" });
+  });
+
+  const fieldRows = (values: unknown[]): [string, unknown, Record<string, unknown>][] => [
+    ...["enabled", "upload", "personal"].flatMap((field) =>
+      values.map((value): [string, unknown, Record<string, unknown>] => [
+        `plugins.${field}`,
+        value,
+        { plugins: { ...PLUGINS, [field]: value } },
+      ]),
+    ),
+    ...values.map((value): [string, unknown, Record<string, unknown>] => [
+      "limitedAccessDevToolsForUsers",
+      value,
+      { limitedAccessDevToolsForUsers: value },
+    ]),
+  ];
+
+  it.each(fieldRows([undefined]))(
+    "installs for nobody for a User when %s is not sent",
+    async (_name, _value, overrides) => {
+      answer(selfDto());
+      settings(overrides);
+
+      await expect(pluginInstallScope()).resolves.toStrictEqual({ scope: "none" });
+    },
+  );
+
+  it.each(fieldRows([null, "false", 0]))(
+    "refuses the portal's settings when %s is %j",
+    async (_name, _value, overrides) => {
+      answer(selfDto());
+      settings(overrides);
+
+      expect(await failure(pluginInstallScope())).toEqual(new UpstreamShapeError("GET settings"));
+    },
+  );
+
+  it.each([
+    ["the plugins are missing", portalSettingsDto({ plugins: undefined })],
+    ["the plugins are null", portalSettingsDto({ plugins: null })],
+    ["the plugins are a list", portalSettingsDto({ plugins: [PLUGINS] })],
+    ["the plugins are a string", portalSettingsDto({ plugins: "on" })],
+    ["the response is missing", { status: 0 }],
+    ["the response is null", { response: null }],
+    ["the body is a list", []],
+    ["the body is a string", "x"],
+  ])("refuses the portal's settings when %s", async (_case, body) => {
+    answer(selfDto());
+    upstream.use(http.get(SETTINGS, () => HttpResponse.json(body)));
+
+    expect(await failure(pluginInstallScope())).toEqual(new UpstreamShapeError("GET settings"));
+  });
+
+  it("fails when the portal's settings cannot be read", async () => {
+    answer(selfDto());
+    upstream.use(http.get(SETTINGS, () => HttpResponse.json({}, { status: 500 })));
+
+    const error = await failure(pluginInstallScope());
+
+    expect(error).toBeInstanceOf(DocspaceApiHttpError);
+    expect(error).toMatchObject({ status: 500, url: SETTINGS });
   });
 
   it("fails when the caller cannot be read", async () => {
     upstream.use(http.get(SELF, () => HttpResponse.json({}, { status: 500 })));
 
-    expect(await failure(isPortalAdmin())).toMatchObject({ status: 500 });
+    expect(await failure(pluginInstallScope())).toMatchObject({ status: 500 });
+  });
+
+  it("refuses an answer without the id of a member who installs for themselves", async () => {
+    answer(selfDto({ id: undefined }));
+    settings();
+
+    expect(await failure(pluginInstallScope())).toEqual(new UpstreamShapeError("GET people/@self"));
   });
 });
 

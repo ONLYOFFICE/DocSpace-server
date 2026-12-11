@@ -48,12 +48,11 @@ namespace ASC.Web.Api.ApiModel.RequestsDto;
 public class TfaRequestsDto
 {
     /// <summary>
-    /// The second factor the portal demands. The two methods are mutually exclusive, so switching one on switches
-    /// the other off, and any value outside the defined set is read as switching TFA off rather than refused.
+    /// The second factor the portal demands.
     /// </summary>
     /// <example>None</example>
     [JsonConverter(typeof(JsonStringEnumConverter))]
-    public TfaType Type { get; set; }
+    public TfaType? Type { get; set; }
 
     /// <summary>
     /// The account the request concerns, by portal user ID. Naming the portal owner is refused unless it is the

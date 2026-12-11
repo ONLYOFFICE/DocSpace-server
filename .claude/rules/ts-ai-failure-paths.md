@@ -121,8 +121,9 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
 
 - An answer is built from named fields. Returning the engine's or the storage's object as it came
   sends whatever the .NET side adds to it tomorrow.
-- A profile is read for an answer with `forClient: true` and without `key` and `headers`; an MCP
-  server's config leaves without `headers`; the body of an upstream 5xx is not relayed.
+- A profile and the web-search config are read for an answer with `secureMode: true`, so the AI
+  service keeps the key for a DocSpace admin only, and leave without `headers`; an MCP server's
+  config leaves without `headers`; the body of an upstream 5xx is not relayed.
 - The caller's cookie and authorization go to the portal's own origin only, never to a storage, CDN
   or provider host.
 - A fix of this kind covers every route that returns the same object: list, get, resolve, the

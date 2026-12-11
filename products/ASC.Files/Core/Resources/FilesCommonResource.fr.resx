@@ -614,7 +614,7 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
     <value>L'instruction d'un agent IA ne peut pas dépasser {0} caractères</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Cette action est uniquement disponible dans une salle privée</value>
+    <value>Cette action est uniquement disponible dans une salle chiffrée</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Sorties du chat</value>
@@ -651,5 +651,11 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Le nom de la compétence doit comporter de 1 à 64 caractères, ne contenir que des lettres minuscules, des chiffres et des tirets simples, et ne doit pas commencer ni se terminer par un tiret</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Le serveur de documents connecté à ce portail ne peut pas fonctionner avec des fichiers chiffrés</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Une salle chiffrée ne peut pas être créée sur un stockage tiers</value>
   </data>
 </root>

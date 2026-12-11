@@ -1,0 +1,46 @@
+{{! A receiver of the page's trigger on the router of the TypeScript webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, awaits the }}
+{{! handler and resolves to the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The frame is the one of the REST TypeScript tab: one import of the package, its }}
+{{! names sorted one per line, as that tab writes an import longer than 80 characters (every one here is), then }}
+{{! async function main and its call; handle returns a promise, hence await. The handler's parameter names its }}
+{{! model, as in the other tabs, although the trigger alone would type it. body, signature and eventId come from }}
+{{! the reader's HTTP handler, as in the Java and Kotlin tabs. The properties of the models are optional, so }}
+{{! the field is read with optional chaining and printed with ?? "", not as undefined; it is printed after a }}
+{{! comma, as in the JavaScript tab, since a template literal would put {{{field}}} into the template. Two }}
+{{! comments are split, as in the Kotlin tab. }}
+{{! field FileDelivery: delivery.payload?.title }}
+{{! field FolderDelivery: delivery.payload?.title }}
+{{! field RoomDelivery: delivery.payload?.title }}
+{{! field UserDelivery: delivery.payload?.email }}
+{{! field GroupDelivery: delivery.payload?.name }}
+{{! field FormSubmitDelivery: delivery.payload?.submittedForm?.title }}
+```typescript
+import {
+{{! sorted }}
+    {{delivery}},
+    InMemoryWebhookEventStore,
+    WebhookRouter,
+{{! /sorted }}
+} from "@onlyoffice/docspace-webhooks-sdk";
+
+async function main() {
+    // DocSpace retries a delivery with the same event.id;
+    // keep these ids in a database in production (WebhookEventStore)
+    const router = new WebhookRouter({
+        secret: "YOUR_WEBHOOK_SECRET",
+        store: new InMemoryWebhookEventStore(),
+    });
+
+    router.on("{{trigger}}", (delivery: {{delivery}}) => {
+        console.log("{{trigger}}:", {{field}} ?? "");
+    });
+
+    // In your HTTP handler: the raw body and the x-docspace-signature-256
+    // and x-docspace-event-id headers of the request
+    const result = await router.handle(body, signature, eventId);
+    // Answer DocSpace with result.statusCode
+}
+
+main();
+```

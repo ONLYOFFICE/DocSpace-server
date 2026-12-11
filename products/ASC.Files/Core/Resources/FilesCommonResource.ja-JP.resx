@@ -614,7 +614,7 @@ docx、xlsx、pptxとの100％の互換性が保証されています。</value>
     <value>AIエージェントの指示は{0}文字を超えることはできません</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>このアクションはプライベートルームでのみ利用可能です</value>
+    <value>このアクションは暗号化ルームでのみ利用可能です</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>チャットの出力</value>
@@ -651,5 +651,11 @@ docx、xlsx、pptxとの100％の互換性が保証されています。</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>スキル名は 1～64 文字で、小文字、数字、単一のハイフンのみを使用でき、ハイフンで始めたり終えたりすることはできません</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>このポータルに接続されているドキュメントサーバーは、暗号化されたファイルを処理できません</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>サードパーティのストレージには暗号化ルームを作成できません</value>
   </data>
 </root>

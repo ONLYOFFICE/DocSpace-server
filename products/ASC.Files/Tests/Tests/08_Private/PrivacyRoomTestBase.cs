@@ -61,6 +61,30 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
+    /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
+    /// <summary>The audit records of this portal with the action whose description names the id.</summary>
+    protected async Task<long> AuditRecords(int action, Guid mentioned)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT COUNT(*) FROM audit_events WHERE tenant_id = @tenant AND action = @action AND description LIKE @mentioned;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@action", action);
+        command.Parameters.AddWithValue("@mentioned", $"%{mentioned}%");
+
+        return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
+    }
+
+    protected static string SignAsDocumentServer(string payload)
+    {
+        static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        var content = $"{Encode(Encoding.UTF8.GetBytes("""{"alg":"HS256","typ":"JWT"}"""))}.{Encode(Encoding.UTF8.GetBytes(payload))}";
+
+        return $"{content}.{Encode(HMACSHA256.HashData(Encoding.UTF8.GetBytes("secret"), Encoding.UTF8.GetBytes(content)))}";
+    }
+
     /// <summary>
     /// Polls <paramref name="probe"/> on a deadline until <paramref name="until"/> is satisfied, for
     /// state that is written asynchronously (key deletion propagating to room-access checks). Never
@@ -197,4 +221,14 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
 
         return await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// <c>getPrivateRoomsFolder</c> over raw HTTP: the pinned SDK still calls it at its former route, <c>@private</c>.
+    /// shortcut: raw until DocSpace.API.SDK is regenerated with <c>@encrypted</c>, then go back to <c>FoldersApi</c>.
+    /// </summary>
+    protected Task<HttpResponseMessage> GetEncryptedRoomsSection(string query = "") =>
+        new RawApiClient(_filesClient).GetAsync("api/2.0/files/@encrypted" + query, TestContext.Current.CancellationToken);
+
+    protected async Task<JsonElement> ReadEncryptedRoomsSection(string query = "") =>
+        await new RawApiClient(_filesClient).ReadAsync<JsonElement>(await GetEncryptedRoomsSection(query), TestContext.Current.CancellationToken);
 }

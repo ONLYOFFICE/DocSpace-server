@@ -154,7 +154,7 @@
     <value>Ajan yeniden adlandırıldı: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Ajanlar</value>
+    <value>Yapay Zeka Sohbeti</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Yapay zekâ sağlayıcısı oluşturuldu: {0}</value>
@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI hizmetleri devre dışı bırakıldı</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi güncellendi</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>{1} kullanıcısının {0} kişisel eklentisi silindi</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI hizmetleri etkinleştirildi</value>
   </data>
@@ -1321,13 +1327,13 @@
     <value>Klasörler [{0}]. Okundu olarak işaretlendi</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} oluşturuldu</value>
+    <value>Şifreleme anahtarı {0} oluşturuldu</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} silindi</value>
+    <value>Şifreleme anahtarı {0} silindi</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Özel oda şifreleme anahtarı {0} güncellendi</value>
+    <value>Şifreleme anahtarı {0} güncellendi</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Şüpheli giriş tespit edildi: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Uygulama devre dışı bırakıldı: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>{0} yapay zeka projesine bağlanan odalar: [{1}]</value>
+    <value>{0} AI ajanına bağlanan beceri setleri ve bilgi tabanları: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>{0} yapay zeka projesiyle bağlantısı kaldırılan odalar: [{1}]</value>
+    <value>{0} AI ajanıyla bağlantısı kaldırılan beceri setleri ve bilgi tabanları: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>{0} yapay zeka projesinin AI modeli {1} olarak değiştirildi</value>
+    <value>{0} AI ajanının AI modeli {1} olarak değiştirildi</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Bilgi tabanı kopyalandı: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Bilgi tabanı oluşturuldu</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Bilgi tabanı silindi</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Bilgi tabanı yeniden adlandırıldı: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Beceri seti kopyalandı: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Beceri seti oluşturuldu</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Beceri seti silindi</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Beceri seti yeniden adlandırıldı: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook teslimatı yeniden denendi: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promosyon kodu uygulandı: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>{0} için dosya anahtarları şu kişilere verildi: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Şifreli oda</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>{0} odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>
   </data>
 </root>

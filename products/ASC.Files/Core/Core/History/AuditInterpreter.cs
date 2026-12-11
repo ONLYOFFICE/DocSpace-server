@@ -54,6 +54,7 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
     private static readonly FileCustomFilterInterpreter _fileCustomFilterInterpreter = new();
     private static readonly RoomCreateInterpreter _roomCreateInterpreter = new();
     private static readonly RoomRenamedInterpreter _roomRenamedInterpreter = new();
+    private static readonly RoomCopiedInterpreter _roomCopiedInterpreter = new();
 
     private static readonly FrozenDictionary<int, ActionInterpreter> _interpreters = new Dictionary<int, ActionInterpreter>
     {
@@ -88,7 +89,9 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.RoomUpdateAccessForGroup, new RoomGroupAccessUpdatedInterpreter() },
         { (int)MessageAction.RoomGroupRemove, new RoomRemovedGroupInterpreter() },
         { (int)MessageAction.RoomCreated, _roomCreateInterpreter },
-        { (int)MessageAction.RoomCopied, new RoomCopiedInterpreter() },
+        { (int)MessageAction.RoomCopied, _roomCopiedInterpreter },
+        { (int)MessageAction.SkillSetCopied, _roomCopiedInterpreter },
+        { (int)MessageAction.KnowledgeBaseCopied, _roomCopiedInterpreter },
         { (int)MessageAction.RoomRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.AddedRoomTags, _roomTagsInterpreter },
         { (int)MessageAction.DeletedRoomTags, _roomTagsInterpreter },
@@ -127,6 +130,10 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.RoomInviteResend, new RoomInviteResendInterpreter() },
         { (int)MessageAction.AgentCreated, _roomCreateInterpreter },
         { (int)MessageAction.AgentRenamed, _roomRenamedInterpreter },
+        { (int)MessageAction.SkillSetCreated, _roomCreateInterpreter },
+        { (int)MessageAction.SkillSetRenamed, _roomRenamedInterpreter },
+        { (int)MessageAction.KnowledgeBaseCreated, _roomCreateInterpreter },
+        { (int)MessageAction.KnowledgeBaseRenamed, _roomRenamedInterpreter },
         { (int)MessageAction.FileSavedButUserQuotaExceeded, _userFileUpdatedInterpreter },
         { (int)MessageAction.FileNotSavedDueToUserQuota, _userFileUpdatedInterpreter },
         { (int)MessageAction.FileSavedButRoomQuotaExceeded, _userFileUpdatedInterpreter },

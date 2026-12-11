@@ -126,6 +126,22 @@ public sealed class PortalSocket : IAsyncDisposable
         return _socket.EmitAsync("subscribe", [new { roomParts, individual }], cancellationToken);
     }
 
+    /// <summary>Joins rooms by their full names (<c>1-backup</c>), as the management client of a server installation does.</summary>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="rooms">The full room names to join.</param>
+    public Task SubscribeInSpacesAsync(CancellationToken cancellationToken, params string[] rooms)
+    {
+        return _socket.EmitAsync("subscribeInSpaces", [new { roomParts = rooms, individual = false }], cancellationToken);
+    }
+
+    /// <summary>Asks to join rooms with each part wrapped in an array, as a crafted client can send it.</summary>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="roomParts">The room parts to wrap.</param>
+    public Task SubscribeWithNestedPartsAsync(CancellationToken cancellationToken, params string[] roomParts)
+    {
+        return _socket.EmitAsync("subscribe", [new { roomParts = roomParts.Select(part => new[] { part }).ToArray(), individual = false }], cancellationToken);
+    }
+
     /// <summary>Waits for an event that matches, whether it has already arrived or not.</summary>
     /// <exception cref="TimeoutException">Nothing matched in time; the message lists what did arrive.</exception>
     public async Task<SocketEvent> WaitForAsync(
@@ -227,6 +243,12 @@ public sealed class PortalSocket : IAsyncDisposable
         {
             _socket.Dispose();
         }
+    }
+
+    /// <summary>How many events that match have arrived so far.</summary>
+    public int CountOf(string name, Func<JsonElement, bool> match)
+    {
+        return FindAll(name, match).Count;
     }
 
     private SocketEvent? Find(string name, Func<JsonElement, bool> match)

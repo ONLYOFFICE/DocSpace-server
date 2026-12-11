@@ -949,16 +949,38 @@ describe("images/generations", () => {
     expect(calls).toEqual([]);
   });
 
-  it("does not check a body of another content type", async () => {
+  // The route takes JSON only: a body labelled otherwise is checked all the same, or an empty
+  // or garbage one reached the provider and came back as a 502 (Bug 84414).
+  it.each([
+    ["text/plain", "{}", "prompt is required and must be a non-empty string"],
+    ["text/plain", "", "The request body must be a JSON object"],
+    ["application/x-www-form-urlencoded", "prompt=a", "The request body must be a JSON object"],
+  ])(
+    "checks a %s body %j as JSON and never calls the provider",
+    async (contentType, body, message) => {
+      useProfile();
+      const calls = useProvider(`${PROVIDER}/images/generations`, () =>
+        HttpResponse.json(imageResult),
+      );
+
+      const reply = await post(IMAGES, body, { ...CALLER, "Content-Type": contentType });
+
+      expect(reply.status).toBe(400);
+      expect(json(reply)).toEqual(envelope(message, "invalid_request_error"));
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it("forwards a valid body sent with another content type as it came", async () => {
     useProfile();
     const calls = useProvider(`${PROVIDER}/images/generations`, () =>
       HttpResponse.json(imageResult),
     );
 
-    const reply = await post(IMAGES, "{}", { ...CALLER, "Content-Type": "text/plain" });
+    const reply = await post(IMAGES, '{"prompt":"p"}', { ...CALLER, "Content-Type": "text/plain" });
 
     expect(reply.status).toBe(200);
-    expect(calls[0]?.body).toBe("{}");
+    expect(calls[0]?.body).toBe('{"prompt":"p"}');
   });
 
   it("answers a provider 5xx that comes before the padding window with a fixed 502", async () => {

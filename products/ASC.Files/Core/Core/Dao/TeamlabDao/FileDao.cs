@@ -915,19 +915,19 @@ internal class FileDao(
                 }
             }
 
-            await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
             {
                 FileId = file.Id,
                 Version = file.Version,
                 Action = FileIndexAction.Index
-            });
+            }, file.Id);
 
             if (needVectorization)
             {
-                await eventBus.PublishAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
+                await PublishFileEventAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
                 {
                     FileId = file.Id
-                });
+                }, file.Id);
             }
 
             return await GetFileAsync(file.Id);
@@ -1114,12 +1114,12 @@ internal class FileDao(
             }
         }
 
-        await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.ModifiedBy, tenantId)
+        await PublishFileEventAsync(new FileIndexIntegrationEvent(file.ModifiedBy, tenantId)
         {
             FileId = file.Id,
             Version = file.Version,
             Action = FileIndexAction.Index
-        });
+        }, file.Id);
 
         return await GetFileAsync(file.Id);
     }
@@ -1232,6 +1232,9 @@ internal class FileDao(
             }
 
             await context.DeleteTagsAsync(tenantId);
+            // The key material of the links of these files goes first: their share records tell which links they are.
+            await context.DeleteShareLinkSecretWrapsOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
+            await context.DeleteShareLinkKeysOfEntriesAsync(tenantId, fileIds, FileEntryType.File);
             await context.DeleteSecurityByFileIdsAsync(tenantId, fileIds);
             await context.DeleteOrderByFileIdsAsync(tenantId, fileIds);
 
@@ -1275,17 +1278,10 @@ internal class FileDao(
 
         foreach (var fileId in vectorizedFileIds)
         {
-            try
+            await PublishFileEventAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = fileId
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = fileId
+            }, fileId);
         }
 
         try
@@ -1324,18 +1320,11 @@ internal class FileDao(
 
         foreach (var deletedId in deletedIds)
         {
-            try
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = deletedId,
-                    Action = FileIndexAction.Delete
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = deletedId,
+                Action = FileIndexAction.Delete
+            }, deletedId);
         }
 
         return deletedIds;
@@ -1727,35 +1716,35 @@ internal class FileDao(
             }
 
             // the worker refreshes the search document of the file: the ancestor chain stored in it is stale after a move
-            await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
             {
                 FileId = fileId,
                 Action = FileIndexAction.UpdateFolders
-            });
+            }, fileId);
 
             if (title != null)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+                await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
                 {
                     FileId = fileId,
                     Action = FileIndexAction.UpdateInfo
-                });
+                }, fileId);
             }
 
             if (needDeleteVectors)
             {
-                await eventBus.PublishAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+                await PublishFileEventAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
                 {
                     FileId = fileId
-                });
+                }, fileId);
             }
 
             if (needVectorization)
             {
-                await eventBus.PublishAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
+                await PublishFileEventAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
                 {
                     FileId = fileId
-        });
+        }, fileId);
             }
         });
 
@@ -1866,18 +1855,11 @@ internal class FileDao(
 
         foreach (var movedId in movedIds)
         {
-            try
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = movedId,
-                    Action = FileIndexAction.UpdateFolders
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = movedId,
+                Action = FileIndexAction.UpdateFolders
+            }, movedId);
         }
 
         return movedIds;
@@ -1943,9 +1925,18 @@ internal class FileDao(
             copy = await SaveFileAsync(copy, stream, true, true, null);
         }
 
-        if (await daoFactory.GetMetadataDao<int>().CopyMetadataAsync(file.Id, copy.Id, FileEntryType.File))
+        // the copy is saved: what follows completes it, and a failure of it is logged and leaves the copy to the caller,
+        // who would otherwise not know of a file it has to announce or take back
+        try
         {
-            await metadataIndexHelper.IndexEntriesAsync(FileEntryType.File, [copy.Id]);
+            if (await daoFactory.GetMetadataDao<int>().CopyMetadataAsync(file.Id, copy.Id, FileEntryType.File))
+            {
+                await metadataIndexHelper.IndexEntriesAsync(FileEntryType.File, [copy.Id]);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.WarningCopyMetadataOfCopy(file.Id, copy.Id, e);
         }
 
         if (file.ThumbnailStatus != Thumbnail.Created)
@@ -1953,22 +1944,117 @@ internal class FileDao(
             return copy;
         }
 
-        var tenantId = _tenantManager.GetCurrentTenantId();
-        var dataStore = await storageFactory.GetStorageAsync(tenantId, FileConstant.StorageModule, (IQuotaController)null);
+        // Waiting: the thumbnails of the copy are made again from its content
+        var thumbnailStatus = Thumbnail.Waiting;
 
-        foreach (var size in thumbnailSettings.Sizes)
+        try
         {
-            await dataStore.CopyAsync(string.Empty,
-                                 GetUniqThumbnailPath(file, size.Width, size.Height),
-                                 string.Empty,
-                                 GetUniqThumbnailPath(copy, size.Width, size.Height));
+            var tenantId = _tenantManager.GetCurrentTenantId();
+            var dataStore = await storageFactory.GetStorageAsync(tenantId, FileConstant.StorageModule, (IQuotaController)null);
+
+            foreach (var size in thumbnailSettings.Sizes)
+            {
+                await dataStore.CopyAsync(string.Empty,
+                                     GetUniqThumbnailPath(file, size.Width, size.Height),
+                                     string.Empty,
+                                     GetUniqThumbnailPath(copy, size.Width, size.Height));
+            }
+
+            thumbnailStatus = Thumbnail.Created;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.WarningCopyThumbnailsOfCopy(file.Id, copy.Id, e);
         }
 
-        await SetThumbnailStatusAsync(copy, Thumbnail.Created);
-
-        copy.ThumbnailStatus = Thumbnail.Created;
+        try
+        {
+            await SetThumbnailStatusAsync(copy, thumbnailStatus);
+            copy.ThumbnailStatus = thumbnailStatus;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // the stored copy keeps the Creating status it was saved with, as it did on the base when this step threw
+            logger.WarningCopyThumbnailsOfCopy(file.Id, copy.Id, e);
+        }
 
         return copy;
+    }
+
+    /// <summary>
+    /// Publishes an event of a file whose change is already stored. The change stands whatever the bus answers: a
+    /// failure is logged and the caller goes on. A bus that stays down fails every file of a large move, so a failure
+    /// is logged with its exception once per <see cref="PublishFailureLogInterval"/> for the portal and the kind of
+    /// event, and the others of that interval at the Debug level. The mark lives in the memory cache, so the limit holds
+    /// per process.
+    /// </summary>
+    private async Task PublishFileEventAsync(IntegrationEvent @event, int fileId)
+    {
+        try
+        {
+            await eventBus.PublishAsync(@event);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            var eventType = @event.GetType().Name;
+
+            if (await IsFirstPublishFailureOfIntervalAsync(eventType))
+            {
+                logger.WarningPublishFileEvent(eventType, fileId, e);
+            }
+            else
+            {
+                logger.DebugPublishFileEventAgain(eventType, fileId);
+            }
+        }
+    }
+
+    /// <summary>How often a failure to publish the events of one kind is logged with its exception while it lasts.</summary>
+    public static readonly TimeSpan PublishFailureLogInterval = TimeSpan.FromMinutes(5);
+
+    public static string GetPublishFailureLogCacheKey(int tenantId, string eventType)
+    {
+        return $"{tenantId}filedaopublishfailure{eventType}";
+    }
+
+    private async ValueTask<bool> IsFirstPublishFailureOfIntervalAsync(string eventType)
+    {
+        IFusionCache cache;
+
+        try
+        {
+            cache = _serviceProvider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        }
+        catch (Exception)
+        {
+            // the mark only throttles the log: without it the failure is logged
+            return true;
+        }
+
+        return await IsFirstOfIntervalAsync(cache, GetPublishFailureLogCacheKey(_tenantManager.GetCurrentTenantId(), eventType), PublishFailureLogInterval);
+    }
+
+    /// <summary>
+    /// Whether this is the first time the key is met within <paramref name="interval"/>: the first call answers yes and
+    /// marks the key for the interval. A cache that throws answers yes, since the mark only throttles a log.
+    /// </summary>
+    public static async ValueTask<bool> IsFirstOfIntervalAsync(IFusionCache cache, string key, TimeSpan interval)
+    {
+        try
+        {
+            if ((await cache.TryGetAsync<bool>(key)).HasValue)
+            {
+                return false;
+            }
+
+            await cache.SetAsync(key, true, options => options.SetDuration(interval));
+        }
+        catch (Exception)
+        {
+            // the mark only throttles the log: without it the failure is logged
+        }
+
+        return true;
     }
 
     public async Task<File<int>> CopyFileAsync(int fileId, int toFolderId)
@@ -2009,11 +2095,11 @@ internal class FileDao(
 
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FileId = file.Id,
             Action = FileIndexAction.UpdateInfo
-        });
+        }, file.Id);
 
         if (!Path.HasExtension(file.Title))
         {
@@ -2192,21 +2278,31 @@ internal class FileDao(
             yield return r;
         }
     }
-    public async Task<FormRole> ChangeUserFormRoleAsync(int formId, FormRole formRole)
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery
+    public async Task MarkFormRoleOpenedAsync(int formId, FormRole role)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        await context.FilesFormRoleMapping
+            .Where(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == role.RoleName && r.UserId == role.UserId
+                && r.OpenedAt == DateTime.MinValue)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.OpenedAt, role.OpenedAt));
+    }
 
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-        var toUpdate = await filesDbContext.FilesFormRoleAsync(tenantId, formId, formRole.RoleName, formRole.UserId);
-
-        toUpdate.Submitted = formRole.Submitted;
-        toUpdate.OpenedAt = formRole.OpenedAt;
-        toUpdate.SubmissionDate = formRole.SubmissionDate;
-
-        filesDbContext.Update(toUpdate);
-        await filesDbContext.SaveChangesAsync();
-
-        return formRole;
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery
+    public async Task SubmitFormRoleAsync(int formId, FormRole role)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var updated = await context.FilesFormRoleMapping
+            .Where(r => r.TenantId == tenantId && r.FormId == formId && r.RoleName == role.RoleName && r.UserId == role.UserId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.Submitted, true)
+                .SetProperty(r => r.SubmissionDate, role.SubmissionDate));
+        if (updated == 0)
+        {
+            throw new InvalidOperationException("The form role no longer exists");
+        }
     }
 
     public async Task DeleteFormRolesAsync(int formId)
@@ -2641,12 +2737,36 @@ internal class FileDao(
             .ToListAsync();
     }
 
-    public async Task DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    public async Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, userIds);
+        var holders = await filesDbContext.FileKeyHoldersAsync(tenantId, fileIds, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersAsync(tenantId, fileIds, holders);
+        }
+
+        return holders;
+    }
+
+    /// <summary>
+    /// Removes the keys the users hold for the files of a room, at any depth, and returns the users who held one when it
+    /// looked: a removal that runs at the same moment may have taken a holder's rows first.
+    /// </summary>
+    public async Task<List<Guid>> DeleteFileKeysInRoomAsync(int roomId, IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var holders = await filesDbContext.FileKeyHoldersInRoomAsync(tenantId, roomId, userIds).ToListAsync();
+        if (holders.Count > 0)
+        {
+            await filesDbContext.DeleteFileKeysOfUsersInRoomAsync(tenantId, roomId, holders);
+        }
+
+        return holders;
     }
 
     public async Task DeleteFileKeysAsync(Guid userId)
@@ -3195,6 +3315,18 @@ internal class FileDao(
         }
 
         return dbFile;
+    }
+
+    public async Task<List<File<int>>> GetTreeFilesPageAsync(int folderId, int afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var userId = _authContext.CurrentAccount.ID;
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.TreeFilesPageAsync(tenantId, userId, folderId, afterId, excludedFolderTypes, count)
+            .Select(mapper.MapDbFileQueryToDbFileInternal)
+            .ToListAsync();
     }
 
     private async Task<IQueryable<DbFile>> GetFilesQueryWithFilters(

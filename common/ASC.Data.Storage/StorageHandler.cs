@@ -79,7 +79,8 @@ public class StorageHandler(string storagePath, string module, string domain, bo
         }
 
         if (checkAuth && !authContext.IsAuthenticated && !SecureHelper.CheckSecureKeyHeader(header, path, emailValidationKeyProvider) && !fromPublicRoom
-            || module == "backup" && (!authContext.IsAuthenticated || !await userManager.IsDocSpaceAdminAsync(authContext.CurrentAccount.ID)))
+            || module == "backup" && (!authContext.IsAuthenticated || !await userManager.IsDocSpaceAdminAsync(authContext.CurrentAccount.ID))
+            || module == "personalwebplugins" && !IsOwnPersonalWebPlugin(pathInfo, authContext))
         {
             context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
             return;
@@ -243,6 +244,13 @@ public class StorageHandler(string storagePath, string module, string domain, bo
         context.Response.Headers.ContentRange = $" bytes {offset}-{endOffset}/{fullLength}";
 
         return length;
+    }
+
+    private static bool IsOwnPersonalWebPlugin(string pathInfo, AuthContext authContext)
+    {
+        var owner = pathInfo.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
+        return authContext.IsAuthenticated && owner == authContext.CurrentAccount.ID.ToString();
     }
 
     private static bool IsTraversal(string pathInfo)

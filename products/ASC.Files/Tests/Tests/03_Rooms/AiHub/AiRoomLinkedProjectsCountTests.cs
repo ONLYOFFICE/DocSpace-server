@@ -108,14 +108,12 @@ public class AiRoomLinkedProjectsCountTests(AspireAppFixture fixture) : AiHubTes
     [Fact]
     public async Task LinkedProjectsCount_AfterUnlinkAndProjectDeletion_FollowsTheLinks()
     {
+        // A project offers its members Content creator only, which cannot unlink its sources: the owner who created the
+        // projects unlinks.
         var (roomId, projectIds) = await CreateRoomWithProjectsAsync("Autotest Project One", "Autotest Project Two");
-        var manager = await InviteContact(EmployeeType.RoomAdmin);
-        await ShareRoomAsync(projectIds[0], manager.Id, FileShare.RoomManager);
         var linked = (await GetRoomInfoAsync(roomId)).LinkedProjectsCount;
 
-        await _filesClient.Authenticate(manager);
         await UnlinkAsync(projectIds[0], roomId);
-        await _filesClient.Authenticate(Owner);
         var afterUnlink = (await GetRoomInfoAsync(roomId)).LinkedProjectsCount;
 
         await DeleteRoomAndWaitAsync(projectIds[1]);

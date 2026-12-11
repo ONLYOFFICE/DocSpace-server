@@ -61,7 +61,8 @@ public class FileSecurity(
     VectorizationHelper vectorizationHelper,
     AiAccessibility aiAccessibility,
     IServiceProvider serviceProvider,
-    AiConfiguration aiConfiguration)
+    AiConfiguration aiConfiguration,
+    PrivateRoomsGate privateRoomsGate)
     : IFileSecurity
 {
     public readonly FileShare DefaultMyShare = FileShare.Restrict;
@@ -256,7 +257,7 @@ public class FileSecurity(
                 FolderType.AiProjectRoom,
                 new Dictionary<SubjectType, HashSet<FileShare>>
                 {
-                        { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
+                    { SubjectType.User, [FileShare.ContentCreator, FileShare.None] }
                 }.ToFrozenDictionary()
             }
         }.ToFrozenDictionary();
@@ -350,7 +351,8 @@ public class FileSecurity(
                     FilesSecurityActions.IndexExport,
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
-                    FilesSecurityActions.CanUseAi
+                    FilesSecurityActions.CanUseAi,
+                    FilesSecurityActions.CreateKnowledgeBase
                 }
             }
     }.ToFrozenDictionary();
@@ -418,6 +420,36 @@ public class FileSecurity(
     public async Task<bool> CanExportHistoryAsync<T>(FileEntry<T> entry, Guid userId)
     {
         return await CanAsync(entry, userId, FilesSecurityActions.HistoryExport);
+    }
+
+    public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up.
+    /// </summary>
+    private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
+    {
+        return await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
+    }
+
+    /// <summary>
+    /// Whether the user may create a Knowledge room: the portal can make one (<see cref="IsKnowledgeBaseAvailableAsync"/>,
+    /// the check <c>createRoom</c> makes for this type) and the user has the Create right on the root of the AI rooms,
+    /// the right <c>createRoom</c> checks on the parent of a new room.
+    /// </summary>
+    private async ValueTask<bool> CanCreateKnowledgeRoomAsync(Guid userId)
+    {
+        if (!await IsKnowledgeBaseAvailableAsync())
+        {
+            return false;
+        }
+
+        var aiHub = await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderAiHubAsync(daoFactory));
+
+        return aiHub != null && await CanCreateAsync(aiHub, userId);
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
@@ -1222,9 +1254,24 @@ public class FileSecurity(
         var isUser = userType is EmployeeType.User;
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
 
+        // the entries of one list usually share a handful of parents: their chains are read once per parent
+        var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
+
         await foreach (var entry in entries)
         {
-            var parentFolders = await GetFileParentFolders(entry.ParentId);
+            // an entry without a parent (a root) has no key to keep its chain under
+            List<Folder<T>> parentFolders;
+
+            if (entry.ParentId is null)
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+            }
+            else if (!parentFoldersOf.TryGetValue(entry.ParentId, out parentFolders))
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+                parentFoldersOf.Add(entry.ParentId, parentFolders);
+            }
+
             yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
         }
     }
@@ -1268,6 +1315,27 @@ public class FileSecurity(
         if (action == FilesSecurityActions.HistoryExport)
         {
             if (isGuest)
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateKnowledgeBase)
+        {
+            // The right to create a Knowledge room, then the read right on the source.
+            if (folder is not { IsRoom: true } ||
+                !KnowledgeBaseSource.IsSourceRoom(folder.FolderType, folder.RootFolderType, folder.ProviderEntry, folder.SettingsPrivate) ||
+                !await CanCreateKnowledgeRoomAsync(userId))
+            {
+                return false;
+            }
+
+            // a form filler of a virtual data room lists only the forms of its own step (EntryManager.GetEntriesAsync,
+            // applyFormStepFilter), so the summary and the job, which read the whole room, are not offered to it
+            if (folder.FolderType == FolderType.VirtualDataRoom &&
+                await GetShareRecordAsync(folder, userId, isDocSpaceAdmin, shares) is { Share: FileShare.FillForms })
             {
                 return false;
             }
@@ -1412,17 +1480,10 @@ public class FileSecurity(
                 }
             }
 
-            if (file.FilterType != FilterType.ImagesOnly)
+            if (file.FilterType != FilterType.ImagesOnly &&
+                vectorizationGlobalSettings.GetKnowledgeRefusal(file.Title, file.ContentLength) != KnowledgeBaseSkipReason.None)
             {
-                if (file.ContentLength > vectorizationGlobalSettings.MaxContentLength)
-                {
-                    return false;
-                }
-
-                if (!vectorizationGlobalSettings.IsSupportedContentExtraction(file.Title))
-                {
-                    return false;
-                }
+                return false;
             }
         }
 
@@ -1729,7 +1790,13 @@ public class FileSecurity(
         }
 
         var inPrivateRoom = isRoom ? folder is { SettingsPrivate: true } : room is { SettingsPrivate: true };
-        var inAiProject = isRoom ? folder is { FolderType: FolderType.AiProjectRoom } : room is { FolderType: FolderType.AiProjectRoom };
+        var inAiHubRoom = isRoom ? folder.FolderType.IsAiHubRoom() : room != null && room.FolderType.IsAiHubRoom();
+
+        // While the end-to-end encrypted rooms app is off, nothing of a private room is listed or served to anybody.
+        if (inPrivateRoom && !await privateRoomsGate.IsEnabledAsync())
+        {
+            return false;
+        }
 
         // The content of an end-to-end encrypted room never leaves it as a copy, whether the room is
         // active or archived, and the server has no clear text to build an index or a vector from.
@@ -1738,8 +1805,24 @@ public class FileSecurity(
                 FilesSecurityActions.Duplicate or
                 FilesSecurityActions.IndexExport or
                 FilesSecurityActions.UseChat or
+                FilesSecurityActions.CanUseAi or
                 FilesSecurityActions.Vectorization or
                 FilesSecurityActions.StartFilling)
+        {
+            return false;
+        }
+
+        // An encrypted file is an opaque blob to the server: a new name, a version comment, a lock, a link, a filter or
+        // the form gallery would each need its content or break the keys bound to it. Checked before full access, so
+        // the room's owner is refused too.
+        if (file is { Encrypted: true } && action is
+                FilesSecurityActions.Rename or
+                FilesSecurityActions.ReadHistory or
+                FilesSecurityActions.EditHistory or
+                FilesSecurityActions.Lock or
+                FilesSecurityActions.CopyLink or
+                FilesSecurityActions.CustomFilter or
+                FilesSecurityActions.SubmitToFormGallery)
         {
             return false;
         }
@@ -1830,7 +1913,7 @@ public class FileSecurity(
                 // cannot read anything in one and must not be handed access to it by role alone. This
                 // skips the bypass rather than denying outright: an administrator who *was* invited
                 // falls through to the ordinary share-based checks and keeps their access.
-                if (isDocSpaceAdmin && !inPrivateRoom && !inAiProject && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
+                if (isDocSpaceAdmin && !inPrivateRoom && !inAiHubRoom && folder is not { FolderType: FolderType.Knowledge} && !parentFolders.Any(p => p.FolderType is FolderType.Knowledge))
                 {
                     if (action == FilesSecurityActions.Download)
                     {
@@ -2034,7 +2117,7 @@ public class FileSecurity(
                         return false;
                     }
 
-                    if (isDocSpaceAdmin)
+                    if (isDocSpaceAdmin && !inAiHubRoom)
                     {
                         return true;
                     }
@@ -2213,6 +2296,17 @@ public class FileSecurity(
         e.ShareRecord = ace;
         e.Access = ace?.Share ?? defaultShare;
         e.Access = e.RootFolderType is FolderType.ThirdpartyBackup ? FileShare.Restrict : e.Access;
+
+        // Handing a private room over reveals none of its content: changeFileOwner refuses a new owner who lacks a key of
+        // an encrypted file. So a DocSpace admin who is a member may do it, whatever their role there; it is how a room
+        // whose owner a directory synchronization disabled, or whose owner was removed, gets a new one. The administrator
+        // bypass above stays off for private rooms, so an administrator who is not a member is still refused.
+        if (action == FilesSecurityActions.ChangeOwner && isRoom && inPrivateRoom && isDocSpaceAdmin &&
+            e.RootFolderType == FolderType.VirtualRooms &&
+            ace is { SubjectType: SubjectType.User, Share: not (FileShare.Restrict or FileShare.None) } && ace.Subject == userId)
+        {
+            return true;
+        }
 
         if (file != null)
         {
@@ -2601,7 +2695,7 @@ public class FileSecurity(
                             return true;
                         }
 
-                        if (isDocSpaceAdmin && isRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
+                        if (isDocSpaceAdmin && isRoom && !inAiHubRoom && (!folder.SettingsDenyDownload || e.Access is not (FileShare.Restrict or FileShare.Read or FileShare.None)))
                         {
                             return true;
                         }
@@ -3019,14 +3113,23 @@ public class FileSecurity(
             withSubfolders = false;
         }
 
-        if (isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates))
+        var rooms = isAdmin && searchArea is not (SearchArea.Templates or SearchArea.FormTemplates)
+            ? await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
+                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter)
+            : await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
+                subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+
+        // While the end-to-end encrypted rooms app is off, no area and no filter lists a private room, and nothing that
+        // lies in one (a search with subfolders).
+        if (!await privateRoomsGate.IsEnabledAsync())
         {
-            return await GetAllVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-                subjectOwnerId, subjectEntries, quotaFilter, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+            var cacheFolderDao = daoFactory.GetCacheFolderDao<int>();
+            rooms = await rooms.ToAsyncEnumerable()
+                .Where(async (e, _) => e is not FileEntry<int> entry || !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(entry, cacheFolderDao))
+                .ToListAsync();
         }
 
-        return await GetVirtualRoomsForMeAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject, provider,
-            subjectOwnerId, subjectEntries, storageFilter, internalRoomsRecords, thirdPartyRoomsRecords, groupId, privacyFilter, withAiFolder, metadataFilter);
+        return rooms;
     }
 
     public async Task<List<FileEntry>> GetAiHubRootProjectsAsync()
@@ -3126,7 +3229,7 @@ public class FileSecurity(
                 // holding a key, so an administrator who was never invited cannot read anything in one
                 // and has no business seeing it listed either.
                 .Where(r => !r.SettingsPrivate || r.CreateBy == currentUserId || internalRecords.ContainsKey(r.Id))
-                .Where(r => r.FolderType != FolderType.AiProjectRoom || r.CreateBy == currentUserId ||
+                .Where(r => !r.FolderType.IsAiHubRoom() || r.CreateBy == currentUserId ||
                             internalRecords.TryGetValue(r.Id, out var record) && record.Share != FileShare.Restrict)
                 .ToListAsync();
 
@@ -3887,7 +3990,12 @@ public class FileSecurity(
 
     }
 
-    public async Task<int> GetLinksSettings<T>(FileEntry<T> fileEntry, SubjectType subjectType)
+    /// <summary>
+    /// The number of links of a kind the entry may have. An item of a private room reports none, so that a client
+    /// offers no ordinary link there; <paramref name="privateLink"/> asks for the limit of a link with key material
+    /// instead, which is the limit of a room of the same type.
+    /// </summary>
+    public async Task<int> GetLinksSettings<T>(FileEntry<T> fileEntry, SubjectType subjectType, bool privateLink = false)
     {
         FrozenDictionary<FolderType, FrozenDictionary<SubjectType, int>> linkSettings;
 
@@ -3924,7 +4032,7 @@ public class FileSecurity(
             linkSettings = _linkCountRoomFileSettingsAccesses;
         }
 
-        if (room is { SettingsPrivate: true })
+        if (room is { SettingsPrivate: true } && !privateLink)
         {
             return 0;
         }
@@ -4309,6 +4417,9 @@ public class FileSecurity(
         CanUseAi,
 
         [Description("History export")]
-        HistoryExport
+        HistoryExport,
+
+        [Description("Create knowledge base")]
+        CreateKnowledgeBase
     }
 }

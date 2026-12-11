@@ -54,7 +54,7 @@ public class WebPluginRemovalTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-denied", TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-denied", cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
@@ -71,7 +71,7 @@ public class WebPluginRemovalTests(
         await _webApiClient.Authenticate(admin);
 
         // Act
-        var result = await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-admin", TestContext.Current.CancellationToken);
+        var result = await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-admin", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -85,11 +85,11 @@ public class WebPluginRemovalTests(
         await UploadAsOwnerAsync("del-case");
 
         // Act
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("DEL-Case", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("DEL-Case", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.GetWebPluginAsync("del-case", TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.GetWebPluginAsync("del-case", cancellationToken: TestContext.Current.CancellationToken));
         exception.ErrorCode.Should().Be(404);
         (await ListPluginsAsync()).Select(p => p.Name).Should().NotContain("del-case");
     }
@@ -102,7 +102,7 @@ public class WebPluginRemovalTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-unknown", TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-unknown", cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);
@@ -117,7 +117,7 @@ public class WebPluginRemovalTests(
         await UpdatePluginAsync("del-state", false, "old-settings");
 
         // Act
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-state", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("del-state", cancellationToken: TestContext.Current.CancellationToken);
         await UploadAsOwnerAsync("del-state");
 
         // Assert

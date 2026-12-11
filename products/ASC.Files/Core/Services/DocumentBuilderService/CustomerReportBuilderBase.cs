@@ -274,7 +274,7 @@ public abstract class CustomerReportBuilderBase(
         return new DocumentBuilderInputData(scriptFilePath, tempFileName, outputFileName);
     }
 
-    protected sealed record PropertyValue(string Value, string Format, ReportColumnAlign? Halign = null);
+    protected internal sealed record PropertyValue(string Value, string Format, ReportColumnAlign? Halign = null);
 
     // A money cell: the amount at full precision. Every number in the report is right-aligned.
     protected static PropertyValue MoneyValue(decimal? amount)

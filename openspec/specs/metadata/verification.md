@@ -59,7 +59,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Any member, no right demanded; system template excluded; fields in display order | `T/MetadataSystemTemplateTests.cs:52-76` (Guest, custom fields present, fields sent out of order); `Service:210-213` | TEST-CONFIRMED [run: PASS] |
 | `visible` filter narrows to the shown or the hidden templates; creation order | `T/MetadataTemplateReadUpdateDeleteTests.cs:43-67` | TEST-CONFIRMED [run: PASS] |
 | Readable by a Room admin and a User (`getTemplates`, `getTemplate`) | `T/MetadataTemplatePermissionsTests.cs:121-132` | TEST-CONFIRMED [run: PASS] |
-| `createBy`/`modifiedBy` are user objects with the owner's id and display name; creator is the last editor until a change; dates present; fields ascending by `order` with the template id | `T/MetadataTemplateManagementTests.cs:139-159`; `T/MetadataTemplateChangesTests.cs:43-58`; `Dto:392-404` | TEST-CONFIRMED [run: PASS] |
+| `createBy`/`modifiedBy` are user objects with the owner's id and display name; creator is the last editor until a change; dates present; fields ascending by `order` with the template id | `T/MetadataTemplateManagementTests.cs:139-159`; `T/MetadataTemplateChangesTests.cs:43-58`; `MetadataDto.cs::MapAsync` | TEST-CONFIRMED [run: PASS] |
 | The custom-field template and its fields are never listed | `T/MetadataCustomFieldsTests.cs:203-217` | TEST-CONFIRMED [run: PASS] |
 | **Creating a metadata template** | | |
 | DocSpace admin only, 403 for Room admin, User and Guest; the name is not listed afterwards | `T/MetadataTemplateManagementTests.cs:382-396`; `T/MetadataTemplatePermissionsTests.cs:43-71`; `Service:1055-1063` | TEST-CONFIRMED [run: PASS] |
@@ -99,7 +99,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Unpositioned fields follow the positioned ones in request order | `T/MetadataFieldOrderTests.cs:45-63`; `Service:1126-1138` | TEST-CONFIRMED [run: PASS] |
 | New field without `order` gets highest + 1 (6 after 5 and 2); a negative `order` goes first | `T/MetadataFieldOrderTests.cs:65-78`; `T/MetadataFieldManagementTests.cs:74-83` | TEST-CONFIRMED [run: PASS] |
 | Update with `order` moves (also to the front, options kept), without keeps | `T/MetadataFieldOrderTests.cs:80-101`; `T/MetadataFieldManagementTests.cs:186-202`; `Service:292` | TEST-CONFIRMED [run: PASS] |
-| Entry metadata lists every field in template order, value or not | `T/MetadataFieldOrderTests.cs:103-124`; `Dto:420-434` | TEST-CONFIRMED [run: PASS] |
+| Entry metadata lists every field in template order, value or not | `T/MetadataFieldOrderTests.cs:103-124`; `MetadataDto.cs::Map` | TEST-CONFIRMED [run: PASS] |
 | **Updating a field** | | |
 | Name-only update keeps id, type (number), order, and type+options (choice), persisted | `T/MetadataTemplateManagementTests.cs:85-120`; `T/MetadataFieldManagementTests.cs:124-140` | TEST-CONFIRMED [run: PASS] |
 | Explicit type change on an empty field; refused with 400 once a file holds a value, type kept | `T/MetadataTemplateManagementTests.cs:174-185`; `T/MetadataFieldManagementTests.cs:204-219`; `Service:262-270` | TEST-CONFIRMED [run: PASS] |
@@ -116,13 +116,13 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | **Last-modified stamp of a template** | | |
 | Moves on field add/rename/delete with `modifiedBy` the caller; not on a value write; one-second precision | `T/MetadataTemplateManagementTests.cs:248-289, 397-415` (`NextSecondAsync`) | TEST-CONFIRMED [run: PASS] |
 | **Reading the metadata of an entry** | | |
-| Read right; 403 for a non-member on the file, the folder and the progress; unknown folder 404; empty lists without metadata; fields with `value` null when empty | `T/MetadataEntryPermissionsTests.cs:108-130`; `T/MetadataFolderValuesTests.cs:144-158`; `T/MetadataFileAssignmentTests.cs:43-61`; `Service:449-454, 856-883`; `Dto:420-443` | TEST-CONFIRMED [run: PASS] |
+| Read right; 403 for a non-member on the file, the folder and the progress; unknown folder 404; empty lists without metadata; fields with `value` null when empty | `T/MetadataEntryPermissionsTests.cs:108-130`; `T/MetadataFolderValuesTests.cs:144-158`; `T/MetadataFileAssignmentTests.cs:43-61`; `Service:449-454, 856-883`; `MetadataDto.cs::Map` | TEST-CONFIRMED [run: PASS] |
 | Viewer reads the file card with the value; a Read member reads file and folder | `T/MetadataRightsTests.cs:125-169`; `T/MetadataEntryPermissionsTests.cs:66-81` | TEST-CONFIRMED [run: PASS] |
-| `cascade` and `conflictResolveType` on room / plain sub-folder / file | `T/MetadataCascadeAssignmentTests.cs:48-79`; `Dto:420-434` | TEST-CONFIRMED [run: PASS] |
+| `cascade` and `conflictResolveType` on room / plain sub-folder / file | `T/MetadataCascadeAssignmentTests.cs:48-79`; `MetadataDto.cs::Map` | TEST-CONFIRMED [run: PASS] |
 | Custom field named like a template field kept apart; system template not in `templates` | `T/MetadataCustomFieldsTests.cs:182-201`; `Service:459-505` | TEST-CONFIRMED [run: PASS] |
 | `hasMetadataFields` carried by the read (rule below) | `T/MetadataHasFieldsFlagTests.cs:245-248` (every scenario reads it); `Service:500-502`; `Dto:299-308` | TEST-CONFIRMED [run: PASS] |
 | **The right to write the metadata of an entry** | | |
-| File: edit right; folder (not room): create right; roots and knowledge folder refused; room: edit right | `T/MetadataWriteRuleTests.cs:44-116` (Review and Comment on a file 403, room manager writes the room, knowledge folder of an agent 403 for its owner); roots, Editor and Content creator in the rows below; `Security:523-545`; `Service:856-883` | TEST-CONFIRMED [run: PASS] |
+| File: edit right; folder (not room): create right; roots and knowledge folder refused; room: edit right | `T/MetadataWriteRuleTests.cs:44-116` (Review and Comment on a file 403, room manager writes the room, knowledge folder of an agent 403 for its owner); roots, Editor and Content creator in the rows below; `FileSecurity.cs::CanEditMetadataAsync`; `Service:856-883` | TEST-CONFIRMED [run: PASS] |
 | Viewer: 403 on file values, room values, assign, unassign; nothing changed | `T/MetadataRightsTests.cs:125-169` | TEST-CONFIRMED [run: PASS] |
 | Read member: every write on the file and the folder (assign, unassign, values, custom fields, cascade switch) 403, template kept, no value, no custom field | `T/MetadataEntryPermissionsTests.cs:66-106` | TEST-CONFIRMED [run: PASS] |
 | Room manager writes values and custom fields on the file and the folder | `T/MetadataEntryPermissionsTests.cs:44-64` | TEST-CONFIRMED [run: PASS] |
@@ -137,7 +137,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Re-assigned after an unassignment: field empty | `T/MetadataFileAssignmentTests.cs:136-139` | TEST-CONFIRMED [run: PASS] |
 | Body without `templateIds` → 400 | `T/MetadataFileAssignmentTests.cs:100-111` (raw HTTP); `Controller:296` | TEST-CONFIRMED [run: PASS] |
 | **Assigning templates to a folder or a room** | | |
-| Without cascade: `{id:null, progress:100, isCompleted:true, error:null}`; progress endpoint reports the same; folder lists the template with `cascade` false and every field; file inside untouched | `T/MetadataCascadeTests.cs:440-453`; `T/MetadataFolderAssignmentTests.cs:43-60`; `Controller:330-336`; `Dto:445-461` | TEST-CONFIRMED [run: PASS] |
+| Without cascade: `{id:null, progress:100, isCompleted:true, error:null}`; progress endpoint reports the same; folder lists the template with `cascade` false and every field; file inside untouched | `T/MetadataCascadeTests.cs:440-453`; `T/MetadataFolderAssignmentTests.cs:43-60`; `Controller:330-336`; `MetadataDto.cs::Map` | TEST-CONFIRMED [run: PASS] |
 | Additive and idempotent; unknown template in the list → 404, nothing linked; unknown folder → 404 | `T/MetadataFolderAssignmentTests.cs:62-90`; `Service:543-555` | TEST-CONFIRMED [run: PASS] |
 | Empty list with cascade: completed operation, nothing assigned | `T/MetadataTemplateManagementTests.cs:338-350`; `Service:545-550` | TEST-CONFIRMED [run: PASS] |
 | Cascade queued: answer carries the template in `templateIds` and an `id` | `T/MetadataCascadeAssignmentTests.cs:81-104`; `T/MetadataFolderAssignmentTests.cs:112-118` | TEST-CONFIRMED [run: PASS] |
@@ -185,18 +185,18 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Writes serialised under one lock per portal | `T/MetadataCustomFieldsTests.cs:324-361` (five parallel writes of one new name: one field, a filter by the name finds all five rooms); `Service:339` | TEST-CONFIRMED [run: PASS] (the observable consequence; the lock itself CODE-ONLY) |
 | **Cascade of a template over the content of a folder** | | |
 | Every depth: sub-folder, folder two levels down and the files in both take the value; the folder reports the mode | `T/MetadataFolderAssignmentTests.cs:92-131` | TEST-CONFIRMED [run: PASS] |
-| Skip fills the empty ones and keeps the held values; overwrite replaces all, on files and sub-folders | `T/MetadataFolderAssignmentTests.cs:133-176`; `Op:197-259` | TEST-CONFIRMED [run: PASS] |
-| Nearest cascading folder wins, also in overwrite mode | `T/MetadataCascadeTests.cs:77-113`; `Op:197-259` | TEST-CONFIRMED [run: PASS] |
-| Only filled fields travel; empty folder field never overwrites; empty template linked | `T/MetadataCascadeTests.cs:143-185`; `Op:197-215` (`!v.IsEmpty`) | TEST-CONFIRMED [run: PASS] |
+| Skip fills the empty ones and keeps the held values; overwrite replaces all, on files and sub-folders | `T/MetadataFolderAssignmentTests.cs:133-176`; `MetadataCascadeOperation.cs::AssignAsync, SplitByNestedCascadesAsync` | TEST-CONFIRMED [run: PASS] |
+| Nearest cascading folder wins, also in overwrite mode | `T/MetadataCascadeTests.cs:77-113`; `MetadataCascadeOperation.cs::AssignAsync, SplitByNestedCascadesAsync` | TEST-CONFIRMED [run: PASS] |
+| Only filled fields travel; empty folder field never overwrites; empty template linked | `T/MetadataCascadeTests.cs:143-185`; `MetadataCascadeOperation.cs::AssignAsync` (`!v.IsEmpty`) | TEST-CONFIRMED [run: PASS] |
 | Snapshot: edit after the pass changes the folder only; new file inherits the edit; skip keeps, overwrite pushes | `T/MetadataCascadeTests.cs:187-230` | TEST-CONFIRMED [run: PASS] |
-| Back-to-back {A} then {A,B}: both reach; re-request after an edit pushes the edit (not folded into a started pass) | `T/MetadataCascadeTests.cs:47-75, 232-263`; `Worker:43-80`; `Op:104-184` (per-tree run lock) | TEST-CONFIRMED [run: PASS] |
+| Back-to-back {A} then {A,B}: both reach; re-request after an edit pushes the edit (not folded into a started pass) | `T/MetadataCascadeTests.cs:47-75, 232-263`; `Worker:43-80`; `MetadataCascadeOperation.cs::DoJob` (per-tree run lock) | TEST-CONFIRMED [run: PASS] |
 | New sub-folder in a cascading room found by the filter right away | `T/MetadataCascadeTests.cs:115-141`; `FolderDao:668-682` | TEST-CONFIRMED [run: PASS] |
 | The room cascades like a folder, to its files | `T/MetadataTemplateChangesTests.cs:129-151` | TEST-CONFIRMED [run: PASS] |
 | **Progress of a cascade** | | |
-| Idle folder: completed, no `id`, empty `templateIds`; pass named by its templates | `T/MetadataCascadeAssignmentTests.cs:81-104`; `T/MetadataFolderAssignmentTests.cs:178-188`; `Worker:91-99`; `Dto:445-461` | TEST-CONFIRMED [run: PASS] |
+| Idle folder: completed, no `id`, empty `templateIds`; pass named by its templates | `T/MetadataCascadeAssignmentTests.cs:81-104`; `T/MetadataFolderAssignmentTests.cs:178-188`; `Worker:91-99`; `MetadataDto.cs::Map` | TEST-CONFIRMED [run: PASS] |
 | Finished pass stays reported with the same `id`, `templateIds`, progress 100, no error | `T/MetadataFolderAssignmentTests.cs:190-218` | TEST-CONFIRMED [run: PASS] |
 | Read right: non-member 403; missing folder 404 | `T/MetadataEntryPermissionsTests.cs:116-123`; `T/MetadataFolderAssignmentTests.cs:220-227`; `Service:676-681` | TEST-CONFIRMED [run: PASS] |
-| Failed pass completes with `error` | `Op:163-172`; `Dto:458` — unreachable: no request makes a pass fail on the stand (it would need a database or index failure mid-pass) | CODE-ONLY |
+| Failed pass completes with `error` | `MetadataCascadeOperation.cs::DoJob`; `MetadataDto.cs::Map` — unreachable: no request makes a pass fail on the stand (it would need a database or index failure mid-pass) | CODE-ONLY |
 | **Switching the cascade of an assigned template** | | |
 | Off keeps template and values on the room, file keeps inherited as own, later file inherits nothing, off again is a no-op | `T/MetadataCascadeAssignmentTests.cs:106-146`; `Service:627-640` | TEST-CONFIRMED [run: PASS] |
 | On queues a pass (`id`, `templateIds`), file receives the value, mode stored on the link | `T/MetadataCascadeAssignmentTests.cs:148-178`; `T/MetadataFolderAssignmentTests.cs:173-175`; `Service:642-665` | TEST-CONFIRMED [run: PASS] |
@@ -205,8 +205,8 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | **Inheritance when an entry is created or moved** | | |
 | Created under a cascade: stamped inside the save transaction (file and folder) | `T/MetadataInheritanceOnMoveTests.cs:60-79`; `T/MetadataFolderAssignmentTests.cs:229-240`; `FileDao:738-742`; `FolderDao:837-841` | TEST-CONFIRMED [run: PASS] |
 | Moved in (batch path inside a room and per-file path from My documents): skip fills empty, overwrite replaces | `T/MetadataInheritanceOnMoveTests.cs:81-113`; `FileDao:1593-1623, 1695-1715` | TEST-CONFIRMED [run: PASS] |
-| Moved folder: itself stamped inline, content by a background stamp pass | `T/MetadataInheritanceOnMoveTests.cs:115-131`; `FolderDao:1305-1362`; `Op:261-333` | TEST-CONFIRMED [run: PASS] |
-| Moved cascading folder keeps its own cascade for its subtree, `Department` stays empty | `T/MetadataInheritanceOnMoveTests.cs:133-161`; `Op:286-295` | TEST-CONFIRMED [run: PASS] |
+| Moved folder: itself stamped inline, content by a background stamp pass | `T/MetadataInheritanceOnMoveTests.cs:115-131`; `FolderDao:1305-1362`; `MetadataCascadeOperation.cs::StampAsync` | TEST-CONFIRMED [run: PASS] |
+| Moved cascading folder keeps its own cascade for its subtree, `Department` stays empty | `T/MetadataInheritanceOnMoveTests.cs:133-161`; `MetadataCascadeOperation.cs::StampAsync` | TEST-CONFIRMED [run: PASS] |
 | Moved out: inherited becomes own, a copy carries it (file and content of a moved folder) | `T/MetadataInheritanceOnMoveTests.cs:163-204`; `FolderDao:1317-1323` | TEST-CONFIRMED [run: PASS] |
 | Move to Trash stamps nothing | `T/MetadataTrashMoveTests.cs:46-88` (a file and a folder trashed and restored: the inherited link stays inherited, a copy carries nothing); `FileDao:1593, 1695`; `FolderDao:1301, 1317` | TEST-CONFIRMED [run: PASS] |
 | **Metadata of a copy** | | |
@@ -231,7 +231,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Outside the BMP: the write fails with a 500 (scenario) | failure text of `CreateTemplate_WithACharacterOutsideTheBmpInTheName_StoresItIntact`, `CreateField_WithAnEmojiInTheFieldNameAndTheOptionValue_StoresThemIntact`, `SetFileValues_WithAnEmojiInAStringValueAndACustomField_StoresThemIntact` in run 365d87fe60 (MD10) | CODE-ONLY |
 | Characters outside the BMP are stored as `?` — not written into the spec, see MD10 | `T/MetadataUnicodeTests.cs:73-120` (Category=Bug, red); `Migration:16-136` | — |
 | **Assigned templates in the listings** | | |
-| `getFileInfo`, `getFolderInfo` and the listing agree; empty before assignment | `T/MetadataRequestLimitsTests.cs:257-284`; `FoldersController:527-528`; yaml `assignedMetadataTemplates` (79387, 89021) | TEST-CONFIRMED [run: PASS] |
+| `getFileInfo`, `getFolderInfo` and the listing agree; empty before assignment | `T/MetadataRequestLimitsTests.cs:257-284`; `FoldersController::GetFolderInfo`; yaml `assignedMetadataTemplates` (79387, 89021) | TEST-CONFIRMED [run: PASS] |
 | First template of the portal drops the "no templates" memory | `T/FoldersMetadataSearchTests.cs:418-437` | TEST-CONFIRMED [run: PASS] |
 | `entryKind` names the concrete kind of every listing entry (`file`, `folder`, `thirdPartyFile`, `thirdPartyFolder`); the SDK builds the concrete model from it | `EntryDto:49-59`; yaml `FileEntryBaseDto` (79042-79052); `Listings:66-70, 269-286` (the tests read `id`, `assignedMetadataTemplates`, `metadataMatches` through it) | TEST-CONFIRMED [run: NO-LINK] |
 | **Filtering a listing by metadata** | | |
@@ -243,7 +243,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Per-type conditions on rooms: string case-insensitive exact, number range inclusive/open, date range, choice OR, several conditions AND | `T/RoomsMetadataFieldFilterTests.cs:45-205`; `T/MetadataSearchQueryTests.cs:72-262` (unit predicate) | TEST-CONFIRMED [run: PASS] |
 | Third-party entries left out; index candidates confirmed against the database | `Query:74-127`; yaml `getFolderByFolderId` (16847) — the candidates part is shown by `T/FoldersMetadataSearchTests.cs:211-231` (row under "The stored values are the truth of a filter"); third-party entries need a connected storage (Nextcloud), not in the integration-test stack | CODE-ONLY (third-party) |
 | **Access before the filter is validated** | | |
-| Anonymous with unknown `metadataTemplateId` → 401 | `T/FoldersMetadataSearchTests.cs:399-416`; `FoldersController:458-467` | TEST-CONFIRMED [run: PASS] |
+| Anonymous with unknown `metadataTemplateId` → 401 | `T/FoldersMetadataSearchTests.cs:399-416`; `FoldersController::GetFolderByFolderId` | TEST-CONFIRMED [run: PASS] |
 | **Conditions and operators of a filter** | | |
 | `contains` substring case-insensitive, `eq` whole value; typed and listing agree | `T/MetadataFilterOperatorsTests.cs:50-82` | TEST-CONFIRMED [run: PASS] |
 | `gt`/`gte`/`lt`/`lte` on numbers; typed agrees | `T/MetadataFilterOperatorsTests.cs:98-148` | TEST-CONFIRMED [run: PASS] |
@@ -256,17 +256,17 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Day-only `to` covers the day; a `to` with time is an instant | `T/MetadataDateValuesTests.cs:77-103` | TEST-CONFIRMED [run: PASS] |
 | `gt`/`gte`/`lt`/`lte` with day-only and timed bounds | `T/MetadataFilterOperatorsTests.cs:223-274`; `Filter:526-578` | TEST-CONFIRMED [run: PASS] |
 | **Sections that take or refuse the metadata filter** | | |
-| Recent, Favorites, Shared with me by id: template and condition, `total` | `T/MetadataSectionFiltersTests.cs:50-205`; `EntryManager:402-514` | TEST-CONFIRMED [run: PASS] |
-| `@my`, `@trash`, `@share`, `@recent`, `@favorites`, `@forms`; unknown template 400 on alias | `T/MetadataSectionAliasFiltersTests.cs:48-186`; `T/MetadataSectionFiltersTests.cs:91-116`; `FoldersController:889-1120` | TEST-CONFIRMED [run: PASS] |
-| Templates section 400 by id, `@templates` alias (raw) and `searchFolder` | `T/MetadataSectionFiltersTests.cs:207-221`; `T/MetadataSectionAliasFiltersTests.cs:188-200`; `T/MetadataTypedSearchTests.cs:126-136`; `EntryManager:402-409` | TEST-CONFIRMED [run: PASS] |
-| Private rooms section filtered like the rooms; only the legacy Privacy folder refused | `products/ASC.Files/Tests/Tests/08_Private/PrivateRoomSectionMetadataFilterTests.cs:46-60` (private rooms section by id, `searchFolder` and the rooms listing with `PrivateRooms`: filtered, not refused); `EntryManager:405-408` refuses `FolderType.Privacy` (13), the legacy folder of the desktop encryption, which the stand cannot open | TEST-CONFIRMED [run: PASS] (private rooms filtered; spec corrected), CODE-ONLY (legacy Privacy folder 400) |
+| Recent, Favorites, Shared with me by id: template and condition, `total` | `T/MetadataSectionFiltersTests.cs:50-205`; `EntryManager::GetEntriesAsync` | TEST-CONFIRMED [run: PASS] |
+| `@my`, `@trash`, `@share`, `@recent`, `@favorites`, `@forms`; unknown template 400 on alias | `T/MetadataSectionAliasFiltersTests.cs:48-186`; `T/MetadataSectionFiltersTests.cs:91-116`; `FoldersController.cs::GetFavoritesFolder, GetMyFolder, GetProjectsFolder, GetRecentFolder, GetRootFolders, GetShareFolder, GetTemplatesFolder, GetTrashFolder, GetFormsFolder, GetPrivateRoomsFolder` | TEST-CONFIRMED [run: PASS] |
+| Templates section 400 by id, `@templates` alias (raw) and `searchFolder` | `T/MetadataSectionFiltersTests.cs:207-221`; `T/MetadataSectionAliasFiltersTests.cs:188-200`; `T/MetadataTypedSearchTests.cs:126-136`; `EntryManager::GetEntriesAsync` | TEST-CONFIRMED [run: PASS] |
+| Private rooms section filtered like the rooms; only the legacy Privacy folder refused | `products/ASC.Files/Tests/Tests/08_Private/PrivateRoomSectionMetadataFilterTests.cs:46-60` (private rooms section by id, `searchFolder` and the rooms listing with `PrivateRooms`: filtered, not refused); `EntryManager::GetEntriesAsync` refuses `FolderType.Privacy` (13), the legacy folder of the desktop encryption, which the stand cannot open | TEST-CONFIRMED [run: PASS] (private rooms filtered; spec corrected), CODE-ONLY (legacy Privacy folder 400) |
 | **The AI rooms root is searched flat** | | |
 | Filter on the AI rooms root (scenario) | `products/ASC.AI/ASC.AI.Tests/Tests/ThreadFilesAccessTests/ThreadFilesAiHubRootListingTests.cs:69`; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::GetVirtualRoomsAsync` | TEST-CONFIRMED |
 | **Typed metadata search** | | |
 | Agrees with the listing (ids and `total`) | `T/MetadataTypedSearchTests.cs:46-72`; `T/MetadataFilterOperatorsTests.cs:70-82, 138-148` | TEST-CONFIRMED [run: PASS] |
 | `count` 101/0/-1/absent, `startIndex` -1 → 400 on `searchFolder`; 101/-1 on `searchRooms` | `T/MetadataRequestLimitsTests.cs:50-96`; `Request` (`[Range(1, 100)]`, `[Range(0, int.MaxValue)]`) | TEST-CONFIRMED [run: PASS] |
 | Recent through the body; Templates 400 | `T/MetadataTypedSearchTests.cs:126-167` | TEST-CONFIRMED [run: PASS] |
-| Body fields and routes | `T/MetadataTypedSearchPagingTests.cs:43-99` (`count`, `startIndex`, `sortBy`, `sortOrder`, `total` on both routes); the filter, text and hidden members by `T/MetadataTypedSearchTests.cs`; `FoldersController:489-505`; `RoomsController:1372-1401` | TEST-CONFIRMED [run: PASS] |
+| Body fields and routes | `T/MetadataTypedSearchPagingTests.cs:43-99` (`count`, `startIndex`, `sortBy`, `sortOrder`, `total` on both routes); the filter, text and hidden members by `T/MetadataTypedSearchTests.cs`; `FoldersController::SearchFolder`; `RoomsController::SearchRooms` | TEST-CONFIRMED [run: PASS] |
 | **String metadata values in the free text search** | | |
 | Found by a custom field, match with null ids (sub-folder and room) | `T/FoldersMetadataSearchTests.cs:254-275`; `T/RoomsMetadataSearchTests.cs:69-89` | TEST-CONFIRMED [run: PASS] |
 | Found by a template field, match with template/field ids and the whole value | `T/FoldersMetadataSearchTests.cs:277-297`; `T/RoomsMetadataSearchTests.cs:91-111` | TEST-CONFIRMED [run: PASS] |
@@ -289,10 +289,10 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | **Clients are told about metadata changes** | | |
 | `update-file` / `update-folder` after every write; cascade, template and field deletions and a visibility change notify affected entries by parent folder recipients | `T/MetadataSocketEventsTests.cs:50-161` (file assign, values, unassign; folder custom fields; hiding; template and field deletion; cascade switched on: each file and the room); `Service:170-178, 1167-1196`; `Notifier:35-103`; `Socket:86-93` | TEST-CONFIRMED [run: PASS] (owner's client), CODE-ONLY (a failed send does not fail the call; recipients other than the owner) |
 | **Audit trail of the metadata actions** | | |
-| Eight event texts with the object's name after one session | `T/MetadataAuditTests.cs:47-118`; `Audit::MetadataTemplateCreated, MetadataTemplateUpdated, MetadataTemplateDeleted, MetadataFieldCreated, MetadataFieldUpdated, MetadataFieldDeleted, MetadataTemplateAssigned, MetadataTemplateUnassigned, MetadataValuesUpdated`; `MessageAction::MetadataTemplateCreated, MetadataTemplateUpdated, MetadataTemplateDeleted, MetadataFieldCreated, MetadataFieldUpdated, MetadataFieldDeleted, MetadataTemplateAssigned, MetadataTemplateUnassigned, MetadataValuesUpdated` | TEST-CONFIRMED [run: PASS] |
-| Custom field write audited as "Metadata values updated"; cascade start as "Metadata cascade assignment started" | `T/MetadataAuditTests.cs:87-112`; `Audit::MetadataValuesUpdated, MetadataCascadeStarted` | TEST-CONFIRMED [run: PASS] |
+| Eight event texts with the object's name after one session | `T/MetadataAuditTests.cs::MetadataActions_AreWrittenToTheAuditTrail_WithTheNamesOfTheirObjects, CustomFieldWriteAndCascadeStart_AreWrittenToTheAuditTrail_WithTheEntryTitle`; `Audit::MetadataTemplateCreated, MetadataTemplateUpdated, MetadataTemplateDeleted, MetadataFieldCreated, MetadataFieldUpdated, MetadataFieldDeleted, MetadataTemplateAssigned, MetadataTemplateUnassigned, MetadataValuesUpdated`; `MessageAction::MetadataTemplateCreated, MetadataTemplateUpdated, MetadataTemplateDeleted, MetadataFieldCreated, MetadataFieldUpdated, MetadataFieldDeleted, MetadataTemplateAssigned, MetadataTemplateUnassigned, MetadataValuesUpdated` | TEST-CONFIRMED [run: PASS] |
+| Custom field write audited as "Metadata values updated"; cascade start as "Metadata cascade assignment started" | `T/MetadataAuditTests.cs::CustomFieldWriteAndCascadeStart_AreWrittenToTheAuditTrail_WithTheEntryTitle`; `Audit::MetadataValuesUpdated, MetadataCascadeStarted` | TEST-CONFIRMED [run: PASS] |
 | **Metadata in backup and restore** | | |
-| Four tables declared with user and date columns; template/field ids remapped, links and values follow template, field and entry ids, `source_folder_id` remapped | `common/Tests/ASC.Data.Backup.Core.Tests/FilesModuleSpecificsTests.cs:339-420` (link: template, entry and `source_folder_id` remapped; value: field and entry remapped, unit); `BackupCoverageTests.cs:109` (every tenant table declared); `Backup:80-101, 158-168` | TEST-CONFIRMED [run: PASS] (unit), CODE-ONLY (a restore on a second installation; the user and date columns) |
+| Four tables declared with user and date columns; template/field ids remapped, links and values follow template, field and entry ids, `source_folder_id` remapped | `common/Tests/ASC.Data.Backup.Core.Tests/FilesModuleSpecificsTests.cs:339-420` (link: template, entry and `source_folder_id` remapped; value: field and entry remapped, unit); `BackupCoverageTests.cs::EveryTenantScopedTable_IsDeclaredForBackup_OrExplicitlyAccountedFor` (every tenant table declared); `Backup:80-101, 158-168` | TEST-CONFIRMED [run: PASS] (unit), CODE-ONLY (a restore on a second installation; the user and date columns) |
 
 Counts: 192 rows — TEST-CONFIRMED 187 (six of them keep a CODE-ONLY part: showing a template, the upload and
 third-party answers of the flag, the lock itself, the legacy Privacy folder, a failed socket send and other
@@ -346,7 +346,7 @@ limit" (21150, 21249); `MetadataFilterConditionRequest.fieldId` now says a custo
   the worker's refresh policy changed in 4.1.0 (`09cfe2c5ed`, `32ad89fb81`); only their observable rule ("the stored
   values are the truth") is specified.
 - **Cascade internals**: the per-tree run lock and its one-hour timeout, batch size 1000, the reconciliation of a
-  pass that outlived a template/field change or an un-cascade (`Op:435-520`), the dedupe rule of the queue
+  pass that outlived a template/field change or an un-cascade (`Op::ReconcileAsync, ReconcileFieldsAsync`), the dedupe rule of the queue
   (`Worker:43-80`), the nearest-source resolver (`Resolver`, unit-tested in `T/MetadataCascadeResolverTests.cs`):
   implementation behind the "nearest cascading ancestor wins" requirement.
 - **The portal-wide custom-field lock and the per-entry link lock** (`Service:78-85, 339`): concurrency plumbing.
@@ -370,8 +370,8 @@ line shift. MD9 is narrowed: one of its three parts is fixed. MD10 is new.
 
 | # | Where | What the server does | Evidence | 4.1.0 |
 |---|-------|----------------------|----------|-------|
-| MD1 | Updating a field | A type change between single and multiple choice is refused with 400 "values exist" like any other retype, although the two kinds share the option rows (the cascade reconciliation treats them as the same kind). A choice field retyped to another type must also be sent `options: []`, or the kept options fail with "Options are supported by choice fields only". | `Service:262-270, 1010-1049`; `Op:512-519` | STILL OPEN — the retype branch and `ValidateField` are unchanged |
-| MD2 | Progress of a cascade | The stamp pass queued by a move is invisible: `getCascadeProgress` reports assign passes only, the stamp pass is queued with an empty template list and no audit event, so a client cannot tell that a moved folder's content is still being stamped. | `FolderDao:1354-1362`; `Worker:91-99`; `Op:261-333` | STILL OPEN — the stamp pass is still started with `[]` and no audit |
+| MD1 | Updating a field | A type change between single and multiple choice is refused with 400 "values exist" like any other retype, although the two kinds share the option rows (the cascade reconciliation treats them as the same kind). A choice field retyped to another type must also be sent `options: []`, or the kept options fail with "Options are supported by choice fields only". | `Service:262-270, 1010-1049`; `MetadataCascadeOperation.cs::SameKind` | STILL OPEN — the retype branch and `ValidateField` are unchanged |
+| MD2 | Progress of a cascade | The stamp pass queued by a move is invisible: `getCascadeProgress` reports assign passes only, the stamp pass is queued with an empty template list and no audit event, so a client cannot tell that a moved folder's content is still being stamped. | `FolderDao:1354-1362`; `Worker:91-99`; `MetadataCascadeOperation.cs::StampAsync` | STILL OPEN — the stamp pass is still started with `[]` and no audit |
 | MD4 | Assigning templates to a file | An empty `templateIds` on a file is accepted: nothing is linked, yet the audit event "Metadata template assigned" and the socket update are sent; the folder variant returns early for the same input. The 4.1.0 test pins the 200 and the unchanged file, not the audit. | `Service:507-535` vs `545-550`; `T/MetadataFileAssignmentTests.cs:63-76` | STILL OPEN |
 | MD5 | Switching the cascade | Turning a cascade off writes no audit event, while turning it on writes "Metadata cascade assignment started" and the unassignment writes "unassigned"; the only silent write of the API. | `Service:627-640` | STILL OPEN |
 | MD6 | Custom fields | A request that only removes names the entry does not hold (after the system template exists) is a no-op that still writes "Metadata values updated", sends the socket event and re-indexes the entry. | `Service:402-410, 440-444` | STILL OPEN |

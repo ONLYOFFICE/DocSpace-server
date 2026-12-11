@@ -13,7 +13,7 @@ test, code or live evidence found — flagged).
 Nearly every permission suite of the Files tests creates a *Custom* room (`CreateCustomRoom`), so it is
 evidence for `room-role-permissions`, not for this spec; such rows below are marked "(Custom-room analogue)"
 and count as CODE-ONLY: the role check is the same `FileSecurity` path for every room type, the room type
-only selects the role set (`products/ASC.Files/Core/Core/Security/FileSecurity.cs:220-228`, VDR entry of
+only selects the role set (`products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses`, VDR entry of
 `AvailableRoomAccesses`: Room manager, Content creator, Editor, Viewer, Form Filler). The theory data
 `03_Rooms/RoomAccessData.cs:57-72, 150-152` (VDR access sets) exists but has no consumer. The message
 "The role is not available for this user type" (`FilesCommonResource.resx:331`) is never asserted. Where
@@ -41,7 +41,7 @@ Line references below were refreshed; the spec text is unchanged.
 | **VDR room management by role** | | |
 | Edit the room: owner changes indexing, deny-download, watermark, lifetime | `03_Rooms/Update/RoomUpdateVdrFieldsTests.cs:46-168` (owner only) | TEST-CONFIRMED [run: PASS] (owner) |
 | Edit the room by role (Room manager yes, others 403) | `03_Rooms/Permissions/VdrRoomManagementRolesTests.cs:59-90` (rename: Room manager 200; Content creator, Editor, Form Filler, Viewer 403, title unchanged) | TEST-CONFIRMED [run: PASS] |
-| Invite / assign / change roles / remove: Room manager yes, lower roles 403 | `03_Rooms/Permissions/VdrRoomManagementRolesTests.cs:94-141` (Room manager invites with a role, changes a role, removes; every lower role 403 for all three, members unchanged); `FileSharing.cs:88-105` | TEST-CONFIRMED [run: PASS] |
+| Invite / assign / change roles / remove: Room manager yes, lower roles 403 | `03_Rooms/Permissions/VdrRoomManagementRolesTests.cs:94-141` (Room manager invites with a role, changes a role, removes; every lower role 403 for all three, members unchanged); `FileSharing.cs::SetAceObjectAsync` | TEST-CONFIRMED [run: PASS] |
 | View member list / history / info by every role | `03_Rooms/Permissions/VdrRoomReadArchiveRolesTests.cs:57-74` (room info, `rooms/{id}/share`, `folder/{id}/log` for all five roles) | TEST-CONFIRMED [run: PASS] |
 | Archive / delete: owner only | `03_Rooms/Permissions/VdrRoomReadArchiveRolesTests.cs:78-121` (all five member roles incl. Room manager 403 for archive and delete, room stays active; the owner archives, then deletes) | TEST-CONFIRMED [run: PASS] |
 | **VDR files and folders by role** | | |

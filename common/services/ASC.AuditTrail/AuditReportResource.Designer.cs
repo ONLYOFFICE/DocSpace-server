@@ -169,7 +169,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI agents.
+        ///   Looks up a localized string similar to AI Chat.
         /// </summary>
         public static string AgentsModule {
             get {
@@ -203,7 +203,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiAgentProfileAssigned", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to BYOK key deleted for AI model: {0}.
         /// </summary>
@@ -212,7 +212,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiByokKeyDeleted", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to BYOK key set for AI model: {0}.
         /// </summary>
@@ -221,16 +221,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("AiByokKeySet", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Document agent settings updated.
-        /// </summary>
-        public static string AiDocumentAgentSettingsUpdated {
-            get {
-                return ResourceManager.GetString("AiDocumentAgentSettingsUpdated", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Default provider deleted.
         /// </summary>
@@ -246,6 +237,15 @@ namespace ASC.AuditTrail {
         public static string AIDefaultProviderSet {
             get {
                 return ResourceManager.GetString("AIDefaultProviderSet", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Document agent settings updated.
+        /// </summary>
+        public static string AiDocumentAgentSettingsUpdated {
+            get {
+                return ResourceManager.GetString("AiDocumentAgentSettingsUpdated", resourceCulture);
             }
         }
         
@@ -295,7 +295,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI model of AI project {0} changed to {1}.
+        ///   Looks up a localized string similar to AI model of AI agent {0} changed to {1}.
         /// </summary>
         public static string AiProjectProfileAssigned {
             get {
@@ -1159,23 +1159,50 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room.
+        ///   Looks up a localized string similar to Knowledge base copied: {0}.
         /// </summary>
-        public static string PrivateRoomTitle {
+        public static string KnowledgeBaseCopied {
             get {
-                return ResourceManager.GetString("PrivateRoomTitle", resourceCulture);
+                return ResourceManager.GetString("KnowledgeBaseCopied", resourceCulture);
             }
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to File keys issued for &quot;{0}&quot; to: {1}.
+        ///   Looks up a localized string similar to Knowledge base created.
+        /// </summary>
+        public static string KnowledgeBaseCreated {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base deleted.
+        /// </summary>
+        public static string KnowledgeBaseDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base renamed: {0}.
+        /// </summary>
+        public static string KnowledgeBaseRenamed {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseRenamed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {
             get {
                 return ResourceManager.GetString("FileKeysSet", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to File Locked: {0}.
         /// </summary>
@@ -2345,7 +2372,25 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PasswordStrengthSettingsUpdated", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} deleted.
+        /// </summary>
+        public static string PersonalWebPluginDeleted {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginDeleted", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Personal plugin {0} of user {1} updated.
+        /// </summary>
+        public static string PersonalWebPluginUpdated {
+            get {
+                return ResourceManager.GetString("PersonalWebPluginUpdated", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Platform.
         /// </summary>
@@ -2410,7 +2455,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} created.
+        ///   Looks up a localized string similar to Encryption key {0} created.
         /// </summary>
         public static string PrivacyRoomKeyCreated {
             get {
@@ -2419,7 +2464,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} deleted.
+        ///   Looks up a localized string similar to Encryption key {0} deleted.
         /// </summary>
         public static string PrivacyRoomKeyDeleted {
             get {
@@ -2428,11 +2473,20 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Private room encryption key {0} updated.
+        ///   Looks up a localized string similar to Encryption key {0} updated.
         /// </summary>
         public static string PrivacyRoomKeyUpdated {
             get {
                 return ResourceManager.GetString("PrivacyRoomKeyUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Encrypted room.
+        /// </summary>
+        public static string PrivateRoomTitle {
+            get {
+                return ResourceManager.GetString("PrivateRoomTitle", resourceCulture);
             }
         }
         
@@ -2761,14 +2815,23 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys in the room &quot;{0}&quot; removed for: {1}.
+        ///   Looks up a localized string similar to External link &quot;{1}&quot; of &quot;{0}&quot; opened.
+        /// </summary>
+        public static string PrivateLinkOpened {
+            get {
+                return ResourceManager.GetString("PrivateLinkOpened", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to File keys in the room {0} removed for: {1}.
         /// </summary>
         public static string RoomFileKeysRevoked {
             get {
                 return ResourceManager.GetString("RoomFileKeysRevoked", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Added group: {0}. Role: {1}.
         /// </summary>
@@ -2905,7 +2968,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Rooms linked to AI project {0}: [{1}].
+        ///   Looks up a localized string similar to Skill sets and knowledge bases linked to AI agent {0}: [{1}].
         /// </summary>
         public static string RoomsLinkedToAiProject {
             get {
@@ -2923,7 +2986,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Rooms unlinked from AI project {0}: [{1}].
+        ///   Looks up a localized string similar to Skill sets and knowledge bases unlinked from AI agent {0}: [{1}].
         /// </summary>
         public static string RoomsUnlinkedFromAiProject {
             get {
@@ -3126,6 +3189,42 @@ namespace ASC.AuditTrail {
         public static string SetWebSearchSettings {
             get {
                 return ResourceManager.GetString("SetWebSearchSettings", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set copied: {0}.
+        /// </summary>
+        public static string SkillSetCopied {
+            get {
+                return ResourceManager.GetString("SkillSetCopied", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set created.
+        /// </summary>
+        public static string SkillSetCreated {
+            get {
+                return ResourceManager.GetString("SkillSetCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set deleted.
+        /// </summary>
+        public static string SkillSetDeleted {
+            get {
+                return ResourceManager.GetString("SkillSetDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Skill set renamed: {0}.
+        /// </summary>
+        public static string SkillSetRenamed {
+            get {
+                return ResourceManager.GetString("SkillSetRenamed", resourceCulture);
             }
         }
         

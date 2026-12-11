@@ -135,6 +135,7 @@ public class WebPluginReadTests(
         manifest["minDocSpaceVersion"] = "3.0.0";
         manifest["image"] = "logo.png";
         manifest["homePage"] = "https://example.com/plugin";
+        manifest["cspDomains"] = "https://read-fields.example.com";
         manifest["nameLocale"] = new Dictionary<string, string> { ["en"] = "Fields plugin" };
         manifest["descriptionLocale"] = new Dictionary<string, string> { ["en"] = "Fields description" };
         var before = DateTime.UtcNow.AddMinutes(-5);
@@ -154,6 +155,7 @@ public class WebPluginReadTests(
         plugin.PluginName.Should().Be("readfields");
         plugin.Scopes.Should().Be("rooms");
         plugin.Image.Should().Be("logo.png");
+        plugin.CspDomains.Should().Be("https://read-fields.example.com");
         plugin.NameLocale.Should().Contain("en", "Fields plugin");
         plugin.DescriptionLocale.Should().Contain("en", "Fields description");
         plugin.CreateBy!.Id.Should().Be(Owner.Id);
@@ -162,7 +164,7 @@ public class WebPluginReadTests(
         plugin.System.Should().BeFalse();
         plugin.Settings.Should().BeNull();
         plugin.CssUrl.Should().BeNull();
-        plugin.Url.Should().Contain("webplugins").And.EndWith("/read-fields/plugin.js?hash=1.2.3");
+        plugin.Url.Should().Contain("webplugins").And.MatchRegex(@"/read-fields/plugin\.js\?hash=\d+-\d+\.\d+\.\d+$");
     }
 
     [Fact]
@@ -188,7 +190,7 @@ public class WebPluginReadTests(
         await UploadAsOwnerAsync("read-sdk");
 
         // Act
-        var plugin = (await _webpluginsApi.GetWebPluginAsync("read-sdk", TestContext.Current.CancellationToken)).Response;
+        var plugin = (await _webpluginsApi.GetWebPluginAsync("read-sdk", cancellationToken: TestContext.Current.CancellationToken)).Response;
         var plugins = (await _webpluginsApi.GetWebPluginsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         // Assert
@@ -204,7 +206,7 @@ public class WebPluginReadTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.GetWebPluginAsync("read-missing", TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.GetWebPluginAsync("read-missing", cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);

@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vectorisatie</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Terugbetaling</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Tegoed opladen</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Verkeerd plug-in archief</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>De waarde van cspDomains bevat een ongeldig adres of is te lang</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plug-in bestaat al</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Wijzigingen aan systeem plug-ins zijn verboden</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Er is al een plug-in met dezelfde naam of pluginName geïnstalleerd voor het hele portaal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Het aantal plug-ins overschrijdt de limiet</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Het webhookdoel is geen bestaande gebruiker of groep</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

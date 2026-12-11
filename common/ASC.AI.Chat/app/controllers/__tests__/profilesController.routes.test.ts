@@ -939,7 +939,7 @@ describe("profilesController.getById", () => {
   });
 
   it("answers the listed profile fields only, whatever else the stored profile carries", async () => {
-    readByIdRaw.mockResolvedValue({ ...stored, byokProvider: "openai", extra: 1 });
+    readByIdRaw.mockResolvedValue({ ...stored, extra: 1 });
 
     const reply = await invoke(profilesController.getById, {
       method: "GET",
@@ -948,6 +948,19 @@ describe("profilesController.getById", () => {
 
     expect(reply.status).toBe(200);
     expect(reply.body).toEqual(stored);
+    expect(published("aiProfilesGetById", reply)).toEqual([]);
+  });
+
+  it("answers the BYOK provider of a profile on the portal's own key (Bug 85479)", async () => {
+    readByIdRaw.mockResolvedValue({ ...stored, byokProvider: "openai" });
+
+    const reply = await invoke(profilesController.getById, {
+      method: "GET",
+      query: { id: stored.id },
+    });
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toEqual({ ...stored, byokProvider: "openai" });
     expect(published("aiProfilesGetById", reply)).toEqual([]);
   });
 
@@ -1000,8 +1013,10 @@ describe("profilesController.list", () => {
     const reply = await invoke(profilesController.list, { method: "GET" });
 
     expect(reply.status).toBe(200);
+    // The BYOK provider is a provider id, not a secret: the model lists mark the model with it
+    // (Bug 85479).
     expect(reply.body).toEqual([
-      { ...stored, key: "sk-admin" },
+      { ...stored, key: "sk-admin", byokProvider: "openai" },
       { ...stored, id: "22222222-2222-2222-2222-222222222222" },
     ]);
     expect(JSON.stringify(reply.body)).not.toContain("MARKER");

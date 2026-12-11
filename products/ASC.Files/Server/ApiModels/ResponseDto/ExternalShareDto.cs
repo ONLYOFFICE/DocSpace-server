@@ -43,28 +43,32 @@ public class ExternalShareDto
     /// <summary>
     /// How validating the link went. It is the first field to read: a refused link is reported here with the answer
     /// still arriving as a success. A link that resolved describes both the entry and the link, one that is waiting
-    /// for its password describes only the entry, and one that failed outright leaves the rest of the object empty.
+    /// for its password describes only the entry (for a link of an item in a private room, only to a member of the
+    /// room), and one that failed outright leaves the rest of the object empty.
     /// </summary>
     /// <example>0</example>
     public required Status Status { get; set; }
 
     /// <summary>
     /// The identifier of the room, folder or file the link points at, always rendered as a string even where the
-    /// portal stores it as a number. It is null when the link could not be resolved.
+    /// portal stores it as a number. It is null when the link could not be resolved, and while a link of an item in
+    /// a private room waits for its proof, unless the caller is a member of the room.
     /// </summary>
     /// <example>42</example>
     public string Id { get; set; }
 
     /// <summary>
-    /// The title of the entry the link points at, suitable for showing to the visitor before they are let in. It is
-    /// null when the link could not be resolved.
+    /// The title of the entry the link points at, which the visitor gets before they are let in. It is null when the
+    /// link could not be resolved, and while a link of an item in a private room waits for its proof, unless the
+    /// caller is a member of the room.
     /// </summary>
     /// <example>Project documents</example>
     public string Title { get; set; }
 
     /// <summary>
     /// Whether the link points at a folder - a room counts as one - or at a single file. It is null when the link
-    /// could not be resolved.
+    /// could not be resolved, and while a link of an item in a private room waits for its proof, unless the caller
+    /// is a member of the room.
     /// </summary>
     /// <example>1</example>
     public FileEntryType? Type { get; set; }
@@ -78,8 +82,9 @@ public class ExternalShareDto
 
     /// <summary>
     /// The identifier of the entry that was asked about through the request's file or folder parameter, echoed back
-    /// once it was found under the link's target. It is null when nothing was asked about, or when the entry lies
-    /// outside what the link opens.
+    /// once it was found under the link's target. It is null when nothing was asked about, when the entry lies
+    /// outside what the link opens, and while a link of an item in a private room waits for its proof, unless the
+    /// caller is a member of the room.
     /// </summary>
     /// <example>9</example>
     public string EntityId { get; set; }
@@ -97,8 +102,9 @@ public class ExternalShareDto
     public FileEntryType? EntityType { get; set; }
 
     /// <summary>
-    /// True when the link opens a whole room rather than one entry inside it. It is null for a link to a file and for
-    /// a link that did not resolve.
+    /// True when the link opens a whole room rather than one entry inside it. It is null for a link to a file, for a
+    /// link that did not resolve, and while a link of an item in a private room waits for its proof, unless the
+    /// caller is a member of the room.
     /// </summary>
     /// <example>true</example>
     public bool? IsRoom { get; set; }
@@ -133,6 +139,28 @@ public class ExternalShareDto
     /// </summary>
     /// <example>false</example>
     public bool IsRoomMember { get; set; }
+
+    /// <summary>
+    /// True when the link belongs to an item of a private room. Such a link opens only against a proof sent to
+    /// `POST api/2.0/files/share/{key}/password`, never against an ordinary password. The field is absent for other
+    /// links.
+    /// </summary>
+    /// <example>true</example>
+    public bool? IsPrivate { get; set; }
+
+    /// <summary>
+    /// For a link of an item of a private room: true when the visitor has to type a password to derive the proof,
+    /// false when the address alone gives it. The field is absent for other links.
+    /// </summary>
+    /// <example>false</example>
+    public bool? PasswordRequired { get; set; }
+
+    /// <summary>
+    /// The private key of the link, sealed under the link's secret, as the creator's browser stored it. It is present
+    /// only in the answer to the request whose proof opened the link; the server cannot open it.
+    /// </summary>
+    /// <example>AgEAAAAgAAAAyQ0bP8m1rKx3Zt2pS0mQx0J6r8u3aT1oV1cE9lK4n2w=</example>
+    public string LinkPrivateKeyEnc { get; set; }
 }
 
 

@@ -154,7 +154,7 @@
     <value>Agent přejmenován: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Agenti</value>
+    <value>AI-Chat</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Vytvořen poskytovatel AI: {0}</value>
@@ -1146,6 +1146,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Služby AI byly deaktivovány</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Osobní plugin {0} uživatele {1} aktualizován</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Osobní plugin {0} uživatele {1} smazán</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Služby AI byly aktivovány</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>Složky [{0}]. Označeno jako přečtené</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Šifrovací klíč soukromé místnosti {0} byl vytvořen</value>
+    <value>Šifrovací klíč {0} byl vytvořen</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Šifrovací klíč soukromé místnosti {0} byl odstraněn</value>
+    <value>Šifrovací klíč {0} byl odstraněn</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Šifrovací klíč soukromé místnosti {0} byl aktualizován</value>
+    <value>Šifrovací klíč {0} byl aktualizován</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Bylo zjištěno podezřelé přihlášení: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Aplikace byla vypnuta: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Místnosti propojené s projektem AI {0}: [{1}]</value>
+    <value>Sady dovedností a znalostní báze propojené s AI agentem {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Místnosti odpojené od projektu AI {0}: [{1}]</value>
+    <value>Sady dovedností a znalostní báze odpojené od AI agenta {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI model projektu AI {0} byl změněn na {1}</value>
+    <value>AI model AI agenta {0} byl změněn na {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Znalostní báze zkopírována: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Znalostní báze vytvořena</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Znalostní báze smazána</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Znalostní báze přejmenována: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Sada dovedností zkopírována: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Sada dovedností vytvořena</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Sada dovedností smazána</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Sada dovedností přejmenována: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručení webhooku bylo opakováno: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Promo kód byl použit: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Klíče souborů vydány pro {0} uživatelům: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Šifrovaná místnost</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Klíče souborů v místnosti {0} odebrány pro: {1}</value>
   </data>
 </root>

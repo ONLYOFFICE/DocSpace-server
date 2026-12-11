@@ -219,6 +219,13 @@ public class FilesSettings : ISettings<FilesSettings>
     public bool BlockExistingLinksOnRestrictSetting { get; set; }
 
     /// <summary>
+    /// Whether external links of items in private rooms are switched off for the portal. The links stay stored and are
+    /// served again when they are switched on.
+    /// </summary>
+    [JsonPropertyName("DisablePrivateRoomLinks")]
+    public bool DisablePrivateRoomLinksSetting { get; set; }
+
+    /// <summary>
     /// A shallow copy to change and save, so a change the store refuses never reaches the instance the settings cache
     /// keeps. The lists and nested settings are shared with the original: replace them in the copy, never change them.
     /// </summary>
@@ -337,6 +344,48 @@ public class FilesSettingsHelper(
         messageService.SendHeadersMessage(MessageAction.DocumentsExternalShareSettingsUpdated);
 
         return await GetExternalShare();
+    }
+
+    /// <summary>
+    /// Whether external links of items in private rooms are allowed in the portal; on by default. Read from the tenant's
+    /// settings whoever asks, since a visitor of a link has not signed in.
+    /// </summary>
+    public async Task<bool> GetPrivateRoomLinks()
+    {
+        return !(await GetTenantFilesSettingsAsync()).DisablePrivateRoomLinksSetting;
+    }
+
+    public async Task<bool> ChangePrivateRoomLinksSettingsAsync(bool enable)
+    {
+        if (!await global.IsDocSpaceAdministratorAsync)
+        {
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        // A copy, so a save the store refuses never reaches the instance the settings cache keeps; the refusal is the
+        // caller's error, and nothing is recorded or announced for it.
+        var settings = (await settingsManager.LoadAsync<FilesSettings>()).CopyToChange();
+        settings.DisablePrivateRoomLinksSetting = !enable;
+
+        if (!await settingsManager.SaveAsync(settings))
+        {
+            throw new Exception("The private room links setting could not be saved.");
+        }
+
+        messageService.SendHeadersMessage(MessageAction.DocumentsExternalShareSettingsUpdated);
+
+        var enabled = await GetPrivateRoomLinks();
+
+        try
+        {
+            await quotaSocketManager.ChangePrivateRoomLinksSettingsAsync(enabled);
+        }
+        catch (Exception exception)
+        {
+            logger.WarningPrivateRoomLinksSocketFailed(exception);
+        }
+
+        return enabled;
     }
 
     public async Task<bool> ChangeExternalShareSocialMediaSettingsAsync(bool enable)

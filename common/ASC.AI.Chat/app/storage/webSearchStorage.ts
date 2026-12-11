@@ -130,6 +130,21 @@ export class HttpWebSearchStorage implements WebSearchStorage {
     }
   }
 
+  async readForClient(): Promise<WebSearchConfig | null> {
+    try {
+      const raw = await aiService.get(PATH, { query: { secureMode: true } });
+      if (raw === null) {
+        return null;
+      }
+      return mapped(parseWebSearchConfig(raw), "GET web-search");
+    } catch (err) {
+      if (err instanceof AiServiceHttpError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
   async update(config: WebSearchConfig, _entityId?: string): Promise<void> {
     await aiService.put(PATH, toBody(config));
     invalidateChatContext("webSearch");

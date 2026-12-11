@@ -320,7 +320,13 @@ describe("systemToolsSource.getTools", () => {
     );
 
     expect(grouped).toEqual({
-      docspace: [{ ...READ_TOOL, requireApproval: false }, WRITE_TOOL, PLAIN_TOOL],
+      // A read-only tool runs without the dialog and stays deferrable, as
+      // the tools of an MCP server are; the others carry neither mark.
+      docspace: [
+        { ...READ_TOOL, requireApproval: false, deferLoading: true },
+        WRITE_TOOL,
+        PLAIN_TOOL,
+      ],
       other: [],
     });
     const forwarded = {

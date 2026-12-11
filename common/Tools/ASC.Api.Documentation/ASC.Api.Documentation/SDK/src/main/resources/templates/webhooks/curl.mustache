@@ -1,0 +1,23 @@
+{{! A signed test delivery of the page's trigger to the reader's own receiver. }}
+{{! The signature is taken over exactly the bytes curl sends: the body is one line, sent with --data-binary. }}
+{{! The digest is uppercase hex, as DocSpace sends it (WebhookSender.GetSecretHash); openssl writes lowercase. }}
+{{! The values are the contract's examples. An entry id has none, so the body lines give it one, and so is the title }}
+{{! of a folder and a room: the only example of it is that of the shared entry part, a file name. }}
+{{! body *: event.id, event.trigger, event.createOn, webhook.id, webhook.name }}
+{{! body FileDelivery: payload.id=12, payload.title, payload.parentId=8 }}
+{{! body FolderDelivery: payload.id=8, payload.title="Q3 Reports", payload.parentId=5 }}
+{{! body RoomDelivery: payload.id=5, payload.title="Marketing", payload.parentId=2 }}
+{{! body UserDelivery: payload.id, payload.displayName, payload.email }}
+{{! body GroupDelivery: payload.id, payload.name }}
+{{! body FormSubmitDelivery: payload.submittedForm.id=14, payload.submittedForm.title, payload.submittedForm.parentId=8 }}
+```bash
+BODY='{{body}}'
+SIGNATURE=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac 'YOUR_WEBHOOK_SECRET' | awk '{print $NF}' | tr a-f A-F)
+
+curl -X POST 'https://example.com/hooks/docspace' \
+  -H 'Content-Type: application/json' \
+  -H "x-docspace-signature-256: sha256=$SIGNATURE" \
+  -H 'x-docspace-event-id: {{eventId}}' \
+  -H 'x-docspace-event-timestamp: {{eventTimestamp}}' \
+  --data-binary "$BODY"
+```

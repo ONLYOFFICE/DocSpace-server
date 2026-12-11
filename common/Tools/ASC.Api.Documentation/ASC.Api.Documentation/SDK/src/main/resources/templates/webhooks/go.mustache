@@ -1,0 +1,43 @@
+{{! A receiver of the page's trigger on the router of the Go webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The package is imported under its own name, as in the REST Go tab. Go refuses }}
+{{! an unused variable, so the example answers with the result's status on w, the ResponseWriter of the reader's }}
+{{! net/http handler. Two comments of the example are split: a tab indents them, and Go code is read narrow. }}
+{{! field FileDelivery: delivery.Payload.GetTitle() }}
+{{! field FolderDelivery: delivery.Payload.GetTitle() }}
+{{! field RoomDelivery: delivery.Payload.GetTitle() }}
+{{! field UserDelivery: delivery.Payload.GetEmail() }}
+{{! field GroupDelivery: delivery.Payload.GetName() }}
+{{! field FormSubmitDelivery: delivery.Payload.SubmittedForm.GetTitle() }}
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	docspace_webhooks_sdk "github.com/ONLYOFFICE/docspace-api-sdk-go/webhooks"
+)
+
+func main() {
+	// DocSpace retries a delivery with the same event.id;
+	// keep these ids in a database in production (WebhookEventStore)
+	router, err := docspace_webhooks_sdk.NewWebhookRouter("YOUR_WEBHOOK_SECRET",
+		docspace_webhooks_sdk.NewInMemoryWebhookEventStore())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	router.On{{method}}(func(ctx context.Context, delivery *docspace_webhooks_sdk.{{delivery}}) error {
+		fmt.Println("{{trigger}}:", {{field}})
+		return nil
+	})
+
+	// In your HTTP handler: the raw body and the x-docspace-signature-256
+	// and x-docspace-event-id headers of the request; w is its ResponseWriter
+	result := router.Handle(context.Background(), body, signature, eventID)
+	w.WriteHeader(result.StatusCode)
+}
+```

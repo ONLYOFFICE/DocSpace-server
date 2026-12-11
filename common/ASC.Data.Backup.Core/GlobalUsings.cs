@@ -112,6 +112,9 @@ global using Microsoft.Extensions.Logging;
 
 global using MySql.Data.MySqlClient;
 
+global using Polly;
+global using Polly.Retry;
+
 global using ProtoBuf;
 
 global using ZiggyCreatures.Caching.Fusion;

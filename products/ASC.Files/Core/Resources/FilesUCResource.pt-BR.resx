@@ -148,10 +148,10 @@
     <value>Pessoal</value>
   </data>
   <data name="PrivacyRoom" xml:space="preserve">
-    <value>Sala Privada</value>
+    <value>Sala privada</value>
   </data>
   <data name="ProjectFiles" xml:space="preserve">
-    <value>Nos Projetos</value>
+    <value>Nos projetos</value>
   </data>
   <data name="ReadyFormFolder" xml:space="preserve">
     <value>Completo</value>
@@ -176,5 +176,8 @@
   </data>
   <data name="Forms" xml:space="preserve">
     <value>Formulários</value>
+  </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Privadas</value>
   </data>
 </root>

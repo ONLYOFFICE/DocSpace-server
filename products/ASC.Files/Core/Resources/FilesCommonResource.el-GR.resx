@@ -614,7 +614,7 @@
     <value>Η φόρμα έχει αλλάξει. Αυτό το προσχέδιο είναι παρωχημένο και δεν μπορεί να υποβληθεί.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Αυτή η ενέργεια είναι διαθέσιμη μόνο σε ιδιωτικό δωμάτιο</value>
+    <value>Αυτή η ενέργεια είναι διαθέσιμη μόνο σε κρυπτογραφημένο δωμάτιο</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Έξοδοι συνομιλίας</value>
@@ -651,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Το όνομα της δεξιότητας πρέπει να έχει από 1 έως 64 χαρακτήρες, να περιέχει μόνο πεζά γράμματα, ψηφία και μεμονωμένες παύλες και να μην ξεκινά ή τελειώνει με παύλα</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Ο διακομιστής εγγράφων που είναι συνδεδεμένος με αυτήν την πύλη δεν μπορεί να λειτουργήσει με κρυπτογραφημένα αρχεία</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Δεν είναι δυνατή η δημιουργία κρυπτογραφημένου δωματίου σε αποθήκευση τρίτου μέρους</value>
   </data>
 </root>

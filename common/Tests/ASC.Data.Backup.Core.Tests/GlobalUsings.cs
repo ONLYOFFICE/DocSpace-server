@@ -33,6 +33,8 @@
 
 global using System.Text;
 
+global using ASC.Core.Billing;
+global using ASC.Core.Tenants;
 global using ASC.Data.Backup.Contracts;
 global using ASC.Data.Backup.Core.IntegrationEvents.Events;
 global using ASC.Data.Backup.Tasks;
@@ -48,5 +50,7 @@ global using FluentAssertions;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.Logging.Abstractions;
+
+global using Polly;
 
 global using ProtoBuf;

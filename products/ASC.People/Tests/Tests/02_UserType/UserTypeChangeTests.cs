@@ -214,9 +214,10 @@ public class UserTypeChangeTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
-    public async Task TerminateUserTypeUpdate_DocSpaceAdminTerminatesUpdateStartedByOwner_LeavesTargetUnchanged()
+    public async Task TerminateUserTypeUpdate_DocSpaceAdminTerminatesUpdateOfRoomAdminStartedByOwner_LeavesTargetUnchanged()
     {
-        var target = await InviteContact(EmployeeType.DocSpaceAdmin);
+        // the conversion of another DocSpace admin is the owner's alone (UserTypeProgressAndTerminatePermissionsTests)
+        var target = await InviteContact(EmployeeType.RoomAdmin);
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
 
         // Owner starts the demotion (peopleClient is still authenticated as the owner, the
@@ -237,6 +238,6 @@ public class UserTypeChangeTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         await _peopleClient.Authenticate(Owner);
         var profile = await _profilesApi.GetProfileByUserIdAsync(target.Id.ToString(), TestContext.Current.CancellationToken);
-        profile.Response.IsAdmin.Should().BeTrue();
+        profile.Response.IsRoomAdmin.Should().BeTrue();
     }
 }

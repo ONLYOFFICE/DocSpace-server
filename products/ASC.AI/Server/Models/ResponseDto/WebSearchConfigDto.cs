@@ -44,7 +44,11 @@ public class WebSearchConfigDto
     PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]
 public static partial class WebSearchConfigMapper
 {
+    [UserMapping(Default = true)]
     public static partial WebSearchConfigDto MapToDto(WebSearchConfig config);
+
+    [MapperIgnoreTarget(nameof(WebSearchConfigDto.Key))]
+    public static partial WebSearchConfigDto MapToDtoWithoutKey(WebSearchConfig config);
 
     public static partial WebSearchConfig MapToConfig(UpsertWebSearchConfigRequestDto dto);
 }

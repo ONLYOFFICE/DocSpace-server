@@ -154,7 +154,7 @@
     <value>Agent đã được đổi tên: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>Các Agent</value>
+    <value>Trò chuyện AI</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>Nhà cung cấp AI đã được tạo: {0}</value>
@@ -1194,6 +1194,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>Dịch vụ AI đã bị vô hiệu hóa</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã được cập nhật</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>Plugin cá nhân {0} của người dùng {1} đã bị xóa</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>Dịch vụ AI đã được kích hoạt</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>Thư mục [{0}]. Đã đánh dấu là đã đọc</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã được tạo</value>
+    <value>Khóa mã hóa {0} đã được tạo</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã bị xóa</value>
+    <value>Khóa mã hóa {0} đã bị xóa</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>Khóa mã hóa phòng riêng tư {0} đã được cập nhật</value>
+    <value>Khóa mã hóa {0} đã được cập nhật</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>Đã phát hiện đăng nhập đáng ngờ: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>Đã tắt ứng dụng: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>Đã liên kết phòng với dự án AI {0}: [{1}]</value>
+    <value>Đã liên kết bộ kỹ năng và cơ sở kiến thức với tác nhân AI {0}: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>Đã hủy liên kết phòng khỏi dự án AI {0}: [{1}]</value>
+    <value>Đã hủy liên kết bộ kỹ năng và cơ sở kiến thức khỏi tác nhân AI {0}: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>Đã thay đổi mô hình AI của dự án AI {0} thành {1}</value>
+    <value>Đã thay đổi mô hình AI của tác nhân AI {0} thành {1}</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được sao chép: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được tạo</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được xóa</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>Cơ sở kiến thức đã được đổi tên: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>Bộ kỹ năng đã được sao chép: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>Bộ kỹ năng đã được tạo</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>Bộ kỹ năng đã được xóa</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>Bộ kỹ năng đã được đổi tên: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>Đã thử gửi lại webhook: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>Đã áp dụng mã khuyến mãi: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>Đã cấp khóa tệp cho {0} cho: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Phòng mã hóa</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>Đã xóa khóa tệp trong phòng {0} của: {1}</value>
   </data>
 </root>

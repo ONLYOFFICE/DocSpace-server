@@ -4,19 +4,30 @@
 
 ### Requirement: Who is offered the plugin agent
 
-The chat SHALL offer the tools `plugin_agent` and `install_plugin` to the model only when the installation
-configures a plugin agent with its plugin skill and the caller is the owner or a DocSpace admin. They SHALL NOT be offered to any
-other member, on an installation without that configuration, or in a round where the caller's role could not
-be read.
+The chat SHALL offer `plugin_agent` and `install_plugin` only when the installation configures a plugin
+agent with its plugin skill and switches plugins and their upload on, and the caller is the owner or a
+DocSpace admin, or any other member but a Guest where the installation switches personal plugins on too
+and the portal does not limit its developer tools to admins. They SHALL NOT be offered otherwise, or in a
+round where that could not be read.
 
 #### Scenario: DocSpace admin on a configured installation
 
-- **WHEN** a DocSpace admin sends a message on an installation that configures a plugin agent
-- **THEN** the model is offered `plugin_agent` and `install_plugin`
+- **WHEN** a DocSpace admin sends a message on an installation that configures a plugin agent and switches plugins and their upload on, whether or not personal plugins are on and the developer tools limited
+- **THEN** the model is offered `plugin_agent` and `install_plugin`, which installs for the portal
 
-#### Scenario: Room admin or user
+#### Scenario: Admin where uploads are off
 
-- **WHEN** a room admin or a user sends a message on the same installation
+- **WHEN** the owner or a DocSpace admin sends a message on that installation where it switches plugins or their upload off
+- **THEN** neither tool is offered to the model
+
+#### Scenario: Member on a portal with personal plugins
+
+- **WHEN** a room admin or a user sends a message on the same installation, which switches plugins, their upload and personal plugins on, on a portal that does not limit its developer tools to admins
+- **THEN** the model is offered both tools, and `install_plugin` says it installs for that member alone
+
+#### Scenario: Member without personal plugins
+
+- **WHEN** a guest sends a message, or a user where the installation switches plugins, their upload or personal plugins off, or where the portal limits its developer tools to admins
 - **THEN** neither tool is offered to the model
 
 #### Scenario: Installation without a plugin agent
@@ -26,7 +37,7 @@ be read.
 
 #### Scenario: Role cannot be read
 
-- **WHEN** a chat round cannot read the caller's role
+- **WHEN** a chat round cannot read the caller's role, or the portal's settings for a caller who is no Guest
 - **THEN** neither tool is offered for that round
 
 ### Requirement: Reading whether the plugin agent is offered
@@ -37,12 +48,22 @@ AI SHALL get 403.
 
 #### Scenario: Offered
 
-- **WHEN** a DocSpace admin calls `aiSettingsGetPluginAgent` on an installation that configures a plugin agent
+- **WHEN** a DocSpace admin calls `aiSettingsGetPluginAgent` on an installation that configures a plugin agent and switches plugins and their upload on
+- **THEN** the answer is 200 with `available` true
+
+#### Scenario: Offered to a member
+
+- **WHEN** a user calls it on the same installation, which switches plugins, their upload and personal plugins on, on a portal that does not limit its developer tools to admins
 - **THEN** the answer is 200 with `available` true
 
 #### Scenario: Not offered
 
-- **WHEN** a room admin calls it on the same installation, or the owner calls it on an installation without a plugin agent
+- **WHEN** a user calls it on the same installation where the portal limits its developer tools to admins, a DocSpace admin calls it where the installation switches plugins or their upload off, or the owner calls it on an installation without a plugin agent
+- **THEN** the answer is 200 with `available` false
+
+#### Scenario: Role or settings cannot be read
+
+- **WHEN** the caller's role, or the portal's settings for a caller who is no Guest, cannot be read
 - **THEN** the answer is 200 with `available` false
 
 #### Scenario: AI switched off
@@ -127,7 +148,7 @@ warning.
 
 #### Scenario: Chat opened where no folder is open
 
-- **WHEN** the round names no folder (the chat beside the plugins page of the settings) and the conversation belongs to no AI project
+- **WHEN** the round names no folder (the chat beside the Plugin SDK page of the Developer Tools) and the conversation belongs to no AI project
 - **THEN** the two files are saved in the caller's My documents
 
 #### Scenario: Folder the caller cannot write to
@@ -224,7 +245,9 @@ service refuses the removal: it then expires on its own.
 
 Each instance of the service SHALL run at most 2 plugin tasks at a time, whatever portal they belong to,
 unless the installation sets another number. A call that would start one more SHALL return an error that says
-the plugin agent is busy and start no task; it SHALL NOT wait for a free place.
+the plugin agent is busy and start no task; it SHALL NOT wait for a free place. A task of a member who is
+neither the owner nor a DocSpace admin SHALL NOT take the last free place while the limit is above 1, nor
+start while that member's previous task runs in the same instance.
 
 #### Scenario: Limit reached
 
@@ -235,6 +258,16 @@ the plugin agent is busy and start no task; it SHALL NOT wait for a free place.
 
 - **WHEN** one of the running tasks ends and `plugin_agent` is called again
 - **THEN** the new task starts
+
+#### Scenario: Last place kept for an admin
+
+- **WHEN** 1 task is running in an instance with the limit of 2, and a user calls `plugin_agent` and then a DocSpace admin does
+- **THEN** the user's call returns the busy error and the admin's task starts
+
+#### Scenario: One task of a member at a time
+
+- **WHEN** a user's task is running in an instance with the limit of 4, and the same user calls `plugin_agent` and then another user does
+- **THEN** the first user's call returns that their task is still running and the other user's task starts
 
 ### Requirement: Steps of a plugin task
 
@@ -256,10 +289,10 @@ file's content or a command's output.
 ### Requirement: Installing a built plugin
 
 `install_plugin` SHALL take `fileId`, a positive integer, and SHALL install only on a call the caller was
-asked about. Under the tool permission mode that runs every tool unasked it SHALL install nothing; with the
+asked about. Under the permission mode that runs every tool unasked it SHALL install nothing; with the
 tool pre-approved it SHALL install nothing and withdraw the pre-approval, so the next call asks.
-Otherwise the call pauses for approval and, once approved, uploads the file with `addWebPluginFromFile` under
-the caller's session and returns the plugin's name, version and `enabled`.
+Otherwise it pauses for approval and, once approved, uploads the file with `addWebPluginFromFile` under the
+caller's session and returns the plugin's name, version and `enabled`.
 
 #### Scenario: Approved installation
 
@@ -311,22 +344,54 @@ the caller's session and returns the plugin's name, version and `enabled`.
 - **WHEN** `fileId` names a file that does not exist, that the caller may not read, that is larger than 5 MiB, whose name does not end in `.zip` or whose content is not a zip archive
 - **THEN** the call returns an error and nothing is installed
 
+### Requirement: Installing a plugin for one member
+
+For a caller who may install plugins for themselves alone when the call runs, `install_plugin` SHALL upload
+with `personal=true`, so that the plugin is the caller's alone; for the owner and DocSpace admins it SHALL upload
+without it. It SHALL return `forCurrentUserOnly` as the portal's answer says whom the plugin was installed for.
+For a caller who may install no plugin by then nothing SHALL be uploaded.
+
+#### Scenario: Installation for one member
+
+- **WHEN** a user, where the installation switches plugins, their upload and personal plugins on and the portal does not limit its developer tools to admins, approves `install_plugin` for the package a task saved
+- **THEN** the plugin appears among that user's personal plugins only, and the call returns `forCurrentUserOnly` true
+
+#### Scenario: Installation for the portal
+
+- **WHEN** a DocSpace admin approves `install_plugin` for the package a task saved
+- **THEN** the upload has no `personal`, and the call returns `forCurrentUserOnly` false
+
+#### Scenario: Member no longer allowed when the call runs
+
+- **WHEN** a user was offered the tools, and the portal limits its developer tools to admins before `install_plugin` runs
+- **THEN** the call returns that the user may not install plugins, and nothing is uploaded
+
+#### Scenario: Admin no longer allowed when the call runs
+
+- **WHEN** a DocSpace admin who always allows `install_plugin` was offered the tools, and the installation switches uploads off before the call runs
+- **THEN** the call returns that the user may not install plugins, and nothing is uploaded
+
 ### Requirement: Refusals and unknown answers of an installation
 
-When `addWebPluginFromFile` answers 400, `install_plugin` SHALL return the status and the portal's message
-and say that nothing was installed. When it answers 403, the call SHALL return the status and the message
+When `addWebPluginFromFile` answers a 4xx but 403, `install_plugin` SHALL return the status and the
+portal's message and say that nothing was installed. When it answers 403, the call SHALL return the status and the message
 without saying whether the plugin was installed: the portal answers 403 also after an installation whose
 domains overflow the Content Security Policy header. After a 5xx, an unreadable answer or none in time, the
 call SHALL say that the plugin may have been installed.
 
 #### Scenario: Portal refuses the package
 
-- **WHEN** `addWebPluginFromFile` answers 400 "Wrong plugin archive. Plugin already exist"
+- **WHEN** `addWebPluginFromFile` answers 400 "Plugin already exist"
+- **THEN** the call returns that status and message and that nothing was installed
+
+#### Scenario: Member's upload while another change runs
+
+- **WHEN** `addWebPluginFromFile` answers a member's upload with 409, as another change of that member's personal plugins is still running
 - **THEN** the call returns that status and message and that nothing was installed
 
 #### Scenario: Portal answers 403
 
-- **WHEN** `addWebPluginFromFile` answers 403 "Forbidden action"
+- **WHEN** `addWebPluginFromFile` answers 403 "Access denied"
 - **THEN** the call returns that status and message and that it is not known whether the plugin was installed
 
 #### Scenario: Portal's answer cannot be read

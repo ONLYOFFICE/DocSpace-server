@@ -320,15 +320,16 @@ public class FormEditorSessionsTests
             .Select(r => (r.OldKey, r.NewKey)).Should().Equal(("a", "c"));
     }
 
-    // v2 added a field and is decided but never filled: its field is not a column yet, so v3 may rename into it.
+    // v2 added a field and is decided but never filled: its field is not a column yet, so v3 may rename into it. The
+    // unchanged email is the anchor the match by the order of the fields needs without the editor's reports.
     [Fact]
     public void GetTableColumns_DecidedVersionWithoutSubmissions_AddsNoColumns()
     {
         var formFilling = new FormFillingProperties { PendingVersionLinks = [new FormVersionLink { Version = 2, TableVersion = 1 }] };
-        var tableColumns = FormFillingReportCreator.GetTableColumns(formFilling, 1, [Previous(1, "name"), Previous(2, "name", "extra")], 3);
+        var tableColumns = FormFillingReportCreator.GetTableColumns(formFilling, 1, [Previous(1, "name", "email"), Previous(2, "name", "email", "extra")], 3);
 
-        tableColumns.Should().ContainSingle();
-        FormFillingReportCreator.MatchFields(3, 1, Previous(1, "name"), Fields("extra"), formFilling, tableColumns)
+        tableColumns.Should().BeEquivalentTo("col_name", "col_email");
+        FormFillingReportCreator.MatchFields(3, 1, Previous(1, "name", "email"), Fields("extra", "email"), formFilling, tableColumns)
             .Select(r => (r.OldKey, r.NewKey)).Should().Equal(("name", "extra"));
     }
 

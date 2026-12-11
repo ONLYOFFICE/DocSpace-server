@@ -43,7 +43,8 @@ public enum ModuleName
     WebStudio,
     RoomLogos,
     Identity,
-    Ai
+    Ai,
+    PersonalWebPlugins
 }
 
 public interface IModuleSpecifics

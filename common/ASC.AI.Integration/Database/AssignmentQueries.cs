@@ -66,6 +66,12 @@ public partial class AiIntegrationContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<EntryAssignedProfile> GetEntryAssignedProfilesAsync(int tenantId, ActionType actionType, IEnumerable<int> entryIds)
+    {
+        return AssignmentQueriesContainer.GetEntryAssignedProfilesAsync(this, tenantId, actionType, entryIds);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbAssignment> GetAssignmentsByTypesAsync(int tenantId, IEnumerable<ActionType> actionTypes)
     {
         return AssignmentQueriesContainer.GetAssignmentsByTypesAsync(this, tenantId, actionTypes);
@@ -120,8 +126,34 @@ public partial class AiIntegrationContext
     }
 }
 
+public class EntryAssignedProfile
+{
+    public int EntryId { get; init; }
+    public Guid ProfileId { get; init; }
+    public string? ProfileName { get; init; }
+}
+
 static file class AssignmentQueriesContainer
 {
+    public static readonly Func<AiIntegrationContext, int, ActionType, IEnumerable<int>, IAsyncEnumerable<EntryAssignedProfile>> GetEntryAssignedProfilesAsync =
+        EF.CompileAsyncQuery(
+            (AiIntegrationContext ctx, int tenantId, ActionType actionType, IEnumerable<int> entryIds) =>
+                ctx.Assignments
+                    .Where(x => x.TenantId == tenantId &&
+                                x.ActionType == actionType &&
+                                x.EntryId != null &&
+                                entryIds.Contains(x.EntryId.Value) &&
+                                x.ProfileId != Guid.Empty)
+                    .LeftJoin(ctx.Profiles,
+                        x => new { x.TenantId, Id = x.ProfileId },
+                        p => new { p.TenantId, p.Id },
+                        (x, p) => new EntryAssignedProfile
+                        {
+                            EntryId = x.EntryId!.Value,
+                            ProfileId = x.ProfileId,
+                            ProfileName = p == null ? null : p.Name
+                        }));
+
     public static readonly Func<AiIntegrationContext, int, ActionType, Task<DbAssignment?>> GetAssignmentAsync =
         EF.CompileAsyncQuery(
             (AiIntegrationContext ctx, int tenantId, ActionType actionType) =>

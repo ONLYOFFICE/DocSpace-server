@@ -44,6 +44,9 @@
          (BackupsContext in ASC.Data.Backup.Core, LegacyAiDbContext in the AI service), so PersistedEnumValuesTests
          sees every stored enum. -->
     <ProjectReference Include="..\..\Tools\ASC.Migrations.Core\ASC.Migrations.Core.csproj" />
+    <!-- ASC.Api.Documentation puts the call and webhook examples on the API reference pages: ExampleTabsTests and
+         WebhookExamplesTests check how it reads the snippet files and the webhook templates. -->
+    <ProjectReference Include="..\..\Tools\ASC.Api.Documentation\ASC.Api.Documentation\ASC.Api.Documentation.csproj" />
     <!-- ASC.People and ASC.AI.Worker carry the service extensions that register the document service clients, and
          ASC.Files (Files.Server) the one that registers the template gallery client:
          HostHttpClientRegistrationTests calls them on a bare service collection. -->

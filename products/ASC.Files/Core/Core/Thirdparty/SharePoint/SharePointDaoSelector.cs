@@ -67,7 +67,7 @@ internal class SharePointDaoSelector(IServiceProvider serviceProvider, IDaoFacto
     {
         if (id != null)
         {
-            var match = Selector.Match(id);
+            var match = MatchId(id);
             if (match.Success)
             {
                 //return GetInfo(id).ProviderInfo.SpRootFolderId + match.Groups["path"].Value.Replace('|', '/');

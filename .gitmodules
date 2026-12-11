@@ -49,3 +49,4 @@
 [submodule "common/ASC.AI.Chat/skills/agent-skills"]
 	path = common/ASC.AI.Chat/skills/agent-skills
 	url = https://github.com/ONLYOFFICE/agent-skills.git
+	branch = feature/apps-4.1

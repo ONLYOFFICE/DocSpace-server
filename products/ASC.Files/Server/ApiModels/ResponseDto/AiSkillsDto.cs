@@ -34,7 +34,7 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// Instructions rooms with their skills.
+/// Skill sets with their skills.
 /// </summary>
 public class AiSkillsDto
 {
@@ -46,7 +46,7 @@ public class AiSkillsDto
 }
 
 /// <summary>
-/// An Instructions room with its skills.
+/// A skill set with its skills.
 /// </summary>
 public class AiSkillsRoomDto
 {
@@ -75,7 +75,7 @@ public class AiSkillsRoomDto
 }
 
 /// <summary>
-/// A skill of an Instructions room: a Markdown file in the room root with a YAML frontmatter.
+/// A skill of a skill set: a Markdown file in the room root with a YAML frontmatter.
 /// </summary>
 public class AiSkillDto
 {

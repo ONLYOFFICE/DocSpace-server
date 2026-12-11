@@ -34,25 +34,25 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// The sources of an AI project: the Instructions and Knowledge rooms linked to it.
+/// The sources of an AI agent: the skill sets and knowledge bases linked to it.
 /// </summary>
 public class AiProjectSourcesDto
 {
     /// <summary>
-    /// Linked Instructions rooms, sorted by title.
+    /// Linked skill sets, sorted by title.
     /// </summary>
     /// <example>[{"id": 17001, "title": "Brand voice"}]</example>
     public required List<AiProjectSourceDto> InstructionsRooms { get; set; }
 
     /// <summary>
-    /// Linked Knowledge rooms, sorted by title.
+    /// Linked knowledge bases, sorted by title.
     /// </summary>
     /// <example>[{"id": 17020, "title": "Product catalogue"}]</example>
     public required List<AiProjectSourceDto> KnowledgeRooms { get; set; }
 }
 
 /// <summary>
-/// A room linked to an AI project as its source.
+/// A room linked to an AI agent as its source.
 /// </summary>
 public class AiProjectSourceDto
 {

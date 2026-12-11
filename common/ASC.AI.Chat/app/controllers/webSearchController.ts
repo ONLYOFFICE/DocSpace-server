@@ -167,7 +167,7 @@ export const webSearchController = {
     // room (Bug 82901). Inaccessible/unknown rooms surface as 404 — the
     // same convention as threads/create.
     await assertEntityAccessible(entityId);
-    const config = await engine.getActiveConfig(entityId);
+    const config = await storage.webSearch.readForClient();
     res.json(config);
   }),
 

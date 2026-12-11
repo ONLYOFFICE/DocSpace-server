@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vectorización</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Reembolso</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Recarga de saldo</value>
   </data>
@@ -475,7 +478,7 @@
     <value>Microsoft</value>
   </data>
   <data name="ConsumersmicrosoftClientId" xml:space="preserve">
-    <value>Application Client ID ID del cliente de aplicación</value>
+    <value>ID del cliente de aplicación</value>
   </data>
   <data name="ConsumersmicrosoftClientSecret" xml:space="preserve">
     <value>Secreto del Cliente</value>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Archivo de plugin incorrecto</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>El valor de cspDomains contiene una dirección no válida o es demasiado largo</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>El plugin ya existe</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Están prohibidos los cambios en los plugins del sistema</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Ya hay un plugin con el mismo nombre o pluginName instalado para todo el portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>El número de plugins supera el límite</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>El destino del webhook no es un usuario o grupo existente</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

@@ -1,0 +1,36 @@
+{{! A receiver of the page's trigger on the router of the Kotlin webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The on<Trigger> methods are extension functions of the generated }}
+{{! WebhookTriggers.kt, so the example imports the one of its page; each import names one class or function, }}
+{{! and they are sorted, as in the REST Kotlin tab. The frame is the one of that tab without runBlocking: handle }}
+{{! is not a suspend function. body, signature and eventId come from the reader's HTTP handler, as in the Java }}
+{{! tab. The properties of the models are nullable, so the field is read with safe calls and printed with ?: "", }}
+{{! not as null; the elvis is in parentheses, since + binds tighter. Two comments are split, as in the Java tab. }}
+{{! field FileDelivery: delivery.payload?.title }}
+{{! field FolderDelivery: delivery.payload?.title }}
+{{! field RoomDelivery: delivery.payload?.title }}
+{{! field UserDelivery: delivery.payload?.email }}
+{{! field GroupDelivery: delivery.payload?.name }}
+{{! field FormSubmitDelivery: delivery.payload?.submittedForm?.title }}
+```kotlin
+import onlyoffice.docspace.webhooks.sdk.InMemoryWebhookEventStore
+import onlyoffice.docspace.webhooks.sdk.WebhookRouter
+import onlyoffice.docspace.webhooks.sdk.models.{{delivery}}
+import onlyoffice.docspace.webhooks.sdk.on{{method}}
+
+fun main() {
+    // DocSpace retries a delivery with the same event.id;
+    // keep these ids in a database in production (WebhookEventStore)
+    val router = WebhookRouter("YOUR_WEBHOOK_SECRET", InMemoryWebhookEventStore())
+
+    router.on{{method}} { delivery: {{delivery}} ->
+        println("{{trigger}}: " + ({{field}} ?: ""))
+    }
+
+    // In your HTTP handler: the raw body and the x-docspace-signature-256
+    // and x-docspace-event-id headers of the request
+    val result = router.handle(body, signature, eventId)
+    // Answer DocSpace with result.statusCode
+}
+```

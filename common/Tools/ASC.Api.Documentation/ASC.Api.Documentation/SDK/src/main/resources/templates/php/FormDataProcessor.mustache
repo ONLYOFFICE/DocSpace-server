@@ -98,7 +98,11 @@ class FormDataProcessor
                     $currentName .= $currentSuffix;
                 }
 
-                $result[$currentName] = ObjectSerializer::toString($val);
+                // A file is an open stream by now (see processFiles): the multipart body reads it, and
+                // a string of it would send "Resource id #N" in place of the file.
+                $result[$currentName] = is_resource($val) || $val instanceof StreamInterface
+                    ? $val
+                    : ObjectSerializer::toString($val);
             }
 
             $currentName = $start;

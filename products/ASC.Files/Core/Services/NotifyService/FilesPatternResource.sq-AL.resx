@@ -312,4 +312,10 @@ $__AuthorName fshi agjentin AI: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>Njoftimi i ${LetterLogoText}. Agjenti AI u fshi</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Dosje private</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Dhomë e enkriptuar</value>
+  </data>
 </root>

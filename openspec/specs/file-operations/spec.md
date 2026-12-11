@@ -371,8 +371,9 @@ store a part under `chunkNumber` (from 1), in any order, answering the session; 
 
 ### Requirement: Isolation of upload sessions
 
-Opening a session SHALL check the right to create in the folder; aborting one SHALL check the folder of the
-route and that the session belongs to the caller. An anonymous caller SHALL get 401 on every session route.
+Opening a session SHALL check the right to create in the folder. Writing a part into a session, finalizing it
+and aborting it SHALL check that the session belongs to the caller; aborting SHALL also check the folder of the
+route. An anonymous caller SHALL get 401 on every session route.
 Two accounts uploading at the same time SHALL each get their own file in their own folder, and a refused call
 SHALL leave the other account's session untouched.
 
@@ -390,6 +391,11 @@ SHALL leave the other account's session untouched.
 
 - **WHEN** the Owner and a member each open a session in their own My documents and their parts are sent turn by turn, the member also trying to abort the Owner's session
 - **THEN** the abort answers 403, and each account's folder holds exactly one file with that account's bytes
+
+#### Scenario: Session id presented by another account
+
+- **WHEN** a Room admin without access to the Owner's folder sends a part into the Owner's open session and finalizes it
+- **THEN** both calls answer 403 and no file lands in the folder
 
 ### Requirement: Aborting an upload session
 
@@ -1029,10 +1035,8 @@ error before anything is queued. The call needs the rights that deleting the fil
 ### Requirement: Locking and unlocking a file
 
 `lockFile` (`PUT api/2.0/files/file/{fileId}/lock`, `lockFile` true/false) SHALL set or clear the lock and
-answer the file with `locked` true, or without the flag when unlocked. Locking works in My documents (v3.7)
-and in a room, except an Instructions room: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
-It is idempotent and affects only the named file. Another account's lock can only be released by someone
-with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
+answer the file with `locked` true, or without the flag when unlocked. It is idempotent and affects only the
+named file. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
 `room-role-permissions`.
 
 #### Scenario: Lock and unlock
@@ -1045,16 +1049,26 @@ with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles
 - **WHEN** three files are locked and the second is unlocked
 - **THEN** the first and third are still locked and the second is not (bug 82178)
 
-#### Scenario: Someone else's lock
+#### Scenario: Unknown file
 
-- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
-- **THEN** the first succeeds and the second answers 403
-- **AND** a lock request on file 999999999 answers 404 (bug 80788)
+- **WHEN** a lock request names file 999999999
+- **THEN** the system answers 404 (bug 80788)
 
 #### Scenario: Lock blocks others
 
 - **WHEN** another account tries to delete or copy a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
 - **THEN** the deletion, the copy, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
+
+### Requirement: Where a file can be locked and who releases a lock
+
+Locking a file SHALL work in My documents (v3.7) and in a room, except an Instructions room: there
+`security.Lock` is false and `lockFile` answers 403 (v4.1). Another account's lock SHALL only be released by
+someone with manager rights.
+
+#### Scenario: Someone else's lock
+
+- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
+- **THEN** the first succeeds and the second answers 403
 
 ### Requirement: Downloading a file
 
@@ -1141,8 +1155,8 @@ right to read.
 `convertFile` (`POST api/2.0/docs/converter`, `fileId`, `outputtype`) SHALL hand one file to the document
 server for conversion, and `runBuilderScript` (`POST api/2.0/docs/builder`, `script`, `outputs`) SHALL run a
 document builder script that opens portal files by their quoted id. Both SHALL refuse an anonymous caller
-(401) and a caller without the needed access to the file (403) and check the request before the document
-server is reached; one builder script runs at a time per caller.
+(401) and a caller without the needed access to the file (403) before the document server is reached; one
+builder script runs at a time per caller.
 
 #### Scenario: Converter refusals
 
@@ -1154,6 +1168,14 @@ server is reached; one builder script runs at a time per caller.
 - **WHEN** a User without edit access to the opened file, an anonymous caller, the Owner with an unquoted numeric file id in the script, or with an empty script calls `runBuilderScript`
 - **THEN** the answers are 403, 401, 400 and 400
 - **AND** a second script sent while the first is queued or running answers 403
+
+#### Scenario: Builder loops and built names
+
+- **WHEN** a script that creates a document calls `builder.SaveFile` in a loop under names it builds, and `folderId` names a room
+- **THEN** the portal runs those calls through `builderJS`, and each file is saved in the room under its built name
+- **AND** one name saved three times leaves one file; a run that produces more than 20 files fails after the build with no file stored, and one that creates a document inside a loop fails with an error naming what to change
+- **AND** literal names listed in `outputs` still replace a file or save under their `title`
+- **AND** an `outputs` key that is only the first quoted piece of a built name answers 400, and so does a built name when neither `folderId` nor an opened file gives a folder; next to an opened file it is queued
 
 ### Requirement: Thumbnails
 

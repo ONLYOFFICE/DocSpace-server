@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Kullanıcı taşıma {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} atlandı: {1} türündeki girdiler açılmıyor</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>{0} kişisinin fotoğrafı atlandı: {1}x{2} piksel, bir profil fotoğrafının sahip olabileceğinden fazla</value>
+  </data>
 </root>

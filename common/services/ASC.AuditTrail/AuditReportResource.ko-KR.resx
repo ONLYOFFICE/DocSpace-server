@@ -154,7 +154,7 @@
     <value>에이전트 이름이 변경되었습니다: {0}</value>
   </data>
   <data name="AgentsModule" xml:space="preserve">
-    <value>에이전트</value>
+    <value>AI-채팅</value>
   </data>
   <data name="AIProviderCreated" xml:space="preserve">
     <value>AI 공급자가 생성되었습니다: {0}</value>
@@ -1179,6 +1179,12 @@
   <data name="AIAccessDisabled" xml:space="preserve">
     <value>AI 서비스가 비활성화되었습니다</value>
   </data>
+  <data name="PersonalWebPluginUpdated" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 업데이트되었습니다</value>
+  </data>
+  <data name="PersonalWebPluginDeleted" xml:space="preserve">
+    <value>사용자 {1}의 개인 플러그인 {0}이(가) 삭제되었습니다</value>
+  </data>
   <data name="AIAccessEnabled" xml:space="preserve">
     <value>AI 서비스가 활성화되었습니다</value>
   </data>
@@ -1291,13 +1297,13 @@
     <value>폴더 [{0}]. 읽음으로 표시됨</value>
   </data>
   <data name="PrivacyRoomKeyCreated" xml:space="preserve">
-    <value>비공개 룸 암호화 키 {0}이(가) 생성되었습니다</value>
+    <value>암호화 키 {0}이(가) 생성되었습니다</value>
   </data>
   <data name="PrivacyRoomKeyDeleted" xml:space="preserve">
-    <value>비공개 룸 암호화 키 {0}이(가) 삭제되었습니다</value>
+    <value>암호화 키 {0}이(가) 삭제되었습니다</value>
   </data>
   <data name="PrivacyRoomKeyUpdated" xml:space="preserve">
-    <value>비공개 룸 암호화 키 {0}이(가) 업데이트되었습니다</value>
+    <value>암호화 키 {0}이(가) 업데이트되었습니다</value>
   </data>
   <data name="SuspiciousLoginDetected" xml:space="preserve">
     <value>의심스러운 로그인이 감지되었습니다: {0}</value>
@@ -1345,15 +1351,51 @@
     <value>앱이 비활성화되었습니다: {0}</value>
   </data>
   <data name="RoomsLinkedToAiProject" xml:space="preserve">
-    <value>AI 프로젝트 {0}에 연결된 방: [{1}]</value>
+    <value>AI 에이전트 {0}에 연결된 스킬 세트 및 지식 기반: [{1}]</value>
   </data>
   <data name="RoomsUnlinkedFromAiProject" xml:space="preserve">
-    <value>AI 프로젝트 {0}에서 연결 해제된 방: [{1}]</value>
+    <value>AI 에이전트 {0}에서 연결 해제된 스킬 세트 및 지식 기반: [{1}]</value>
   </data>
   <data name="AiProjectProfileAssigned" xml:space="preserve">
-    <value>AI 프로젝트 {0}의 AI 모델이 {1}(으)로 변경되었습니다</value>
+    <value>AI 에이전트 {0}의 AI 모델이 {1}(으)로 변경되었습니다</value>
+  </data>
+  <data name="KnowledgeBaseCopied" xml:space="preserve">
+    <value>복사된 지식 기반: {0}</value>
+  </data>
+  <data name="KnowledgeBaseCreated" xml:space="preserve">
+    <value>지식 기반이 생성되었습니다</value>
+  </data>
+  <data name="KnowledgeBaseDeleted" xml:space="preserve">
+    <value>지식 기반이 삭제되었습니다</value>
+  </data>
+  <data name="KnowledgeBaseRenamed" xml:space="preserve">
+    <value>지식 기반 이름이 변경되었습니다: {0}</value>
+  </data>
+  <data name="SkillSetCopied" xml:space="preserve">
+    <value>복사된 스킬 세트: {0}</value>
+  </data>
+  <data name="SkillSetCreated" xml:space="preserve">
+    <value>스킬 세트가 생성되었습니다</value>
+  </data>
+  <data name="SkillSetDeleted" xml:space="preserve">
+    <value>스킬 세트가 삭제되었습니다</value>
+  </data>
+  <data name="SkillSetRenamed" xml:space="preserve">
+    <value>스킬 세트 이름이 변경되었습니다: {0}</value>
   </data>
   <data name="WebhookRetried" xml:space="preserve">
     <value>웹훅 전송을 재시도했습니다: {0}</value>
+  </data>
+  <data name="CustomerPromoCodeApplied" xml:space="preserve">
+    <value>프로모션 코드가 적용되었습니다: {0}</value>
+  </data>
+  <data name="FileKeysSet" xml:space="preserve">
+    <value>{0}의 파일 키가 다음 사용자에게 발급되었습니다: {1}</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>암호화된 방</value>
+  </data>
+  <data name="RoomFileKeysRevoked" xml:space="preserve">
+    <value>룸 {0}의 파일 키가 다음 사용자에 대해 제거되었습니다: {1}</value>
   </data>
 </root>

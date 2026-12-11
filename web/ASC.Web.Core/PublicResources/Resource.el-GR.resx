@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Διανυσματικοποίηση</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Επιστροφή χρημάτων</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Ανανέωση ποσού υπολοίπου</value>
   </data>
@@ -903,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Λάθος αρχείο πρόσθετων</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Η τιμή cspDomains περιέχει μη έγκυρη διεύθυνση ή είναι πολύ μεγάλη</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Το πρόσθετο υπάρχει ήδη</value>
   </data>
@@ -914,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Απαγορεύονται οι αλλαγές στα πρόσθετα του συστήματος</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Ένα πρόσθετο με το ίδιο όνομα ή pluginName είναι ήδη εγκατεστημένο για ολόκληρη την πύλη</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Ο αριθμός των προσθηκών υπερβαίνει το όριο</value>
@@ -1589,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Ο προορισμός του webhook δεν είναι υπάρχων χρήστης ή ομάδα</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

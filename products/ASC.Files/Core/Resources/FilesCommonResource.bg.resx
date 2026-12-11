@@ -614,7 +614,7 @@
     <value>Формулярът е променен. Тази чернова е остаряла и не може да бъде изпратена.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Това действие е достъпно само в частна стая</value>
+    <value>Това действие е достъпно само в криптирана стая</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Изходи от чат</value>
@@ -651,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Името на умението трябва да е от 1 до 64 знака, да съдържа само малки букви, цифри и единични тирета и да не започва или завършва с тире</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Сървърът за документи, свързан с този портал, не може да работи с криптирани файлове</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Криптирана стая не може да бъде създадена в хранилище на трета страна</value>
   </data>
 </root>

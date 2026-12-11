@@ -1,0 +1,32 @@
+{{! A receiver of the page's trigger on the router of the Python webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The handler is registered with the decorator and annotated, as in the docstring }}
+{{! of the router, which calls it with the delivery and the trigger. The models are imported from the models }}
+{{! package, as in the REST Python tab. A property the body leaves out is None, so the field is printed with }}
+{{! or "", not as None. Two comments of the example are split to stay within PEP 8 line length. }}
+{{! field FileDelivery: delivery.payload.title }}
+{{! field FolderDelivery: delivery.payload.title }}
+{{! field RoomDelivery: delivery.payload.title }}
+{{! field UserDelivery: delivery.payload.email }}
+{{! field GroupDelivery: delivery.payload.name }}
+{{! field FormSubmitDelivery: delivery.payload.submitted_form.title }}
+```python
+from docspace_webhooks_sdk.models import {{delivery}}
+from docspace_webhooks_sdk.router import InMemoryEventStore, WebhookRouter
+
+# DocSpace retries a delivery with the same event.id;
+# keep these ids in a database in production (EventStore)
+router = WebhookRouter("YOUR_WEBHOOK_SECRET", store=InMemoryEventStore())
+
+
+@router.on("{{trigger}}")
+def on_delivery(delivery: {{delivery}}, trigger: str) -> None:
+    print("{{trigger}}:", {{field}} or "")
+
+
+# In your HTTP handler: the raw body and the x-docspace-signature-256
+# and x-docspace-event-id headers of the request
+result = router.handle(body, signature, event_id)
+# Answer DocSpace with result.status_code
+```
