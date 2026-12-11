@@ -49,7 +49,7 @@ released code: they state the target behaviour only.
 - [x] 2.5 Integration test for "Creating the recovery key is announced": `RecoveryKeySocketTests.cs` (a member's
   client gets the event with `id` and `state` and no `publicKey`; a refused creation sends none), polled on a deadline.
   Verify: green and proven red
-- [ ] 2.6 Tests for "The recovery key exists only on a self-hosted installation", creation and settings part:
+- [x] 2.6 Tests for "The recovery key exists only on a self-hosted installation", creation and settings part:
   `RecoveryKeySaasTests.cs` on a SaaS stack (`AspireHostFixture.Standalone` false; today only
   `web/ASC.Web.Api.Billing.Tests` has such a fixture). The portal owner gets 403 and `getFilesSettings` has no field.
   If the Files routes cannot be reached from a SaaS stack, this task stays unticked with the reason. Verify: green and

@@ -150,7 +150,10 @@ switch (launchProfile)
             .AddProject<ASC_ApiSystem>(Constants.ApiSystemPort)
             .AddProject<ASC_People>(Constants.PeoplePort)
             // The wallet top-up and low-balance services run in Web.Studio.
-            .AddProject<ASC_Web_Studio>(Constants.WebstudioPort);
+            .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
+            // Files, for the suite's checks that the recovery key of private rooms does not exist on SaaS; the suite
+            // starts it as a lazy resource, so a run waits for it only in those tests.
+            .AddProject<ASC_Files>(Constants.FilesPort);
 
         break;
     case "notify-test":

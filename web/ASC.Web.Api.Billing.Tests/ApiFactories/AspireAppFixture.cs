@@ -37,7 +37,8 @@ namespace ASC.Web.Api.Billing.Tests.ApiFactories;
 /// <summary>
 /// The payment suite's Aspire host: the <c>integration-test-billing</c> stack, a SaaS installation whose billing,
 /// accounting and docscloud services are <see cref="PaymentServiceStub"/>. Web.Api and ApiSystem are started by the
-/// base fixture; People invites the members the role tests need, and Web.Studio runs the wallet services.
+/// base fixture; People invites the members the role tests need, Web.Studio runs the wallet services, and Files
+/// answers the tests that the recovery key of private rooms does not exist on SaaS.
 /// </summary>
 public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
@@ -49,6 +50,9 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
     protected override bool Standalone => false;
 
     protected override IEnumerable<string> Resources => [ResourceNames.People, ResourceNames.WebStudio];
+
+    /// <summary>Files, for the tests that the recovery key of private rooms does not exist on SaaS.</summary>
+    protected override IEnumerable<string> LazyResources => [ResourceNames.Files];
 
     protected override PortalClients CreateClients(PortalContext context)
     {

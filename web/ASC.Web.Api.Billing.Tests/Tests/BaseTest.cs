@@ -51,6 +51,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
     protected HttpClient _webApiClient = null!;
     protected HttpClient _peopleClient = null!;
+    protected HttpClient _filesClient = null!;
 
     protected PaymentApi _paymentApi = null!;
     protected PortalQuotaApi _portalQuotaApi = null!;
@@ -65,6 +66,9 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
     /// <summary>The payment services of the whole run, for what belongs to no single portal.</summary>
     protected PaymentServiceStub PaymentServices => fixture.Payments;
+
+    /// <summary>The Aspire host of the run.</summary>
+    protected AspireAppFixture Fixture => fixture;
 
     /// <summary>The requests the payment services got about this test's portal, in the order they arrived.</summary>
     protected IReadOnlyList<PaymentServiceCall> PaymentCalls => fixture.Payments.CallsFor(TenantId);
@@ -102,6 +106,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
         _webApiClient = _clients.WebApiHttpClient;
         _peopleClient = _clients.PeopleHttpClient;
+        _filesClient = _clients.FilesHttpClient;
 
         _paymentApi = _clients.PaymentApi;
         _portalQuotaApi = _clients.PortalQuotaApi;
