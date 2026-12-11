@@ -111,7 +111,7 @@ released code: they state the target behaviour only.
 - [x] 3.9 Record `RecoveryKeyWrapsStored` once per call of `setEncryptionInfo` that stored a wrap for the recovery key,
   with the id of the key and 1 file. Extend `RecoveryKeyAuditTests.cs` with the scenarios "One wrap stored", "Nothing
   stored" and "Together with a member". Verify: green and proven red
-- [ ] 3.8 Record on the coordination page that the write holds logic, with the commit, so that the client team can run
+- [x] 3.8 Record on the coordination page that the write holds logic, with the commit, so that the client team can run
   the released client against the branch
 
 ## 4. Batch routes
