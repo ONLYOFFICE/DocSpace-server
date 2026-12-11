@@ -52,7 +52,7 @@ public class TariffService(
     ITenantService tenantService,
     CoreBaseSettings coreBaseSettings,
     CoreSettings coreSettings,
-    IConfiguration configuration,
+    TariffPaymentSettings paymentSettings,
     IDbContextFactory<CoreDbContext> coreDbContextManager,
     ICache cache,
     IFusionCache hybridCache,
@@ -94,10 +94,8 @@ public class TariffService(
     //private readonly int _activeUsersMin;
     //private readonly int _activeUsersMax;
 
-    private int PaymentDelay => PaymentConfiguration.Delay;
-    private bool TrialEnabled => PaymentConfiguration.TrialEnabled;
-
-    private PaymentConfiguration PaymentConfiguration => field ??= configuration.GetSection("core:payment").Get<PaymentConfiguration>() ?? new PaymentConfiguration();
+    private int PaymentDelay => paymentSettings.Delay;
+    private bool TrialEnabled => paymentSettings.TrialEnabled;
 
     public async Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false)
     {
@@ -1341,9 +1339,9 @@ public class TariffService(
         TenantQuota defaultQuota;
         var allQuotas = await quotaService.GetTenantQuotasAsync();
 
-        if (PaymentConfiguration.DefaultQuota.HasValue)
+        if (paymentSettings.DefaultQuota.HasValue)
         {
-            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == PaymentConfiguration.DefaultQuota.Value);
+            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == paymentSettings.DefaultQuota.Value);
             if (defaultQuota != null)
             {
                 return defaultQuota;

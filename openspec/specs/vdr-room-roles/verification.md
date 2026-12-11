@@ -108,7 +108,7 @@ spec text is unchanged.
   not editable; `FolderShareTests.cs:304-321`, `ShareInheritanceTests.cs:760-809`): `shared-links`.
 - **Indexing / deny-download inherited by room templates, lifetime / watermark not**
   (`03_Rooms/Templates/RoomFromTemplateTests.cs:76-95`); **settings accepted and ignored on third-party
-  rooms** (`03_Rooms/ThirdParty/ThirdPartyRoomTests.cs:154-170`); **history entry on a deny-download
+  rooms** (`03_Rooms/ThirdParty/ThirdPartyRoomTests.cs::CreateRoomThirdParty_AsNewFolderWithDenyDownload_DenyDownloadIgnored`); **history entry on a deny-download
   change** (`02_Folders/History/FolderHistoryRoomSettingsTests.cs:314-332`): `room-types`.
 - **`isformpdf` of an uploaded or document-server-converted form** (`01_Files/Forms/IsFormPdfTests.cs:135-191`;
   the conversion cases run since 4.1.0, the integration host has a document server): `form-filling-workflow`.

@@ -1158,7 +1158,8 @@ public class FileSharingHelper(
     FileSecurity fileSecurity,
     AuthContext authContext,
     UserManager userManager,
-    IDaoFactory daoFactory)
+    IDaoFactory daoFactory,
+    TenantManager tenantManager)
 {
     /// <summary>
     /// Those who manage the links of a private room, and so the only users a link's secret is wrapped for: its owner and
@@ -1213,6 +1214,9 @@ public class FileSharingHelper(
         return DocSpaceHelper.LocatedInPrivateRoom(room) ? room : null;
     }
 
+    // Whether the calling account is a guest: asked once for the account, not for every entry of a page.
+    private readonly AccountMemo<bool> _isGuest = new();
+
     public async Task<bool> CanSetAccessAsync<T>(FileEntry<T> entry)
     {
         if (entry == null)
@@ -1220,7 +1224,15 @@ public class FileSharingHelper(
             return false;
         }
 
-        if (await userManager.IsGuestAsync(authContext.CurrentAccount.ID))
+        var account = authContext.CurrentAccount.ID;
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        if (!_isGuest.TryGet(tenantId, account, out var isGuest))
+        {
+            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account));
+        }
+
+        if (isGuest)
         {
             return false;
         }

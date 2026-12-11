@@ -84,6 +84,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public Task<bool> AnyThirdPartyRoomAccountAsync(int tenantId)
+    {
+        return Queries.AnyThirdPartyRoomAccountAsync(this, tenantId);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<string> HashIdsAsync(int tenantId, string folderId)
     {
         return Queries.HashIdsAsync(this, tenantId, folderId);
@@ -167,6 +173,11 @@ static file class Queries
     public static readonly Func<FilesDbContext, int, Task<DbFilesThirdpartyAccount>> ThirdPartyBackupAccountAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId) =>
                 ctx.ThirdpartyAccount.Single(r => r.TenantId == tenantId && r.FolderType == FolderType.ThirdpartyBackup));
+
+    // Whether the portal has a storage connected as a room at all: the condition every listing of such rooms starts from.
+    public static readonly Func<FilesDbContext, int, Task<bool>> AnyThirdPartyRoomAccountAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId) =>
+                ctx.ThirdpartyAccount.Any(r => r.TenantId == tenantId && !string.IsNullOrEmpty(r.FolderId)));
 
     public static readonly Func<FilesDbContext, int, string, IAsyncEnumerable<string>> HashIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

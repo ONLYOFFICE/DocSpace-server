@@ -33,6 +33,10 @@
 
 namespace ASC.Core.Billing;
 
+/// <summary>
+/// The connection settings of the billing service in the <c>core:payment</c> section. The values of the section the
+/// tariff calculation uses are not bound here: <see cref="TariffPaymentSettings"/> reads them.
+/// </summary>
 public class PaymentConfiguration
 {
     public bool Test { get; init; }
@@ -48,7 +52,4 @@ public class PaymentConfiguration
 
     public string Key { get; init; }
     public string Secret { get; init; }
-    public int Delay { get; init; }
-    public bool TrialEnabled { get; init; }
-    public int? DefaultQuota { get; init; }
 }

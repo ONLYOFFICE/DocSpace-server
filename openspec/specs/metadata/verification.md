@@ -217,7 +217,7 @@ Revision 2026-11-14 (09d4de0768..6fb6dfb17a): only endpoint descriptions and doc
 | Deleted for good: 404 and not found | `T/MetadataLifecycleTests.cs:85-108`; `FileDao:1192-1193` | TEST-CONFIRMED [run: PASS] |
 | Trash keeps, emptied Trash drops (404, not found in My documents) | `T/MetadataLifecycleTests.cs:110-147`; `FolderDao:1129-1130` | TEST-CONFIRMED [run: PASS] |
 | Restored file keeps and is found; file in Trash found by the filter in Trash | `T/MetadataLifecycleTests.cs:149-181`; `T/MetadataMoveSearchTests.cs:67-93` | TEST-CONFIRMED [run: PASS] |
-| Deleted room: room and file 404, room not in the rooms filter | `T/MetadataLifecycleTests.cs:227-262` | TEST-CONFIRMED [run: PASS] |
+| Deleted room: room and file 404, room not in the rooms filter | `T/MetadataLifecycleTests.cs::DeletedRoom_IsGoneWithItsMetadata` | TEST-CONFIRMED [run: PASS] |
 | **Whether an entry has fields to fill** | | |
 | False, not absent, on a portal without templates: listing, info endpoints, metadata reads of a file and a folder (raw JSON: the SDK 4.0.0 model has no property for the flag) | `T/MetadataHasFieldsFlagTests.cs:45-61`; `EntryDto:448-467`; `Service:500-502` | TEST-CONFIRMED [run: PASS] |
 | Visible template with a field → true on the assigned file and folder, false on the untouched one, everywhere | `T/MetadataHasFieldsFlagTests.cs:63-83`; `EntryDto:473-478`; `Queries:649-671` | TEST-CONFIRMED [run: PASS] |
@@ -350,9 +350,15 @@ limit" (21150, 21249); `MetadataFilterConditionRequest.fieldId` now says a custo
   (`Worker:43-80`), the nearest-source resolver (`Resolver`, unit-tested in `T/MetadataCascadeResolverTests.cs`):
   implementation behind the "nearest cascading ancestor wins" requirement.
 - **The portal-wide custom-field lock and the per-entry link lock** (`Service:78-85, 339`): concurrency plumbing.
-- **The `MetadataTemplatesCache` "has templates" shortcut** (`FolderDao:300, 838`; `FileDao:739, 1593`): performance;
+- **The `MetadataTemplatesCache` "has templates" shortcut** (`FolderDao.cs::ApplyFolderSearchAsync, InternalSaveFolderToDbAsync, MoveFolderCoreAsync`;
+  `FileDao.cs::SaveFileAsync, MoveFileAsync, MoveFilesAsync, GetFilesQueryWithFilters`; `FileEntryDto.cs::SetMetadataAsync`): performance;
   the two tests on the first template / first custom field pin its invalidation and are listed under the listing and
-  text-search requirements.
+  text-search requirements. A copy skips its metadata on a cached "none" that the database confirms: the decision
+  is unit-tested (`MetadataTemplatesCache.cs::IsNoneConfirmedAsync`;
+  `MetadataTemplatesNoneConfirmedTests.cs::IsNoneConfirmed_CachedAnswerAndDatabase`), and that the copy asks it is
+  CODE-ONLY (`MetadataDao.cs::CopyMetadataAsync`, `MetadataTemplatesCache.cs::HasNoTemplatesConfirmedAsync`).
+  `MetadataLifecycleTests.cs::CopiedFile_WithCustomFieldsSetAfterACopyWithoutMetadata_CarriesThem` shows a copy made
+  after a copy without metadata carrying them.
 - **Third-party storage entries**: string ids never reach the metadata routes (`{fileId:int}`); the listings leave
   them out when a filter is set, and they carry no `hasMetadataFields`. Named in one requirement, not specified further.
 - **`FormMetadata` of the OForm service and `Metadata.cs` of the encryption library**: unrelated namesakes.

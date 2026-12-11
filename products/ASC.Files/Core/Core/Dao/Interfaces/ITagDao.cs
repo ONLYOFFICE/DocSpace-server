@@ -39,6 +39,15 @@ public interface ITagDao<T>
     IAsyncEnumerable<Tag> GetTagsAsync(T entryId, FileEntryType entryType, TagType? tagType, Guid? owner = null, string name = null);
     IAsyncEnumerable<Tag> GetTagsAsync(IEnumerable<TagType> tagType, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetTagsAsync(Guid owner, T entryId, params IEnumerable<TagType> tagType);
+
+    /// <summary>
+    /// The marks of the entries in one read: the tags of <paramref name="commonTypes"/> whoever linked them, the tags
+    /// of <paramref name="ownTypes"/> that <paramref name="account"/> linked, and, with <paramref name="withNew"/>,
+    /// the "new" marks that belong to the account. An empty account stands for every account, as it does in
+    /// <see cref="GetTagsAsync(Guid, IEnumerable{TagType}, IEnumerable{FileEntry{T}})"/> and
+    /// <see cref="GetNewTagsAsync(Guid, IEnumerable{FileEntry{T}})"/>, which this read replaces for a list.
+    /// </summary>
+    IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, FileEntry<T> fileEntry);

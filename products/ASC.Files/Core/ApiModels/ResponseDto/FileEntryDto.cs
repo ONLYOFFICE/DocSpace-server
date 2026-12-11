@@ -599,7 +599,7 @@ public class FileEntryDtoHelper(
     {
         if (entry.Security == null)
         {
-            entry = await _fileSecurity.SetSecurity(new[] { entry }.ToAsyncEnumerable()).FirstAsync();
+            await _fileSecurity.SetSecurityAsync(entry);
         }
 
         if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub && entry.ParentRoomType == null && entry is not Folder<TId> { IsRoom: true })
@@ -773,9 +773,32 @@ public class FileEntryDtoHelper(
         return links.Count(l => l.EntryId == entryId && l.EntryType == entryType);
     }
 
+    // Whether the calling account has badges on: asked once for the account, not for every entry of a page.
+    private readonly AccountMemo<bool> _badgesEnabled = new();
+
+    protected async ValueTask<bool> BadgesEnabledAsync(BadgesSettingsHelper badgesSettingsHelper)
+    {
+        var account = securityContext.CurrentAccount.ID;
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        return _badgesEnabled.TryGet(tenantId, account, out var enabled)
+            ? enabled
+            : _badgesEnabled.Keep(tenantId, account, await badgesSettingsHelper.GetEnabledForCurrentUserAsync());
+    }
+
+    // Whether the calling account is a guest: asked once for the account, not for every entry of a page.
+    private readonly AccountMemo<bool> _isGuest = new();
+
     private async ValueTask<DateTime> GetDeletedPermanentlyOn<T>(FileEntry<T> entry)
     {
-        var isGuest = await userManager.IsGuestAsync(securityContext.CurrentAccount.ID);
+        var account = securityContext.CurrentAccount.ID;
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        if (!_isGuest.TryGet(tenantId, account, out var isGuest))
+        {
+            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account));
+        }
+
         if (isGuest)
         {
             var myId = await _globalFolderHelper.GetFolderMyAsync<int>();

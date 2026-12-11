@@ -519,7 +519,8 @@ internal class FileDao(
         bool checkFolder,
         ChunkedUploadSession<int> uploadSession,
         bool allowQuotaGrace,
-        Guid? threadId)
+        Guid? threadId,
+        bool freeTitle = false)
     {
         ArgumentNullException.ThrowIfNull(file);
 
@@ -643,6 +644,9 @@ internal class FileDao(
 
                 var parentFoldersIds = parentFolders.Select(r => r.ParentId).ToList();
 
+                // A copy takes its title here and keeps the lock of the choice until its row is written: no other copy
+                // finds the title free in between. The lock is released with the block, before the content is stored.
+                await using (freeTitle ? await TakeFreeTitleAsync(file) : null)
                 await using (await _distributedLockProvider.TryAcquireFairLockAsync(LockKey))
                 {
                     var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -1377,11 +1381,41 @@ internal class FileDao(
 
     public async Task<string> GetAvailableTitleAsync(string requestTitle, int parentFolderId)
     {
+        return await global.GetAvailableTitleAsync(requestTitle, parentFolderId, TitleTakenCheck(), FileEntryType.File);
+    }
+
+    /// <summary>
+    /// Sets the title of a new file to the first free one of its folder and returns the held lock of that choice
+    /// (<see cref="Global.AcquireAvailableTitleLockAsync"/>): the caller writes the row and then releases it.
+    /// </summary>
+    private async Task<IDistributedLockHandle> TakeFreeTitleAsync(File<int> file)
+    {
+        var titleLock = await global.AcquireAvailableTitleLockAsync(file.ParentId);
+
+        try
+        {
+            file.Title = await Global.FindAvailableTitleAsync(file.Title, file.ParentId, TitleTakenCheck(), FileEntryType.File);
+        }
+        catch
+        {
+            // the caller never gets the lock, so it is released here
+            await titleLock.DisposeAsync();
+
+            throw;
+        }
+
+        return titleLock;
+    }
+
+    /// <summary>
+    /// The check of one choice of a free title: a title is taken when the folder has a file with it, except in an
+    /// AI project, which keeps files of the same title. The kind of the folder is read once per choice.
+    /// </summary>
+    private Func<string, int, Task<bool>> TitleTakenCheck()
+    {
         bool? inAiProject = null;
 
-        return await global.GetAvailableTitleAsync(requestTitle, parentFolderId, IsTitleTakenAsync, FileEntryType.File);
-
-        async Task<bool> IsTitleTakenAsync(string title, int folderId)
+        return async (title, folderId) =>
         {
             if (!await IsExistAsync(title, folderId))
             {
@@ -1391,7 +1425,7 @@ internal class FileDao(
             inAiProject ??= await GetFolderTypeAsync(folderId) == FolderType.AiProjectRoom;
 
             return !inAiProject.Value;
-        }
+        };
     }
 
     private async Task<FolderType> GetFolderTypeAsync(int folderId)
@@ -1921,6 +1955,18 @@ internal class FileDao(
         throw new NotImplementedException();
     }
 
+    public async Task<File<TTo>> CopyFileAsync<TTo>(File<int> file, TTo toFolderId)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        if (toFolderId is int tId)
+        {
+            return await CopyFileAsync(file, tId) as File<TTo>;
+        }
+
+        return await CopyFileAsync(file.Id, toFolderId);
+    }
+
     private async Task<File<int>> CopyFileAsync(File<int> file, int toFolderId)
     {
         var fileState = await fileHelper.GetFileState(file);
@@ -1933,7 +1979,7 @@ internal class FileDao(
         copy.FileStatus = file.FileStatus & ~flagsToRemove;
         copy.EditingBy = file.EditingBy;
         copy.ParentId = toFolderId;
-        copy.Title = await GetAvailableTitleAsync(file.Title, toFolderId);
+        copy.Title = file.Title;
         copy.ConvertedType = file.ConvertedType;
         copy.Comment = FilesCommonResource.CommentCopy;
         copy.Encrypted = file.Encrypted;
@@ -1943,7 +1989,8 @@ internal class FileDao(
         await using (var stream = await GetFileStreamAsync(file))
         {
             copy.ContentLength = stream.CanSeek ? stream.Length : file.ContentLength;
-            copy = await SaveFileAsync(copy, stream, true, true, null);
+            // the first free title of the folder, chosen where the row is written
+            copy = await SaveFileAsync(copy, stream, true, true, null, false, null, freeTitle: true);
         }
 
         if (await daoFactory.GetMetadataDao<int>().CopyMetadataAsync(file.Id, copy.Id, FileEntryType.File))

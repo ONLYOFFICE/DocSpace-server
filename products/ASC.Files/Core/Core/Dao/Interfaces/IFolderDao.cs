@@ -542,4 +542,19 @@ public interface IFolderDao<T>
     #endregion
 }
 
-public interface ICacheFolderDao<T> : IFolderDao<T>;
+public interface ICacheFolderDao<T> : IFolderDao<T>
+{
+    /// <summary>
+    /// Reads the parent chains of the given folders that the scope has not read yet with one query, so that
+    /// <see cref="IFolderDao{T}.GetParentFoldersAsync"/> answers each of them without a query of its own. For a page
+    /// whose entries lie in several folders: a search through the subfolders, a view.
+    /// </summary>
+    /// <param name="folderIds">The folders the chains end with; repeated ids and ids of no stored folder are allowed.</param>
+    Task PrefetchParentFoldersAsync(IEnumerable<T> folderIds);
+
+    /// <summary>
+    /// The chain <see cref="IFolderDao{T}.GetParentFoldersAsync"/> returns, as the list the scope keeps for the folder.
+    /// The list is shared by every caller of the scope: it is read, never changed.
+    /// </summary>
+    Task<List<Folder<T>>> GetParentFoldersListAsync(T folderId);
+}

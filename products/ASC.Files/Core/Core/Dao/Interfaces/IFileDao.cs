@@ -338,6 +338,19 @@ public interface IFileDao<T>
     /// <param name="toFolderId">The ID of the destination folder</param>
     Task<File<T>> CopyFileAsync(T fileId, T toFolderId);
     Task<File<TTo>> CopyFileAsync<TTo>(T fileId, TTo toFolderId);
+
+    /// <summary>
+    /// Copies a file the caller has just read from this DAO, so that the copy does not read it a second time.
+    /// A DAO that cannot use the loaded file copies by its id.
+    /// </summary>
+    /// <param name="file">The file as this DAO returned it</param>
+    /// <param name="toFolderId">The ID of the destination folder</param>
+    Task<File<TTo>> CopyFileAsync<TTo>(File<T> file, TTo toFolderId)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        return CopyFileAsync(file.Id, toFolderId);
+    }
     Task<File<string>> CopyFileAsync(T fileId, string toFolderId);
 
     /// <summary>

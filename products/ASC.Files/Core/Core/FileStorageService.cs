@@ -332,7 +332,7 @@ public class FileStorageService //: IFileStorageService
 
             if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub)
             {
-                parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) && !parent.ProviderEntry ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
+                parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) && !parent.ProviderEntry ? await GetListedFolderRoomAsync(folderDao, parent) : parent;
 
                 parent.ParentRoomType = parentRoom.FolderType;
                 parent.ParentRoomCreatedBy = parentRoom.CreateBy;
@@ -340,7 +340,7 @@ public class FileStorageService //: IFileStorageService
 
             if (parent.RootFolderType == FolderType.RoomTemplates)
             {
-                parentRoom = !parent.IsRoom && parent.FolderType != FolderType.RoomTemplates && !parent.ProviderEntry ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
+                parentRoom = !parent.IsRoom && parent.FolderType != FolderType.RoomTemplates && !parent.ProviderEntry ? await GetListedFolderRoomAsync(folderDao, parent) : parent;
 
                 parent.ParentRoomType = parentRoom.FolderType;
                 parent.ParentRoomCreatedBy = parentRoom.CreateBy;
@@ -372,7 +372,15 @@ public class FileStorageService //: IFileStorageService
             throw GenerateException(e);
         }
 
-        await privateRoomsGate.ThrowIfHiddenAsync(parent);
+        if (folderDao is ICacheFolderDao<T> && parent is { ProviderEntry: false })
+        {
+            // The path of the listed folder is built below from the chain of its parents, and the access check asks
+            // for the chain of its parent, which is the beginning of that chain. Read here, before both, the chain
+            // is kept by the folder cache of a request for the folder and for each ancestor in it (ParentChainMemoTests).
+            await folderDao.GetParentFoldersAsync(parent.Id).LastOrDefaultAsync();
+        }
+
+        await privateRoomsGate.ThrowIfHiddenAsync(parent, parentRoom);
 
         if (!await fileSecurity.CanReadAsync(parent))
         {
@@ -392,13 +400,15 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        if (orderBy != null)
-        {
-            await filesSettingsHelper.SetDefaultOrder(orderBy);
-        }
-        else
+        if (orderBy == null)
         {
             orderBy = await filesSettingsHelper.GetDefaultOrder();
+        }
+        else if (orderBy.SortedBy != SortedByType.CustomOrder)
+        {
+            // The stored order is the order of one room with indexing, not a preference for the folders that have none:
+            // it is not remembered as the sort of the user's later listings.
+            await filesSettingsHelper.SetDefaultOrder(orderBy);
         }
 
         // The share root is the only folder of type SHARE, so the type check is the same test as comparing ids,
@@ -637,10 +647,7 @@ public class FileStorageService //: IFileStorageService
             result.Add(fileEntry);
         }
 
-        var setFilesStatus = entryStatusManager.SetFileStatusAsync(files);
-        var setFavorites = entryStatusManager.SetIsFavoriteFoldersAsync(folders);
-
-        await Task.WhenAll(setFilesStatus, setFavorites);
+        await entryStatusManager.SetStatusAsync(files, folders);
 
         return result;
     }
@@ -7094,6 +7101,31 @@ public class FileStorageService //: IFileStorageService
             : await daoFactory.GetFileDao<T>().GetFileAsync(entryId);
 
         return entry.NotFoundIfNull();
+    }
+
+    /// <summary>
+    /// The room of a stored folder that is listed: the second folder from the root in the chain of the parents of the
+    /// folder, as <see cref="IFolderDao{T}.GetFirstParentTypeFromFileEntryAsync"/> reads it, or null when the chain
+    /// of the folder's parent is not that long. With the folder cache of the request the chain is the one the path
+    /// and the access check of the listing ask for, so the room costs no query of its own.
+    /// </summary>
+    private static async Task<Folder<T>> GetListedFolderRoomAsync<T>(IFolderDao<T> folderDao, Folder<T> folder)
+    {
+        if (folderDao is not ICacheFolderDao<T>)
+        {
+            return await folderDao.GetFirstParentTypeFromFileEntryAsync(folder);
+        }
+
+        return GetRoomOfListedChain(await folderDao.GetParentFoldersAsync(folder.Id).ToListAsync());
+    }
+
+    /// <summary>
+    /// The room in the chain of a listed folder, root first and the folder itself last: the second folder of the
+    /// chain when the folder is below it, or null for the root and for a folder right under the root.
+    /// </summary>
+    internal static Folder<T> GetRoomOfListedChain<T>(List<Folder<T>> chain)
+    {
+        return chain.Count >= 3 ? chain[1] : null;
     }
 
     private async Task DetermineParentRoomType<T>(FileEntry<T> entry)

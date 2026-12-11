@@ -53,4 +53,10 @@ internal static partial class HostExtensionLogger
     [LoggerMessage(LogLevel.Warning, "{VariableName} is set: running in OpenAPI document generation mode - " +
         "background services, startup tasks and Redis are disabled. Never set this variable for a real service")]
     public static partial void WarnDocumentGenerationForced(this ILogger logger, string variableName);
+
+    [LoggerMessage(LogLevel.Information, "The collection after the warm-up took {ElapsedMs:F1} ms: {CommittedBeforeMb:F1} MiB committed before it, {CommittedAfterMb:F1} MiB after")]
+    public static partial void InfoWarmupMemoryTrimmed(this ILogger logger, double committedBeforeMb, double committedAfterMb, double elapsedMs);
+
+    [LoggerMessage(LogLevel.Error, "The collection after the warm-up failed")]
+    public static partial void ErrorWarmupMemoryTrimFailed(this ILogger logger, Exception error);
 }

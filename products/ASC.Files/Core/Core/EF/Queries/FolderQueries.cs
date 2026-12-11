@@ -66,6 +66,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public Task<int> CountListedFoldersAsync(int tenantId, int parentId, Guid userId)
+    {
+        return FolderQueries.CountListedFoldersAsync(this, tenantId, parentId, userId);
+    }
+
+    [PreCompileQuery]
     public Task<int> FolderIdAsync(int tenantId, int folderId, int parentId)
     {
         return FolderQueries.FolderIdAsync(this, tenantId, folderId, parentId);
@@ -153,6 +159,12 @@ public partial class FilesDbContext
     public IAsyncEnumerable<DbFolderQuery> DbFolderQueriesAsync(int tenantId, int folderId)
     {
         return FolderQueries.DbFolderQueriesAsync(this, tenantId, folderId);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFolderChainQuery> DbFolderChainsAsync(int tenantId, IEnumerable<int> folderIds)
+    {
+        return FolderQueries.DbFolderChainsAsync(this, tenantId, folderIds);
     }
 
     [PreCompileQuery]
@@ -611,6 +623,49 @@ static file class FolderQueries
                         }
                     ));
 
+    // DbFolderQueriesAsync for several folders at once: each row says whose chain it belongs to, and the rows of one
+    // chain go from the root down to the folder itself
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<DbFolderChainQuery>> DbFolderChainsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> folderIds) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.Id, a => a.ParentId, (folder, tree) => new { folder, tree })
+                    .Where(r => folderIds.Contains(r.tree.FolderId))
+                    .OrderBy(r => r.tree.FolderId)
+                    .ThenByDescending(r => r.tree.Level)
+                    .Select(r =>
+                        new DbFolderChainQuery
+                        {
+                            ChainOf = r.tree.FolderId,
+                            Folder = r.folder,
+                            Root = (from f in ctx.Folders
+                                    where f.Id ==
+                                          (from t in ctx.Tree
+                                           where t.FolderId == r.folder.ParentId
+                                           orderby t.Level descending
+                                           select t.ParentId
+                                          ).FirstOrDefault()
+                                    where f.TenantId == tenantId
+                                    select f
+                                ).FirstOrDefault(),
+                            Order = (
+                                from f in ctx.FileOrder
+                                where (
+                                    from rs in ctx.RoomSettings
+                                    where rs.TenantId == tenantId && rs.RoomId ==
+                                        (from t in ctx.Tree
+                                         where t.FolderId == r.folder.ParentId
+                                         orderby t.Level descending
+                                         select t.ParentId
+                                        ).Skip(1).FirstOrDefault()
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                select f.Order
+                            ).FirstOrDefault(),
+                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.folder.Id).Distinct().FirstOrDefault()
+                        }
+                    ));
+
     public static readonly Func<FilesDbContext, int, Task<int>> ParentIdAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int folderId) =>
@@ -850,6 +905,15 @@ static file class FolderQueries
                 ctx.Tree
                     .Join(ctx.Folders, tree => tree.FolderId, folder => folder.Id, (tree, folder) => tree)
                     .Count(r => r.ParentId == parentId && r.Level > 0));
+
+    // The direct children of a folder that a listing without a filter shows the user: all of them except the ones
+    // the user has a Restrict record on.
+    public static readonly Func<FilesDbContext, int, int, Guid, Task<int>> CountListedFoldersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int parentId, Guid userId) =>
+                ctx.Tree.Count(r => r.ParentId == parentId && r.Level == 1 &&
+                                    !ctx.Security.Any(x => x.TenantId == tenantId && x.InternalEntryId == r.FolderId && x.EntryType == FileEntryType.Folder &&
+                                                           x.Share == FileShare.Restrict && x.Subject == userId)));
 
     public static readonly Func<FilesDbContext, int, int, Task<int>> CountFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

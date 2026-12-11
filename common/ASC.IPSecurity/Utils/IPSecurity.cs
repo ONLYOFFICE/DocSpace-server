@@ -83,14 +83,16 @@ public class IPSecurity(
     {
         var tenant = tenantManager.GetCurrentTenant();
 
-        if (!IpSecurityEnabled)
+        // The portal's own switch first: it is a cached setting, while the hidden settings are bound from the
+        // configuration for every request that gets to them
+        var enable = (await settingsManager.LoadAsync<IPRestrictionsSettings>()).Enable;
+
+        if (!enable)
         {
             return true;
         }
 
-        var enable = (await settingsManager.LoadAsync<IPRestrictionsSettings>()).Enable;
-
-        if (!enable)
+        if (!IpSecurityEnabled)
         {
             return true;
         }

@@ -96,6 +96,13 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         var dbTenantQuotaRow = row.Map();
         dbTenantQuotaRow.UserId = row.UserId;
 
+        // the update goes first; the lookup that decides between an insert and an update runs only when no row
+        // took it (a path that has no row yet)
+        if (exchange && await coreDbContext.UpdateCounterAsync(row.TenantId, row.UserId, row.Path, row.Counter) > 0)
+        {
+            return;
+        }
+
         var exist = await coreDbContext.QuotaRows.FindAsync(dbTenantQuotaRow.TenantId, dbTenantQuotaRow.UserId, dbTenantQuotaRow.Path);
 
         if (exist == null)

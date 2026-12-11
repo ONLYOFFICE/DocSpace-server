@@ -157,6 +157,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
+
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId));
 
@@ -177,6 +184,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
 
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId)

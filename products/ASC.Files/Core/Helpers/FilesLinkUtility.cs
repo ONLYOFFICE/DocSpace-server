@@ -503,14 +503,28 @@ public class FilesLinkUtility
         return _coreBaseSettings.Standalone || defaultTenant ? Tenant.DefaultTenant : _tenantManager.GetCurrentTenantId();
     }
 
+    // An address is asked many times for every file of a page (each list of extensions of FileUtility starts with one),
+    // and every answer is a read of the settings cache with a decryption. An address read in the scope is kept for the
+    // scope; a save made through this instance drops what it keeps.
+    private readonly ConcurrentDictionary<(int Tenant, FilesUrlKeys Key), string> _urlSettingsOfScope = new();
+
     private string GetUrlSetting(FilesUrlKeys key, bool defaultTenant = false)
     {
-        var value = _coreSettings.GetSetting(GetSettingsKey(key.ToStringLowerFast()), GetCurrentTenantId(defaultTenant));
+        var tenant = GetCurrentTenantId(defaultTenant);
+
+        if (_urlSettingsOfScope.TryGetValue((tenant, key), out var known))
+        {
+            return known;
+        }
+
+        var value = _coreSettings.GetSetting(GetSettingsKey(key.ToStringLowerFast()), tenant);
 
         if (string.IsNullOrEmpty(value))
         {
             value = GetDefaultUrlSetting(key);
         }
+
+        _urlSettingsOfScope[(tenant, key)] = value;
 
         return value;
     }
@@ -568,6 +582,8 @@ public class FilesLinkUtility
         {
             await _coreSettings.SaveSettingAsync(GetSettingsKey(key.ToStringLowerFast()), value, GetCurrentTenantId());
         }
+
+        _urlSettingsOfScope.Clear();
     }
 
     private string GetSignatureSetting(string key)

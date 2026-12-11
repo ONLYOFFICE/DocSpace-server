@@ -140,8 +140,16 @@ public class WebPath(
     StorageSettingsHelper storageSettingsHelper,
     IHttpContextAccessor httpContextAccessor,
     CoreBaseSettings coreBaseSettings,
+    TenantManager tenantManager,
     ILoggerFactory loggerFactory)
 {
+    // Whether the portal serves static files from its own CDN storage, kept for the portal it was asked for: a response
+    // builds many paths, and the answer was resolved and read again for each of them
+    private CdnAnswer _cdn;
+
+    // A reference, replaced whole: the paths of a response are built side by side
+    private sealed record CdnAnswer(int TenantId, bool CanUpload);
+
     public async Task<string> GetPathAsync(string relativePath)
     {
         if (!string.IsNullOrEmpty(relativePath) && relativePath.StartsWith('~'))
@@ -149,7 +157,7 @@ public class WebPath(
             throw new ArgumentException($"bad path format {relativePath} remove '~'", nameof(relativePath));
         }
 
-        if (coreBaseSettings.Standalone && await serviceProvider.GetService<StaticUploader>().CanUploadAsync()) //hack for skip resolve DistributedTaskQueueOptionsManager
+        if (coreBaseSettings.Standalone && await CanUploadToCdnAsync())
         {
             try
             {
@@ -167,5 +175,23 @@ public class WebPath(
         }
 
         return webPathSettings.GetPath(httpContextAccessor?.HttpContext, loggerFactory, relativePath);
+    }
+
+    private async Task<bool> CanUploadToCdnAsync()
+    {
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var known = _cdn;
+
+        if (known != null && known.TenantId == tenantId)
+        {
+            return known.CanUpload;
+        }
+
+        // Resolved here and not injected: the uploader's task queue is not needed until a path is built
+        var canUpload = await serviceProvider.GetService<StaticUploader>().CanUploadAsync();
+        _cdn = new CdnAnswer(tenantId, canUpload);
+
+        return canUpload;
     }
 }

@@ -82,11 +82,17 @@ public class WarmupServicesStartupTask(IServiceCollection services, IServiceProv
         return Task.CompletedTask;
     }
 
+    // Among the singletons of the OpenAPI generator is the document provider of the build-time document tool.
+    // Resolving it runs the configuration of the generator, which a running service needs only when somebody asks
+    // for an OpenAPI document.
+    private static readonly Assembly _openApiGeneratorAssembly = typeof(SwaggerGenOptions).Assembly;
+
     private static IEnumerable<Type> GetServices(IServiceCollection services)
     {
         return services
             .Where(descriptor => descriptor.Lifetime == ServiceLifetime.Singleton)
             .Where(descriptor => descriptor.ImplementationType != typeof(WarmupServicesStartupTask))
+            .Where(descriptor => descriptor.ServiceType.Assembly != _openApiGeneratorAssembly)
             .Where(descriptor => !descriptor.ServiceType.ContainsGenericParameters)
             .Select(descriptor => descriptor.ServiceType)
             .Distinct();

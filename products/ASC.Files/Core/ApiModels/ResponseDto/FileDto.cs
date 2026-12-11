@@ -497,7 +497,7 @@ public class FileDtoHelper(
         var folderDao = _daoFactory.GetCacheFolderDao<T>();
 
         var getFileTask = GetAsync<FileDto<T>, T>(file);
-        var badgesTask = badgesSettingsHelper.GetEnabledForCurrentUserAsync();
+        var badgesTask = BadgesEnabledAsync(badgesSettingsHelper).AsTask();
         var fileStateTask = fileHelper.GetFileState(file);
 
         var extension = FileUtility.GetFileExtension(file.Title);

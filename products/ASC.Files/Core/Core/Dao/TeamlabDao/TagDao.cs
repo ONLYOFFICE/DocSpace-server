@@ -82,14 +82,7 @@ internal abstract class BaseTagDao<T>(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var q = filesDbContext.TagsAsync(tenantId, tagType, filesId, foldersId);
-
-        if (subject != Guid.Empty)
-        {
-            q = q.Where(r => r.Link.CreateBy == subject);
-        }
-
-        var fromDb = await q.ToListAsync();
+        var fromDb = await filesDbContext.TagsAsync(tenantId, subject == Guid.Empty ? null : subject, tagType, filesId, foldersId).ToListAsync();
 
 
         foreach (var e in fromDb)
@@ -101,6 +94,42 @@ internal abstract class BaseTagDao<T>(
     public IAsyncEnumerable<Tag> GetTagsAsync(IEnumerable<TagType> tagType, IEnumerable<FileEntry<T>> fileEntries)
     {
         return GetTagsAsync(Guid.Empty, tagType, fileEntries);
+    }
+
+    public async IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries)
+    {
+        var mapping = daoFactory.GetMapping<T>();
+        var filesId = new HashSet<string>();
+        var foldersId = new HashSet<string>();
+
+        foreach (var f in fileEntries)
+        {
+            var (id, _) = await mapping.MappingIdAsync(f.Id);
+            if (f.FileEntryType == FileEntryType.File)
+            {
+                filesId.Add(id);
+            }
+            else if (f.FileEntryType == FileEntryType.Folder)
+            {
+                foldersId.Add(id);
+            }
+        }
+
+        if (filesId.Count == 0 && foldersId.Count == 0)
+        {
+            yield break;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var fromDb = await filesDbContext.EntryMarksAsync(tenantId, account == Guid.Empty ? null : account, commonTypes, ownTypes, withNew, filesId, foldersId).ToListAsync();
+
+        foreach (var e in fromDb)
+        {
+            yield return await ToTagAsync(filesDbContext, tenantId, e);
+        }
     }
 
     public async IAsyncEnumerable<Tag> GetTagsAsync(T entryId, FileEntryType entryType, TagType? tagType, Guid? owner = null, string name = null)
@@ -866,6 +895,19 @@ internal class TagDao(
     private async IAsyncEnumerable<Tag> InternalGetNewTagsAsync(Guid subject, Folder<int> parentFolder, bool deepSearch)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
+
+        if (subject != Guid.Empty)
+        {
+            // Every query below starts from the "new" tags the subject owns and from the links of those tags. A subject
+            // without a linked one gets nothing from any of them, which one lookup by the tag index tells.
+            await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+            if (!await filesDbContext.AnyNewTagAsync(tenantId, subject))
+            {
+                yield break;
+            }
+        }
+
         var tempTags = AsyncEnumerable.Empty<TagLinkData>();
         var monitorFolderIds = new List<object> { parentFolder.Id };
 

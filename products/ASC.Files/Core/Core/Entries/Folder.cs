@@ -338,6 +338,23 @@ public class Folder<T> : FileEntry<T>, IFolder
     public bool? IsFavorite { get; set; }
 
     /// <summary>
+    /// The account for which <see cref="IsFavorite"/> was looked up and no mark was found, so that a later check for
+    /// the same account skips the query. A folder that is not a favorite keeps <see cref="IsFavorite"/> null, as the
+    /// listings return it.
+    /// </summary>
+    [JsonIgnore]
+    internal Guid? FavoriteCheckedFor { get; set; }
+
+    /// <summary>
+    /// Whether the favorite mark of the folder still has to be read for the account: it is not set, and the lookup
+    /// that found none was made for another account or not at all.
+    /// </summary>
+    internal bool NeedsFavoriteCheck(Guid account)
+    {
+        return !IsFavorite.HasValue && FavoriteCheckedFor != account;
+    }
+
+    /// <summary>
     /// Specifies if the folder provider is mapped or not.
     /// </summary>
     public bool ProviderMapped { get; set; }

@@ -56,7 +56,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Share given on a file created inside a shared folder is recorded at the file level | `FileShareTests.cs:1007-1039` (bug 78660) | TEST-CONFIRMED [run: PASS] |
 | In rooms a personal right beats link rights | `04_Security/RoomShareTests.cs:1147-1178` (Viewer of a custom room opening an Editing file link keeps Read); `FileSecurity.cs::GetUserOrderedSubjectsAsync` | TEST-CONFIRMED [run: PASS] |
 | **The last opened link is remembered** | | |
-| Opening via link + recent records a `RecentByLink` tag; earlier link tags for the entry are removed (only the last link counts) | `products/ASC.Files/Core/Utils/EntryManager.cs::FileRenameAsync` (`MarkAsRecent`), `products/ASC.Files/Core/Utils/FileMarker.cs:1333-1351` (`MarkAsRecentByLink`); `FileSecurity.cs::GetUserOrderedSubjectsAsync` (remembered links join the subject list) | CODE-ONLY |
+| Opening via link + recent records a `RecentByLink` tag; earlier link tags for the entry are removed (only the last link counts) | `products/ASC.Files/Core/Utils/EntryManager.cs::MarkAsRecent`, `products/ASC.Files/Core/Utils/FileMarker.cs::MarkAsRecentByLink`; `FileSecurity.cs::GetUserOrderedSubjectsAsync` (remembered links join the subject list) | CODE-ONLY |
 | Three links in turn → access by id equals the last link | `04_Security/FileShareTests.cs:894-948` | TEST-CONFIRMED [run: PASS] |
 | Unused link deleted → file stays in Shared with me | `04_Security/FileShareTests.cs:951-1003` (bug 77819) | TEST-CONFIRMED [run: PASS] |
 | **The Shared with me section** | | |
@@ -91,7 +91,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Another member's private file → 403; anonymous → 401; missing → 404; idempotent | `01_Files/Recent/RecentPermissionsTests.cs:81-111`; `AddFileToRecentTests.cs:60-72, 138-149` | TEST-CONFIRMED [run: PASS] |
 | Delete from Recent: single, several, not-in-recent; 401 anonymous; no access check, no body | `01_Files/Recent/DeleteRecentTests.cs:43-90`; `DeleteRecentPermissionsTests.cs:46-93`; yaml `deleteRecent` | TEST-CONFIRMED [run: PASS] |
 | Recorded when opened through the file handler | `products/ASC.Files/Core/HttpHandlers/FileHandler.ashx.cs::TryMarkAsRecent` (`TryMarkAsRecent`) → `EntryManager.MarkAsRecent` | CODE-ONLY |
-| At most 1000 recent marks per account | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs:61, 346-355` (`MaxRecentTagsCount`) | CODE-ONLY |
+| At most 1000 recent marks per account | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs::MaxRecentTagsCount, SaveTagsAsync` (`MaxRecentTagsCount`) | CODE-ONLY |
 | **The Favorites section** | | |
 | Read access suffices (User, Guest on a room file); 401 anonymous | `06_Operations/Favorites/AddFavoritesPermissionsTests.cs:47-120`; `DeleteFavoritesPermissionsTests.cs:46-115` | TEST-CONFIRMED [run: PASS] |
 | Add/remove answer true, idempotent, unknown ids ignored, empty body ok | `AddFavoritesTests.cs:46-218`; `DeleteFavoritesTests.cs:46-210` | TEST-CONFIRMED [run: PASS] |
@@ -123,7 +123,7 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Shared by and owned by (The Shared with me section) | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:128-154` | TEST-CONFIRMED [run: PASS] |
 | Parent the caller cannot open (The Shared with me section) | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:156-172` | TEST-CONFIRMED [run: PASS] |
 | Nothing to remove (Removing a share) | `RemoveSecurityInfoTests.cs:151-158, 205-225` | TEST-CONFIRMED [run: PASS] |
-| History bounded (The Recent section) | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs:61, 346-355` (`MaxRecentTagsCount` = 1000) | CODE-ONLY |
+| History bounded (The Recent section) | `products/ASC.Files/Core/Core/Dao/TeamlabDao/TagDao.cs::MaxRecentTagsCount, SaveTagsAsync` (`MaxRecentTagsCount` = 1000) | CODE-ONLY |
 | Listing filters (The Favorites section) | `FavoritesFilterTypeTests.cs:47-150`; `06_Operations/Favorites/FavoritesTests.cs:49-341`; `FavoritesQueryTests.cs:48-163` | TEST-CONFIRMED [run: PASS] |
 | Names moved out of the spec text: the "product code" of the Purpose is `FileSecurity`, `FileSharing`, `EntryManager`, `FileMarker` and `TagDao`; "the file handler" is `FileHandler.ashx.cs::TryMarkAsRecent` (`TryMarkAsRecent`) | files cited in the rows above | CODE-ONLY |
 

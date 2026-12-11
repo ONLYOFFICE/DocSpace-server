@@ -571,12 +571,25 @@ public abstract class FoldersController<T>(
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
+        // The request only reads, so the chain of parents is read through the folder cache of the request: the DTO of
+        // a stored level looks its room up in the chain of that level's parent, which the cache then holds. The access
+        // check asks for the chain of the folder's parent, the beginning of the folder's own chain, so the own chain is
+        // read before it: the cache keeps a chain for each ancestor in it as well (ParentChainMemoTests).
+        var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
+
+        if (!folder.ProviderEntry)
+        {
+            await cacheFolderDao.GetParentFoldersAsync(folder.Id).LastOrDefaultAsync();
+        }
+
         if (!await fileSecurity.CanReadAsync(folder))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
-        var breadCrumbs = await breadCrumbsManager.GetBreadCrumbsAsync(inDto.FolderId);
+        var breadCrumbs = await breadCrumbsManager.GetBreadCrumbsAsync(inDto.FolderId, cacheFolderDao);
+
+        await _folderDtoHelper.PrefetchIsFavoriteAsync(breadCrumbs);
 
         foreach (var e in breadCrumbs)
         {

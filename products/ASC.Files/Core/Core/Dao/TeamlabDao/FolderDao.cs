@@ -360,15 +360,19 @@ internal class FolderDao(
         }
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var currentUserId = _authContext.CurrentAccount.ID;
+        var tenantId = _tenantManager.GetCurrentTenantId();
 
-        // the shortcut counts the direct children as they are, so it must stay off whenever anything narrows them
+        // the shortcut counts the direct children the list shows, so it must stay off whenever anything narrows them
         if (filterType == FilterType.None && subjectId == Guid.Empty && string.IsNullOrEmpty(searchText) && !withSubfolders && !excludeSubject && roomId == 0 && (folderType == null || folderType.Count == 0) &&
             metadataFilter is not { IsEmpty: false })
         {
-            return await filesDbContext.Tree.CountAsync(r => r.ParentId == parentId && r.Level == 1);
+            return await filesDbContext.CountListedFoldersAsync(tenantId, parentId, currentUserId);
         }
 
         var q = await GetFoldersQueryWithFilters(parentId, null, filterType, subjectGroup, subjectId, searchText, withSubfolders, excludeSubject, roomId, filesDbContext, folderType, metadataFilter);
+
+        q = WithoutRestrictedForUser(q, filesDbContext, tenantId, currentUserId);
 
         if (additionalFilterOption != AdditionalFilterOption.All)
         {
@@ -393,7 +397,7 @@ internal class FolderDao(
 
         var q = await GetFoldersQueryWithFilters(parentId, orderBy, filterType, subjectGroup, subjectID, searchText, withSubfolders, excludeSubject, roomId, filesDbContext, folderType, metadataFilter);
 
-        q = q.Where(r => !filesDbContext.Security.Any(x => x.TenantId == tenantId && x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder && x.Share == FileShare.Restrict && x.Subject == currentUserId));
+        q = WithoutRestrictedForUser(q, filesDbContext, tenantId, currentUserId);
 
         if (containingMyFiles)
         {
@@ -414,6 +418,15 @@ internal class FolderDao(
         {
             yield return mapper.MapDbFolderQueryToDbFolderInternal(e);
         }
+    }
+
+    /// <summary>
+    /// A listing leaves out the folders the user has a Restrict record of their own on; the list of folders and
+    /// their count both go through here, so the count is the length of the whole list.
+    /// </summary>
+    private static IQueryable<DbFolder> WithoutRestrictedForUser(IQueryable<DbFolder> q, FilesDbContext filesDbContext, int tenantId, Guid userId)
+    {
+        return q.Where(r => !filesDbContext.Security.Any(x => x.TenantId == tenantId && x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder && x.Share == FileShare.Restrict && x.Subject == userId));
     }
 
     public async Task<int> GetSharedFoldersCountAsync(int parentId)
@@ -575,6 +588,39 @@ internal class FolderDao(
         {
             yield return mapper.MapDbFolderQueryToDbFolderInternal(e);
         }
+    }
+
+    /// <summary>
+    /// The chains <see cref="GetParentFoldersAsync"/> returns for each of <paramref name="folderIds"/>, read with one
+    /// query. A folder that has no chain (it is not stored, or belongs to another tenant) has no entry in the result.
+    /// A folder that several chains pass through is one object in all of them.
+    /// </summary>
+    protected async Task<Dictionary<int, List<Folder<int>>>> ReadParentFoldersOfManyAsync(IReadOnlyCollection<int> folderIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var chains = new Dictionary<int, List<Folder<int>>>(folderIds.Count);
+        var folders = new Dictionary<int, Folder<int>>();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.DbFolderChainsAsync(tenantId, folderIds))
+        {
+            if (!chains.TryGetValue(e.ChainOf, out var chain))
+            {
+                chain = [];
+                chains.Add(e.ChainOf, chain);
+            }
+
+            if (!folders.TryGetValue(e.Folder.Id, out var folder))
+            {
+                folder = mapper.MapDbFolderQueryToDbFolderInternal(e);
+                folders.Add(e.Folder.Id, folder);
+            }
+
+            chain.Add(folder);
+        }
+
+        return chains;
     }
 
     public async Task<int> SaveFolderAsync(Folder<int> folder, IEnumerable<Folder<int>> children)
@@ -1651,7 +1697,7 @@ internal class FolderDao(
         copy.RootId = toFolder.RootId;
         copy.RootCreateBy = toFolder.RootCreateBy;
         copy.RootFolderType = toFolder.RootFolderType;
-        copy.Title =  await GetAvailableTitleAsync(folder.Title, toFolderId);
+        copy.Title = folder.Title;
         copy.FolderType = folder.FolderType is
             FolderType.ReadyFormFolder or
             FolderType.InProcessFormFolder or
@@ -1665,7 +1711,17 @@ internal class FolderDao(
         copy.SettingsWatermark = folder.SettingsWatermark;
         copy.SettingsDenyDownload = folder.SettingsDenyDownload;
         copy.SettingsHasLogo = folder.SettingsHasLogo;
-        copy = await GetFolderAsync(await SaveFolderAsync(copy));
+
+        // The first free title of the folder is chosen where the row is written, under the lock of that choice: no
+        // other copy finds the title free in between.
+        int copyId;
+        await using (await global.AcquireAvailableTitleLockAsync(toFolderId))
+        {
+            copy.Title = await Global.FindAvailableTitleAsync(folder.Title, toFolderId, IsExistAsync, FileEntryType.Folder);
+            copyId = await SaveFolderAsync(copy);
+        }
+
+        copy = await GetFolderAsync(copyId);
         var tagDao = daoFactory.GetTagDao<int>();
         var tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.Custom).ToListAsync();
         foreach (var t in tags)
@@ -3102,6 +3158,12 @@ internal class FolderDao(
     }
 }
 
+/// <summary>A row of the chains of several folders: a folder of the chain of the folder <see cref="ChainOf"/>.</summary>
+public class DbFolderChainQuery : DbFolderQuery
+{
+    public int ChainOf { get; init; }
+}
+
 public class DbFolderQuery
 {
     public DbFolder Folder { get; init; }
@@ -3180,7 +3242,8 @@ internal class CacheFolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
-    ILogger<FolderDao> logger)
+    ILogger<FolderDao> logger,
+    IHttpContextAccessor httpContextAccessor)
     : FolderDao(
         factoryIndexer,
         factoryIndexerFolderMetadata,
@@ -3215,24 +3278,78 @@ internal class CacheFolderDao(
         {
             result = await base.GetFolderAsync(folderId);
             _cache.TryAdd(folderId, result);
+
+            if (result is { ParentId: 0 })
+            {
+                _parentFoldersCache.KeepKnown(folderId, [AsReadInChain(result)]);
+            }
         }
 
         return result;
     }
 
-    private readonly ConcurrentDictionary<int, IEnumerable<Folder<int>>> _parentFoldersCache = new();
+    /// <summary>
+    /// The chain of a root is the root alone, so the root read here saves the query of its chain. The chain gets a
+    /// copy: its folders and the folder read here are filled in by their readers apart from each other, and the
+    /// query of a chain does not read the shares of a folder, so the copy carries none of the marks made from them.
+    /// </summary>
+    private static Folder<int> AsReadInChain(Folder<int> root)
+    {
+        var copy = (Folder<int>)root.Clone();
+
+        copy.Shared = false;
+        copy.SharedForUser = false;
+        copy.SharedExternal = false;
+
+        return copy;
+    }
+
+    // The chain of a folder stays as read until the scope ends. While a request is served, the chain of each of its
+    // ancestors is kept with it; a scope without a request (a file operation, which moves folders between its reads)
+    // keeps only the chains it has read itself.
+    private readonly ParentChainMemo _parentFoldersCache = new();
+    private Func<int, Task<List<Folder<int>>>> _readParentFolders;
+
+    private bool KeepsAncestorChains => httpContextAccessor?.HttpContext != null;
     public override async IAsyncEnumerable<Folder<int>> GetParentFoldersAsync(int folderId)
     {
-        if (!_parentFoldersCache.TryGetValue(folderId, out var result))
+        if (folderId <= 0)
         {
-            result = await base.GetParentFoldersAsync(folderId).ToListAsync();
-            _parentFoldersCache.TryAdd(folderId, result);
+            // the parent of a root, or a folder that is not stored yet: there is no chain to read
+            yield break;
         }
 
-        foreach (var folder in result)
+        _readParentFolders ??= ReadParentFoldersAsync;
+
+        foreach (var folder in await _parentFoldersCache.GetAsync(folderId, _readParentFolders, KeepsAncestorChains))
         {
             yield return folder;
         }
+    }
+
+    public Task<List<Folder<int>>> GetParentFoldersListAsync(int folderId)
+    {
+        if (folderId <= 0)
+        {
+            return Task.FromResult(new List<Folder<int>>());
+        }
+
+        _readParentFolders ??= ReadParentFoldersAsync;
+
+        return _parentFoldersCache.GetAsync(folderId, _readParentFolders, KeepsAncestorChains);
+    }
+
+    private async Task<List<Folder<int>>> ReadParentFoldersAsync(int folderId)
+    {
+        return await base.GetParentFoldersAsync(folderId).ToListAsync();
+    }
+
+    private Func<IReadOnlyCollection<int>, Task<Dictionary<int, List<Folder<int>>>>> _readParentFoldersOfMany;
+    public Task PrefetchParentFoldersAsync(IEnumerable<int> folderIds)
+    {
+        _readParentFoldersOfMany ??= ReadParentFoldersOfManyAsync;
+
+        return _parentFoldersCache.PrefetchAsync(folderIds, _readParentFoldersOfMany, KeepsAncestorChains);
     }
 
     private readonly ConcurrentDictionary<int, bool> _containsFormsInFolderCache = new();

@@ -176,8 +176,17 @@ public class SettingsManager(
 
     internal async Task<T> LoadAsync<T>(int tenantId, Guid userId, DateTime? lastModified = null) where T : class, ISettings<T>
     {
-        var def = GetDefault<T>();
         var key = T.ID.ToString() + tenantId + userId;
+
+        // A cached value needs no default. The default is a new settings object with its dependencies resolved from
+        // this scope, so it is built only for the read that may have to fill the entry.
+        var cached = await fusionCache.TryGetAsync<T>(key);
+        if (cached.HasValue)
+        {
+            return cached.Value;
+        }
+
+        var def = GetDefault<T>();
 
         var settings = await fusionCache.GetOrSetAsync<T>(key, async (ctx, token) =>
         {

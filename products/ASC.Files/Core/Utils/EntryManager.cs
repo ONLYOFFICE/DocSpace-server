@@ -142,6 +142,9 @@ public class BreadCrumbsManager(
 [Scope]
 public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext, Global global, FileUtility fileUtility)
 {
+    private static readonly TagType[] _fileMarksOfAnyAccount = [TagType.Locked, TagType.CustomFilter];
+    private static readonly TagType[] _fileMarksOfTheAccount = [TagType.Favorite];
+
     public async Task SetFileStatusAsync<T>(File<T> file)
     {
         if (file == null || file.Id == null)
@@ -159,48 +162,88 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
             return;
         }
 
+        var account = authContext.CurrentAccount.ID;
         var tagDao = daoFactory.GetTagDao<T>();
 
-        var lockedTagsTask = tagDao.GetTagsAsync([TagType.Locked], files).ToListAsync().AsTask();
-        var tagsFavoriteTask = tagDao.GetTagsAsync(authContext.CurrentAccount.ID, [TagType.Favorite], files).ToListAsync().AsTask();
-        var tagsNewTask = tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, files).ToListAsync().AsTask();
+        // One read for the page instead of one per kind of mark: the lock and the custom filter whoever set them, the
+        // favorite mark the account set, and the "new" mark that belongs to the account
+        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, files).ToListAsync()).ToLookup(r => r.EntryId);
 
-        await Task.WhenAll(lockedTagsTask, tagsFavoriteTask, tagsNewTask);
+        await ApplyFileMarksAsync(files, marks, account);
+    }
 
-        var lockedTags = await lockedTagsTask;
-        var tagsNew = await tagsNewTask;
-        var tagsFavorite = await tagsFavoriteTask;
+    /// <summary>
+    /// Sets the status of the files and the favorite mark of the folders of one page with one read of the tag DAO for
+    /// both kinds of entries, where <see cref="SetFileStatusAsync{T}(List{File{T}})"/> and
+    /// <see cref="SetIsFavoriteFoldersAsync{T}"/> make one read each.
+    /// </summary>
+    public async Task SetStatusAsync<T>(List<File<T>> files, List<Folder<T>> folders)
+    {
+        var account = authContext.CurrentAccount.ID;
+        var toCheck = folders.Where(f => f.NeedsFavoriteCheck(account)).ToList();
 
-        var spreadsheets = files.Where(file => fileUtility.CanWebCustomFilterEditing(file.Title)).ToList();
+        if (files.Count == 0 || toCheck.Count == 0)
+        {
+            // one kind of entries only: its own read, which asks for fewer kinds of marks
+            await SetFileStatusAsync(files);
+            await SetIsFavoriteFoldersAsync(toCheck);
 
-        var customFilterTags = spreadsheets.Count != 0
-            ? await tagDao.GetTagsAsync([TagType.CustomFilter], spreadsheets).ToDictionaryAsync(k => k.EntryId, v => v)
-            : [];
+            return;
+        }
 
+        var tagDao = daoFactory.GetTagDao<T>();
+
+        // The favorite mark of a folder counts by the same rule as the one of a file: the account made the link. The
+        // other kinds of marks this read returns for a folder (a "new" mark) are not shown by this method.
+        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, [.. files, .. toCheck]).ToListAsync();
+
+        await ApplyFileMarksAsync(files, marks.Where(r => r.EntryType == FileEntryType.File).ToLookup(r => r.EntryId), account);
+        ApplyFavoriteMarks(toCheck, marks.Where(r => r.EntryType == FileEntryType.Folder && r.Type == TagType.Favorite).ToList(), account);
+    }
+
+    private async Task ApplyFileMarksAsync<T>(List<File<T>> files, ILookup<object, Tag> marks, Guid account)
+    {
         foreach (var file in files)
         {
-            var fileId = (object)file.Id;
-            var lockedTag = lockedTags.Where(r => Equals(r.EntryId, fileId)).FirstOrDefault(r => r.Type == TagType.Locked);
+            Tag lockedTag = null;
+            Tag customFilterTag = null;
+            var isFavorite = false;
+
+            foreach (var mark in marks[file.Id])
+            {
+                switch (mark.Type)
+                {
+                    case TagType.Locked:
+                        lockedTag ??= mark;
+                        break;
+                    case TagType.CustomFilter:
+                        customFilterTag ??= mark;
+                        break;
+                    case TagType.Favorite:
+                        isFavorite = true;
+                        break;
+                    case TagType.New:
+                        file.IsNew = true;
+                        break;
+                }
+            }
+
             if (lockedTag != null)
             {
                 var lockedBy = lockedTag.Owner;
                 file.Locked = lockedBy != Guid.Empty;
-                file.LockedBy = lockedBy != Guid.Empty && lockedBy != authContext.CurrentAccount.ID
+                file.LockedBy = lockedBy != Guid.Empty && lockedBy != account
                     ? await global.GetUserNameAsync(lockedBy)
                     : null;
             }
 
-            file.IsFavorite = tagsFavorite.Any(r => Equals(r.EntryId, fileId) && r.Type == TagType.Favorite);
+            file.IsFavorite = isFavorite;
 
-            if (tagsNew.Exists(r => Equals(r.EntryId, fileId)))
-            {
-                file.IsNew = true;
-            }
-
-            if (customFilterTags.TryGetValue(fileId, out var customFilterTag))
+            // a custom filter applies to a spreadsheet only: a tag left on a file that is no longer one is not shown
+            if (customFilterTag != null && fileUtility.CanWebCustomFilterEditing(file.Title))
             {
                 file.CustomFilterEnabled = true;
-                file.CustomFilterEnabledBy = customFilterTag.Owner != authContext.CurrentAccount.ID
+                file.CustomFilterEnabledBy = customFilterTag.Owner != account
                     ? await global.GetUserNameAsync(customFilterTag.Owner)
                     : null;
             }
@@ -219,7 +262,11 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
     public async Task SetIsFavoriteFoldersAsync<T>(List<Folder<T>> folders)
     {
-        var toCheck = folders.Where(f => !f.IsFavorite.HasValue).ToList();
+        var account = authContext.CurrentAccount.ID;
+
+        // a folder already looked up for this account keeps its answer: one that is not a favorite stays null and
+        // would be asked again
+        var toCheck = folders.Where(f => f.NeedsFavoriteCheck(account)).ToList();
         if (toCheck.Count == 0)
         {
             return;
@@ -227,11 +274,21 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         var tagDao = daoFactory.GetTagDao<T>();
 
-        var tagsFavorite = await tagDao.GetTagsAsync(authContext.CurrentAccount.ID, [TagType.Favorite], toCheck).ToListAsync();
+        var tagsFavorite = await tagDao.GetTagsAsync(account, [TagType.Favorite], toCheck).ToListAsync();
 
-        foreach (var folder in toCheck.Where(f => tagsFavorite.Exists(r => r.EntryId.Equals(f.Id))))
+        ApplyFavoriteMarks(toCheck, tagsFavorite, account);
+    }
+
+    private static void ApplyFavoriteMarks<T>(List<Folder<T>> checkedFolders, List<Tag> favoriteMarks, Guid account)
+    {
+        foreach (var folder in checkedFolders)
         {
-            folder.IsFavorite = true;
+            folder.FavoriteCheckedFor = account;
+
+            if (favoriteMarks.Exists(r => r.EntryId.Equals(folder.Id)))
+            {
+                folder.IsFavorite = true;
+            }
         }
     }
 
@@ -333,6 +390,68 @@ public class EntryManager(IDaoFactory daoFactory,
 {
     private const string UpdateList = "filesUpdateList";
 
+    /// <summary>
+    /// Whether the list of files a listing is about to read can be their count, so that the count is not asked
+    /// beside the list.
+    /// </summary>
+    /// <remarks>
+    /// The count of the files and their list are the same query when neither gets a filter of its own and the list is
+    /// not joined to a stored order. The folder's own counter of files tells in advance whether the page can be
+    /// filled; a page that can be filled is not taken for the whole list.
+    /// </remarks>
+    internal static bool FilesListMayBeTheirCount(AdditionalFilterOption filesAdditionalFilter, bool applyFormStepFilter, SortedByType sortedBy, int filesCount, int filesOfParent)
+    {
+        var sameQuery = filesAdditionalFilter == AdditionalFilterOption.All && !applyFormStepFilter && sortedBy != SortedByType.CustomOrder;
+        var pageMayBeFull = filesCount > 0 && filesOfParent >= filesCount;
+
+        return sameQuery && filesCount != 0 && !pageMayBeFull;
+    }
+
+    /// <summary>
+    /// Whether the list of files that was read holds every file: it starts at the first one and did not fill its page.
+    /// </summary>
+    internal static bool FilesListIsWhole(int filesOffset, int filesCount, int filesRead)
+    {
+        return filesOffset == 0 && (filesCount < 0 || filesRead < filesCount);
+    }
+
+    /// <summary>
+    /// Whether the page of folders a listing has read is their count, so that the count is not asked: the page holds
+    /// the last folder, and it is known where it starts.
+    /// </summary>
+    /// <remarks>
+    /// The list of folders and their count are the same query unless the list is narrowed to the caller's own forms
+    /// (it is then also cleared of repeats) or joined to a stored order. A page asked with no size holds the folders
+    /// to the last one, a page of size 0 holds nothing, and a page that starts past the last folder is empty without
+    /// saying how many folders there are.
+    /// </remarks>
+    internal static bool FoldersPageIsTheirCount(bool containingMyFiles, SortedByType sortedBy, int from, int count, int foldersRead)
+    {
+        var sameQuery = !containingMyFiles && sortedBy != SortedByType.CustomOrder;
+        var holdsTheLast = count < 0 || (count > 0 && foldersRead < count);
+        var startIsKnown = from == 0 || foldersRead > 0;
+
+        return sameQuery && holdsTheLast && startIsKnown;
+    }
+
+    /// <summary>
+    /// Whether the entries of a listed folder have a stored order (<c>files_order</c>). An entry gets one only while
+    /// its room has indexing (<c>AbstractDao.SetCustomOrder</c>), so the answer is the indexing of the room.
+    /// </summary>
+    /// <remarks>
+    /// The listing is given the room in the sections of live rooms and of templates only. For a folder of the archive
+    /// the room is read here: an archived room keeps its indexing and the order of its entries.
+    /// </remarks>
+    private async Task<bool> HasStoredOrderAsync<T>(Folder<T> parent, Folder<T> room)
+    {
+        if (room == null && parent is { RootFolderType: FolderType.Archive, FolderType: not FolderType.Archive, ProviderEntry: false })
+        {
+            room = parent.IsRoom ? parent : await daoFactory.GetFolderDao<T>().GetFirstParentTypeFromFileEntryAsync(parent);
+        }
+
+        return room is { SettingsIndexing: true };
+    }
+
     public async Task<(IEnumerable<FileEntry> Entries, int Total)> GetEntriesAsync<T>(
         Folder<T> parent,
         Folder<T> room,
@@ -382,6 +501,13 @@ public class EntryManager(IDaoFactory daoFactory,
         if (parent.FolderType == FolderType.AiProjectRoom)
         {
             return ([], 0);
+        }
+
+        if (orderBy.SortedBy == SortedByType.CustomOrder && !await HasStoredOrderAsync(parent, room))
+        {
+            // By title, as SortEntries sorts by a type it does not know. The lists the DAOs join to the stored order
+            // would be empty here, next to a total that counts every entry.
+            orderBy = new OrderBy(SortedByType.AZ, orderBy.IsAsc);
         }
 
         var entries = new List<FileEntry>();
@@ -580,7 +706,7 @@ public class EntryManager(IDaoFactory daoFactory,
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
-                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter);
+                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>);
 
             CalculateTotal();
         }
@@ -663,16 +789,20 @@ public class EntryManager(IDaoFactory daoFactory,
                         ? AdditionalFilterOption.MyFilesAndFolders
                         : AdditionalFilterOption.All;
 
-                allFilesCountTask = fileDao.GetFilesCountAsync(parent.Id, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders, excludeSubject, roomId, formsItemDto,
-                    applyFfrStartedFormsFilter ? FolderType.DEFAULT : containingMyFiles && withSubfolders ? parent.FolderType : FolderType.DEFAULT,
-                    filesAdditionalFilter,
-                    applyFormStepFilter: applyFormStepFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
-
-                allFoldersCountTask = folderDao.GetFoldersCountAsync(parent.Id, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders, excludeSubject, roomId,
-                    containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
-                    containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
-
                 var filesCount = count - folders.Count;
+
+                // The count is started here to run beside the list, as it always was, unless the list can be the count
+                allFilesCountTask = FilesListMayBeTheirCount(filesAdditionalFilter, applyFormStepFilter, orderBy.SortedBy, filesCount, parent.FilesCount)
+                    ? null
+                    : CountFilesAsync();
+
+                // a page that holds the last folder says how many there are; otherwise the count is asked
+                allFoldersCountTask = FoldersPageIsTheirCount(containingMyFiles, orderBy.SortedBy, from, count, folders.Count)
+                    ? Task.FromResult(from + folders.Count)
+                    : folderDao.GetFoldersCountAsync(parent.Id, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders, excludeSubject, roomId,
+                        containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
+                        containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
+
                 var filesOffset = Math.Max(folders.Count > 0 ? 0 : from - await allFoldersCountTask, 0);
 
                 var filesParentType = room is { FolderType: FolderType.KnowledgeRoom } ? FolderType.KnowledgeRoom : parent.FolderType;
@@ -681,6 +811,22 @@ public class EntryManager(IDaoFactory daoFactory,
                     applyFormStepFilter: applyFormStepFilter, applyFfrStartedFormsFilter: applyFfrStartedFormsFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
 
                 var files = await filesTask.ToListAsync();
+
+                if (allFilesCountTask == null)
+                {
+                    // the counter of the folder said the page would not be filled; the list itself has the last word
+                    allFilesCountTask = FilesListIsWhole(filesOffset, filesCount, files.Count)
+                        ? Task.FromResult(files.Count)
+                        : CountFilesAsync();
+                }
+
+                Task<int> CountFilesAsync()
+                {
+                    return fileDao.GetFilesCountAsync(parent.Id, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders, excludeSubject, roomId, formsItemDto,
+                        applyFfrStartedFormsFilter ? FolderType.DEFAULT : containingMyFiles && withSubfolders ? parent.FolderType : FolderType.DEFAULT,
+                        filesAdditionalFilter,
+                        applyFormStepFilter: applyFormStepFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
+                }
 
                 if (parent.FolderType == FolderType.FillingFormsRoom && securityContext.CurrentAccount.ID.Equals(ASC.Core.Configuration.Constants.Guest.ID))
                 {
@@ -714,16 +860,14 @@ public class EntryManager(IDaoFactory daoFactory,
             }
 
             var filesToUpdate = entries.OfType<File<T>>().ToList();
-            var fileStatusTask = entryStatusManager.SetFileStatusAsync(filesToUpdate);
-            var formInfoTask = entryStatusManager.SetFormInfoAsync(filesToUpdate);
-
             var foldersToUpdate = entries.OfType<Folder<T>>().ToList();
-            var folderStatusTask = entryStatusManager.SetIsFavoriteFoldersAsync(foldersToUpdate);
+            var statusTask = entryStatusManager.SetStatusAsync(filesToUpdate, WithParent(foldersToUpdate, parent, filesToUpdate.Count > 0));
+            var formInfoTask = entryStatusManager.SetFormInfoAsync(filesToUpdate);
 
             var tagsNewTask = fileMarker.SetTagsNewAsync(parent, foldersToUpdate);
             var originsTask = SetOriginsAsync(parent, entries);
 
-            await Task.WhenAll(fileStatusTask, folderStatusTask, tagsNewTask, originsTask, formInfoTask);
+            await Task.WhenAll(statusTask, tagsNewTask, originsTask, formInfoTask);
 
             total = await allFoldersCountTask + await allFilesCountTask;
 
@@ -854,16 +998,22 @@ public class EntryManager(IDaoFactory daoFactory,
             }
         }
 
-        var t1 = entryStatusManager.SetFileStatusAsync(internalFiles);
-        var t2 = entryStatusManager.SetIsFavoriteFoldersAsync(internalFolders);
-        var t3 = entryStatusManager.SetFileStatusAsync(thirdPartyFiles);
-        var t4 = entryStatusManager.SetIsFavoriteFoldersAsync(thirdPartyFolders);
+        var t1 = entryStatusManager.SetStatusAsync(internalFiles, WithParent(internalFolders, parent as Folder<int>, internalFiles.Count > 0));
+        var t3 = entryStatusManager.SetStatusAsync(thirdPartyFiles, WithParent(thirdPartyFolders, parent as Folder<string>, thirdPartyFiles.Count > 0));
         var t5 = entryStatusManager.SetFormInfoAsync(internalFiles);
         var t6 = entryStatusManager.SetFormInfoAsync(thirdPartyFiles);
 
-        await Task.WhenAll(t1, t2, t3, t4, t5, t6);
+        await Task.WhenAll(t1, t3, t5, t6);
 
         return (data, total);
+
+        // The page shows the favorite mark of the listed folder too. It is looked up with the marks of its subfolders
+        // or of its files, which are read anyway, and not by a read of its own; a folder with neither to look up is
+        // left for the caller that shows it, since not every caller does.
+        static List<Folder<TId>> WithParent<TId>(List<Folder<TId>> folders, Folder<TId> listed, bool withFiles)
+        {
+            return folders.Count == 0 && !withFiles || listed == null ? folders : [.. folders, listed];
+        }
 
         void CalculateTotal()
         {
@@ -924,10 +1074,8 @@ public class EntryManager(IDaoFactory daoFactory,
     private async Task SetStatusAsync(List<FileEntry> entries)
     {
         await Task.WhenAll(
-            entryStatusManager.SetFileStatusAsync([.. entries.OfType<File<int>>()]),
-            entryStatusManager.SetIsFavoriteFoldersAsync([.. entries.OfType<Folder<int>>()]),
-            entryStatusManager.SetFileStatusAsync([.. entries.OfType<File<string>>()]),
-            entryStatusManager.SetIsFavoriteFoldersAsync([.. entries.OfType<Folder<string>>()]));
+            entryStatusManager.SetStatusAsync<int>([.. entries.OfType<File<int>>()], [.. entries.OfType<Folder<int>>()]),
+            entryStatusManager.SetStatusAsync<string>([.. entries.OfType<File<string>>()], [.. entries.OfType<Folder<string>>()]));
     }
 
     private static IEnumerable<FileEntry> Paginate(IEnumerable<FileEntry> entries, int from, int count)
@@ -2800,7 +2948,8 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        var folderDao = daoFactory.GetFolderDao<T>();
+        // the chain of the parents is the one the access check of the file has read: the folder cache of the request answers it
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
         var tagDao = daoFactory.GetTagDao<T>();
 
         var tags = await tagDao.GetTagsAsync(authContext.CurrentAccount.ID, file.Id, TagType.Recent, TagType.RecentByLink).ToListAsync();

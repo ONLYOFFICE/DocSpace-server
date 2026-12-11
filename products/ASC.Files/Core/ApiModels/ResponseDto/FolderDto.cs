@@ -313,6 +313,55 @@ public class FolderDtoHelper(
     private readonly EmployeeDtoHelper _employeeWrapperHelper = employeeWrapperHelper;
     private readonly TenantManager _tenantManager = tenantManager;
 
+    // The quota answers that every room of a request shares. They are kept for the request (the helper is scoped), with
+    // their tenant: a background scope may switch tenants.
+    private RoomQuotaInfo _roomQuotaInfo;
+
+    private sealed record RoomQuotaInfo(int TenantId, bool Statistic, TenantRoomQuotaSettings RoomSettings, TenantAiAgentQuotaSettings AiAgentSettings);
+
+    /// <summary>
+    /// Reads the quota answers the rooms of a listing share, before the listing maps its entries on several workers, so
+    /// that one read serves every room. With the quota cache on, the tenant quota read takes the geolocation of the
+    /// caller from the HttpContext of the request (<c>CachedQuotaService.GetTenantQuotasAsync</c>), which the workers
+    /// would otherwise read side by side, once per room.
+    /// </summary>
+    public async Task PrefetchRoomQuotaAsync()
+    {
+        await GetRoomQuotaInfoAsync();
+    }
+
+    /// <summary>
+    /// Looks up which of the folders the calling account has marked as favorites with one call of the tag DAO for the
+    /// stored folders and one for the folders of connected storages, so that mapping the folders one by one does not
+    /// look the mark up again.
+    /// </summary>
+    public async Task PrefetchIsFavoriteAsync(IEnumerable<FileEntry> entries)
+    {
+        var folders = entries.Where(e => e != null).ToList();
+
+        await entryStatusManager.SetIsFavoriteFoldersAsync(folders.OfType<Folder<int>>().ToList());
+        await entryStatusManager.SetIsFavoriteFoldersAsync(folders.OfType<Folder<string>>().ToList());
+    }
+
+    private async Task<RoomQuotaInfo> GetRoomQuotaInfoAsync()
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        if (_roomQuotaInfo is not { } info || info.TenantId != tenantId)
+        {
+            var statistic = (await _tenantManager.GetCurrentTenantQuotaAsync()).Statistic;
+
+            info = new RoomQuotaInfo(
+                tenantId,
+                statistic,
+                statistic ? await settingsManager.LoadAsync<TenantRoomQuotaSettings>() : null,
+                statistic ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>() : null);
+
+            _roomQuotaInfo = info;
+        }
+
+        return info;
+    }
+
     public async Task<FolderDto<T>> GetAsync<T>(
         Folder<T> folder,
         List<FileShareRecord<string>> currentUserRecords = null,
@@ -370,7 +419,7 @@ public class FolderDtoHelper(
                 };
             }
 
-            result.Mute = await roomsNotificationSettingsHelper.CheckMuteForRoomAsync(result.Id.ToString());
+            result.Mute = await IsMutedAsync(result.Id.ToString());
 
             if (folder.CreateBy == authContext.CurrentAccount.ID)
             {
@@ -393,15 +442,17 @@ public class FolderDtoHelper(
                 ? folder.Counter
                 : null;
 
-            if ((await _tenantManager.GetCurrentTenantQuotaAsync()).Statistic &&
+            var quotaInfo = await GetRoomQuotaInfoAsync();
+
+            if (quotaInfo.Statistic &&
                     ((result.Security.TryGetValue(FileSecurity.FilesSecurityActions.EditRoom, out var canEdit) && canEdit) ||
                      (result.RootFolderType is FolderType.Archive or FolderType.TRASH && result.Security.TryGetValue(FileSecurity.FilesSecurityActions.Delete, out var canDelete) && canDelete) ||
                      (result.Security.TryGetValue(FileSecurity.FilesSecurityActions.Create, out var canCreate) && canCreate) ||
                      folder.Access == FileShare.Editing))
             {
                 TenantEntityQuotaSettings quotaSettings = folder.FolderType.IsAiHubRoom()
-                ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
-                : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
+                    ? quotaInfo.AiAgentSettings
+                    : quotaInfo.RoomSettings;
 
                 if (quotaSettings.EnableQuota && result.RootFolderType != FolderType.Archive && result.RootFolderType != FolderType.TRASH)
                 {
@@ -615,13 +666,29 @@ public class FolderDtoHelper(
         return result;
     }
 
+    // The rooms the calling account muted: read once for the account, not for every room of a page.
+    private readonly AccountMemo<HashSet<string>> _mutedRooms = new();
+
+    private async ValueTask<bool> IsMutedAsync(string roomId)
+    {
+        var account = authContext.CurrentAccount.ID;
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        if (!_mutedRooms.TryGet(tenantId, account, out var mutedRooms))
+        {
+            mutedRooms = _mutedRooms.Keep(tenantId, account, [.. await roomsNotificationSettingsHelper.GetDisabledRoomsAsync(account)]);
+        }
+
+        return mutedRooms.Contains(roomId);
+    }
+
     private async Task<FolderDto<T>> GetFolderWrapperAsync<T>(Folder<T> folder)
     {
         var newBadges = folder.NewForMe;
 
         if (folder.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.DefaultTemplates)
         {
-            var isEnabledBadges = await badgesSettingsHelper.GetEnabledForCurrentUserAsync();
+            var isEnabledBadges = await BadgesEnabledAsync(badgesSettingsHelper);
 
             if (!isEnabledBadges)
             {

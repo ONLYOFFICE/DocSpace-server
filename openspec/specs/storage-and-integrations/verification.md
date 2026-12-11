@@ -66,7 +66,7 @@ WireMock and tests the behaviour. `DocsCloudClient` itself was not read.
 | Account without address not refused for the address | `TP/ThirdPartyKDriveConnectBugTests.cs:112` | TEST-CONFIRMED [run: PASS] |
 | **A member's list** | | |
 | No `auth_data` property | `TP/ThirdPartyCredentialIsolationTests.cs:136` | TEST-CONFIRMED [run: PASS] |
-| Own accounts only, no backup account | `products/ASC.Files/Core/Core/EF/Queries/ProviderAccountQueries.cs:115-125`; needs connected accounts | CODE-ONLY |
+| Own accounts only, no backup account | `products/ASC.Files/Core/Core/EF/Queries/ProviderAccountQueries.cs::ThirdPartyAccountsByFilterAsync`; needs connected accounts | CODE-ONLY |
 | Empty for a user; anonymous 401 | `TP/ThirdPartyAccessRefusalTests.cs:221,234` | TEST-CONFIRMED [run: PASS] |
 | **Disconnecting** | | |
 | Returned folder id, delete rights check, removal of security, tags and group links | `FC::DeleteThirdParty`, `FSS::DeleteThirdPartyAsync`, `PAD::RemoveProviderInfoAsync`; needs a connected account | CODE-ONLY |

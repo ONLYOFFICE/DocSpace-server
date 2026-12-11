@@ -60,21 +60,60 @@ public class PrivateRoomsGate(AppSettingsService appSettingsService, TenantManag
         return cached.Enabled;
     }
 
-    /// <summary>Whether the entry is a private room or lies in one while the app is off.</summary>
-    public async Task<bool> IsHiddenAsync<T>(FileEntry<T> entry)
+    /// <summary>
+    /// Whether the entry is a private room or lies in one while the app is off. A caller that has already read the
+    /// room the entry lies in passes it as <paramref name="room"/>.
+    /// </summary>
+    public async Task<bool> IsHiddenAsync<T>(FileEntry<T> entry, Folder<T> room = null)
     {
-        if (entry == null || await IsEnabledAsync())
+        if (entry == null || IsKnownOutsidePrivateRooms(entry, room))
         {
             return false;
         }
 
-        return await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>());
+        if (entry is not FileEntry<int>)
+        {
+            // where an entry of a connected storage lies is asked from its provider, so the state of the app goes first
+            return !await IsEnabledAsync() && await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>());
+        }
+
+        // A stored entry is asked where it lies first: the chain of its parents is read once per request and the access
+        // check that follows needs it too, while the state of the app is a query that only an entry of a private room
+        // has to wait for.
+        return await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>()) && !await IsEnabledAsync();
+    }
+
+    /// <summary>
+    /// Whether the entry is seen, without a read, to be neither a private room nor in one: such an entry is shown
+    /// whatever the state of the app, so the app is not asked about it. False means "not seen", not "private". It
+    /// follows <see cref="DocSpaceHelper.IsOrLocatedInPrivateRoomAsync{T}"/>: a room says it itself, nothing outside
+    /// the rooms and the archive lies in a room, the root of those sections lies in none, and for the rest the answer
+    /// is the room the caller has read, when that is a room.
+    /// </summary>
+    internal static bool IsKnownOutsidePrivateRooms<T>(FileEntry<T> entry, Folder<T> room)
+    {
+        if (entry is Folder<T> { IsRoom: true } itself)
+        {
+            return !itself.SettingsPrivate;
+        }
+
+        if (entry.RootFolderType is not (FolderType.VirtualRooms or FolderType.Archive))
+        {
+            return true;
+        }
+
+        if (entry is Folder<T> { FolderType: FolderType.VirtualRooms or FolderType.Archive })
+        {
+            return true;
+        }
+
+        return room is { IsRoom: true, SettingsPrivate: false };
     }
 
     /// <summary>Answers 404 for an entry that <see cref="IsHiddenAsync{T}"/> hides.</summary>
-    public async Task ThrowIfHiddenAsync<T>(FileEntry<T> entry)
+    public async Task ThrowIfHiddenAsync<T>(FileEntry<T> entry, Folder<T> room = null)
     {
-        if (await IsHiddenAsync(entry))
+        if (await IsHiddenAsync(entry, room))
         {
             throw new ItemNotFoundException(entry.FileEntryType == FileEntryType.File
                 ? FilesCommonResource.ErrorMessage_FileNotFound
