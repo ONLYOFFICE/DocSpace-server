@@ -1389,8 +1389,8 @@ public class FilesControllerCommon(
     /// for that file, and the other files are not affected. Any signed-in user can call it. Each file requires read
     /// access and the right to create content in its room. The call exists on a self-hosted installation only. On
     /// other installations, every caller gets 403. The call changes data, and you can repeat it with the same body.
-    /// The call returns 400 if the list has more than 200 items, names a file twice, or has an id that is not a
-    /// number. An empty list returns an empty list. To read your own keys of several files, use
+    /// The call returns 400 if the list has more than 200 items or names a file twice. A file id that is not a number
+    /// also returns 400. An empty list returns an empty list. To read your own keys of several files, use
     /// `POST api/2.0/files/access/own`.
     /// </remarks>
     /// <summary>
@@ -1454,8 +1454,8 @@ public class FilesControllerCommon(
     /// the caller cannot read gets `error` with its status code instead of `fileKeys`. The other files are not
     /// affected. Any signed-in user can call it. The call exists on a self-hosted installation only. On other
     /// installations, every caller gets 403. The call is read-only, although it uses POST. The call returns 400 if
-    /// `fileIds` is missing, has more than 200 ids, or has an id that is not a number. An empty list returns an empty
-    /// list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
+    /// `fileIds` is missing or has more than 200 ids. An id that is not a number also returns 400. An empty list
+    /// returns an empty list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
     /// </remarks>
     /// <summary>
     /// Get own encryption information of several files
