@@ -26,7 +26,7 @@ released code: they state the target behaviour only.
 - [x] 1.4 Add the notifier method for `s:change-recovery-key` to the quota socket notifier with its Node route in
   `common/ASC.Socket.IO/app/controllers/files.js` and its emit in `app/hubs/files.js`, not called yet. Verify: the socket
   service starts and `PrivateLinkSocketTests.cs::ThePortalSettingForTheLinks_ReachesTheQuotaRoom_WithItsValue` stays green
-- [ ] 1.5 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
+- [x] 1.5 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
   and the fields. Verify: the status rows of the three server tasks read "shapes landed" with the commit
 
 ## 2. The recovery key and its settings field
