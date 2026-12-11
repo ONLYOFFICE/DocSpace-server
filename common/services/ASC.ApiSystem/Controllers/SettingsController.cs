@@ -69,7 +69,12 @@ public class SettingsController(
     #region API methods
 
     /// <remarks>
-    /// Returns the portal settings by the parameters specified in the request.
+    /// Returns the stored value of one portal setting by its `key`. Name the portal by `portalName` or `tenantId`.
+    /// A `tenantId` of -1 means the whole installation. Otherwise, `portalName` wins over `tenantId`.
+    /// The call works on a server installation only. On other installations it returns 403.
+    /// Requires a DocSpace admin or a request signed with the machine key. The call is read-only.
+    /// If the setting is not stored, `settings` is null.
+    /// The call returns 400 if a value is too long or no portal is named or found. It also returns 400 if `key` is empty.
     /// </remarks>
     /// <summary>
     /// Get settings
@@ -116,7 +121,15 @@ public class SettingsController(
     }
 
     /// <remarks>
-    /// Saves the settings specified in the request for the current portal.
+    /// Saves the value of one portal setting by its `key` and returns the saved value.
+    /// Name the portal by `portalName` or `tenantId`. A `tenantId` of -1 means the whole installation.
+    /// Otherwise, `portalName` wins over `tenantId`.
+    /// The call works on a server installation only. On other installations it returns 403.
+    /// Requires a DocSpace admin or a request signed with the machine key.
+    /// The call replaces the stored value, and you can repeat it with the same body.
+    /// The call returns 400 if the body cannot be read or a value is too long.
+    /// It also returns 400 if no portal is named or found, or `key` or `value` is empty.
+    /// It also returns 400 if `key` is `BaseDomain` and `value` is not a DNS host name.
     /// </remarks>
     /// <summary>
     /// Save settings
@@ -188,7 +201,13 @@ public class SettingsController(
     }
 
     /// <remarks>
-    /// Checks the domain with the name specified in the request.
+    /// Checks whether a host name points to this server.
+    /// The call resolves `hostName` through DNS and compares the addresses with the addresses of the server.
+    /// It returns `value` as true if any address matches. If a lookup fails, `value` is false.
+    /// The call works on a server installation only. On other installations it returns 403.
+    /// Requires a DocSpace admin or a request signed with the machine key. The call is read-only.
+    /// The call returns 400 if the body cannot be read.
+    /// It also returns 400 if `hostName` is empty, too long, or not a DNS host name.
     /// </remarks>
     /// <summary>
     /// Check the domain name
