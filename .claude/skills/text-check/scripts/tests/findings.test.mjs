@@ -1,0 +1,115 @@
+// findings.mjs: the mechanical check of the judge's reply, and the rubric it holds agreeing
+// with references/judge.md.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { writeFileSync, readFileSync } from "node:fs";
+import { run, tmp, read, SKILL } from "./helpers.mjs";
+import { MAX_FINDINGS, rubricFor, parseReply } from "../findings.mjs";
+
+const TEXT = "=== #intro\n[p] It is worth noting that the quota is 50% of ⟦POST api/2.0/files⟧.\n[p] The room keeps files.\n[p] The room keeps files.\n";
+const ok = { section: "intro", quote: "It is worth noting that the quota", rule: "R6", severity: 2, why: "filler", rewrite: "The quota" };
+
+function check(findings, type = "reference", raw, text = TEXT) {
+  const dir = tmp();
+  const textPath = join(dir, "text.txt");
+  const reply = join(dir, "reply.txt");
+  const out = join(dir, "checked.json");
+  writeFileSync(textPath, text);
+  writeFileSync(reply, raw ?? "Here it is:\n```json\n" + JSON.stringify(findings, null, 2) + "\n```\n");
+  const r = run("findings.mjs", [`--text=${textPath}`, `--findings=${reply}`, `--type=${type}`, `--out=${out}`]);
+  return { ...r, checked: r.status === 0 ? JSON.parse(readFileSync(out, "utf8")) : null };
+}
+const problems = (r) => r.checked.findings.map((f) => f.problems.join("; "));
+
+test("a clean finding has no problems; a fenced and a bare reply both parse", () => {
+  assert.deepEqual(problems(check([ok])), [""]);
+  assert.deepEqual(problems(check(null, "reference", JSON.stringify([ok]) + "\n\nThat is all.")), [""]);
+  assert.equal(check(null, "reference", "no findings at all").status, 2);
+});
+
+test("each planted problem is named", () => {
+  const r = check([
+    { ...ok, rule: "R7" }, // R7 is on for explainer only
+    { ...ok, quote: "The quota", rule: "S1" }, // severity 2 for S1, and the quote is not in the text
+    { ...ok, quote: "The room keeps files." }, // twice in the text
+    { ...ok, quote: "50% of ⟦POST api/2.0/files⟧", rewrite: "60% of the upload route" }, // loses the token, adds a number
+    { ...ok, why: undefined, rewrite: 5 },
+  ]);
+  const p = problems(r);
+  assert.match(p[0], /rule R7 is not on for type reference/);
+  assert.match(p[1], /severity 2, the rubric gives S1 severity 1/);
+  assert.match(p[1], /quote occurs 0 times/);
+  assert.match(p[2], /quote occurs 2 times/);
+  assert.match(p[3], /rewrite loses ⟦POST api\/2.0\/files⟧/);
+  assert.match(p[3], /rewrite adds the number 60%/);
+  assert.match(p[4], /why missing/);
+  assert.match(p[4], /rewrite must be a string or null/);
+});
+
+test("a quote that overlaps an earlier finding's quote is named; one that only touches it is not", () => {
+  const a = { ...ok, quote: "It is worth noting" };
+  const p = problems(check([
+    a,
+    { ...ok, quote: " that the quota" }, // starts where #1 ends
+    { ...ok, quote: "noting that" }, // shares "noting" with #1 and " that" with #2
+    { ...ok, quote: "The room keeps files." }, // not unique: no span, no overlap claimed
+  ]));
+  assert.equal(p[0], "");
+  assert.equal(p[1], "");
+  assert.equal(p[2], "quote overlaps the quote of #1");
+  assert.equal(p[3], "quote occurs 2 times in the text");
+});
+
+test("a quote whose occurrences overlap is not unique; a missing text file exits 2", () => {
+  const p = problems(check([{ ...ok, quote: "ab ab" }], "reference", undefined, "=== #intro\n[p] Go ab ab ab now.\n"));
+  assert.equal(p[0], "quote occurs 2 times in the text");
+  const dir = tmp();
+  const reply = join(dir, "reply.txt");
+  writeFileSync(reply, JSON.stringify([ok]));
+  const r = run("findings.mjs", [`--text=${join(dir, "none.txt")}`, `--findings=${reply}`, "--type=reference"]);
+  assert.equal(r.status, 2);
+  assert.doesNotMatch(r.stderr, /at .*\.mjs:\d+/);
+});
+
+test("order and count: severity 2 first, at most 25", () => {
+  const s1 = { ...ok, rule: "S2", severity: 1, rewrite: null };
+  assert.deepEqual(check([s1, ok]).checked.problems, ["a severity 2 finding comes after a severity 1 one"]);
+  assert.deepEqual(check(Array(25).fill(s1)).checked.problems, []);
+  assert.deepEqual(check(Array(26).fill(s1)).checked.problems, ["26 findings, over the limit of 25"]);
+});
+
+test("the rubric's type switches", () => {
+  const keys = (t) => Object.keys(rubricFor(t)).sort().join(" ");
+  const core = "R1 R2 R3 R4 R5 R6 R8 R9 S1 S2 S3 S4 S5 S6";
+  assert.equal(keys("unknown"), core);
+  assert.equal(rubricFor("explainer").R7, 2);
+  assert.equal(rubricFor("reference").R10, 2);
+  assert.equal(rubricFor("instruction").R11, 2);
+  assert.equal(rubricFor("letter").S5, 2);
+  assert.equal(rubricFor("reference").S5, 1);
+  const ui = rubricFor("ui-strings");
+  assert.ok(!("S1" in ui) && !("S6" in ui) && ui.S7 === 1);
+});
+
+test("references/judge.md states the same limit and every rule of the rubric", () => {
+  const judge = read(join(SKILL, "references", "judge.md"));
+  assert.match(judge.replace(/\s+/g, " "), new RegExp(`at most ${MAX_FINDINGS} \\(`));
+  for (const type of ["explainer", "reference", "instruction", "letter", "ui-strings"]) {
+    for (const rule of Object.keys(rubricFor(type))) assert.ok(new RegExp(`\\b${rule}\\b`).test(judge), `${rule} missing in judge.md`);
+  }
+});
+
+test("the agent text-judge carries judge.md word for word", () => {
+  const agent = read(join(SKILL, "..", "..", "agents", "text-judge.md")).replace(/\r\n/g, "\n");
+  const body = agent.replace(/^---\n[\s\S]*?\n---\n+/, "");
+  const judge = read(join(SKILL, "references", "judge.md")).replace(/\r\n/g, "\n");
+  assert.equal(body.trim(), judge.trim());
+  assert.match(agent, /^---\nname: text-judge\n/);
+});
+
+test("parseReply takes the array even when text follows it", () => {
+  assert.deepEqual(parseReply('[{"a":1}] trailing'), [{ a: 1 }]);
+  assert.equal(parseReply("{}"), null);
+});

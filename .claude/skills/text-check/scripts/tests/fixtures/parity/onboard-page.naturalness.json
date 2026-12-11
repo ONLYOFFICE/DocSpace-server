@@ -1,0 +1,53 @@
+{
+  "metrics": {
+    "lang": "en",
+    "proseWords": 111,
+    "labelWords": 17,
+    "proseShare": 0.87,
+    "sentences": 18,
+    "sentenceMean": 6.2,
+    "sentenceCV": 0.36,
+    "blockCV": 0.62,
+    "lix": 21,
+    "mtld": 35,
+    "topOpenerShare": 0,
+    "dashPer100": 0,
+    "colonPer100": 0,
+    "repeated3grams": 0,
+    "structureIssues": 7
+  },
+  "structure": [
+    {
+      "rule": "callout over 2 sentences",
+      "n": 4,
+      "text": "Who becomes the payer. Only the owner can choose. The choice applies to the next charge. The previous payer keeps the receipts. The new payer sees 25% of the history."
+    },
+    {
+      "rule": "caption over 1 sentence",
+      "n": 2,
+      "text": "The payer settings. The buttons are active 🙂"
+    },
+    {
+      "rule": "more than one loose paragraph in a section",
+      "n": 2,
+      "text": "#payer"
+    },
+    {
+      "rule": "question heading",
+      "text": "Who pays?"
+    },
+    {
+      "rule": "inline style attributes",
+      "n": 1,
+      "text": ""
+    },
+    {
+      "rule": "emoji in text",
+      "text": "The payer settings. The buttons are active 🙂"
+    },
+    {
+      "rule": "exclamation mark in prose",
+      "text": "A second paragraph sits loose in this section, which the template forbids!"
+    }
+  ]
+}

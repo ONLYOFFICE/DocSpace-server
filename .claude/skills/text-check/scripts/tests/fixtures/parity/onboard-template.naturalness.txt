@@ -1,0 +1,59 @@
+=== #hero
+[label] DocSpace · area · reference
+[heading] Feature Name
+[lead] One sentence listing the questions this page answers. Never name the target audience here.
+[label] Fact chip one — the key bit bold
+[label] Fact chip two — parallel structure
+[label] Fact chip three — same shape
+
+=== #one
+[label] 01
+[heading] Section one
+[sub] One-line intro; fold into it any prose a diagram below would otherwise repeat.
+[label] Role A
+[heading] Card headline
+[p] Two or three sentences, written for a reader who does not read code.
+[label] Start
+[label] detail
+[label] arrow label
+[label] →
+[label] Center
+[label] detail
+[label] →
+[label] Outcome
+[label] detail
+
+=== #two
+[label] 02
+[heading] Who may do what
+[sub] Pick a role — its abilities light up. Rights are cumulative.
+[label] All
+[label] Role A
+[label] Role B
+[li] Action only role A may take
+[label] Role A
+[li] Action open to role B (and above)
+[label] Role B
+[note] Optional one-line nuance under the action.
+[li] Action no role on this page may take
+[label] Nobody
+[callout] Who becomes the payer. The sentence a reader should remember if they remember nothing else.
+[label] Scenario one
+[label] Scenario two
+[panel-intro] One line about when this scenario applies.
+[label] 1
+[label] Actor
+[loose] Step text.
+[loose] Optional nuance.
+[label] 2
+[label] System
+[loose] Step text.
+[callout] Closing note of the scenario.
+[panel-intro] Second scenario.
+[label] /route/shown/in/bar
+[alt] What the screen shows
+[caption] Who/state: what to notice on this frame — with a verbatim UI string like ⟦Only the Payer can manage this section⟧.
+[heading] Branch one
+[li] consequence
+[heading] Branch two
+[li] consequence

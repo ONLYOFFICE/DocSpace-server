@@ -1,0 +1,7 @@
+The backup runs every night at 02:00. It copies the database and the files to the storage you chose.
+
+A backup of a large portal takes up to 3 hours. During that time the portal stays available.
+- The service writes the log to /var/log/onlyoffice/backup.log.
+- The link https://example.com/backup explains the schedule.
+
+Questions go to the admin.
