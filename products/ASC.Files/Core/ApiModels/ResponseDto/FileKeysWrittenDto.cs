@@ -44,4 +44,11 @@ public class FileKeysWrittenDto
     /// </summary>
     /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
     public required List<Guid> SkippedUserIds { get; set; }
+
+    /// <summary>
+    /// The recipients whose key was kept as it was, because the file already holds one for them and it is written only
+    /// once. Only the recovery key of the portal is reported here, so the list is empty on a portal without one.
+    /// </summary>
+    /// <example>["3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"]</example>
+    public required List<Guid> AlreadyWrittenUserIds { get; set; }
 }

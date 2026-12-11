@@ -290,6 +290,12 @@ public class FilesSettingsDto
     public bool PrivateRoomLinks { get; set; }
 
     /// <summary>
+    /// The recovery key of the portal, which clients wrap the keys of files of private rooms for. Absent while the
+    /// portal has none, and for a visitor of an external link who has not signed in.
+    /// </summary>
+    public RecoveryKeyDto RecoveryKey { get; set; }
+
+    /// <summary>
     /// Whether the share-to-network buttons are offered next to an external link. It is reported as false whenever
     /// external sharing itself is off.
     /// </summary>

@@ -20,7 +20,7 @@ released code: they state the target behaviour only.
   `POST files/access/own` (`getOwnEncryptionInfoBatch`). Each answers 403 when the installation is not self-hosted and
   an empty result of its shape otherwise. Verify: the build of `ASC.Files` passes, and on the running stack each route
   is reached under its address and `PUT files/{fileId}/access` still answers as before
-- [ ] 1.3 Add `alreadyWrittenUserIds` to the answer of `setEncryptionInfo`, always an empty list, and the optional
+- [x] 1.3 Add `alreadyWrittenUserIds` to the answer of `setEncryptionInfo`, always an empty list, and the optional
   `recoveryKey` (`id`, `publicKey`, `state`) to the answer of `getFilesSettings`, never set. Verify: the build passes and
   `PrivateRoomFileKeysTests.cs` and the suites of `07_Settings/SharingDefaults` stay green
 - [ ] 1.4 Add the notifier method for `s:change-recovery-key` to the quota socket notifier with its Node route in

@@ -1365,7 +1365,7 @@ public abstract class FilesController<T>(
     [HttpPut("{fileId}/access")]
     public async Task<FileKeysWrittenDto> SetEncryptionInfoAsync(AccessRequestDto<T> inDto)
     {
-        return new FileKeysWrittenDto { SkippedUserIds = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project()) };
+        return new FileKeysWrittenDto { SkippedUserIds = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project()), AlreadyWrittenUserIds = [] };
     }
 }
 
