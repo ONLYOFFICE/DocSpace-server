@@ -83,3 +83,17 @@ public class CreateKnowledgeBaseFromRoomRequestDto
     [FromBody]
     public required CreateKnowledgeBaseFromRoomRequest KnowledgeBase { get; set; }
 }
+
+/// <summary>
+/// The job to report on.
+/// </summary>
+public class KnowledgeBaseCreatingStatusRequestDto
+{
+    /// <summary>
+    /// The job to report on, as `id` of the answer that started it. Without it, every job of the caller is reported.
+    /// An ID that is not among the caller's jobs gives an empty list, not an error.
+    /// </summary>
+    /// <example>3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6</example>
+    [FromQuery(Name = "id")]
+    public string Id { get; set; }
+}

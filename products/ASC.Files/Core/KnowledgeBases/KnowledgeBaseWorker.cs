@@ -34,61 +34,30 @@
 namespace ASC.Files.Core.KnowledgeBases;
 
 /// <summary>
-/// The queue of the jobs that make a Knowledge room from a room. Each account has one record, under the id
-/// <see cref="GetTaskId"/>: the API publishes it, so that the status can be read at once, and the worker service
-/// enqueues the job under the same id. A record is replaced only when its job has ended. While a job runs, it
-/// publishes its record and holds the heartbeat key of the account
-/// (<see cref="GetHeartbeatKey"/>).
+/// The queue of the jobs that make a Knowledge room from a room. Each start has a record of its own, under a new id:
+/// the API publishes it, so that the status can be read at once, and the worker service enqueues the job under the
+/// same id. An account may have several jobs at once. While a job runs, it publishes its record.
 /// </summary>
 [Singleton]
 public class KnowledgeBaseWorker(
     IDistributedTaskQueueFactory queueFactory,
     IServiceProvider serviceProvider,
-    IDistributedLockProvider distributedLockProvider,
-    IHeartBeatMonitor heartBeatMonitor)
+    IDistributedLockProvider distributedLockProvider)
 {
-    /// <summary>How long the heartbeat key of a running job lives without a pulse, as the vectorization of a file.</summary>
-    public static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromMinutes(3);
-
-    /// <summary>How often a running job extends its heartbeat key; shorter than <see cref="HeartbeatTimeout"/>.</summary>
-    public static readonly TimeSpan HeartbeatPulse = TimeSpan.FromMinutes(1);
-
     private readonly DistributedTaskQueue<CreateKnowledgeBaseOperation> _queue = queueFactory.CreateQueue<CreateKnowledgeBaseOperation>();
 
-    /// <summary>The id of the record of the account's job: one per account.</summary>
-    public static string GetTaskId(int tenantId, Guid userId)
+    /// <summary>The lock under which a start and an enqueue of one job read and write its record.</summary>
+    public static string GetLockKey(string taskId)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"knowledge_base_{tenantId}_{userId:N}");
-    }
-
-    /// <summary>The key a running job of the account holds while it runs.</summary>
-    public static string GetHeartbeatKey(int tenantId, Guid userId)
-    {
-        return string.Create(CultureInfo.InvariantCulture, $"knowledge_base_job_{tenantId}_{userId:N}");
-    }
-
-    /// <summary>The lock under which a start and an enqueue of the account read and write its record.</summary>
-    public static string GetLockKey(int tenantId, Guid userId)
-    {
-        return string.Create(CultureInfo.InvariantCulture, $"lock_knowledge_base_{tenantId}_{userId:N}");
+        return string.Create(CultureInfo.InvariantCulture, $"lock_knowledge_base_{taskId}");
     }
 
     /// <summary>
-    /// Whether the account's job is queued or running: its record is there and not ended, or a job of the account
-    /// holds the heartbeat key. A record that is gone or ended with the key free leaves the account free to start.
+    /// Whether a job is to be enqueued for this record: it is there, it has not ended and no worker has taken it yet.
     /// </summary>
-    public static bool IsInProgress(CreateKnowledgeBaseOperation record, bool heartbeatAlive)
+    public static bool IsToEnqueue(CreateKnowledgeBaseOperation record)
     {
-        return heartbeatAlive || record is { IsCompleted: false };
-    }
-
-    /// <summary>
-    /// Whether a job is to be enqueued for this record: it is the record of the start that sent the event
-    /// (<paramref name="startId"/>) and no worker has taken it yet.
-    /// </summary>
-    public static bool IsToEnqueue(CreateKnowledgeBaseOperation record, string startId)
-    {
-        return record is { IsCompleted: false, Status: DistributedTaskStatus.Created } && record.StartId == startId;
+        return record is { IsCompleted: false, Status: DistributedTaskStatus.Created };
     }
 
     /// <summary>
@@ -101,61 +70,58 @@ public class KnowledgeBaseWorker(
         return record != null && utcNow - record.LastModifiedOn <= TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
     }
 
-    /// <summary>
-    /// The record of the account's job, running or ended, or null when the account has none or its record is older than
-    /// the queue keeps one (<see cref="IsLive"/>).
-    /// </summary>
-    public async Task<CreateKnowledgeBaseOperation> GetRecordAsync(int tenantId, Guid userId)
+    /// <summary>Whether the record is a live record of a job the account started (<see cref="IsLive"/>).</summary>
+    public static bool IsOwnLive(CreateKnowledgeBaseOperation record, int tenantId, Guid userId, DateTime utcNow)
     {
-        var record = await _queue.PeekTask(GetTaskId(tenantId, userId));
-
-        return IsLive(record, DateTime.UtcNow) ? record : null;
-    }
-
-    /// <summary>Whether the account's job is queued or running, by <see cref="IsInProgress"/>.</summary>
-    public async Task<bool> IsInProgressAsync(int tenantId, Guid userId, CreateKnowledgeBaseOperation record)
-    {
-        return IsInProgress(record, await heartBeatMonitor.IsAliveAsync(GetHeartbeatKey(tenantId, userId)));
+        return IsLive(record, utcNow) && record.TenantId == tenantId && record.UserId == userId;
     }
 
     /// <summary>
-    /// Publishes the record of a new job, replacing the account's ended one, and returns it with true. While the
-    /// account's job is in progress nothing is published, and that job's record is returned with false.
+    /// The records of the jobs the account started, running or ended, oldest first; with <paramref name="taskId"/>,
+    /// only that job's. A record of another account and one older than the queue keeps (<see cref="IsLive"/>) are
+    /// left out.
     /// </summary>
-    public async Task<(CreateKnowledgeBaseOperation Record, bool Published)> PublishAsync(int tenantId, Guid userId, int sourceRoomId, string title)
+    public async Task<List<CreateKnowledgeBaseOperation>> GetRecordsAsync(int tenantId, Guid userId, string taskId = null)
     {
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(tenantId, userId)))
+        var utcNow = DateTime.UtcNow;
+
+        if (!string.IsNullOrEmpty(taskId))
         {
-            var record = await GetRecordAsync(tenantId, userId);
+            var record = await _queue.PeekTask(taskId);
 
-            if (await IsInProgressAsync(tenantId, userId, record))
-            {
-                return (record, false);
-            }
-
-            var item = serviceProvider.GetService<CreateKnowledgeBaseOperation>();
-            item.Init(tenantId, userId, sourceRoomId, title, null);
-            item.Id = GetTaskId(tenantId, userId);
-            item.StartId = Guid.NewGuid().ToString("N");
-            item.RequestedOn = DateTime.UtcNow;
-
-            await _queue.PublishTask(item);
-
-            return (item, true);
+            return IsOwnLive(record, tenantId, userId, utcNow) ? [record] : [];
         }
+
+        return (await _queue.GetAllTasks())
+            .Where(record => IsOwnLive(record, tenantId, userId, utcNow))
+            .OrderBy(record => record.RequestedOn)
+            .ToList();
+    }
+
+    /// <summary>Publishes the record of a new job under a new id and returns it.</summary>
+    public async Task<CreateKnowledgeBaseOperation> PublishAsync(int tenantId, Guid userId, int sourceRoomId, string title)
+    {
+        var item = serviceProvider.GetService<CreateKnowledgeBaseOperation>();
+        item.Init(tenantId, userId, sourceRoomId, title, null);
+        item.Id = Guid.NewGuid().ToString("N");
+        item.RequestedOn = DateTime.UtcNow;
+
+        await _queue.PublishTask(item);
+
+        return item;
     }
 
     /// <summary>
-    /// Starts the published job in this process. Nothing is started when the record is gone, belongs to another
-    /// start or was already taken by a worker (<see cref="IsToEnqueue"/>), so a repeated event starts nothing.
+    /// Starts the published job in this process. Nothing is started when the record is gone, belongs to another account
+    /// or was already taken by a worker (<see cref="IsToEnqueue"/>), so a repeated event starts nothing.
     /// </summary>
-    public async Task EnqueueAsync(int tenantId, Guid userId, int sourceRoomId, string title, IDictionary<string, string> headers, string startId)
+    public async Task EnqueueAsync(int tenantId, Guid userId, int sourceRoomId, string title, IDictionary<string, string> headers, string taskId)
     {
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(tenantId, userId)))
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(taskId)))
         {
-            var record = await GetRecordAsync(tenantId, userId);
+            var record = await _queue.PeekTask(taskId);
 
-            if (!IsToEnqueue(record, startId))
+            if (!IsOwnLive(record, tenantId, userId, DateTime.UtcNow) || !IsToEnqueue(record))
             {
                 return;
             }
@@ -163,7 +129,6 @@ public class KnowledgeBaseWorker(
             var item = serviceProvider.GetService<CreateKnowledgeBaseOperation>();
             item.Init(tenantId, userId, sourceRoomId, title, headers);
             item.Id = record.Id;
-            item.StartId = record.StartId;
             item.RequestedOn = record.RequestedOn;
 
             await _queue.EnqueueTask(item);
@@ -171,18 +136,15 @@ public class KnowledgeBaseWorker(
     }
 
     /// <summary>
-    /// Removes the record of a start whose job was never handed to a worker, so that the account can start again at
-    /// once. A record a worker has taken, and the record of another start, is left alone.
+    /// Removes the record of a start whose job was never handed to a worker. A record a worker has taken is left alone.
     /// </summary>
-    public async Task RemoveNotAcceptedAsync(int tenantId, Guid userId, string startId)
+    public async Task RemoveNotAcceptedAsync(string taskId)
     {
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(tenantId, userId)))
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(taskId)))
         {
-            var record = await GetRecordAsync(tenantId, userId);
-
-            if (IsToEnqueue(record, startId))
+            if (IsToEnqueue(await _queue.PeekTask(taskId)))
             {
-                await _queue.DequeueTask(record.Id);
+                await _queue.DequeueTask(taskId);
             }
         }
     }

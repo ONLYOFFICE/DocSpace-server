@@ -13,7 +13,7 @@ them. This change adds that call, so the web client can offer "create a knowledg
 - An operation `createKnowledgeBaseFromRoom` that starts a background job: it creates a **new** Knowledge room under
   the AI rooms root and copies into its root every file of the source room that a Knowledge room accepts and the
   caller may copy. The source room is not changed.
-- An operation `getKnowledgeBaseCreatingStatus` that returns the progress and the result of the caller's own job.
+- An operation `getKnowledgeBaseCreatingStatus` that lists the progress and the result of the caller's own jobs, or of one by `id`.
 - A new right `CreateKnowledgeBase` in the `security` of a room, which tells a client whether to offer the action.
 - Deliberate limits of this version: a whole room only; folders are flattened; a one-time copy; no members, links,
   logo, tags, quota or settings carried over; no limit on the number or size of the files of one job.

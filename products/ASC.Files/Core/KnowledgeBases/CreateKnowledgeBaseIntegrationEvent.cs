@@ -42,9 +42,9 @@ public record CreateKnowledgeBaseIntegrationEvent : IntegrationEvent
     [ProtoMember(7)]
     public string Title { get; set; }
 
-    /// <summary>The start that sent the event (<see cref="CreateKnowledgeBaseOperation.StartId"/>): a worker runs only that start's job.</summary>
+    /// <summary>The id of the record of the job the start published: a worker runs only that job.</summary>
     [ProtoMember(8)]
-    public string StartId { get; set; }
+    public string TaskId { get; set; }
 
     /// <summary>The headers of the request that started the job: the audit records of the job carry them.</summary>
     [ProtoMember(9)]
@@ -65,6 +65,6 @@ public class CreateKnowledgeBaseIntegrationEventHandler(KnowledgeBaseWorker work
 {
     public async Task Handle(CreateKnowledgeBaseIntegrationEvent @event)
     {
-        await worker.EnqueueAsync(@event.TenantId, @event.CreateBy, @event.SourceRoomId, @event.Title, @event.Headers, @event.StartId);
+        await worker.EnqueueAsync(@event.TenantId, @event.CreateBy, @event.SourceRoomId, @event.Title, @event.Headers, @event.TaskId);
     }
 }

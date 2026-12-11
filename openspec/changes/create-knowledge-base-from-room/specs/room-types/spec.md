@@ -109,7 +109,7 @@ protected.
 `createKnowledgeBaseFromRoom` SHALL start a job for a room whose `security.CreateKnowledgeBase` is true for the
 caller and return its status. Before queueing it SHALL answer as `createRoom` does for a Knowledge room the caller
 may not create, without vectorization or at the plan's AI room limit, and 400 for a bad `title`. It SHALL NOT read
-the files of the room. While the caller's job is in progress, it SHALL return that job, whatever room it names.
+the files of the room. Each call SHALL start a new job with its own `id`, whatever other jobs of the caller run.
 
 #### Scenario: Started
 
@@ -133,8 +133,8 @@ the files of the room. While the caller's job is in progress, it SHALL return th
 
 #### Scenario: A second start
 
-- **WHEN** the caller starts a second job while their first one is queued or running
-- **THEN** no second room is created and the status of that job is returned, whichever room the second start names
+- **WHEN** the caller starts two jobs from one room at the same time
+- **THEN** each answer has its own `id`, both jobs end without an `error`, and two Knowledge rooms are created
 
 ### Requirement: What the job creates
 
@@ -189,10 +189,10 @@ holds a folder or a file it did not copy.
 
 ### Requirement: Status of the job
 
-`getKnowledgeBaseCreatingStatus` SHALL return the caller's own job: `roomId`, `progress` from 0 to 100, `error`,
-`isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an answer without
-`response` when the caller has no job record. It SHALL show the job of the caller's latest start, kept about a minute after the job ends
-or until the next start. A job whose worker stopped SHALL hold the account no longer than 3 minutes.
+`getKnowledgeBaseCreatingStatus` SHALL list the caller's own jobs, oldest first, or only the one named by `id`:
+`id`, `sourceRoomId`, `roomId`, `progress` from 0 to 100, `error`, `isCompleted`, `copiedCount` and
+`skippedCount`. It SHALL be read-only and SHALL return an empty list when the caller has no such job. A record SHALL
+be kept about a minute after its last publish.
 
 #### Scenario: Polling to the end
 
@@ -202,12 +202,12 @@ or until the next start. A job whose worker stopped SHALL hold the account no lo
 #### Scenario: A job whose worker stopped
 
 - **WHEN** the worker of the caller's job stops before the job ends
-- **THEN** within 3 minutes the answer has no `response`, the next start is accepted, and the stopped job's room stays
+- **THEN** within a minute the list no longer has the job, and the stopped job's room stays
 
 #### Scenario: Another account
 
-- **WHEN** a second Room admin polls while the first one's job is running
-- **THEN** the answer has no `response`
+- **WHEN** a second Room admin polls while the first one's job is running, with or without that job's `id`
+- **THEN** the list is empty
 
 #### Scenario: Anonymous
 

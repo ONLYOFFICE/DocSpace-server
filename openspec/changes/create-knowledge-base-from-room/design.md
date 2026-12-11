@@ -110,18 +110,16 @@ answers that.
   Nothing publishes the record of a job that waits in the queue, so the queue's cleaner drops it once it is 60 s
   old, as in every queue; that is left to a change of the queues (decided 2026-12-11). A running job publishes at least every
   `ProgressInterval` (10 s) while a file is read, copied or deleted. A single copy longer than a minute leaves the
-  record unpublished, and the status then has no `response` until the job ends. Accepted (review finding R5).
-- [A worker that stops in the middle of a job] → a running job holds the heartbeat key of the account
-  (`KnowledgeBaseWorker.GetHeartbeatKey`, `HeartbeatTimeout` 3 minutes, extended every `HeartbeatPulse`, 1 minute).
-  The record of a stopped worker's job is gone 60 s after its last publish and the key within 3 minutes; the next
-  start is then accepted. The stopped job takes nothing back, and its room stays.
-- [Two jobs of one account] → the start publishes a record under the lock of the account only when no job is in
-  progress (`KnowledgeBaseWorker.IsInProgress`: the record is there and not ended, or the key is held); the worker
-  enqueues only the record of its own start that no worker has taken (`IsToEnqueue`); a job that finds the key held
-  ends with an `error` and does nothing. A worker that stalls past the heartbeat timeout after its record expired can
-  overlap with a new start: accepted, the fence of the earlier design was removed after review finding R5.
+  record unpublished, and the status then does not list the job until it publishes again. Accepted (review finding R5).
+- [A worker that stops in the middle of a job] → the record of a stopped worker's job is gone 60 s after its last
+  publish (`KnowledgeBaseWorker.IsLive`). The stopped job takes nothing back, and its room stays.
+- [Several jobs of one account] → an account may run several jobs at once (decided by the branch owner on
+  2026-12-11, as the file operations do). Each start publishes a record under a new id, and the status lists the
+  caller's records or the one named by `id` (`KnowledgeBaseWorker.IsOwnLive`). The worker enqueues a record only
+  under the lock of its id, and only one no worker has taken (`IsToEnqueue`), so a repeated event starts nothing.
 - [The job is the second writer of the `aiagent` count besides `createRoom`] → it creates the room through
-  `CreateRoomAsync`, under the same lock.
+  `CreateRoomAsync`, which checks the limit again under the portal's lock. Starts that pass the check together
+  cannot exceed the limit: a job past it ends with an `error` and creates nothing.
 
 ## What an interruption leaves
 
@@ -132,10 +130,10 @@ acknowledged when the worker accepts the job.
 
 | Step | The step throws | The process stops after it |
 |---|---|---|
-| The API publishes the record | the start answers an error; nothing is on record, or a record that keeps the account busy until it is 60 s old (`KnowledgeBaseWorker.IsLive`) | as the next row |
-| The API publishes the event | the record is removed and the start answers the error, so a retry starts a job | no worker takes the record; the queue drops it 60 s after the start, and the account is free |
+| The API publishes the record | the start answers an error; nothing is on record, or a record listed until it is 60 s old (`KnowledgeBaseWorker.IsLive`) | as the next row |
+| The API publishes the event | the record is removed and the start answers the error | no worker takes the record; it is listed until it is 60 s old |
 | The worker takes the job | the record stays untaken, as above | the queue's cleaner drops the record of a waiting job once it is 60 s old, as in every queue |
-| The job reads the source room | the job ends with an `error`; no room was made | the record is gone 60 s after its last publish and the heartbeat key within 3 minutes; nothing is taken back |
+| The job reads the source room | the job ends with an `error`; no room was made | the record is gone 60 s after its last publish; nothing is taken back |
 | The job creates the room | no room: the job ends with an `error`. Room saved, an audit record, the webhook or the socket event failed: logged, the job goes on. Room saved, a later step of the create failed: the job ends with an `error`, and the room stays without `roomId` naming it | the room stays, empty; the record as above |
 | The job copies the files | the copy of files skips a file it cannot copy, and the job counts it as skipped; a saved copy whose metadata or thumbnails failed is kept (logged; thumbnails left `Waiting`); a saved copy whose audit record, webhook or socket event failed is deleted by the copy of files and counted as skipped, and a `FileCopied` webhook already sent for it stays sent | the room stays with the files copied so far; the record as above |
 | The job publishes its progress | logged; the job goes on | as above |

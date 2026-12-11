@@ -34,98 +34,76 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The decisions of the queue of "Knowledge room from a room" jobs: when the account's job is in progress, which event
-/// starts a job, the keys of an account, the values of the timings, and what a rollback takes back.
+/// The decisions of the queue of "Knowledge room from a room" jobs: which record an event starts a job for, which records
+/// an account reads, the lock of a job, the values of the timings, and what a rollback takes back.
 /// </summary>
 public class KnowledgeBaseWorkerTests
 {
     private const int TenantId = 7;
     private static readonly Guid _userId = Guid.NewGuid();
+    private static readonly DateTime _now = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
 
-    private static CreateKnowledgeBaseOperation Record(bool isCompleted = false, DistributedTaskStatus status = DistributedTaskStatus.Created, string startId = "start")
+    private static CreateKnowledgeBaseOperation Record(bool isCompleted = false, DistributedTaskStatus status = DistributedTaskStatus.Created)
     {
-        return new CreateKnowledgeBaseOperation { IsCompleted = isCompleted, Status = status, StartId = startId };
+        return new CreateKnowledgeBaseOperation { IsCompleted = isCompleted, Status = status };
+    }
+
+    private static CreateKnowledgeBaseOperation OwnRecord(int tenantId, Guid userId, int secondsAgo = 0)
+    {
+        return new CreateKnowledgeBaseOperation { TenantId = tenantId, UserId = userId, LastModifiedOn = _now.AddSeconds(-secondsAgo) };
     }
 
     [Fact]
-    public void IsInProgress_NoRecordAndNoHeartbeat_IsNot()
+    public void IsToEnqueue_RecordNoWorkerTook_Is()
     {
-        KnowledgeBaseWorker.IsInProgress(null, heartbeatAlive: false).Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData(DistributedTaskStatus.Created)]
-    [InlineData(DistributedTaskStatus.Running)]
-    public void IsInProgress_RecordNotEnded_Is(DistributedTaskStatus status)
-    {
-        KnowledgeBaseWorker.IsInProgress(Record(status: status), heartbeatAlive: false).Should().BeTrue();
-    }
-
-    [Theory]
-    [InlineData(DistributedTaskStatus.Completed)]
-    [InlineData(DistributedTaskStatus.Failted)]
-    [InlineData(DistributedTaskStatus.Canceled)]
-    public void IsInProgress_EndedRecordWithoutHeartbeat_IsNot(DistributedTaskStatus status)
-    {
-        KnowledgeBaseWorker.IsInProgress(Record(isCompleted: true, status: status), heartbeatAlive: false).Should().BeFalse();
+        KnowledgeBaseWorker.IsToEnqueue(Record()).Should().BeTrue();
     }
 
     [Fact]
-    public void IsInProgress_HeartbeatOfARunningJob_KeepsTheAccountWhateverTheRecord()
+    public void IsToEnqueue_RecordAWorkerTookOrThatEndedOrNone_IsNot()
     {
-        KnowledgeBaseWorker.IsInProgress(null, heartbeatAlive: true).Should().BeTrue();
-        KnowledgeBaseWorker.IsInProgress(Record(isCompleted: true, status: DistributedTaskStatus.Completed), heartbeatAlive: true).Should().BeTrue();
+        KnowledgeBaseWorker.IsToEnqueue(Record(status: DistributedTaskStatus.Running)).Should().BeFalse();
+        KnowledgeBaseWorker.IsToEnqueue(Record(isCompleted: true)).Should().BeFalse();
+        KnowledgeBaseWorker.IsToEnqueue(null).Should().BeFalse();
     }
 
     [Fact]
-    public void IsToEnqueue_RecordOfTheStartNoWorkerTook_Is()
+    public void IsOwnLive_LiveRecordOfTheAccount_Is()
     {
-        KnowledgeBaseWorker.IsToEnqueue(Record(), "start").Should().BeTrue();
+        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, _userId), TenantId, _userId, _now).Should().BeTrue();
     }
 
     [Fact]
-    public void IsToEnqueue_RecordAWorkerTookOrThatEnded_IsNot()
+    public void IsOwnLive_RecordOfAnotherUserOrPortal_IsNot()
     {
-        KnowledgeBaseWorker.IsToEnqueue(Record(status: DistributedTaskStatus.Running), "start").Should().BeFalse();
-        KnowledgeBaseWorker.IsToEnqueue(Record(isCompleted: true), "start").Should().BeFalse();
+        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, Guid.NewGuid()), TenantId, _userId, _now).Should().BeFalse();
+        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId + 1, _userId), TenantId, _userId, _now).Should().BeFalse();
     }
 
     [Fact]
-    public void IsToEnqueue_RecordOfAnotherStartOrNone_IsNot()
+    public void IsOwnLive_RecordOlderThanTheQueueKeepsOrNone_IsNot()
     {
-        KnowledgeBaseWorker.IsToEnqueue(Record(startId: "later"), "start").Should().BeFalse();
-        KnowledgeBaseWorker.IsToEnqueue(null, "start").Should().BeFalse();
+        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, _userId, secondsAgo: 61), TenantId, _userId, _now).Should().BeFalse();
+        KnowledgeBaseWorker.IsOwnLive(null, TenantId, _userId, _now).Should().BeFalse();
     }
 
     [Fact]
-    public void Keys_AreOnePerAccount()
+    public void LockKey_IsOnePerJob()
     {
-        var otherUser = Guid.NewGuid();
-
-        foreach (var key in new Func<int, Guid, string>[] { KnowledgeBaseWorker.GetTaskId, KnowledgeBaseWorker.GetHeartbeatKey, KnowledgeBaseWorker.GetLockKey })
-        {
-            key(TenantId, _userId).Should().Be(key(TenantId, _userId));
-            key(TenantId, _userId).Should().NotBe(key(TenantId + 1, _userId));
-            key(TenantId, _userId).Should().NotBe(key(TenantId, otherUser));
-        }
-
-        KnowledgeBaseWorker.GetTaskId(TenantId, _userId).Should().NotBe(KnowledgeBaseWorker.GetHeartbeatKey(TenantId, _userId));
-        KnowledgeBaseWorker.GetLockKey(TenantId, _userId).Should().NotBe(KnowledgeBaseWorker.GetHeartbeatKey(TenantId, _userId));
+        KnowledgeBaseWorker.GetLockKey("a").Should().Be(KnowledgeBaseWorker.GetLockKey("a"));
+        KnowledgeBaseWorker.GetLockKey("a").Should().NotBe(KnowledgeBaseWorker.GetLockKey("b"));
     }
 
     [Fact]
     public void Timings_HaveTheirDocumentedValues()
     {
-        KnowledgeBaseWorker.HeartbeatTimeout.Should().Be(TimeSpan.FromMinutes(3));
-        KnowledgeBaseWorker.HeartbeatPulse.Should().Be(TimeSpan.FromMinutes(1));
         CreateKnowledgeBaseOperation.ProgressInterval.Should().Be(TimeSpan.FromSeconds(10));
         CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds.Should().Be(60);
     }
 
     [Fact]
-    public void Timings_KeepTheHeartbeatAndTheRecordOfARunningJob()
+    public void Timings_KeepTheRecordOfARunningJob()
     {
-        KnowledgeBaseWorker.HeartbeatPulse.Should().BeLessThan(KnowledgeBaseWorker.HeartbeatTimeout);
         CreateKnowledgeBaseOperation.ProgressInterval.Should().BeLessThan(TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds));
     }
 

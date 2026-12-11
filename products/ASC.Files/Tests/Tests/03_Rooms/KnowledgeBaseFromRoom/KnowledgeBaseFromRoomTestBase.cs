@@ -136,30 +136,32 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         return await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
     }
 
-    protected Task<HttpResponseMessage> GetStatusResponseAsync()
+    protected Task<HttpResponseMessage> GetStatusResponseAsync(string? id = null)
     {
-        return Files.GetAsync("api/2.0/files/rooms/knowledgebase/status", TestContext.Current.CancellationToken);
+        var query = id == null ? "" : $"?id={Uri.EscapeDataString(id)}";
+
+        return Files.GetAsync($"api/2.0/files/rooms/knowledgebase/status{query}", TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The records the status call lists for the account signed in on the files client; with <paramref name="id"/>, that job's.</summary>
+    protected async Task<List<JobStatus>> GetStatusesAsync(string? id = null)
+    {
+        using var response = await GetStatusResponseAsync(id);
+
+        return await Files.ReadAsync<List<JobStatus>>(response, TestContext.Current.CancellationToken);
     }
 
     /// <summary>
-    /// Polls the status of the job of the account signed in on the files client until the job ends or 60 seconds
-    /// pass, and returns the last status read; null when the account had no job record at the last poll.
+    /// Polls the status of the job <paramref name="id"/> until it ends or 60 seconds pass, and returns the last status
+    /// read; null when the job had no record at the last poll.
     /// </summary>
-    private async Task<JobStatus?> PollJobAsync()
+    private async Task<JobStatus?> PollJobAsync(string id)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
 
         while (true)
         {
-            JobStatus? status = null;
-
-            using (var response = await GetStatusResponseAsync())
-            {
-                if (!await HasNoRecordAsync(response))
-                {
-                    status = await Files.ReadAsync<JobStatus>(response, TestContext.Current.CancellationToken);
-                }
-            }
+            var status = (await GetStatusesAsync(id)).SingleOrDefault();
 
             if (status is { IsCompleted: true } || DateTime.UtcNow >= deadline)
             {
@@ -171,11 +173,11 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
     }
 
     /// <summary>The last status of <see cref="PollJobAsync"/>, which has to be of a job that ended.</summary>
-    protected async Task<JobStatus> WaitForJobAsync()
+    protected async Task<JobStatus> WaitForJobAsync(string id)
     {
-        var status = await PollJobAsync();
+        var status = await PollJobAsync(id);
 
-        status.Should().NotBeNull("the account must keep its job record");
+        status.Should().NotBeNull("the job must keep its record");
         status!.IsCompleted.Should().BeTrue("the job must end within 60 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
 
         return status;
@@ -184,9 +186,9 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
     /// <summary>Starts the job, waits for its end and returns the last status.</summary>
     protected async Task<JobStatus> RunJobAsync(int roomId, string title, bool? confirmProtected = null)
     {
-        await StartAsync(roomId, title, confirmProtected);
+        var started = await StartAsync(roomId, title, confirmProtected);
 
-        return await WaitForJobAsync();
+        return await WaitForJobAsync(started.Id);
     }
 
     /// <summary>The Knowledge rooms of the AI rooms section, as the account signed in on the files client lists them.</summary>
@@ -213,14 +215,6 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
         return body.RootElement.GetProperty("error").GetProperty("message").GetString();
     }
 
-    /// <summary>Whether the answer of the status call carries no job record: the envelope has no <c>response</c>.</summary>
-    protected static async Task<bool> HasNoRecordAsync(HttpResponseMessage response)
-    {
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-        return !body.RootElement.TryGetProperty("response", out var record) || record.ValueKind == JsonValueKind.Null;
-    }
-
     // The text of a 403 for a refused right in these tests; it is not the message of the exception.
     protected const string NoRightMessage = "Access denied";
 
@@ -230,7 +224,7 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
 
     protected const string ProtectedRoomMessage = "The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue";
 
-    protected record JobStatus(int RoomId, double Progress, string? Error, bool IsCompleted, int CopiedCount, int SkippedCount);
+    protected record JobStatus(string Id, int SourceRoomId, int RoomId, double Progress, string? Error, bool IsCompleted, int CopiedCount, int SkippedCount);
 
     // a room of a test holds a few files, so its summary is complete
     protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected, bool Complete = true);

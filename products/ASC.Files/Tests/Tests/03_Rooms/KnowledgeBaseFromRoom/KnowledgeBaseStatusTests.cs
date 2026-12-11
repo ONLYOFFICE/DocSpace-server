@@ -46,41 +46,41 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB status");
         await CreateFile("document.docx", room.Id);
-        await StartAsync(room.Id, "Autotest KB status base");
+        var started = await StartAsync(room.Id, "Autotest KB status base");
 
-        var status = await WaitForJobAsync();
+        var status = await WaitForJobAsync(started.Id);
 
         status.Should().BeEquivalentTo(new { IsCompleted = true, Progress = 100d, Error = (string?)null, CopiedCount = 1, SkippedCount = 0 });
         (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Id.Should().Be(status.RoomId);
-        (await WaitForJobAsync()).Should().Be(status, "the record is still there right after the job ends");
+        (await WaitForJobAsync(started.Id)).Should().Be(status, "the record is still there right after the job ends");
+        (await GetStatusesAsync()).Should().ContainSingle().Which.Should().Be(status, "without an id the call lists the caller's jobs");
     }
 
     [Fact]
-    public async Task Status_AnotherAccount_HasNoResponse()
+    public async Task Status_AnotherAccount_ListsNothing()
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB status another");
         await CreateFile("document.docx", room.Id);
         var other = await InviteContact(EmployeeType.RoomAdmin);
-        await StartAsync(room.Id, "Autotest KB status another base");
+        var started = await StartAsync(room.Id, "Autotest KB status another base");
 
         await _filesClient.Authenticate(other);
-        using var response = await GetStatusResponseAsync();
+        var listed = await GetStatusesAsync();
+        var named = await GetStatusesAsync(started.Id);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await HasNoRecordAsync(response)).Should().BeTrue();
+        listed.Should().BeEmpty();
+        named.Should().BeEmpty("the id of a job of another account names none of the caller's");
 
         await _filesClient.Authenticate(Owner);
-        (await WaitForJobAsync()).Error.Should().BeNull();
+        (await WaitForJobAsync(started.Id)).Error.Should().BeNull();
     }
 
     [Fact]
-    public async Task Status_AccountWithoutAJob_HasNoResponse()
+    public async Task Status_AccountWithoutAJobOrUnknownId_ListsNothing()
     {
-        using var response = await GetStatusResponseAsync();
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await HasNoRecordAsync(response)).Should().BeTrue();
+        (await GetStatusesAsync()).Should().BeEmpty();
+        (await GetStatusesAsync("3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6")).Should().BeEmpty();
     }
 
     [Fact]

@@ -93,12 +93,6 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     public int SourceRoomId { get; set; }
 
-    /// <summary>
-    /// The start this record belongs to. The record of an account keeps its id from start to start, so the event that
-    /// hands a job to a worker names its start, and a late event of an earlier start runs nothing.
-    /// </summary>
-    public string StartId { get; set; }
-
     /// <summary>When the caller started the job.</summary>
     public DateTime RequestedOn { get; set; }
 
@@ -169,18 +163,12 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         await using var scope = _serviceProvider.CreateAsyncScope();
         var logger = scope.ServiceProvider.GetService<ILogger<CreateKnowledgeBaseOperation>>();
 
-        // ends when the job ends, rollback included, not when the job is cancelled: the heartbeat and the record of
-        // a job that takes its work back stay alive while it does
+        // ends when the job ends, rollback included, not when the job is cancelled: the record of a job that takes
+        // its work back stays alive while it does
         using var running = new CancellationTokenSource();
 
         try
         {
-            var heartbeat = await TakeHeartbeatAsync(scope.ServiceProvider, running.Token, logger);
-            if (heartbeat == null)
-            {
-                return;
-            }
-
             var keepAlive = KeepRecordAliveAsync(logger, running.Token);
 
             try
@@ -191,16 +179,6 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             {
                 await running.CancelAsync();
                 await keepAlive;
-
-                try
-                {
-                    await heartbeat.DisposeAsync();
-                }
-                catch (Exception ex)
-                {
-                    // the key ends by its timeout; the result of the job is the one the caller reads
-                    logger.WarningCanNotReleaseHeartbeat(ex, SourceRoomId);
-                }
             }
         }
         catch (Exception ex)
@@ -210,33 +188,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         }
         finally
         {
-            // not published here: the queue publishes the record of the ended job, and the record of the account is
-            // replaced only once it says the job ended
+            // not published here: the queue publishes the record of the ended job
             IsCompleted = true;
-        }
-    }
-
-    /// <summary>
-    /// Takes the heartbeat key of the account, or returns null with the error of the job set when another job of the
-    /// account holds it: a start does not publish while one does, so this happens only to a job whose worker stalled
-    /// past the heartbeat timeout and whose record was replaced. Any other failure to take the key is thrown.
-    /// </summary>
-    private async Task<IHeartBeat> TakeHeartbeatAsync(IServiceProvider serviceProvider, CancellationToken running, ILogger<CreateKnowledgeBaseOperation> logger)
-    {
-        try
-        {
-            return await serviceProvider.GetService<IHeartBeatFactory>().CreateAsync(
-                KnowledgeBaseWorker.GetHeartbeatKey(TenantId, UserId),
-                KnowledgeBaseWorker.HeartbeatTimeout,
-                KnowledgeBaseWorker.HeartbeatPulse,
-                running);
-        }
-        catch (HeartBeatExistsException)
-        {
-            logger.WarningAnotherJobOfTheAccountRuns(Id, SourceRoomId);
-            Exception = new InvalidOperationException(FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
-
-            return null;
         }
     }
 

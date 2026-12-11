@@ -170,7 +170,8 @@ public class KnowledgeBaseJobTests(AspireAppFixture fixture) : KnowledgeBaseFrom
 
         var status = await RunJobAsync(room.Id, "Autotest KB nothing copied base");
 
-        status.Should().BeEquivalentTo(new { Error = "No file of the room could be copied into the knowledge base", RoomId = -1, CopiedCount = 0, SkippedCount = 1 });
+        // the job reports the refusal of the copy of its last file, here of a file whose content is gone
+        status.Should().BeEquivalentTo(new { Error = "File not found", RoomId = -1, CopiedCount = 0, SkippedCount = 1 });
         (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
         (await GetAiAgentCountAsync()).Should().Be(before);
         FileTitlesOf(await GetFolderContentAsync(room.Id)).Should().Equal("only.docx");

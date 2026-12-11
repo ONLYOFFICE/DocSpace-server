@@ -39,6 +39,18 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class KnowledgeBaseCreatingStatusDto
 {
     /// <summary>
+    /// The ID of the job. Pass it as `id` to `GET api/2.0/files/rooms/knowledgebase/status` to read this job only.
+    /// </summary>
+    /// <example>3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6</example>
+    public required string Id { get; set; }
+
+    /// <summary>
+    /// The ID of the room the job takes the files from.
+    /// </summary>
+    /// <example>1234</example>
+    public required int SourceRoomId { get; set; }
+
+    /// <summary>
     /// The ID of the knowledge base the job creates, or -1 when there is no such room.
     /// </summary>
     /// <example>456</example>

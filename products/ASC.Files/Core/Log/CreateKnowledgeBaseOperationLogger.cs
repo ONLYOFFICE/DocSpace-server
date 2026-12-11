@@ -38,17 +38,11 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job was not taken back whole: {error}")]
     public static partial void ErrorRollbackKnowledgeBase(this ILogger<CreateKnowledgeBaseOperation> logger, int roomId, string error);
 
-    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the job {taskId} for the room {sourceRoomId} does not run: another job of the account holds its heartbeat")]
-    public static partial void WarningAnotherJobOfTheAccountRuns(this ILogger<CreateKnowledgeBaseOperation> logger, string taskId, int sourceRoomId);
-
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the Knowledge room was not made from the room {sourceRoomId}")]
     public static partial void ErrorCreateKnowledgeBase(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
 
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the record of the job for the room {sourceRoomId} was not published")]
     public static partial void WarningCanNotPublishProgress(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
-
-    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the heartbeat of the job for the room {sourceRoomId} was not released; it ends by its timeout")]
-    public static partial void WarningCanNotReleaseHeartbeat(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
 
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job could not be read and is kept")]
     public static partial void ErrorReadKnowledgeBaseForRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);

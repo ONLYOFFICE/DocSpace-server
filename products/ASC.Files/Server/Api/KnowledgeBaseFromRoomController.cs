@@ -80,7 +80,7 @@ public class KnowledgeBaseFromRoomController(
     /// Starts a job that makes a knowledge base from a room and returns the progress record of the job.
     /// Requires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.
     /// The call queues work. The knowledge base does not exist yet when the response arrives.
-    /// Repeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.
+    /// Pass `id` of the answer to `GET api/2.0/files/rooms/knowledgebase/status` and repeat it until `isCompleted` is true.
     /// A non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.
     /// It keeps the knowledge base if it holds a folder or a file the job did not copy.
     /// The job fails if the room has no eligible file when it runs. It then creates no knowledge base.
@@ -89,10 +89,8 @@ public class KnowledgeBaseFromRoomController(
     /// The source room is not changed. Its members, links, tags, logo, and settings are not carried over.
     /// The job skips a file that it cannot copy and counts it in `skippedCount`.
     /// Each copied file is queued for indexing.
-    /// The status shows one job per account, the one of your latest start.
-    /// While your job is queued or running, the call returns that job and starts none, whatever room you name.
-    /// For a moment of a running job, that answer may carry no `response`.
-    /// If the worker of a job stops, a new start works again within 3 minutes.
+    /// Each call starts a new job, even while other jobs of yours are queued or running.
+    /// The job checks the AI agent limit again when it creates the knowledge base. Past the limit, it ends with an `error`.
     /// The call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.
     /// It also returns 400 for a protected room without `confirmProtected`.
     /// Call `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.
@@ -108,7 +106,7 @@ public class KnowledgeBaseFromRoomController(
     [RaisesWebhook(WebhookTrigger.FileDeleted, When = "for each copy a failed job deletes from a knowledge base it keeps")]
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "when a failed job deletes the knowledge base it created")]
     [Tags("Rooms / AI")]
-    [SwaggerResponse(200, "The progress record of the job, or of the caller's job that is still queued or running, which may be absent for a moment", typeof(KnowledgeBaseCreatingStatusDto))]
+    [SwaggerResponse(200, "The progress record of the new job", typeof(KnowledgeBaseCreatingStatusDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, or the room is protected and `confirmProtected` is not true")]
     [SwaggerResponse(402, "The portal has reached the AI agent limit of its pricing plan, or its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal")]
@@ -123,8 +121,9 @@ public class KnowledgeBaseFromRoomController(
     }
 
     /// <remarks>
-    /// Returns the progress of the job that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.
-    /// Any signed-in user can call it. The call shows only the job of your own account.
+    /// Returns the progress of the jobs that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.
+    /// Pass `id` to read one job. Without it, the call lists all your jobs, oldest first.
+    /// Any signed-in user can call it. The call shows only the jobs of your own account.
     /// The call is read-only. This is the call to poll.
     /// Repeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.
     /// A non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.
@@ -132,23 +131,25 @@ public class KnowledgeBaseFromRoomController(
     /// It keeps a room it cannot delete, or one that holds a folder or a file it did not copy.
     /// From a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.
     /// If the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.
-    /// If the worker stops before the job ends, the job deletes nothing, and its record is gone within 3 minutes.
-    /// The record is kept for about 1 minute after the job ends, or until you start the next job.
-    /// If your account has no record, the answer carries no `response`.
+    /// If the worker stops before the job ends, the job deletes nothing, and its record is gone within 1 minute.
+    /// The record is kept for about 1 minute after the job ends.
+    /// A job that waits in the queue for more than 1 minute is missing from the list until it ends.
+    /// Read with its `id`, it is shown again once it starts.
+    /// If you have no job, or none with this `id`, the list is empty.
     /// It returns 403 if AI features are turned off on the portal.
     /// It also returns 402 if the tariff of the portal is restricted.
     /// </remarks>
     /// <summary>Get the knowledge base creation progress</summary>
     /// <path>api/2.0/files/rooms/knowledgebase/status</path>
     [Tags("Rooms / AI")]
-    [SwaggerResponse(200, "The progress record of the caller's job, or an answer without `response` when there is none", typeof(KnowledgeBaseCreatingStatusDto))]
+    [SwaggerResponse(200, "The progress records of the caller's jobs, or of the one named by `id`; empty when there is none", typeof(IEnumerable<KnowledgeBaseCreatingStatusDto>))]
     [SwaggerResponse(402, "The tariff of the portal is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "The AI features are turned off on the portal")]
     [HttpGet("knowledgeBase/status")]
-    public async Task<KnowledgeBaseCreatingStatusDto> GetKnowledgeBaseCreatingStatus()
+    public async Task<IEnumerable<KnowledgeBaseCreatingStatusDto>> GetKnowledgeBaseCreatingStatus(KnowledgeBaseCreatingStatusRequestDto inDto)
     {
-        var status = await knowledgeBaseFromRoomService.GetStatusAsync();
+        var statuses = await knowledgeBaseFromRoomService.GetStatusAsync(inDto.Id);
 
-        return status.Map();
+        return statuses.Select(status => status.Map());
     }
 }

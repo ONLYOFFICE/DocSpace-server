@@ -47,9 +47,7 @@ public class KnowledgeBaseFromRoomService(
     ILogger<KnowledgeBaseFromRoomService> logger)
 {
     /// <summary>
-    /// Queues the job and returns its record. While the caller's job is queued or running
-    /// (<see cref="KnowledgeBaseWorker.IsInProgress"/>), that job's record is returned and nothing is checked or
-    /// queued; the record may then be null for a moment, while a running job has not published it again. The job is
+    /// Queues a new job and returns its record, whatever other jobs of the caller are queued or running. The job is
     /// created by a background operation, so the checks <c>createRoom</c> makes and the protection, read from the
     /// room's own settings, are refused here, before queueing. The files of the room are not read here: whether one
     /// of them is eligible is decided by the job, which ends with an error when none is.
@@ -62,12 +60,6 @@ public class KnowledgeBaseFromRoomService(
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = authContext.CurrentAccount.ID;
 
-        var current = await worker.GetRecordAsync(tenantId, userId);
-        if (await worker.IsInProgressAsync(tenantId, userId, current))
-        {
-            return current;
-        }
-
         var room = await reader.GetSourceRoomAsync(roomId);
 
         await countAIAgentChecker.CheckAppend();
@@ -79,11 +71,7 @@ public class KnowledgeBaseFromRoomService(
 
         title = title.Trim();
 
-        var (record, published) = await worker.PublishAsync(tenantId, userId, room.Id, title);
-        if (!published)
-        {
-            return record;
-        }
+        var record = await worker.PublishAsync(tenantId, userId, room.Id, title);
 
         try
         {
@@ -91,16 +79,16 @@ public class KnowledgeBaseFromRoomService(
             {
                 SourceRoomId = room.Id,
                 Title = title,
-                StartId = record.StartId,
+                TaskId = record.Id,
                 Headers = headers
             });
         }
         catch
         {
-            // no worker will learn of the job: its record goes, so that the caller's retry starts one
+            // no worker will learn of the job: its record goes, so that the status shows no job that never runs
             try
             {
-                await worker.RemoveNotAcceptedAsync(tenantId, userId, record.StartId);
+                await worker.RemoveNotAcceptedAsync(record.Id);
             }
             catch (Exception ex)
             {
@@ -113,9 +101,12 @@ public class KnowledgeBaseFromRoomService(
         return record;
     }
 
-    /// <summary>The record of the job the current user started, running or ended, or null when there is none.</summary>
-    public async Task<CreateKnowledgeBaseOperation> GetStatusAsync()
+    /// <summary>
+    /// The records of the jobs the current user started, running or ended, oldest first; with <paramref name="taskId"/>,
+    /// only that job's. Empty when there is none.
+    /// </summary>
+    public async Task<List<CreateKnowledgeBaseOperation>> GetStatusAsync(string taskId)
     {
-        return await worker.GetRecordAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID);
+        return await worker.GetRecordsAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID, taskId);
     }
 }

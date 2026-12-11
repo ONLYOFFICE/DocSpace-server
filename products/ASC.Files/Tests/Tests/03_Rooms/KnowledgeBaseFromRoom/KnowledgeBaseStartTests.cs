@@ -49,8 +49,9 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
 
         var started = await StartAsync(room.Id, "Contracts");
 
-        started.Error.Should().BeNull();
-        var ended = await WaitForJobAsync();
+        started.Should().BeEquivalentTo(new { SourceRoomId = room.Id, Error = (string?)null });
+        started.Id.Should().NotBeNullOrEmpty();
+        var ended = await WaitForJobAsync(started.Id);
         ended.Error.Should().BeNull();
         (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Title.Should().Be("Contracts");
     }
@@ -166,31 +167,22 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
     }
 
     [Fact]
-    public async Task Start_WhileTheCallersJobRuns_StartsNoSecondOne()
+    public async Task Start_WhileTheCallersJobRuns_StartsASecondJob()
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB start twice");
         await Task.WhenAll(Enumerable.Range(0, 30).Select(i => UploadAsync(room.Id, $"note {i}.md")));
 
-        var responses = await Task.WhenAll(
-            StartResponseAsync(room.Id, new { title = "Autotest KB twice base" }),
-            StartResponseAsync(room.Id, new { title = "Autotest KB twice base" }));
+        var started = await Task.WhenAll(
+            StartAsync(room.Id, "Autotest KB twice first"),
+            StartAsync(room.Id, "Autotest KB twice second"));
 
-        try
-        {
-            responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK);
-        }
-        finally
-        {
-            foreach (var response in responses)
-            {
-                response.Dispose();
-            }
-        }
+        started.Select(s => s.Id).Should().OnlyHaveUniqueItems();
+        (await GetStatusesAsync()).Select(s => s.Id).Should().BeEquivalentTo(started.Select(s => s.Id));
 
-        var status = await WaitForJobAsync();
-        status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 30 });
-        (await GetKnowledgeRoomsAsync()).Should().ContainSingle().Which.Id.Should().Be(status.RoomId);
+        var ended = new[] { await WaitForJobAsync(started[0].Id), await WaitForJobAsync(started[1].Id) };
+        ended.Should().AllSatisfy(status => status.Should().BeEquivalentTo(new { Error = (string?)null, CopiedCount = 30 }));
+        (await GetKnowledgeRoomsAsync()).Select(r => r.Id).Should().BeEquivalentTo(ended.Select(s => s.RoomId));
     }
 
     [Theory]
@@ -247,9 +239,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
 
     private async Task NoJobAndNoRoomAsync()
     {
-        using var status = await GetStatusResponseAsync();
-
-        (await HasNoRecordAsync(status)).Should().BeTrue("nothing was queued");
+        (await GetStatusesAsync()).Should().BeEmpty("nothing was queued");
         (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
     }
 }
