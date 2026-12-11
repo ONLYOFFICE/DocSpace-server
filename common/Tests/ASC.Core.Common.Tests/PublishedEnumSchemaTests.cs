@@ -57,6 +57,27 @@ public class PublishedEnumSchemaTests
             "[Completed - The bonus is on the bonus balance already, Pending - The code is accepted, and the bonus is credited later]");
     }
 
+    [Fact]
+    public void AMemberRenamedForJson_IsPublishedUnderTheNameItIsSentAs()
+    {
+        var schema = Publish(typeof(RenamedForJson));
+
+        schema.OneOf![0].Enum!.Select(v => v.GetValue<string>()).Should().Equal("active", "Plain");
+        schema.OneOf![0].Description.Should().Be("[active - In use, Plain - Not renamed]");
+        JsonSerializer.Serialize(RenamedForJson.Active).Should().Be("\"active\"");
+    }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<RenamedForJson>))]
+    public enum RenamedForJson
+    {
+        [Description("In use")]
+        [JsonStringEnumMemberName("active")]
+        Active,
+
+        [Description("Not renamed")]
+        Plain
+    }
+
     private static OpenApiSchema Publish(Type enumType)
     {
         var schema = new OpenApiSchema { Enum = [JsonValue.Create(0)] };

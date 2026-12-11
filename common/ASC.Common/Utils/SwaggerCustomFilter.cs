@@ -195,9 +195,12 @@ public class SwaggerSchemaCustomFilter : ISchemaFilter
                 var value = checkType.GetMember(enumValue.ToString())[0];
                 var enumAttribute = value.GetCustomAttributes<DescriptionAttribute>().FirstOrDefault();
 
+                // The string a client reads: a member renamed for JSON is sent under that name, not its C# name.
+                var jsonName = value.GetCustomAttribute<JsonStringEnumMemberNameAttribute>()?.Name ?? enumValue.ToString();
+
                 enumVarNames.Add(enumValue.ToString());
 
-                enumDataString.Add(enumValue.ToString());
+                enumDataString.Add(jsonName);
 
                 try
                 {
@@ -212,7 +215,7 @@ public class SwaggerSchemaCustomFilter : ISchemaFilter
                 if (enumAttribute != null)
                 {
                     enumDescriptionDataString.Add(enumAttribute.Description);
-                    enumDescriptionString.Add($"{enumValue} - {enumAttribute.Description}");
+                    enumDescriptionString.Add($"{jsonName} - {enumAttribute.Description}");
 
                     try
                     {
