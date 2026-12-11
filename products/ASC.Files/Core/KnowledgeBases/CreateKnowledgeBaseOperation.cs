@@ -38,8 +38,9 @@ namespace ASC.Files.Core.KnowledgeBases;
 /// <see cref="KnowledgeBaseSourceReader"/> gives no skip reason, through the copy of files
 /// (<see cref="FileMoveCopyOperation{T}"/>, run in the job). The room is created only when there is a file to copy.
 /// When no file was copied or the job fails as a whole, the job takes back its copies and the room through the delete
-/// of files (<see cref="FileDeleteOperation{T}"/>); a room that holds a file or a folder the job did not make stays
-/// with it, and <see cref="RoomId"/> keeps naming it. A worker that stops in the middle of the job takes nothing back.
+/// of files (<see cref="FileDeleteOperation{T}"/>); a room that holds a file or a folder the job did not copy stays
+/// with it, and <see cref="RoomId"/> keeps naming it. The copies of a chunk a cancellation stopped are not named, so
+/// such a room stays too. A worker that stops in the middle of the job takes nothing back.
 /// </summary>
 [Transient]
 public class CreateKnowledgeBaseOperation : DistributedTaskProgress
@@ -47,15 +48,23 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     /// <summary>
     /// How long the queue keeps the record of a job after its last publish, in seconds: the default minute of a queue.
     /// The queue keeps the record of a job that waits in it (<see cref="DistributedTaskWaitingTasks{T}"/>), and a
-    /// running job publishes it at least every <see cref="ProgressInterval"/> while it reads or copies.
+    /// running job publishes it every <see cref="ProgressInterval"/> whatever step it is in, its rollback included. A
+    /// record older than this is taken for the record of a dead job (<see cref="KnowledgeBaseWorker.IsLive"/>).
     /// </summary>
     public const int TimeUntilUnregisterInSeconds = 60;
 
     /// <summary>
-    /// How often at most the job publishes its record while it reads the source room, copies or takes its work back,
-    /// with a file read, copied or deleted since: well under <see cref="TimeUntilUnregisterInSeconds"/>.
+    /// How often the job publishes its record while it runs, and at most as often after a file it read, copied or
+    /// deleted: well under <see cref="TimeUntilUnregisterInSeconds"/>.
     /// </summary>
     public static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How many files one copy of files takes: the copy names its copies only when it ends, so the rollback knows the
+    /// copies of every chunk that ran to its end, and the cost of a copy, which grows with the square of its list, stays
+    /// bounded.
+    /// </summary>
+    public const int CopyChunkSize = 100;
 
     private const double CopyStart = 5;
     private const double CopyShare = 90;
@@ -95,7 +104,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     /// <summary>
     /// The created Knowledge room, or -1 while there is none. A failed job that deleted its room has -1 again; one
-    /// that kept it (it could not delete it, or the room holds what someone else put there) keeps the id.
+    /// that kept it (it could not delete it, or the room holds a folder or a file the job did not copy) keeps the id. A
+    /// create that failed after it saved the room leaves -1: the job does not learn of that room.
     /// </summary>
     public int RoomId { get; set; }
 
@@ -152,34 +162,103 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
     protected override async Task DoJob()
     {
+        // the job authenticates as its caller: in a context of its own, as a file operation does, so the principal of
+        // the context every job of the worker shares is left alone
+        CustomSynchronizationContext.CreateContext();
+
         await using var scope = _serviceProvider.CreateAsyncScope();
         var logger = scope.ServiceProvider.GetService<ILogger<CreateKnowledgeBaseOperation>>();
-        var heartBeatFactory = scope.ServiceProvider.GetService<IHeartBeatFactory>();
 
-        IHeartBeat heartbeat;
+        // ends when the job ends, rollback included, not when the job is cancelled: the heartbeat and the record of
+        // a job that takes its work back stay alive while it does
+        using var running = new CancellationTokenSource();
 
         try
         {
-            heartbeat = await heartBeatFactory.CreateAsync(
+            var heartbeat = await TakeHeartbeatAsync(scope.ServiceProvider, running.Token, logger);
+            if (heartbeat == null)
+            {
+                return;
+            }
+
+            var keepAlive = KeepRecordAliveAsync(logger, running.Token);
+
+            try
+            {
+                await RunAsync(scope.ServiceProvider, logger);
+            }
+            finally
+            {
+                await running.CancelAsync();
+                await keepAlive;
+
+                try
+                {
+                    await heartbeat.DisposeAsync();
+                }
+                catch (Exception ex)
+                {
+                    // the key ends by its timeout; the result of the job is the one the caller reads
+                    logger.WarningCanNotReleaseHeartbeat(ex, SourceRoomId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.ErrorCreateKnowledgeBase(ex, SourceRoomId);
+            Exception ??= ex;
+        }
+        finally
+        {
+            // not published here: the queue publishes the record of the ended job, and the record of the account is
+            // replaced only once it says the job ended
+            IsCompleted = true;
+        }
+    }
+
+    /// <summary>
+    /// Takes the heartbeat key of the account, or returns null with the error of the job set when another job of the
+    /// account holds it: a start does not publish while one does, so this happens only to a job whose worker stalled
+    /// past the heartbeat timeout and whose record was replaced. Any other failure to take the key is thrown.
+    /// </summary>
+    private async Task<IHeartBeat> TakeHeartbeatAsync(IServiceProvider serviceProvider, CancellationToken running, ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        try
+        {
+            return await serviceProvider.GetService<IHeartBeatFactory>().CreateAsync(
                 KnowledgeBaseWorker.GetHeartbeatKey(TenantId, UserId),
                 KnowledgeBaseWorker.HeartbeatTimeout,
                 KnowledgeBaseWorker.HeartbeatPulse,
-                CancellationToken);
+                running);
         }
         catch (HeartBeatExistsException)
         {
-            // another job of the account runs: a start does not publish while one does, so this happens only to a job
-            // whose worker stalled past the heartbeat timeout and whose record was replaced. It does nothing
             logger.WarningAnotherJobOfTheAccountRuns(Id, SourceRoomId);
             Exception = new InvalidOperationException(FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
-            IsCompleted = true;
 
-            return;
+            return null;
         }
+    }
 
-        await using (heartbeat)
+    /// <summary>
+    /// Publishes the record every <see cref="ProgressInterval"/> while the job runs, whatever step it is in, so that the
+    /// queue, which drops a record not published for <see cref="TimeUntilUnregisterInSeconds"/> and cancels its job,
+    /// never takes a working job for a dead one. A failed publish is logged by <see cref="PublishProgressAsync"/>.
+    /// </summary>
+    private async Task KeepRecordAliveAsync(ILogger<CreateKnowledgeBaseOperation> logger, CancellationToken running)
+    {
+        using var timer = new PeriodicTimer(ProgressInterval);
+
+        try
         {
-            await RunAsync(scope.ServiceProvider, logger);
+            while (await timer.WaitForNextTickAsync(running))
+            {
+                await PublishProgressAsync(logger);
+            }
+        }
+        catch (OperationCanceledException) when (running.IsCancellationRequested)
+        {
+            // the job ended
         }
     }
 
@@ -203,6 +282,14 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
             await tenantManager.SetCurrentTenantAsync(TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(UserId);
+
+            // the error the caller reads is in the caller's language, as that of a file operation
+            var culture = (await serviceProvider.GetService<UserManager>().GetUsersAsync(UserId))?.GetCulture();
+            if (culture != null)
+            {
+                CultureInfo.CurrentCulture = culture;
+                CultureInfo.CurrentUICulture = culture;
+            }
 
             var source = await reader.GetSourceRoomAsync(SourceRoomId);
             var eligible = new List<int>();
@@ -256,21 +343,71 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
                 RoomId = -1;
             }
         }
-        finally
-        {
-            // not published here: the queue publishes the record of the ended job, and the record of the account is
-            // replaced only once it says the job ended
-            IsCompleted = true;
-        }
     }
 
     /// <summary>
     /// Copies the files into the root of the room as a copy of files does, with its checks of each file when it is
-    /// copied, its free names, its audit records, webhooks and socket events, and returns the copies and the refusal of
-    /// the last file it tried: the number of copies, the ids its result reports (<see cref="ParseCopiedIds"/>) and
-    /// that refusal. A file it refuses or cannot copy is not counted.
+    /// copied, its free names, its audit records, webhooks and socket events, <see cref="CopyChunkSize"/> files per
+    /// copy, and returns the number of copies, the ids of the copies of the chunks that ran to their end and the refusal
+    /// of the last file refused. A copy names its copies only when it ends (<see cref="ParseCopiedIds"/>), so the copies
+    /// of a chunk the job's cancellation stopped are counted but not named. A file the copy refuses is not counted;
+    /// a chunk whose general check refuses its first file goes on without it (<see cref="RefusedBeforeCopying"/>).
     /// </summary>
-    private async Task<(int Copied, List<int> ReportedIds, string Error)> CopyAsync(List<int> fileIds, Folder<int> room, ILogger<CreateKnowledgeBaseOperation> logger)
+    private async Task<(int Copied, List<int> CopiedIds, string Error)> CopyAsync(List<int> fileIds, Folder<int> room, ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        var copied = 0;
+        var handled = 0;
+        List<int> copiedIds = [];
+        string error = null;
+
+        foreach (var chunk in fileIds.Chunk(CopyChunkSize))
+        {
+            var remaining = chunk.ToList();
+
+            while (remaining.Count > 0 && !CancellationToken.IsCancellationRequested)
+            {
+                var copy = await CopyChunkAsync(remaining, room, copied, handled, fileIds.Count, logger);
+
+                if (!string.IsNullOrEmpty(copy.Err))
+                {
+                    error = copy.Err;
+                }
+
+                if (CancellationToken.IsCancellationRequested)
+                {
+                    return (copied + copy.Process, copiedIds, error);
+                }
+
+                if (RefusedBeforeCopying(copy.Progress, copy.Err))
+                {
+                    remaining.RemoveAt(0);
+                    handled++;
+
+                    continue;
+                }
+
+                var ids = ParseCopiedIds(copy.Result);
+                copiedIds.AddRange(ids);
+                copied += ids.Count;
+                handled += remaining.Count;
+
+                break;
+            }
+        }
+
+        return (copied, copiedIds, error);
+    }
+
+    /// <summary>
+    /// Whether a copy of files stopped at its general check, which looks only at the first file of the list and the
+    /// destination: it has an error and made no step, while the check of each file makes a step for a file it refuses.
+    /// </summary>
+    public static bool RefusedBeforeCopying(int progress, string error)
+    {
+        return progress <= 0 && !string.IsNullOrEmpty(error);
+    }
+
+    private async Task<FileMoveCopyOperation<int>> CopyChunkAsync(List<int> fileIds, Folder<int> room, int copiedBefore, int handledBefore, int total, ILogger<CreateKnowledgeBaseOperation> logger)
     {
         var data = new FileMoveCopyOperationData<int>(
             [],
@@ -288,14 +425,14 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 
         copy.Publication = async _ =>
         {
-            CopiedCount = copy.Process;
-            Percentage = CopyStart + CopyShare * copy.Progress / 100.0;
+            CopiedCount = copiedBefore + copy.Process;
+            Percentage = CopyStart + CopyShare * (handledBefore + copy.Process) / total;
             await PublishProgressAsync(logger, onlyIfDue: true);
         };
 
         await copy.RunJob(CancellationToken);
 
-        return (copy.Process, ParseCopiedIds(copy.Result), copy.Err);
+        return copy;
     }
 
     /// <summary>

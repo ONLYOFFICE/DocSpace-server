@@ -37,33 +37,52 @@ namespace ASC.Common.Threading;
 /// The tasks of one queue that wait in the channel of this process: from <see cref="DistributedTaskQueue{T}.EnqueueTask"/>
 /// until a reader of the queue takes them. Such a task publishes nothing of its own while it waits, so the queue service
 /// of the process refreshes their records (<see cref="DistributedTaskQueueService{T}"/>), and the cleaner of any process
-/// does not take them for left behind. A task cancelled while it waits leaves the set, and the reader then does not
-/// run it.
+/// does not take them for left behind. A task cancelled while it waits leaves the set, and the reader then runs it with
+/// a cancelled token, as a task cancelled while it runs, so that it ends with its own final state.
 /// </summary>
 public sealed class DistributedTaskWaitingTasks<T> where T : DistributedTask
 {
     // keyed by the instance: an id may be reused while an earlier task of that id still waits
     private readonly ConcurrentDictionary<T, byte> _tasks = new(ReferenceEqualityComparer.Instance);
 
+    // how many tasks of each id wait: a cancel is sent for every removed record of every queue, and one of an id
+    // nothing waits under does not look through the set
+    private readonly ConcurrentDictionary<string, int> _waitingById = new();
+
     public void Add(T task)
     {
-        _tasks[task] = 0;
+        if (_tasks.TryAdd(task, 0))
+        {
+            _waitingById.AddOrUpdate(task.Id, 1, (_, count) => count + 1);
+        }
     }
 
     /// <summary>Takes the task out of the set and says whether it was still waiting, that is, not cancelled.</summary>
     public bool TryTake(T task)
     {
-        return _tasks.TryRemove(task, out _);
+        if (!_tasks.TryRemove(task, out _))
+        {
+            return false;
+        }
+
+        Forget(task.Id);
+
+        return true;
     }
 
-    /// <summary>Takes every waiting task of this id out of the set, so that none of them runs.</summary>
+    /// <summary>Takes every waiting task of this id out of the set, so that each runs cancelled.</summary>
     public void Cancel(string id)
     {
-        foreach (var task in _tasks.Keys)
+        if (!_waitingById.ContainsKey(id))
         {
-            if (task.Id == id)
+            return;
+        }
+
+        foreach (var (task, _) in _tasks)
+        {
+            if (task.Id == id && _tasks.TryRemove(task, out _))
             {
-                _tasks.TryRemove(task, out _);
+                Forget(id);
             }
         }
     }
@@ -73,13 +92,26 @@ public sealed class DistributedTaskWaitingTasks<T> where T : DistributedTask
         return _tasks.Keys.ToList();
     }
 
+    /// <summary>The number of waiting tasks with this id.</summary>
+    public int CountWaiting(string id)
+    {
+        return _waitingById.TryGetValue(id, out var count) ? count : 0;
+    }
+
     /// <summary>
     /// Whether the record of a waiting task is due for a refresh: it was published half the time the queue keeps a
-    /// record or longer ago. The cleaner runs every 10 seconds, so a record is refreshed before it is that old plus
-    /// one tick, which stays under the time the queue keeps it for any window of 20 seconds or more.
+    /// record or longer ago. The cleaner looks every 10 seconds, so a record is refreshed by the first tick after it is
+    /// that old; for a queue that keeps a record more than 20 seconds that tick comes before the record is too old,
+    /// as long as a tick is not late.
     /// </summary>
     public static bool IsDue(DateTime lastModifiedOn, int timeUntilUnregisterInSeconds, DateTime utcNow)
     {
         return utcNow - lastModifiedOn >= TimeSpan.FromSeconds(timeUntilUnregisterInSeconds / 2.0);
+    }
+
+    private void Forget(string id)
+    {
+        _waitingById.AddOrUpdate(id, 0, (_, count) => count - 1);
+        _waitingById.TryRemove(new KeyValuePair<string, int>(id, 0));
     }
 }

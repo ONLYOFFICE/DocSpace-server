@@ -24,7 +24,7 @@ Existing behaviour the design relies on:
   size limits of a Knowledge target.
 - `ai-agents`, "The AI rooms section": the AI rooms root grants `Create` to everyone but users and guests.
 
-Nothing listed under "Breaks current behaviour" exists, so there is no stored data to keep consistent.
+The changes the proposal lists under "Breaks current behaviour" store nothing new, so there is no stored data to keep consistent.
 
 ## Goals / Non-Goals
 
@@ -33,8 +33,8 @@ Nothing listed under "Breaks current behaviour" exists, so there is no stored da
 - One job that makes the room and fills it, with every refusal the caller can cause answered before queueing.
 - The same file rules as `copyBatchItems` into a Knowledge room; no second definition of "a file a Knowledge room
   accepts".
-- A failed job takes back the room it made, unless someone else added a file or a folder to it. Where it keeps the
-  room (see "What an interruption leaves"), the status keeps naming the room.
+- A failed job takes back the room it made, unless the room holds a folder or a file the job did not copy. Where it
+  keeps the room (see "What an interruption leaves"), the status keeps naming the room.
 
 **Non-Goals:**
 
@@ -132,14 +132,14 @@ acknowledged when the worker accepts the job.
 
 | Step | The step throws | The process stops after it |
 |---|---|---|
-| The API publishes the record | the start answers an error, nothing is on record | as the next row |
+| The API publishes the record | the start answers an error; nothing is on record, or a record that keeps the account busy until it is 60 s old (`KnowledgeBaseWorker.IsLive`) | as the next row |
 | The API publishes the event | the record is removed and the start answers the error, so a retry starts a job | no worker takes the record; the queue drops it 60 s after the start, and the account is free |
 | The worker takes the job | the record stays untaken, as above | the queue keeps the record of a waiting job; when the worker process stops, the record is gone 60 s later |
 | The job reads the source room | the job ends with an `error`; no room was made | the record is gone 60 s after its last publish and the heartbeat key within 3 minutes; nothing is taken back |
 | The job creates the room | no room: the job ends with an `error`. Room saved, an audit record, the webhook or the socket event failed: logged, the job goes on. Room saved, a later step of the create failed: the job ends with an `error`, and the room stays without `roomId` naming it | the room stays, empty; the record as above |
-| The job copies the files | the copy of files skips a file it cannot copy, and the job counts it as skipped; a saved copy whose metadata, thumbnails or events failed is kept (logged; thumbnails left waiting) | the room stays with the files copied so far; the record as above |
+| The job copies the files | the copy of files skips a file it cannot copy, and the job counts it as skipped; a saved copy whose metadata or thumbnails failed is kept (logged; thumbnails left `Waiting`); a saved copy whose audit record, webhook or socket event failed is deleted by the copy of files and counted as skipped, and a `FileCopied` webhook already sent for it stays sent | the room stays with the files copied so far; the record as above |
 | The job publishes its progress | logged; the job goes on | as above |
-| The job takes its work back | through the delete of files: the room alone when it holds only the job's copies (`CreateKnowledgeBaseOperation.PlanRollback`), only the copies when it holds a file or a folder someone else added; each deletion is announced as that delete announces it; a room still there afterwards stays, and `roomId` names it next to the `error` | the room stays; the record as above |
+| The job takes its work back | through the delete of files: the room alone when it holds only the job's copies (`CreateKnowledgeBaseOperation.PlanRollback`), only the copies it can name when it holds a folder or a file the job did not copy; each deletion is announced as that delete announces it; a room still there afterwards stays, and `roomId` names it next to the `error` | the room stays; the record as above |
 
 A room left by a stopped worker is not found again by anything: the caller sees it in the AI section and deletes it.
 

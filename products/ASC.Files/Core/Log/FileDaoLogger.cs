@@ -39,6 +39,9 @@ internal static partial class FileDaoLogger
     [LoggerMessage(LogLevel.Warning, "The {eventType} event of the file {fileId} was not published")]
     public static partial void WarningPublishFileEvent(this ILogger logger, string eventType, int fileId, Exception exception);
 
+    [LoggerMessage(LogLevel.Debug, "The {eventType} event of the file {fileId} was not published either")]
+    public static partial void DebugPublishFileEventAgain(this ILogger logger, string eventType, int fileId);
+
     [LoggerMessage(LogLevel.Warning, "The metadata of the file {fileId} was not copied to its copy {copyId}")]
     public static partial void WarningCopyMetadataOfCopy(this ILogger logger, int fileId, int copyId, Exception exception);
 

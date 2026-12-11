@@ -39,10 +39,7 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class KnowledgeBaseCreatingStatusDto
 {
     /// <summary>
-    /// The knowledge base the job is creating. It is -1 until the room exists and after a failed job that deleted
-    /// the room; next to an `error` any other value names a room the job kept: one it could not delete, one that holds
-    /// a file or a folder someone else added. The room is complete only once
-    /// `isCompleted` is true and `error` is null.
+    /// The ID of the knowledge base the job creates, or -1 when there is no such room.
     /// </summary>
     /// <example>456</example>
     public required int RoomId { get; set; }
@@ -55,8 +52,8 @@ public class KnowledgeBaseCreatingStatusDto
     public required double Progress { get; set; }
 
     /// <summary>
-    /// Why the job failed. Null while the job runs and after a successful one. A failed job deletes its copies and
-    /// the half-built knowledge base, and `roomId` is -1 when the room is gone.
+    /// Why the job failed or stopped, as a text you can show to the user. Null while the job runs and after a
+    /// successful one.
     /// </summary>
     /// <example>No file of the room could be copied into the knowledge base</example>
     public string Error { get; set; }

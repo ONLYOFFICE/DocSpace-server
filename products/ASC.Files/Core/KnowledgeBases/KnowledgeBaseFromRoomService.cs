@@ -91,7 +91,6 @@ public class KnowledgeBaseFromRoomService(
             {
                 SourceRoomId = room.Id,
                 Title = title,
-                TaskId = record.Id,
                 StartId = record.StartId,
                 Headers = headers
             });

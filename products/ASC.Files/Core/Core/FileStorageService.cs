@@ -708,7 +708,7 @@ public class FileStorageService //: IFileStorageService
                 await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
                 {
                     await countAIAgentChecker.CheckAppend();
-                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
                 }
             }, headers);
         }
@@ -720,7 +720,7 @@ public class FileStorageService //: IFileStorageService
             await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId)))
             {
                 await countRoomChecker.CheckAppend();
-                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
             }
         }, headers);
     }
@@ -1112,11 +1112,12 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Saves the room the factory makes, then makes its default external link and announces it. The room is saved when
-    /// the factory returns, so an announcement that fails (an audit record, the webhook, the socket event) is logged
-    /// and the room is still returned: a caller that undoes its own work has to know of the room it would leave behind.
-    /// The default external link is not an announcement: a failure to make it reaches the caller, and the room stays
-    /// saved. The audit records carry <paramref name="headers"/>, or those of the current request when it is null.
+    /// Takes the room the factory saved, then makes its default external link and announces it. An announcement made
+    /// here that fails (an audit record, the webhook, the socket event) is logged and the room is still returned: a
+    /// caller that undoes its own work has to know of the room it would leave behind. The default external link is not
+    /// an announcement: a failure to make it reaches the caller, and the room stays saved. The audit records written
+    /// here carry <paramref name="headers"/>, or those of the current request when it is null; a record the factory
+    /// writes (the tags of the room) carries the headers the factory is given.
     /// </summary>
     private async Task<Folder<T>> CreateRoomAsync<T>(Func<Task<Folder<T>>> folderFactory, IDictionary<string, StringValues> headers = null)
     {
@@ -1219,7 +1220,8 @@ public class FileStorageService //: IFileStorageService
         LogoRequest logo = null,
         ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        IDictionary<string, StringValues> headers = null)
     {
         title = title?.Trim();
 
@@ -1406,7 +1408,19 @@ public class FileStorageService //: IFileStorageService
 
                     await tagDao.SaveTagsAsync(tags);
 
-                    await filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, string.Join(',', tags.Select(x => x.Name)));
+                    var tagNames = string.Join(',', tags.Select(x => x.Name));
+
+                    try
+                    {
+                        await (headers == null
+                            ? filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, tagNames)
+                            : filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, headers, folder.Title, tagNames));
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // the folder and its tags are saved: a failed audit record does not undo them
+                        _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+                    }
                 }
             }
 
@@ -1423,7 +1437,7 @@ public class FileStorageService //: IFileStorageService
             try
             {
                 var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
-                _ = quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+                await quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

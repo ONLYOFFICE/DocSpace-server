@@ -91,10 +91,25 @@ public class KnowledgeBaseWorker(
         return record is { IsCompleted: false, Status: DistributedTaskStatus.Created } && record.StartId == startId;
     }
 
-    /// <summary>The record of the account's job, running or ended, or null when the account has none.</summary>
+    /// <summary>
+    /// Whether a record is still kept by the rule of its queue: published within
+    /// <see cref="CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds"/>. The queue's cleaner removes an older
+    /// one, but only in a process that runs the queue, and only once its key is listed; this rule holds without them.
+    /// </summary>
+    public static bool IsLive(DistributedTask record, DateTime utcNow)
+    {
+        return record != null && utcNow - record.LastModifiedOn <= TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
+    }
+
+    /// <summary>
+    /// The record of the account's job, running or ended, or null when the account has none or its record is older than
+    /// the queue keeps one (<see cref="IsLive"/>).
+    /// </summary>
     public async Task<CreateKnowledgeBaseOperation> GetRecordAsync(int tenantId, Guid userId)
     {
-        return await _queue.PeekTask(GetTaskId(tenantId, userId));
+        var record = await _queue.PeekTask(GetTaskId(tenantId, userId));
+
+        return IsLive(record, DateTime.UtcNow) ? record : null;
     }
 
     /// <summary>Whether the account's job is queued or running, by <see cref="IsInProgress"/>.</summary>

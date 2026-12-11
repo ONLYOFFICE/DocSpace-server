@@ -34,7 +34,7 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The tasks a queue holds in the channel of its process: which of them a reader runs, which a cancel stops, and when
+/// The tasks a queue holds in the channel of its process: which of them a reader runs, which a cancel takes out so that they run cancelled, and when
 /// the record of one is refreshed so that the cleaner does not take it for left behind.
 /// </summary>
 public class DistributedTaskWaitingTasksTests
@@ -81,6 +81,44 @@ public class DistributedTaskWaitingTasksTests
 
         waiting.TryTake(first).Should().BeTrue();
         waiting.Snapshot().Should().ContainSingle().Which.Should().BeSameAs(second);
+    }
+
+    [Fact]
+    public void CountWaiting_AddTakeAndCancel_CountsTheTasksOfTheIdStillWaiting()
+    {
+        var waiting = new WaitingTasks();
+        var first = new DistributedTask { Id = "a" };
+        var second = new DistributedTask { Id = "a" };
+        var other = new DistributedTask { Id = "b" };
+        waiting.Add(first);
+        waiting.Add(second);
+        waiting.Add(other);
+        waiting.Add(first);
+
+        waiting.CountWaiting("a").Should().Be(2);
+
+        waiting.TryTake(first);
+        waiting.CountWaiting("a").Should().Be(1);
+
+        waiting.Cancel("a");
+        waiting.CountWaiting("a").Should().Be(0);
+        waiting.CountWaiting("b").Should().Be(1);
+
+        waiting.TryTake(second).Should().BeFalse();
+        waiting.CountWaiting("a").Should().Be(0);
+    }
+
+    [Fact]
+    public void Cancel_IdNothingWaitsUnder_LeavesTheOthersWaiting()
+    {
+        var waiting = new WaitingTasks();
+        var task = new DistributedTask { Id = "a" };
+        waiting.Add(task);
+
+        waiting.Cancel("b");
+
+        waiting.CountWaiting("b").Should().Be(0);
+        waiting.TryTake(task).Should().BeTrue();
     }
 
     [Theory]

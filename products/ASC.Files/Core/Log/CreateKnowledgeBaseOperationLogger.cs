@@ -47,6 +47,9 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the record of the job for the room {sourceRoomId} was not published")]
     public static partial void WarningCanNotPublishProgress(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
 
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the heartbeat of the job for the room {sourceRoomId} was not released; it ends by its timeout")]
+    public static partial void WarningCanNotReleaseHeartbeat(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int sourceRoomId);
+
     [LoggerMessage(LogLevel.Error, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job could not be read and is kept")]
     public static partial void ErrorReadKnowledgeBaseForRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 

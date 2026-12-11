@@ -129,6 +129,45 @@ public class KnowledgeBaseWorkerTests
         CreateKnowledgeBaseOperation.ProgressInterval.Should().BeLessThan(TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds));
     }
 
+    [Theory]
+    [InlineData(59, true)]
+    [InlineData(60, true)]
+    [InlineData(61, false)]
+    public void IsLive_RecordPublishedWithinTheTimeTheQueueKeepsIt_Is(int secondsAgo, bool live)
+    {
+        var now = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        var record = new CreateKnowledgeBaseOperation { LastModifiedOn = now.AddSeconds(-secondsAgo) };
+
+        KnowledgeBaseWorker.IsLive(record, now).Should().Be(live);
+    }
+
+    [Fact]
+    public void IsLive_NoRecord_IsNot()
+    {
+        KnowledgeBaseWorker.IsLive(null, DateTime.UtcNow).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RefusedBeforeCopying_ErrorWithoutAStep_Is()
+    {
+        CreateKnowledgeBaseOperation.RefusedBeforeCopying(0, "refused").Should().BeTrue();
+    }
+
+    [Fact]
+    public void RefusedBeforeCopying_StepMadeOrNoError_IsNot()
+    {
+        // the check of each file makes a step for a file it refuses
+        CreateKnowledgeBaseOperation.RefusedBeforeCopying(1, "refused").Should().BeFalse();
+        CreateKnowledgeBaseOperation.RefusedBeforeCopying(0, null).Should().BeFalse();
+        CreateKnowledgeBaseOperation.RefusedBeforeCopying(0, "").Should().BeFalse();
+    }
+
+    [Fact]
+    public void CopyChunkSize_HasItsDocumentedValue()
+    {
+        CreateKnowledgeBaseOperation.CopyChunkSize.Should().Be(100);
+    }
+
     [Fact]
     public void ParseCopiedIds_ResultOfACopy_IsItsFileIdsInOrder()
     {

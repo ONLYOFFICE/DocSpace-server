@@ -1974,7 +1974,7 @@ internal class FileDao(
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // the copy keeps Creating, as it was saved
+            // the stored copy keeps the Creating status it was saved with, as it did on the base when this step threw
             logger.WarningCopyThumbnailsOfCopy(file.Id, copy.Id, e);
         }
 
@@ -1983,7 +1983,10 @@ internal class FileDao(
 
     /// <summary>
     /// Publishes an event of a file whose change is already stored. The change stands whatever the bus answers: a
-    /// failure is logged and the caller goes on.
+    /// failure is logged and the caller goes on. A bus that stays down fails every file of a large move, so a failure
+    /// is logged with its exception once per <see cref="PublishFailureLogInterval"/> for the portal and the kind of
+    /// event, and the others of that interval at the Debug level. The mark lives in the memory cache, so the limit holds
+    /// per process.
     /// </summary>
     private async Task PublishFileEventAsync(IntegrationEvent @event, int fileId)
     {
@@ -1993,8 +1996,65 @@ internal class FileDao(
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.WarningPublishFileEvent(@event.GetType().Name, fileId, e);
+            var eventType = @event.GetType().Name;
+
+            if (await IsFirstPublishFailureOfIntervalAsync(eventType))
+            {
+                logger.WarningPublishFileEvent(eventType, fileId, e);
+            }
+            else
+            {
+                logger.DebugPublishFileEventAgain(eventType, fileId);
+            }
         }
+    }
+
+    /// <summary>How often a failure to publish the events of one kind is logged with its exception while it lasts.</summary>
+    public static readonly TimeSpan PublishFailureLogInterval = TimeSpan.FromMinutes(5);
+
+    public static string GetPublishFailureLogCacheKey(int tenantId, string eventType)
+    {
+        return $"{tenantId}filedaopublishfailure{eventType}";
+    }
+
+    private async ValueTask<bool> IsFirstPublishFailureOfIntervalAsync(string eventType)
+    {
+        IFusionCache cache;
+
+        try
+        {
+            cache = _serviceProvider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        }
+        catch (Exception)
+        {
+            // the mark only throttles the log: without it the failure is logged
+            return true;
+        }
+
+        return await IsFirstOfIntervalAsync(cache, GetPublishFailureLogCacheKey(_tenantManager.GetCurrentTenantId(), eventType), PublishFailureLogInterval);
+    }
+
+    /// <summary>
+    /// Whether this is the first time the key is met within <paramref name="interval"/>: the first call answers yes and
+    /// marks the key for the interval. A cache that throws answers yes, since the mark only throttles a log.
+    /// </summary>
+    public static async ValueTask<bool> IsFirstOfIntervalAsync(IFusionCache cache, string key, TimeSpan interval)
+    {
+        try
+        {
+            if ((await cache.TryGetAsync<bool>(key)).HasValue)
+            {
+                return false;
+            }
+
+            await cache.SetAsync(key, true, options => options.SetDuration(interval));
+        }
+        catch (Exception)
+        {
+            // the mark only throttles the log: without it the failure is logged
+        }
+
+        return true;
     }
 
     public async Task<File<int>> CopyFileAsync(int fileId, int toFolderId)

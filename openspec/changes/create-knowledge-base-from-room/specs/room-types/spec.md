@@ -39,8 +39,8 @@ create rooms under the AI rooms root, and vectorization is set up. Otherwise it 
 `getKnowledgeBaseSourceSummary` SHALL return, for a room whose `security.CreateKnowledgeBase` is true for the
 caller, `eligibleCount` and `eligibleSize` of the files a Knowledge room would take, `skipped` counts by reason,
 `protected`, `complete`, and up to 1000 counted `files`, lowest ids first. It SHALL count the files the caller may
-read at every depth, outside the form filling system folders, and change nothing; it SHALL stop after 2000 files or
-20 seconds with `complete` false.
+read at every depth, outside the form filling system folders, and change nothing; it SHALL stop after 2000 files
+or 20 seconds of reading, with `complete` false.
 
 #### Scenario: A mixed room
 
@@ -165,7 +165,7 @@ The job SHALL skip, without failing, a file a Knowledge room does not accept (fo
 may not copy or download, and a file whose copy fails, and report the numbers in `copiedCount` and `skippedCount`.
 It decides when it runs, whatever the summary said. When no file was copied, or the job fails as a whole, it SHALL
 report an `error` and delete its copies and room: `roomId` is -1 then, or names a room it could not delete or that
-holds what someone else added.
+holds a folder or a file it did not copy.
 
 #### Scenario: Some files skipped
 
@@ -181,6 +181,11 @@ holds what someone else added.
 
 - **WHEN** the job fails after the creator of the new room uploaded a file into it
 - **THEN** the job deletes only its own copies, announcing each as a deleted file, keeps the room with that file, and `roomId` names the room
+
+#### Scenario: The create fails after the room was saved
+
+- **WHEN** the creation of the Knowledge room fails after the room was saved, in a step other than its announcements
+- **THEN** the status ends with an `error` and `roomId` -1, and the saved room stays
 
 ### Requirement: Status of the job
 

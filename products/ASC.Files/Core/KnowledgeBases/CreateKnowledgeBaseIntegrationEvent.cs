@@ -42,12 +42,8 @@ public record CreateKnowledgeBaseIntegrationEvent : IntegrationEvent
     [ProtoMember(7)]
     public string Title { get; set; }
 
-    /// <summary>The id of the record, kept on the wire for a worker of an earlier version; the record of an account keeps one id.</summary>
-    [ProtoMember(8)]
-    public string TaskId { get; set; }
-
     /// <summary>The start that sent the event (<see cref="CreateKnowledgeBaseOperation.StartId"/>): a worker runs only that start's job.</summary>
-    [ProtoMember(10)]
+    [ProtoMember(8)]
     public string StartId { get; set; }
 
     /// <summary>The headers of the request that started the job: the audit records of the job carry them.</summary>

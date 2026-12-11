@@ -79,7 +79,7 @@ public class DistributedTaskQueue<T>(
             distributedTask.LastModifiedOn = DateTime.UtcNow;
         }
 
-        // before the write: a reader may take the task at once, and it runs only a task still in the set
+        // before the write: a reader may take the task at once, and it runs a task no longer in the set cancelled
         waitingTasks.Add(distributedTask);
 
         await channelWriter.WriteAsync(distributedTask);
@@ -203,7 +203,7 @@ public class DistributedTaskQueueService<T>(
         // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
         await cancelTaskNotify.SubscribeWithRetryAsync(c =>
         {
-            // a task still waiting in this process is not run when a reader takes it
+            // a task still waiting in this process runs cancelled when a reader takes it
             waitingTasks.Cancel(c.Id);
 
             if (_cancellations.TryGetValue(c.Id, out var s))
@@ -235,12 +235,13 @@ public class DistributedTaskQueueService<T>(
                     try
                     {
                         // after the cancellation is registered: a cancel that comes before took the task out of the
-                        // waiting set, one that comes after cancels the token
+                        // waiting set, one that comes after cancels the token. A task cancelled while it waited runs
+                        // with its token cancelled, so that it ends, and publishes its end, as a cancelled task does
                         if (!waitingTasks.TryTake(distributedTask))
                         {
-                            logger.TraceSkipCancelledWaitingTask(distributedTask.Id);
+                            logger.TraceRunCancelledWaitingTask(distributedTask.Id);
 
-                            continue;
+                            await cancellation.CancelAsync();
                         }
 
                         var task = distributedTask.RunJob(token);

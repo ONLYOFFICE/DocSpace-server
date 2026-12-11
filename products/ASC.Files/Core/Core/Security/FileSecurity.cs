@@ -359,9 +359,8 @@ public class FileSecurity(
 
     private ConcurrentDictionary<string, FileShareRecord<int>> _cachedRecordsInternal;
     private ConcurrentDictionary<string, FileShareRecord<string>> _cachedRecordsThirdParty;
-    private bool? _knowledgeBaseAvailable;
-    private Guid _knowledgeRoomCreator;
-    private bool? _canCreateKnowledgeRoom;
+    private (int TenantId, bool Available)? _knowledgeBaseAvailable;
+    private (int TenantId, Guid UserId, bool CanCreate)? _canCreateKnowledgeRoom;
     private readonly ConcurrentDictionary<string, Guid> _cachedRoomOwner = new();
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
@@ -432,37 +431,48 @@ public class FileSecurity(
 
     /// <summary>
     /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up. The
-    /// answer is the same for every room of the portal, so it is read once per request and not for each listed room.
+    /// answer is the same for every room of the portal, so it is read once per portal and request and not for each
+    /// listed room.
     /// </summary>
     private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
     {
-        return _knowledgeBaseAvailable ??= await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        if (_knowledgeBaseAvailable is { } known && known.TenantId == tenantId)
+        {
+            return known.Available;
+        }
+
+        var available = await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
+        _knowledgeBaseAvailable = (tenantId, available);
+
+        return available;
     }
 
     /// <summary>
     /// Whether the user may create a Knowledge room: the portal can make one (<see cref="IsKnowledgeBaseAvailableAsync"/>,
     /// the check <c>createRoom</c> makes for this type) and the user has the Create right on the root of the AI rooms,
     /// the right <c>createRoom</c> checks on the parent of a new room. The answer is the same for every room the user
-    /// lists, so it is read once per user and request.
+    /// lists, so it is read once per portal, user and request.
     /// </summary>
     private async ValueTask<bool> CanCreateKnowledgeRoomAsync(Guid userId)
     {
-        if (_knowledgeRoomCreator == userId && _canCreateKnowledgeRoom.HasValue)
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        if (_canCreateKnowledgeRoom is { } known && known.TenantId == tenantId && known.UserId == userId)
         {
-            return _canCreateKnowledgeRoom.Value;
+            return known.CanCreate;
         }
 
         var canCreate = false;
 
         if (await IsKnowledgeBaseAvailableAsync())
         {
-            var folderDao = daoFactory.GetFolderDao<int>();
-            var aiHub = await folderDao.GetFolderAsync(await folderDao.GetFolderIDAiHubAsync(true));
+            var aiHub = await daoFactory.GetFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderAiHubAsync(daoFactory));
             canCreate = aiHub != null && await CanCreateAsync(aiHub, userId);
         }
 
-        _knowledgeRoomCreator = userId;
-        _canCreateKnowledgeRoom = canCreate;
+        _canCreateKnowledgeRoom = (tenantId, userId, canCreate);
 
         return canCreate;
     }
@@ -1274,7 +1284,14 @@ public class FileSecurity(
 
         await foreach (var entry in entries)
         {
-            if (!parentFoldersOf.TryGetValue(entry.ParentId, out var parentFolders))
+            // an entry without a parent (a root) has no key to keep its chain under
+            List<Folder<T>> parentFolders;
+
+            if (entry.ParentId is null)
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+            }
+            else if (!parentFoldersOf.TryGetValue(entry.ParentId, out parentFolders))
             {
                 parentFolders = await GetFileParentFolders(entry.ParentId);
                 parentFoldersOf.Add(entry.ParentId, parentFolders);

@@ -33,7 +33,22 @@ None.
 
 ## Breaks current behaviour
 
-None. No existing requirement is modified or removed. Checked for each kind of caller:
+Two requirements change, and other paths the job uses change what they do when a step after the save fails:
+
+- `ai-agents` "Vectorization of knowledge": a blank document or an empty text file is no longer `Failed`; it ends
+  `Completed` with no chunk stored. Only a file the extractor cannot parse ends `Failed`.
+- `metadata` "Metadata of a copy": a file copy whose metadata cannot be copied is still made, without that metadata,
+  instead of failing the copy after the file was saved. A copy whose thumbnails cannot be copied is marked for its
+  thumbnails to be made from its content (`Waiting`), instead of failing the copy.
+- `createRoom` and the other room creations: once the room is saved, a failed audit record, webhook or socket event
+  of the creation no longer fails the call; the room is returned. No requirement covers that failure.
+- The file storage: an event of an indexed or vectorized file that the event bus does not take no longer fails the
+  save, move, rename or delete that stored the change; the change stands. No requirement covers that failure.
+- The queues of background operations: an operation cancelled while it waits in the queue of its process now runs
+  with its token cancelled and ends as cancelled. Before, the cancel did not reach it and it ran in full. No
+  requirement covers that case.
+
+Checked for each kind of caller:
 
 - The web client (`../client`): every room gets one more boolean in `security`; a client that does not know it
   ignores it. The client change of the same name reads it.
@@ -41,12 +56,12 @@ None. No existing requirement is modified or removed. Checked for each kind of c
   renamed or removed. The API document of the Files service and the webhook contract are regenerated in the
   tasks; the SDKs follow at the release generation.
 - Webhooks: the job raises the webhook a created Knowledge room already raises, the file webhook a copy already
-  raises, and, when it takes its room back after a failure, the webhook a deleted Knowledge room already raises.
-  No new trigger.
-- Socket events: the events of a created room and of created files, and of a deleted room when a failed job takes
-  its room back, as today.
-- The audit trail: the records of a created Knowledge room and of a copied file, and of a deleted Knowledge room
-  when a failed job takes its room back, as today.
+  raises, and, when it takes its work back after a failure, the webhook a deleted Knowledge room or a deleted file
+  already raises. No new trigger.
+- Socket events: the events of a created room and of created files, and of a deleted room or deleted files when a
+  failed job takes its work back, as today.
+- The audit trail: the records of a created Knowledge room and of a copied file, and of a deleted Knowledge room or
+  deleted files when a failed job takes its work back, as today.
 - Backup and restore, the portal migration and stored data: no new table or column; the new room and its files are
   ordinary rows.
 

@@ -100,8 +100,8 @@ public static class FilesWorkerServiceExtensions
         services.RegisterQueue<FormRecoveryTask>(2);
         services.RegisterQueue<CreateRoomTemplateOperation>();
         services.RegisterQueue<CreateRoomFromTemplateOperation>();
-        // the job publishes nothing while it waits for the one reader of the queue and while it reads the source room,
-        // and its status is read from the record after it ends
+        // the queue keeps the record of the job while it waits, the running job publishes it every
+        // CreateKnowledgeBaseOperation.ProgressInterval, and its status is read from the record after it ends
         services.RegisterQueue<CreateKnowledgeBaseOperation>(timeUntilUnregisterInSeconds: CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
         // the folder move runs here and stamps the moved subtree through the same queue
         services.RegisterQueue<MetadataCascadeOperation>();

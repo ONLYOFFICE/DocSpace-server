@@ -66,19 +66,14 @@ public class KnowledgeBaseSourceSummaryDto
     public required bool Protected { get; set; }
 
     /// <summary>
-    /// The files the counts above are made of, at any depth of the room, each with the decision for it: the files
-    /// the knowledge base would take and those it would leave out. Lets a client name the files instead of only
-    /// counting them. It holds at most 1000 of them, those with the lowest IDs; when the counts add up to more, the
-    /// rest are counted but not listed. The job decides again when it runs, so a file changed in between may land on
-    /// the other side.
+    /// The counted files, at any depth of the room, each with the decision for it. It holds at most 1000 of them, those
+    /// with the lowest IDs.
     /// </summary>
     /// <example>[{"id": 10245, "title": "Annual report 2025.pdf", "reason": "None"}, {"id": 10246, "title": "Site plan.png", "reason": "UnsupportedFormat"}]</example>
     public required List<KnowledgeBaseSourceFileDto> Files { get; set; }
 
     /// <summary>
-    /// Whether the counts cover every file of the room. False when the call stopped before the last file: it looks at
-    /// no more than 2000 files and counts for no more than 20 seconds. The counts then cover only the files it looked
-    /// at, and the job, which reads the whole room, may take more.
+    /// Whether the counts cover every file of the room. False when the call stopped before the last file.
     /// </summary>
     /// <example>true</example>
     public required bool Complete { get; set; }
@@ -105,7 +100,7 @@ public class KnowledgeBaseSourceFileDto
     /// `None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,
     /// the first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download
     /// files of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size
-    /// limit of a knowledge base). Each file is counted under this reason in `skipped`.
+    /// limit of a knowledge base).
     /// </summary>
     /// <example>TooLarge</example>
     [JsonConverter(typeof(JsonStringEnumConverter<KnowledgeBaseSkipReason>))]
