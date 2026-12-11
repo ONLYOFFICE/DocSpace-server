@@ -63,7 +63,8 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
 
 - The list of recovery administrators, disabling the key, the deletion of its wraps, replacing the key, coverage reports,
   routes that hand out wraps of the recovery key, the audit actions of those stages.
-- Checking the wrap beyond its length and version byte. The format belongs to the client's specification.
+- Checking the wrap beyond its length, its version byte and its maker's id. The format belongs to the client's
+  specification.
 - A recovery key on SaaS.
 
 ## Decisions
@@ -90,8 +91,11 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
    recovery row is a separate insert that treats the duplicate-key answer of the store as "already written"; this also
    settles two concurrent writers without a lock. Its outcome does not roll back the rows of the other recipients.
 8. **Format check before any write.** A recovery entry that is not canonical base64 of 102 bytes with the version byte 3
-   refuses the request with 400 before anything is stored, for the other recipients too. In a batch this refuses the
-   file's item, not the call.
+   and the caller's id as the maker's id refuses the request with 400 before anything is stored, for the other
+   recipients too. In a batch this refuses the file's item, not the call. The maker's id is bytes 38 to 53 (counted from
+   0) in the byte order of the UUID's text form, as the client's change lays version 3 out (its decision 2). Checking it
+   lets `RecoveryKeyWrapsStored` name the member whose id the wrap carries; the server still cannot open the wrap, so
+   this proves nothing about its content (decided by the developer on 2026-12-11, open question 11).
 9. **No `FileKeysSet` for the recovery wrap.** The recovery id is left out of the recipients of the event, and a request
    that stores nothing else sends no event. A covering pass over a portal would otherwise write one history entry per
    file. The recovery key has two audit actions of its own in this stage (decided by the owner on 2026-12-11):
@@ -143,24 +147,31 @@ the stores unread, and the wraps can be deleted by the key's id.
 
 ## Open Questions
 
-The first five come from the contract draft; each has the draft's answer as the default this change is written to.
+Settled on 2026-12-11 for stage 1. The client's change of the same name lists the same questions without another
+proposal; each answer is recorded in the log of the contract page. "Default" marks the draft's answer kept unchanged.
 
-1. Names: `recoveryKey`, `recovery-key`, `alreadyWrittenUserIds`, `s:change-recovery-key`. Default: as written.
-2. A wrap of another version for the recovery key: 400 for the request, or the entry in `skippedUserIds`. Default: 400,
-   so that a client error is not hidden.
-3. Whether an ordinary user needs the date of the planned deletion or only `state`. Default for stage 1: `state` only;
-   the date field arrives with the stage that adds disabling.
-4. The batch limit and the shape of an item's error. Default: 200 files until the load measurement; `error` with
-   `statusCode` and `message`. This change also assumes: an empty list answers 200 with an empty list, a file named twice
-   is refused in a write and counts once in a read.
-5. Where the ids of former keys are kept for the link id check. Not needed in stage 1; default: a settings record of its
-   own in the stage that replaces keys.
-6. Answered on 2026-12-11: the creation of the key and the storing of its wraps are recorded in the audit trail in
-   this stage (decision 9). Open with the client team: the names of the two actions and their texts.
-7. Whether creating the key depends on the `e2e-rooms` app. Default: no, as for the caller's own key operations.
-8. Whether the batch routes need a created key. Default: no; on a self-hosted portal without a key they work for users
-   and links.
-9. Whether the server refuses a recovery entry whose `publicKeyId` is not the key's `id`. Default: not checked; the client
-   sends the key's `id` there.
-10. The payload of `s:change-recovery-key`. The draft proposed the whole `recoveryKey` value; default here: `id` and
-    `state` (decision 5).
+1. Names: `recoveryKey`, `recovery-key`, `alreadyWrittenUserIds`, `s:change-recovery-key`. Default, 2026-12-11.
+2. A wrap of another version for the recovery key: 400 for the request, and in a batch `error` 400 for the file's item.
+   Default, 2026-12-11.
+3. The date of the planned deletion: `state` only in stage 1; the date field arrives with the stage that adds
+   disabling. Default, 2026-12-11.
+4. The batch limit and the error of an item: 200 files until the load measurement; `error` with `statusCode` and
+   `message`; an empty list answers 200 with an empty list; a file named twice is refused in a write and counts once in a
+   read. Default, 2026-12-11.
+5. The ids of former keys for the link id check: not needed in stage 1; a settings record of its own in the stage that
+   replaces keys. Default, 2026-12-11.
+6. The audit trail: both events are recorded in this stage (decision 9, decided by the owner on 2026-12-11). The action
+   names are `RecoveryKeyCreated` and `RecoveryKeyWrapsStored`. Default, 2026-12-11.
+7. Creating the key does not depend on the `e2e-rooms` app, as the caller's own key operations do not. Default,
+   2026-12-11.
+8. The batch routes do not need a created key; on a self-hosted portal without one they work for users and links.
+   Default, 2026-12-11.
+9. A recovery entry whose `publicKeyId` is not the key's `id`: not checked; the client sends the key's `id` there.
+   Default, 2026-12-11.
+10. The payload of `s:change-recovery-key`: `id` and `state` (decision 5). Recorded on the contract page on 2026-12-11.
+11. A recovery entry whose maker's id is not the caller's id: refused with 400 (decision 8). Decided by the developer on
+    2026-12-11, asked by the internal review of the key scheme.
+12. A public key equal to a former recovery key of the portal: belongs to the stage that replaces keys; stage 1 has one
+    key per portal and never retires it.
+13. A control wrap kept with the key record: none in stage 1 (decided on 2026-12-11); it returns with the stage that
+    verifies wraps.

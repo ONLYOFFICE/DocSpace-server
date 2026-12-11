@@ -13,7 +13,7 @@ released code: they state the target behaviour only.
 
 ## 1. Shapes without logic
 
-- [ ] 1.1 Agree the open questions of design.md with the client team on the contract page and write the answers into
+- [x] 1.1 Agree the open questions of design.md with the client team on the contract page and write the answers into
   design.md and the delta before task 1.2. Verify: every open question has an answer or the word "default" with a date
 - [ ] 1.2 Add the three routes with their request and response models, XML docs and Swagger responses, and no logic:
   `POST privacyroom/recovery-key` (`createRecoveryKey`), `PUT files/access` (`setEncryptionInfoBatch`),
@@ -64,17 +64,18 @@ released code: they state the target behaviour only.
 ## 3. The recovery key as a recipient
 
 - [ ] 3.1 In the file key write, take the entry for the active recovery key out before the read check, check its
-  format (canonical base64, 102 bytes, version byte 3) before any write, insert its row only when absent, and return
-  `alreadyWrittenUserIds`. Leave it out of the recipients of `FileKeysSet`. Verify: the tests of 3.3 and 3.4
+  format (canonical base64, 102 bytes, version byte 3, the caller's id as the maker's id) before any write, insert
+  its row only when absent, and return `alreadyWrittenUserIds`. Leave it out of the recipients of `FileKeysSet`.
+  Verify: the tests of 3.3 and 3.4
 - [ ] 3.2 Refuse the id of the recovery key as the `linkId` of a new link, in the link check and under the lock of the
   link id. Verify: the tests of 3.6
 - [ ] 3.3 Integration tests for "The recovery key is a recipient of file keys" and "A wrap for the recovery key has a
   fixed format": `RecoveryKeyRecipientTests.cs` (first wrap; a second wrap is reported in `alreadyWrittenUserIds`
   while the member's entry of the same request is stored; two writers at once; without a key the id is skipped; a Read
   member and an archived room get 403 and store nothing) and `RecoveryKeyWrapFormatTests.cs` (102 bytes of version 3
-  stored; version 2 refused with 400 and the member's entry of the same request not stored; 101 and 103 bytes; not
-  base64; empty; a member's entry of any version stored as before). Verify: green and proven red; the length and
-  version tests are red under `--mutate` one step on each side
+  stored; version 2 refused with 400 and the member's entry of the same request not stored; 101 and 103 bytes; the
+  maker's id of another member; not base64; empty; a member's entry of any version stored as before). Verify: green
+  and proven red; the length and version tests are red under `--mutate` one step on each side
 - [ ] 3.4 Integration tests for "The wrap for the recovery key does not follow its writer", "The recovery key is not
   listed as a member or a link" and "A wrap for the recovery key is not a file key event":
   `RecoveryKeyWrapLifetimeTests.cs` (writer removed, writer disabled and deleted, access cleared),

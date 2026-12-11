@@ -145,7 +145,8 @@ recovery key such an id is returned in `skippedUserIds`.
 ### Requirement: A wrap for the recovery key has a fixed format
 
 `privateKeyEnc` of an entry for the recovery key SHALL be canonical base64 of exactly 102 bytes whose fifth byte, the
-format version, is 3. Any other value MUST be refused with 400, storing nothing for any recipient of the request. The
+format version, is 3, and whose bytes 38 to 53 (counted from 0), the maker's id, are the caller's id in the byte order
+of the UUID's text form. Any other value MUST be refused with 400, storing nothing for any recipient of the request. The
 server checks nothing else of the wrap and never holds the key that opens it. Entries for users and links are not
 checked this way.
 
@@ -163,6 +164,12 @@ checked this way.
 
 - **WHEN** the wrap for the recovery key decodes to 101 or to 103 bytes with the fifth byte 3
 - **THEN** the answer is 400
+
+#### Scenario: Maker's id of somebody else
+
+- **WHEN** a member sends a wrap of version 3 and 102 bytes for the recovery key whose bytes 38 to 53 hold another
+  member's id
+- **THEN** the answer is 400 and nothing is stored for the file
 
 #### Scenario: Not base64, or empty
 
