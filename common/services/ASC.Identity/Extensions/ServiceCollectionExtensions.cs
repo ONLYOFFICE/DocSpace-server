@@ -61,8 +61,39 @@ public static class ServiceCollectionExtensions
 
         services.AddSignatureAuthentication();
 
+        services.TryAddSingleton<InstanceCrypto>();
+        services.AddScoped<ClientDtoHelper>();
+        services.AddScoped<ClientService>();
+        services.AddScoped<ConsentService>();
+        services.AddScoped<ScopeService>();
+
+        services.PostConfigure<MvcOptions>(RemovePortalFilters);
+
         return services;
     }
+
+    /// <summary>
+    /// Takes the portal API's global filters off this service. They decide by the portal of the request host and
+    /// by the portal session, and the service has neither: its caller and portal come from the signature, which
+    /// only the portal API issues, behind those filters. The filter that requires an authenticated caller stays.
+    /// </summary>
+    internal static void RemovePortalFilters(MvcOptions options)
+    {
+        foreach (var filter in options.Filters.OfType<TypeFilterAttribute>().Where(f => _portalFilters.Contains(f.ImplementationType)).ToList())
+        {
+            options.Filters.Remove(filter);
+        }
+    }
+
+    private static readonly Type[] _portalFilters =
+    [
+        typeof(TenantStatusFilter),
+        typeof(PaymentFilter),
+        typeof(AiFeatureFilter),
+        typeof(IpSecurityFilter),
+        typeof(ProductSecurityFilter),
+        typeof(ApiKeyScopesFilter)
+    ];
 
     /// <summary>Registers the scheme that authenticates a request by its <c>x-signature</c>; see <see cref="SignatureAuthorizeAttribute"/>.</summary>
     public static IServiceCollection AddSignatureAuthentication(this IServiceCollection services)

@@ -22,6 +22,7 @@ namespace ASC.Identity.Tests.Stores;
 /// <c>identity_oauth_*</c> tables: its connection string in IDENTITY_TESTS_MYSQL, and they are skipped without it.
 /// Pruning is not limited to the rows of a test, so the stand must hold no authorizations worth keeping.
 /// </summary>
+[Collection(IdentityDatabase.Collection)]
 public sealed class EfStoreCharacterizationTests : IAsyncLifetime
 {
     private static readonly string? _connectionString = Environment.GetEnvironmentVariable("IDENTITY_TESTS_MYSQL");

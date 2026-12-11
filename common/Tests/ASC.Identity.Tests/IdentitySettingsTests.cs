@@ -94,6 +94,31 @@ public class IdentitySettingsTests
     }
 
     [Fact]
+    public void ClientLimits_Are30PerPortalAnd10PerMember_WhenNotConfigured()
+    {
+        var (settings, warnings) = Read([]);
+
+        settings.ClientsPerTenant.Should().Be(30);
+        settings.ClientsPerUser.Should().Be(10);
+        warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("5", 5, false)]
+    [InlineData("1", 1, false)]
+    [InlineData("10000", 10000, false)]
+    [InlineData("0", 1, true)]
+    [InlineData("10001", 10000, true)]
+    [InlineData("many", 10, true)]
+    public void ClientLimit_IsBroughtInto1To10000_AndAnUnreadableOneIsTheDefault_WithAWarning(string value, int expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:limits:clientsPerUser"] = value });
+
+        settings.ClientsPerUser.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
     public void Services_StillRegister_WithABrokenSection()
     {
         var configuration = Build(new()

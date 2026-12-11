@@ -44,6 +44,15 @@ public partial class IdentityDbContext
     {
         return AuthorizationQueries.ConsentsAsync(this, tenantId, subject, lastModifiedOn, limit);
     }
+
+    /// <summary>
+    /// Deletes every authorization a user holds for one application, the consent included; their tokens go by cascade.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteAuthorizationsAsync(int tenantId, string subject, string clientId)
+    {
+        return AuthorizationQueries.DeleteAuthorizationsAsync(this, tenantId, subject, clientId);
+    }
 }
 
 static file class AuthorizationQueries
@@ -65,4 +74,11 @@ static file class AuthorizationQueries
                     .OrderByDescending(r => r.ModifiedOn)
                     .ThenByDescending(r => r.Id)
                     .Take(limit));
+
+    public static readonly Func<IdentityDbContext, int, string, string, Task<int>> DeleteAuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId, string subject, string clientId) =>
+                ctx.Authorizations
+                    .Where(r => r.TenantId == tenantId && r.Subject == subject && r.Application.ClientId == clientId)
+                    .ExecuteDelete());
 }

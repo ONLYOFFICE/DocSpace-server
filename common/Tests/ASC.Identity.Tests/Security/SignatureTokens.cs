@@ -28,15 +28,15 @@ internal static class SignatureTokens
         return new MachinePseudoKeys(configuration);
     }
 
-    public static Dictionary<string, string> Claims(bool isAdmin = false, bool isGuest = false, bool isPublic = true)
+    public static Dictionary<string, string> Claims(bool isAdmin = false, bool isGuest = false, bool isPublic = true, Guid? userId = null, int tenantId = 7)
     {
         return new Dictionary<string, string>
         {
-            ["sub"] = UserId.ToString(),
-            ["user_id"] = UserId.ToString(),
+            ["sub"] = (userId ?? UserId).ToString(),
+            ["user_id"] = (userId ?? UserId).ToString(),
             ["user_name"] = "Test User",
             ["user_email"] = "user@example.com",
-            ["tenant_id"] = "7",
+            ["tenant_id"] = tenantId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["tenant_url"] = TenantUrl,
             ["is_admin"] = isAdmin.ToString().ToLower(),
             ["is_guest"] = isGuest.ToString().ToLower(),

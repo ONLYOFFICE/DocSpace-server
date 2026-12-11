@@ -37,4 +37,7 @@ public static partial class SignatureLogger
 {
     [LoggerMessage(LogLevel.Information, "x-signature refused: {reason}")]
     public static partial void InformationSignatureRefused(this ILogger logger, string reason, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Application API {method} {path} failed")]
+    public static partial void ErrorApplicationApi(this ILogger logger, string method, string path, Exception exception);
 }

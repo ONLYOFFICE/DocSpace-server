@@ -9,6 +9,7 @@ using ASC.Identity.Core.EF.Model;
 using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ASC.Identity.Tests;
@@ -99,13 +100,33 @@ public partial class IdentityDbContextModelTests
     private static readonly Provider _queryProvider =
         Enum.TryParse<Provider>(Environment.GetEnvironmentVariable("IDENTITY_TESTS_QUERY_PROVIDER"), true, out var provider) ? provider : Provider.MySql;
 
+    /// <summary>The catalogue of the Java service: the rows of identity_scopes after its migrations V1_3 and V1_10.</summary>
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService(Provider provider)
+    {
+        using var context = Create(provider);
+        var model = context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
+
+        var seeded = model.FindEntityType(typeof(OAuthScope))!.GetSeedData()
+            .Select(r => $"{r["Name"]}|{r["Group"]}|{r["Type"]}");
+
+        seeded.Should().BeEquivalentTo(
+            "accounts:read|accounts|read", "accounts:write|accounts|write",
+            "accounts.self:read|profiles|read", "accounts.self:write|profiles|write",
+            "files:read|files|read", "files:write|files|write",
+            "rooms:read|rooms|read", "rooms:write|rooms|write",
+            "openid|openid|openid");
+    }
+
     public static TheoryData<string> Queries => [.. QueryMethods().Select(m => m.Name)];
 
     [Fact]
     public void QueryMethods_AreFound()
     {
         QueryMethods().Select(m => m.Name).Should().BeEquivalentTo(
-            "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "DeleteApplicationsAsync", "ConsentsAsync");
+            "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "DeleteApplicationsAsync", "ConsentsAsync",
+            "DeleteAuthorizationsAsync", "ScopeNamesAsync", "ScopesAsync");
     }
 
     /// <summary>
@@ -117,6 +138,10 @@ public partial class IdentityDbContextModelTests
     [MemberData(nameof(Queries))]
     public async Task CompiledQuery_Translates(string methodName)
     {
+        // A compiled query stays bound to the model of the first context that runs it, and with a database
+        // the API tests run these queries on the service's own model in the same process.
+        Assert.SkipUnless(string.IsNullOrEmpty(IdentityDatabase.ConnectionString), "IDENTITY_TESTS_MYSQL is set");
+
         await using var context = Create(_queryProvider);
 
         var method = QueryMethods().Single(m => m.Name == methodName);

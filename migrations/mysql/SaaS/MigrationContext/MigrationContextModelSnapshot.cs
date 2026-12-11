@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211124827_MigrationContext_Upgrade115";
+    public override string LastMigrationId => "20261211183518_MigrationContext_Upgrade116";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6380,6 +6380,80 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                 b.ToTable("identity_oauth_scopes");
 
                 b.HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasData(
+                    new
+                    {
+                        Id = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                        ConcurrencyToken = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                        Group = "accounts",
+                        Name = "accounts:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                        ConcurrencyToken = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                        Group = "accounts",
+                        Name = "accounts:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                        ConcurrencyToken = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                        Group = "profiles",
+                        Name = "accounts.self:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "13cea272-d814-4f16-a253-5a25e09ed985",
+                        ConcurrencyToken = "13cea272-d814-4f16-a253-5a25e09ed985",
+                        Group = "profiles",
+                        Name = "accounts.self:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                        ConcurrencyToken = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                        Group = "files",
+                        Name = "files:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                        ConcurrencyToken = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                        Group = "files",
+                        Name = "files:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                        ConcurrencyToken = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                        Group = "openid",
+                        Name = "openid",
+                        Type = "openid"
+                    },
+                    new
+                    {
+                        Id = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                        ConcurrencyToken = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                        Group = "rooms",
+                        Name = "rooms:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                        ConcurrencyToken = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                        Group = "rooms",
+                        Name = "rooms:write",
+                        Type = "write"
+                    });
             });
 
         modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>

@@ -74,4 +74,14 @@ public sealed class SignatureAuthenticationHandler(
 
         return Task.CompletedTask;
     }
+
+    // A valid signature whose role the action does not allow: the same status, with a body that says so.
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+
+        var problem = IdentityProblem.Create(Context, StatusCodes.Status403Forbidden, IdentityProblem.AccessDenied);
+
+        return Response.WriteAsJsonAsync(problem, IdentityJson.Options, IdentityProblem.ContentType);
+    }
 }

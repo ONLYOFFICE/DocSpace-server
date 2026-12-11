@@ -26,8 +26,11 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       applied to the local stand's MySQL 8.0.30 on 2026-12-11; the Standalone project needs none, it holds only data of its own and runs
       after the SaaS migrations. PostgreSQL has no migration: `migrations/postgre/SaaS` stops at the initial
       migration of 2025-02-12, so generating one now would carry every schema change since then, and
-      `migrations/postgre/Standalone` has no migrations at all. The rows of the scope catalogue are not seeded:
-      the .NET model of `identity_scopes` seeds 9 scopes, the Java migrations name 13.
+      `migrations/postgre/Standalone` has no migrations at all. The scope catalogue is seeded by the
+      model and `MigrationContext_Upgrade116`, generated and applied to the local stand's MySQL on 2026-12-11: the
+      nine rows `identity_scopes` holds after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
+      with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
+      `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
 - [ ] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
 - [ ] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock
@@ -49,10 +52,21 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       restriction it carries
       The scheme and `[SignatureAuthorize]` are registered (design decision 11); no action carries the attribute
       until 3.2. The tests run it behind a copy of the host's authorization set-up, not on `BaseStartup` itself.
-- [ ] 3.2 Client create, read, update, activation, regenerate secret, delete, delete of a user's and of a
-      tenant's clients; the per-tenant and per-user limits with today's error texts
-- [ ] 3.3 Lists with keyset paging, consents, revoke, scope catalogue, public client information
-- [ ] 3.4 Error bodies as today: `detail`, `errors[]` with `field` and `code`
+- [x] 3.2 Client create, read, update, activation, regenerate secret, delete, delete of a user's and of a
+      tenant's clients; the per-tenant and per-user limits with today's error texts. Design decision 12.
+      `ClientsController` on `api/2.0/oauth2/clients`; tests in `ASC.Identity.Tests/Clients/`. The tests over
+      HTTP need `IDENTITY_TESTS_MYSQL` and run behind a copy of the host's authorization set-up, not on
+      `BaseStartup`. Left to later tasks: no audit (3.6). A database without `MigrationContext_Upgrade116` has no scopes,
+      and every create there is refused with `ErrorInvalidScope`.
+- [x] 3.3 Lists with keyset paging, consents, revoke, scope catalogue, public client information. Design
+      decision 13. Lists in `ClientsController`; `ConsentsController`, `ScopesController`,
+      `PublicClientsController`; tests in `ASC.Identity.Tests/Clients/` (`ClientsApiTests.Lists.cs` needs
+      `IDENTITY_TESTS_MYSQL`, `PagingTests.cs` does not). Left to later tasks: nothing writes a consent yet, the
+      tests store permanent authorizations themselves; the purge of consents unchanged for 30 days.
+- [x] 3.4 Error bodies as today: `detail`, `errors[]` with `field` and `code`. Design decision 14;
+      `ProblemFilterTests.cs`, `PagingTests.cs`, `ClientsApiTests.Lists.cs`. Kept different on purpose: a body
+      that is missing or not JSON answers 400, where the Java service answers 500. Not covered: the answers of
+      the host itself to an unknown route, a wrong method or a wrong media type.
 - [ ] 3.5 The same routes without the `/oauth2` segment, as nginx and `DynamicCorsPolicyProvider` use them
 - [ ] 3.6 Audit through `MessageService` (codes 9901–9907), after the action took effect
 - [ ] 3.7 Run `08_OAuth2` (125 tests) unchanged against the new service; every test green or its failure

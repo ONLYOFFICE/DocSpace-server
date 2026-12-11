@@ -38,6 +38,8 @@ public sealed class IdentitySettings
 {
     public const string DefaultRegion = "local";
     public const string DefaultInternalIssuer = "https://identity.docspace.internal/";
+    public const int DefaultClientsPerTenant = 30;
+    public const int DefaultClientsPerUser = 10;
 
     /// <summary>The name of this node's region; the prefix of the codes and refresh tokens it issues.</summary>
     public string Region { get; private init; } = DefaultRegion;
@@ -53,6 +55,12 @@ public sealed class IdentitySettings
 
     /// <summary>An authorization or a consent not used for this long is removed.</summary>
     public TimeSpan UnusedGrantLifetime { get; private init; }
+
+    /// <summary>A portal holds at most this many clients.</summary>
+    public int ClientsPerTenant { get; private init; } = DefaultClientsPerTenant;
+
+    /// <summary>A member holds at most this many clients of a portal.</summary>
+    public int ClientsPerUser { get; private init; } = DefaultClientsPerUser;
 
     /// <summary>Region name to the internal address of an identity node of that region; this node's own region is never in it.</summary>
     public IReadOnlyDictionary<string, Uri> Peers { get; private init; } = new Dictionary<string, Uri>();
@@ -78,8 +86,16 @@ public sealed class IdentitySettings
         var unusedGrant = configuration.ReadInterval("identity:lifetime:unusedGrant",
             TimeSpan.FromDays(30), TimeSpan.FromDays(1), TimeSpan.FromDays(365), logger);
 
+        // identity:limits:clientsPerTenant, a count, 1 to 10000, e.g. "30"
+        var clientsPerTenant = configuration.ReadInt("identity:limits:clientsPerTenant", DefaultClientsPerTenant, 1, 10000, logger);
+
+        // identity:limits:clientsPerUser, a count, 1 to 10000, e.g. "10"
+        var clientsPerUser = configuration.ReadInt("identity:limits:clientsPerUser", DefaultClientsPerUser, 1, 10000, logger);
+
         return new IdentitySettings
         {
+            ClientsPerTenant = clientsPerTenant,
+            ClientsPerUser = clientsPerUser,
             Region = region,
             InternalIssuer = ReadInternalIssuer(configuration["identity:internalIssuer"], logger),
             AccessTokenLifetime = accessToken,

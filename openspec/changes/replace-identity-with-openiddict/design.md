@@ -187,10 +187,104 @@ that names a scheme alone. An action without the attribute is not opened by a si
 (`ActionWithoutTheAttribute_IsNotOpenedByASignature`).
 
 Narrower than the Java filter: `user_id` has to be a non-empty GUID, where Java asks for a non-blank string
-(`SignatureWithoutAValidClaim_IsRefused_AndNamesTheClaim`). Not decided here: the host's global filters
-(tenant status, payment, IP restriction, product security) and its tenant middleware work on the portal of the
-request host, while the application API takes the portal from the signature; 3.2 has to settle which of them
-the application API keeps.
+(`SignatureWithoutAValidClaim_IsRefused_AndNamesTheClaim`). The host's global filters work on the portal of
+the request host, while the application API takes the portal from the signature; decision 12 settles them.
+
+### 12. The client operations
+
+**No portal filters.** The service takes the host's global filters for tenant status, payment, the AI feature,
+IP restriction, product security and API key scopes off its MVC options; the filter that requires an
+authenticated caller stays (`ClientAccessTests.cs::PortalFilters_AreRemoved_AndTheAuthenticatedCallerFilterStays`).
+The Java service runs none of these checks, and a signature is issued only by the portal API, behind them.
+Not settled: the host's tenant middleware still runs and resolves a portal from the request host; no test
+runs the operations on `BaseStartup`.
+
+**Answers in the Java format.** The controller turns the response wrapper off and writes snake_case JSON
+with nulls and UTC dates ending in `Z`; `client_secret` is left out when there is none
+(`ClientAccessTests.cs::Json_WritesNulls_UtcDatesWithZ_AndLeavesOutAMissingSecret`). An error is a problem
+document with `detail`, `instance` and, for field errors, `errors[]`
+(`ClientsApiTests.cs::AnotherUsersClient_Is404ForAUser_ReachedByAnAdmin_AndClosedToAGuest`,
+`InvalidBody_UnknownScope_AndUrlWithoutScheme_Answer400`). The fields, codes and messages of the field checks
+are the Java ones (`ClientValidatorTests.cs`).
+
+**Who reaches a client.** An administrator reaches every client of the signature's portal, a user the ones
+they created; anything else, an unknown id included, is 404
+(`ClientAccessTests.cs::Client_IsReached_ByAnAdminOfItsPortal_AndByTheUserWhoCreatedIt`,
+`UnknownClient_IsTheSame404_AsAClientOutOfReach`). Deleting the portal's clients is for administrators
+(`ClientsApiTests.cs::DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal`).
+
+**Writes go through the OpenIddict manager.** The client id is a new GUID and the secret 36 letters and
+digits. OpenIddict stores its hash; the secret itself is kept encrypted with `InstanceCrypto`, because the
+API returns it on every read
+(`ClientsApiTests.cs::Secret_IsStoredAsAHashOpenIddictChecks_AndRegenerationReplacesIt`,
+`Create_AnswersTheStoredClient_AndGetAndInfoReadItBack`). Scopes are permissions with the `scp:` prefix and
+must be in the scope catalogue. An update leaves the id, the secret and the website, terms, policy and logout
+addresses (`Update_ChangesTheMutableSettings_AndLeavesTheRest`). A concurrent change answers 400 with the Java
+text and is not retried (CODE-ONLY: `ClientService.cs::SaveAsync`).
+
+**Limits.** `identity:limits:clientsPerTenant` and `identity:limits:clientsPerUser`, 30 and 10 when not set,
+brought into 1..10000 (`IdentitySettingsTests.cs::ClientLimits_Are30PerPortalAnd10PerMember_WhenNotConfigured`,
+`ClientLimit_IsBroughtInto1To10000_AndAnUnreadableOneIsTheDefault_WithAWarning`). A create at the limit is
+refused with today's text (`ClientsApiTests.cs::UserLimit_RefusesTheClientAfterTheLast_WithTodaysText`,
+`TenantLimit_RefusesAnyMember_WithTodaysText`). This differs from Java in one place: Java enforces the limits
+only in its DynamoDB repository, the SaaS one, so a standalone installation had none and now has them; kept
+for both on the product owner's decision of 2026-12-11. The
+count is read before the insert without a lock, so requests that arrive together can pass a limit
+(CODE-ONLY: `ClientService.cs::CreateAsync`).
+
+### 13. Lists, consents, the scope catalogue, public information
+
+**Client lists.** `limit` is 1 to 50, 30 when `getClients` gets none and required on `getClientsInfo`; a
+`last_created_on` that is not a date-time is 400 (`PagingTests.cs`, `ClientsApiTests.Lists.cs::PagingParameters_AreChecked`).
+A page is read with one row more than asked for; when that row exists, `last_client_id` and `last_created_on`
+are those of the page's last client, otherwise both are null. The order is `created_on`, then `client_id`,
+both descending, and the next page continues after both values. Java continues after `created_on` alone and
+ignores `last_client_id`; here the stored moments have whole seconds on MySQL, so clients of one second
+would be skipped (`List_PagesByKeyset_NewestFirst_AlsoThroughClientsOfOneSecond`). For the same reason
+`ClientService` cuts the moments it writes to whole seconds (CODE-ONLY: `ClientService.cs::Now`). An
+administrator lists the portal, a user their own, a guest gets 403
+(`Lists_ShowAUserTheirOwn_AnAdminThePortal_AndOnlyTheFullOneCarriesSecrets`).
+
+**Consents.** A consent is a valid permanent authorization of the caller in the caller's portal, with the user
+id as subject. `getConsents` and `revokeUserClient` are open to every role, a guest included; the list pages
+by `last_modified_on` alone, as Java does (`Consents_AreTheCallersOwn_LastChangedFirst_InPages_ForAGuestToo`).
+Revoking deletes every authorization the caller holds for the client, tokens by cascade, and answers 200
+when there is none or no such client (`Revoke_DeletesTheCallersConsentForTheClient_AndNothingElse`). The two
+calls no longer cross a service boundary, so the 503 of an unreachable authorization service has no
+counterpart.
+
+**Scope catalogue.** Read from the database on every call, ordered by name without case with `openid` last,
+for any role (`PagingTests.cs::Scopes_AreOrderedByNameWithoutCase_OpenIdLast`,
+`ClientsApiTests.Lists.cs::ScopeCatalogue_IsOpenToEveryRole_WithGroupAndType`). Java keeps it in a cache; this
+one has none yet.
+
+**Public information.** `getPublicClientInfo` answers without a signature, for a client of any portal, a
+disabled one too (`PublicInfo_NeedsNoSignature_AndShowsNoSecret`). Not carried over: the Java rate limiters
+(`globalRateLimiter`, `publicRateLimiter`). Not checked: that the real host lets an unsigned request reach
+the action.
+
+### 14. Error bodies
+
+Every answer the actions of the application API give to a failure is the Java problem document: `type`,
+`title`, `status`, `detail`, `instance` with the request path, and `errors[]` of `field`, `code`, `message`
+only for field errors (`ProblemFilterTests.cs::Refusal_IsAProblemWithItsStatusDetailAndFieldErrors`,
+`ProblemWithoutFieldErrors_HasNoErrorsProperty`).
+
+- A `limit` out of range is a field error with code `ErrorName`; one that is not a number, or a moment that
+  is not a date-time, is `Invalid value for parameter '<name>'`; a missing required `limit` carries the Spring
+  text (`PagingTests.cs`, `ClientsApiTests.Lists.cs::PagingParameters_AreChecked`).
+- A valid signature whose role the action does not allow gets 403 with `Access denied`; a missing or refused
+  signature gets 403 without a body, as the Java filter answers
+  (`RoleThatIsNotAllowed_Gets403AccessDenied_AndAMissingSignature403WithoutABody`).
+- An exception nothing else names is 500 `Something went wrong`, a database one 500 `A database error
+  occurred`; neither carries the cause, which goes to the log. A request the caller aborted is left to the
+  host (`ProblemFilterTests.cs::UnexpectedException_Is500_AndNamesNoCause`,
+  `DatabaseException_Is500_WithTheDatabaseText`, `CancellationByTheCaller_IsLeftAlone`).
+
+Different on purpose: a body that is missing or not JSON answers 400 here. The Java service has no handler
+for it and answers 500 `Something went wrong`
+(`ClientsApiTests.cs::InvalidBody_UnknownScope_AndUrlWithoutScheme_Answer400`). Outside this decision: what
+the host answers before an action runs, to an unknown route, a wrong method or media type.
 
 ### Existing behaviour the design relies on
 

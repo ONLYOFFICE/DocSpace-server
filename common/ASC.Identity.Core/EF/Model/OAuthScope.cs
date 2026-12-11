@@ -44,9 +44,26 @@ public static class OAuthScopeExtension
 {
     public static ModelBuilderWrapper AddOAuthScope(this ModelBuilderWrapper modelBuilder)
     {
+        // The catalogue the Java service kept in identity_scopes, with the same groups and types.
         return modelBuilder
             .Add(MySqlAddOAuthScope, Provider.MySql)
-            .Add(PgSqlAddOAuthScope, Provider.PostgreSql);
+            .Add(PgSqlAddOAuthScope, Provider.PostgreSql)
+            .HasData(
+                Scope("8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d", "accounts:read", "accounts", "read"),
+                Scope("a01a636f-1f6b-4843-bdad-868f9d9d577a", "accounts:write", "accounts", "write"),
+                Scope("dd13ca0c-24d8-4c3b-879a-0f74db58ec19", "accounts.self:read", "profiles", "read"),
+                Scope("13cea272-d814-4f16-a253-5a25e09ed985", "accounts.self:write", "profiles", "write"),
+                Scope("887bf87f-c9c9-40c2-8a57-d7574ba16ff3", "files:read", "files", "read"),
+                Scope("ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc", "files:write", "files", "write"),
+                Scope("ae870418-7842-411e-a3be-8cbf5d64f000", "openid", "openid", "openid"),
+                Scope("72794f59-182e-4a0c-997a-d91e93087dd6", "rooms:read", "rooms", "read"),
+                Scope("cd83f5ad-3f10-4e05-851b-1efb77dbd9cd", "rooms:write", "rooms", "write"));
+    }
+
+    // Seeded rows need fixed keys; the concurrency token only has to be present.
+    private static OAuthScope Scope(string id, string name, string group, string type)
+    {
+        return new OAuthScope { Id = id, Name = name, Group = group, Type = type, ConcurrencyToken = id };
     }
 
     extension(ModelBuilder modelBuilder)
