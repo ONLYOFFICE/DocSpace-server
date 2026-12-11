@@ -93,6 +93,11 @@ normal and an embedded logo for each of the five editors (text, spreadsheet, pre
 - **WHEN** `getWhiteLabelLogos` is called with `isDark=true`
 - **THEN** every entry carries only `path.dark`
 
+#### Scenario: Embedded editor logo in another format
+
+- **WHEN** the normal spreadsheet editor logo is saved as PNG and the embedded spreadsheet editor logo as SVG
+- **THEN** `path.light` of `SpreadsheetEditorEmbed` points at the saved SVG, not at the built-in image, whatever format the normal logo has; the same holds for the PDF editor
+
 ### Requirement: Saving logos from image data
 
 `saveWhiteLabelSettings` SHALL require the portal-settings right and the branding gate and take `logo`, a list of
