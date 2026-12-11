@@ -39,4 +39,10 @@ internal static partial class DistributedTaskQueueLogger
 
     [LoggerMessage(LogLevel.Trace, "Publication DistributedTask '{DistributedTaskId}' by instanse id '{instanceId}' ")]
     public static partial void TracePublicationDistributedTask(this ILogger logger, string DistributedTaskId, int instanceId);
+
+    [LoggerMessage(LogLevel.Trace, "The task '{distributedTaskId}' was cancelled while it waited in the queue: it is not run")]
+    public static partial void TraceSkipCancelledWaitingTask(this ILogger logger, string distributedTaskId);
+
+    [LoggerMessage(LogLevel.Warning, "The record of the task '{distributedTaskId}' waiting in the queue was not refreshed")]
+    public static partial void WarningCanNotRefreshWaitingTask(this ILogger logger, string distributedTaskId, Exception exception);
 }

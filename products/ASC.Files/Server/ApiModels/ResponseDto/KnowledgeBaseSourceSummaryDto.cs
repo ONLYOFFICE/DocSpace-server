@@ -103,9 +103,9 @@ public class KnowledgeBaseSourceFileDto
 
     /// <summary>
     /// `None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,
-    /// the first that applies in this order: `NoAccess` (the calling account may read it but not copy or download it),
-    /// `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size limit of a
-    /// knowledge base). Each file is counted under this reason in `skipped`.
+    /// the first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download
+    /// files of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size
+    /// limit of a knowledge base). Each file is counted under this reason in `skipped`.
     /// </summary>
     /// <example>TooLarge</example>
     [JsonConverter(typeof(JsonStringEnumConverter<KnowledgeBaseSkipReason>))]
@@ -130,8 +130,8 @@ public class KnowledgeBaseSkippedFilesDto
     public required int TooLarge { get; set; }
 
     /// <summary>
-    /// The number of files the calling account may read but not copy or download. They are counted here whatever
-    /// their format and size. A file the account may not read is not counted anywhere.
+    /// The number of files the calling account may read in a room whose files it may not copy or download. They are
+    /// counted here whatever their format and size. A file the account may not read is not counted anywhere.
     /// </summary>
     /// <example>0</example>
     public required int NoAccess { get; set; }

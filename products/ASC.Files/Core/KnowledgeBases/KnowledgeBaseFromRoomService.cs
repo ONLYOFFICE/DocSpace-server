@@ -47,11 +47,12 @@ public class KnowledgeBaseFromRoomService(
     ILogger<KnowledgeBaseFromRoomService> logger)
 {
     /// <summary>
-    /// Queues the job and returns its record. While the caller's job is in progress (<see cref="KnowledgeBaseWorker.IsInProgress"/>:
-    /// accepted within a minute and with a sign of life within the last ten), that job is returned and nothing is
-    /// checked or queued. The job is created by a background operation, so the checks <c>createRoom</c> makes and the
-    /// protection, read from the room's own settings, are refused here, before queueing. The files of the room are not
-    /// read here: whether one of them is eligible is decided by the job, which ends with an error when none is.
+    /// Queues the job and returns its record. While the caller's job is queued or running
+    /// (<see cref="KnowledgeBaseWorker.IsInProgress"/>), that job's record is returned and nothing is checked or
+    /// queued; the record may then be null for a moment, while a running job has not published it again. The job is
+    /// created by a background operation, so the checks <c>createRoom</c> makes and the protection, read from the
+    /// room's own settings, are refused here, before queueing. The files of the room are not read here: whether one
+    /// of them is eligible is decided by the job, which ends with an error when none is.
     /// </summary>
     /// <exception cref="ItemNotFoundException">No room has this id.</exception>
     /// <exception cref="SecurityException">The room is not a source for the current user.</exception>
@@ -61,10 +62,10 @@ public class KnowledgeBaseFromRoomService(
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = authContext.CurrentAccount.ID;
 
-        var current = await worker.GetAccountJobAsync(tenantId, userId);
-        if (current is { InProgress: true })
+        var current = await worker.GetRecordAsync(tenantId, userId);
+        if (await worker.IsInProgressAsync(tenantId, userId, current))
         {
-            return current.Record;
+            return current;
         }
 
         var room = await reader.GetSourceRoomAsync(roomId);
@@ -78,49 +79,44 @@ public class KnowledgeBaseFromRoomService(
 
         title = title.Trim();
 
-        var taskId = await worker.PublishAsync(tenantId, userId, room.Id, title);
-        if (taskId != null)
+        var (record, published) = await worker.PublishAsync(tenantId, userId, room.Id, title);
+        if (!published)
         {
-            try
-            {
-                await eventBus.PublishAsync(new CreateKnowledgeBaseIntegrationEvent(userId, tenantId)
-                {
-                    SourceRoomId = room.Id,
-                    Title = title,
-                    TaskId = taskId,
-                    Headers = headers
-                });
-            }
-            catch
-            {
-                // no worker will learn of the job: its record goes, so that the caller's retry starts one
-                try
-                {
-                    await worker.RemoveNotAcceptedAsync(tenantId, userId, taskId);
-                }
-                catch (Exception ex)
-                {
-                    logger.WarningCanNotRemoveRecord(ex, taskId);
-                }
-
-                throw;
-            }
+            return record;
         }
 
-        return await GetStatusAsync(tenantId, userId);
+        try
+        {
+            await eventBus.PublishAsync(new CreateKnowledgeBaseIntegrationEvent(userId, tenantId)
+            {
+                SourceRoomId = room.Id,
+                Title = title,
+                TaskId = record.Id,
+                StartId = record.StartId,
+                Headers = headers
+            });
+        }
+        catch
+        {
+            // no worker will learn of the job: its record goes, so that the caller's retry starts one
+            try
+            {
+                await worker.RemoveNotAcceptedAsync(tenantId, userId, record.StartId);
+            }
+            catch (Exception ex)
+            {
+                logger.WarningCanNotRemoveRecord(ex, record.Id);
+            }
+
+            throw;
+        }
+
+        return record;
     }
 
-    /// <summary>
-    /// The job the current user started, running or ended, or null when there is none. A record that neither ended nor
-    /// is in progress is shown as a job that stopped with an error, so a caller polling until it ends gets an end.
-    /// </summary>
+    /// <summary>The record of the job the current user started, running or ended, or null when there is none.</summary>
     public async Task<CreateKnowledgeBaseOperation> GetStatusAsync()
     {
-        return await GetStatusAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID);
-    }
-
-    private async Task<CreateKnowledgeBaseOperation> GetStatusAsync(int tenantId, Guid userId)
-    {
-        return KnowledgeBaseWorker.ToAnswer(await worker.GetAccountJobAsync(tenantId, userId), FilesCommonResource.ErrorMessage_KnowledgeBaseJobStopped);
+        return await worker.GetRecordAsync(tenantManager.GetCurrentTenantId(), authContext.CurrentAccount.ID);
     }
 }

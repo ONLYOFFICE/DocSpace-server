@@ -360,6 +360,8 @@ public class FileSecurity(
     private ConcurrentDictionary<string, FileShareRecord<int>> _cachedRecordsInternal;
     private ConcurrentDictionary<string, FileShareRecord<string>> _cachedRecordsThirdParty;
     private bool? _knowledgeBaseAvailable;
+    private Guid _knowledgeRoomCreator;
+    private bool? _canCreateKnowledgeRoom;
     private readonly ConcurrentDictionary<string, Guid> _cachedRoomOwner = new();
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
@@ -435,6 +437,34 @@ public class FileSecurity(
     private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
     {
         return _knowledgeBaseAvailable ??= await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
+    }
+
+    /// <summary>
+    /// Whether the user may create a Knowledge room: the portal can make one (<see cref="IsKnowledgeBaseAvailableAsync"/>,
+    /// the check <c>createRoom</c> makes for this type) and the user has the Create right on the root of the AI rooms,
+    /// the right <c>createRoom</c> checks on the parent of a new room. The answer is the same for every room the user
+    /// lists, so it is read once per user and request.
+    /// </summary>
+    private async ValueTask<bool> CanCreateKnowledgeRoomAsync(Guid userId)
+    {
+        if (_knowledgeRoomCreator == userId && _canCreateKnowledgeRoom.HasValue)
+        {
+            return _canCreateKnowledgeRoom.Value;
+        }
+
+        var canCreate = false;
+
+        if (await IsKnowledgeBaseAvailableAsync())
+        {
+            var folderDao = daoFactory.GetFolderDao<int>();
+            var aiHub = await folderDao.GetFolderAsync(await folderDao.GetFolderIDAiHubAsync(true));
+            canCreate = aiHub != null && await CanCreateAsync(aiHub, userId);
+        }
+
+        _knowledgeRoomCreator = userId;
+        _canCreateKnowledgeRoom = canCreate;
+
+        return canCreate;
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
@@ -1162,52 +1192,6 @@ public class FileSecurity(
         }
     }
 
-    /// <summary>
-    /// The files of the list the current user may read, each with whether the user may also both copy and download
-    /// it: the two rights a copy of a file out of its folder needs. A file the user may not read is left out, so
-    /// nothing of it reaches the caller. The parent folders are read once per folder of the list, not once per file,
-    /// and the shares of a file at most once for its three checks.
-    /// </summary>
-    public async IAsyncEnumerable<(File<T> File, bool MayCopy)> FilterReadWithCopyRightAsync<T>(IAsyncEnumerable<File<T>> files)
-    {
-        var userId = authContext.CurrentAccount.ID;
-        var isOutsider = await userManager.IsOutsiderAsync(userId);
-
-        if (isOutsider)
-        {
-            yield break;
-        }
-
-        var userType = await userManager.GetUserTypeAsync(userId);
-        var isGuest = userType is EmployeeType.Guest;
-        var isAuthenticated = authContext.IsAuthenticated;
-        var isDocSpaceAdmin = userType is EmployeeType.DocSpaceAdmin;
-        var isUser = userType is EmployeeType.User;
-        var cachedFileDao = daoFactory.GetCacheFileDao<T>();
-        var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
-
-        await foreach (var file in files)
-        {
-            if (!parentFoldersOf.TryGetValue(file.ParentId, out var parentFolders))
-            {
-                parentFolders = await GetFileParentFolders(file.ParentId);
-                parentFoldersOf.Add(file.ParentId, parentFolders);
-            }
-
-            var shares = new EntryShares<T>(() => PreloadEntrySharesAsync(file, userId, isDocSpaceAdmin));
-
-            if (!await FilterEntryAsync(file, FilesSecurityActions.Read, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao))
-            {
-                continue;
-            }
-
-            var mayCopy = await FilterEntryAsync(file, FilesSecurityActions.Copy, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao)
-                          && await FilterEntryAsync(file, FilesSecurityActions.Download, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao);
-
-            yield return (file, mayCopy);
-        }
-    }
-
     public static FileShare GetHighFreeRole(FolderType folderType)
     {
         return folderType switch
@@ -1285,9 +1269,17 @@ public class FileSecurity(
         var isUser = userType is EmployeeType.User;
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
 
+        // the entries of one list usually share a handful of parents: their chains are read once per parent
+        var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
+
         await foreach (var entry in entries)
         {
-            var parentFolders = await GetFileParentFolders(entry.ParentId);
+            if (!parentFoldersOf.TryGetValue(entry.ParentId, out var parentFolders))
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+                parentFoldersOf.Add(entry.ParentId, parentFolders);
+            }
+
             yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
         }
     }
@@ -1340,11 +1332,10 @@ public class FileSecurity(
 
         if (action == FilesSecurityActions.CreateKnowledgeBase)
         {
-            // The account types that may create a room under the AI rooms root, then the read right on the source.
+            // The right to create a Knowledge room, then the read right on the source.
             if (folder is not { IsRoom: true } ||
                 !KnowledgeBaseSource.IsSourceRoom(folder.FolderType, folder.RootFolderType, folder.ProviderEntry, folder.SettingsPrivate) ||
-                !isAuthenticated || isOutsider || isGuest || isUser ||
-                !await IsKnowledgeBaseAvailableAsync())
+                !await CanCreateKnowledgeRoomAsync(userId))
             {
                 return false;
             }
@@ -1497,17 +1488,10 @@ public class FileSecurity(
                 }
             }
 
-            if (file.FilterType != FilterType.ImagesOnly)
+            if (file.FilterType != FilterType.ImagesOnly &&
+                vectorizationGlobalSettings.GetKnowledgeRefusal(file.Title, file.ContentLength) != KnowledgeBaseSkipReason.None)
             {
-                if (file.ContentLength > vectorizationGlobalSettings.MaxContentLength)
-                {
-                    return false;
-                }
-
-                if (!vectorizationGlobalSettings.IsSupportedContentExtraction(file.Title))
-                {
-                    return false;
-                }
+                return false;
             }
         }
 

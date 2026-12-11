@@ -35620,7 +35620,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the knowledge base source summary",
-        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\r\nIt counts the files at every depth of the room.\r\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\r\nEach skipped file is counted under one reason.\r\nA file the caller cannot read is neither counted nor listed.\r\nA readable file the caller may not copy counts as `noAccess`, whatever its format and size.\r\nThe call looks at no more than 2000 files of the room and counts for no more than 20 seconds.\r\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\r\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\r\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.",
+        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\r\nIt counts the files at every depth of the room.\r\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\r\nEach skipped file is counted under one reason.\r\nA file the caller cannot read is neither counted nor listed.\r\nIf the caller may not copy or download files of the room, every readable file counts as `noAccess`.\r\nThe call looks at no more than 2000 files of the room and counts for no more than 20 seconds.\r\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\r\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\r\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.",
         "operationId": "getKnowledgeBaseSourceSummary",
         "parameters": [
           {
@@ -35748,7 +35748,7 @@
           "Rooms / AI"
         ],
         "summary": "Create knowledge base from a room",
-        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nRepeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.\r\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\r\nIt keeps the knowledge base if someone else added a file or a folder to it.\r\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing.\r\nThe status shows one job per account, the one of your latest start.\r\nWhile your job is queued or running, the call returns that job and starts none, whatever room you name.\r\nA job counts as queued for 1 minute until a worker takes it.\r\nIt counts as running while its worker reports progress at least every 10 minutes.\r\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 402 if the tariff of the portal is restricted.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\n\r\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
+        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nRepeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.\r\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\r\nIt keeps the knowledge base if someone else added a file or a folder to it.\r\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing.\r\nThe status shows one job per account, the one of your latest start.\r\nWhile your job is queued or running, the call returns that job and starts none, whatever room you name.\r\nIf the worker of a job stops, a new start works again within 3 minutes.\r\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 402 if the tariff of the portal is restricted.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\n\r\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes from a knowledge base it keeps. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
         "operationId": "createKnowledgeBaseFromRoom",
         "parameters": [
           {
@@ -35879,7 +35879,7 @@
         "x-docspace-webhooks": [
           {
             "trigger": "file.deleted",
-            "when": "for each copy a failed job deletes"
+            "when": "for each copy a failed job deletes from a knowledge base it keeps"
           },
           {
             "trigger": "file.copied",
@@ -35902,7 +35902,7 @@
           "Rooms / AI"
         ],
         "summary": "Get the knowledge base creation progress",
-        "description": "Returns the progress of the job that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nAny signed-in user can call it. The call shows only the job of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\r\nIf `roomId` still names a room next to an `error`, the job kept that room.\r\nIt keeps a room it cannot delete, or one where someone else added a file or a folder.\r\nA job that stopped without finishing also returns `isCompleted` true with an `error`.\r\nSuch a job deletes nothing, so `roomId` may name a room it made.\r\nThe record is kept for at least an hour after the job ends, or until you start the next job.\r\nIf your account has no record, the answer carries no `response`.\r\nIt returns 403 if AI features are turned off on the portal.",
+        "description": "Returns the progress of the job that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nAny signed-in user can call it. The call shows only the job of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\r\nIf `roomId` still names a room next to an `error`, the job kept that room.\r\nIt keeps a room it cannot delete, or one where someone else added a file or a folder.\r\nFrom a room where someone else added a file or a folder, it deletes only its own copies.\r\nIf the worker stops before the job ends, the job deletes nothing, and its record is gone within 3 minutes.\r\nThe record is kept for about 1 minute after the job ends, or until you start the next job.\r\nIf your account has no record, the answer carries no `response`.\r\nIt returns 403 if AI features are turned off on the portal.",
         "operationId": "getKnowledgeBaseCreatingStatus",
         "responses": {
           "200": {
@@ -50709,7 +50709,7 @@
               456
             ],
             "type": "integer",
-            "description": "The knowledge base the job is creating. It is -1 until the room exists and after a failed job that deleted\r\nthe room; next to an `error` any other value names a room the job kept: one it could not delete, one that holds\r\na file or a folder someone else added, or one of a job that stopped. The room is complete only once\r\n`isCompleted` is true and `error` is null.",
+            "description": "The knowledge base the job is creating. It is -1 until the room exists and after a failed job that deleted\r\nthe room; next to an `error` any other value names a room the job kept: one it could not delete, one that holds\r\na file or a folder someone else added. The room is complete only once\r\n`isCompleted` is true and `error` is null.",
             "format": "int32"
           },
           "progress": {
@@ -50728,7 +50728,7 @@
               "null",
               "string"
             ],
-            "description": "Why the job stopped. Null while the job runs and after a successful one. A failed job deletes its copies and\r\nthe half-built knowledge base, and `roomId` is -1 when the room is gone; a job that stopped deletes nothing."
+            "description": "Why the job failed. Null while the job runs and after a successful one. A failed job deletes its copies and\r\nthe half-built knowledge base, and `roomId` is -1 when the room is gone."
           },
           "isCompleted": {
             "examples": [
@@ -50870,7 +50870,7 @@
               0
             ],
             "type": "integer",
-            "description": "The number of files the calling account may read but not copy or download. They are counted here whatever\r\ntheir format and size. A file the account may not read is not counted anywhere.",
+            "description": "The number of files the calling account may read in a room whose files it may not copy or download. They are\r\ncounted here whatever their format and size. A file the account may not read is not counted anywhere.",
             "format": "int32"
           }
         },
@@ -50903,7 +50903,7 @@
             "description": "The title of the file, with its extension."
           },
           "reason": {
-            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\r\nthe first that applies in this order: `NoAccess` (the calling account may read it but not copy or download it),\r\n`UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size limit of a\r\nknowledge base). Each file is counted under this reason in `skipped`.",
+            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\r\nthe first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download\r\nfiles of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size\r\nlimit of a knowledge base). Each file is counted under this reason in `skipped`.",
             "$ref": "#/components/schemas/KnowledgeBaseSkipReason"
           }
         },

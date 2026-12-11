@@ -34,284 +34,157 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// Which record of a "Knowledge room from a room" job holds the account: a job that is queued or running does, a
-/// finished one does not, and neither does a record that no worker accepted within the accept window or one of an
-/// accepted job that was silent for the silence window. Which record the status shows and how, whether a job runs when
-/// its turn comes, the values of the windows, and which file of the room a failed copy left there.
+/// The decisions of the queue of "Knowledge room from a room" jobs: when the account's job is in progress, which event
+/// starts a job, the keys of an account, the values of the timings, and what a rollback takes back.
 /// </summary>
 public class KnowledgeBaseWorkerTests
 {
-    private const string CopyComment = "Copy";
-    private static readonly DateTime _now = new(2026, 12, 9, 12, 0, 0, DateTimeKind.Utc);
+    private const int TenantId = 7;
     private static readonly Guid _userId = Guid.NewGuid();
+
+    private static CreateKnowledgeBaseOperation Record(bool isCompleted = false, DistributedTaskStatus status = DistributedTaskStatus.Created, string startId = "start")
+    {
+        return new CreateKnowledgeBaseOperation { IsCompleted = isCompleted, Status = status, StartId = startId };
+    }
+
+    [Fact]
+    public void IsInProgress_NoRecordAndNoHeartbeat_IsNot()
+    {
+        KnowledgeBaseWorker.IsInProgress(null, heartbeatAlive: false).Should().BeFalse();
+    }
 
     [Theory]
     [InlineData(DistributedTaskStatus.Created)]
     [InlineData(DistributedTaskStatus.Running)]
-    [InlineData(DistributedTaskStatus.Completed)]
-    [InlineData(DistributedTaskStatus.Canceled)]
-    [InlineData(DistributedTaskStatus.Failted)]
-    public void IsInProgress_FinishedJob_IsNot(DistributedTaskStatus status)
+    public void IsInProgress_RecordNotEnded_Is(DistributedTaskStatus status)
     {
-        KnowledgeBaseWorker.IsInProgress(true, status, _now, _now).Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsInProgress_RecordAWorkerAccepted_IsUntilItIsSilentForTheSilenceWindow()
-    {
-        var published = _now - KnowledgeBaseWorker.SilenceWindow;
-
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, _now, _now).Should().BeTrue();
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, published, _now).Should().BeTrue("a record silent for exactly the window still holds the account");
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Running, published.AddTicks(-1), _now).Should().BeFalse("a worker that stopped leaves such a record, and it must not hold the account");
+        KnowledgeBaseWorker.IsInProgress(Record(status: status), heartbeatAlive: false).Should().BeTrue();
     }
 
     [Theory]
     [InlineData(DistributedTaskStatus.Completed)]
-    [InlineData(DistributedTaskStatus.Canceled)]
     [InlineData(DistributedTaskStatus.Failted)]
-    public void IsInProgress_EndedJobWhoseRecordIsNotMarkedCompleted_IsNot(DistributedTaskStatus status)
+    [InlineData(DistributedTaskStatus.Canceled)]
+    public void IsInProgress_EndedRecordWithoutHeartbeat_IsNot(DistributedTaskStatus status)
     {
-        KnowledgeBaseWorker.IsInProgress(false, status, _now, _now).Should().BeFalse();
+        KnowledgeBaseWorker.IsInProgress(Record(isCompleted: true, status: status), heartbeatAlive: false).Should().BeFalse();
     }
 
     [Fact]
-    public void IsInProgress_RecordNotAcceptedYet_IsUntilTheAcceptWindowEnds()
+    public void IsInProgress_HeartbeatOfARunningJob_KeepsTheAccountWhateverTheRecord()
     {
-        var published = _now - KnowledgeBaseWorker.AcceptWindow;
-
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Created, _now, _now).Should().BeTrue();
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Created, published, _now).Should().BeTrue("a record of exactly the window is still waited for");
-        KnowledgeBaseWorker.IsInProgress(false, DistributedTaskStatus.Created, published.AddTicks(-1), _now).Should().BeFalse("no worker took it within the window, so it no longer holds the account");
+        KnowledgeBaseWorker.IsInProgress(null, heartbeatAlive: true).Should().BeTrue();
+        KnowledgeBaseWorker.IsInProgress(Record(isCompleted: true, status: DistributedTaskStatus.Completed), heartbeatAlive: true).Should().BeTrue();
     }
 
     [Fact]
-    public void Windows_AreShorterThanTheTimeTheQueueKeepsARecord()
+    public void IsToEnqueue_RecordOfTheStartNoWorkerTook_Is()
     {
-        KnowledgeBaseWorker.AcceptWindow.Should().BeLessThan(KnowledgeBaseWorker.SilenceWindow);
-        KnowledgeBaseWorker.SilenceWindow.TotalSeconds.Should().BeLessThan(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
+        KnowledgeBaseWorker.IsToEnqueue(Record(), "start").Should().BeTrue();
     }
 
     [Fact]
-    public void Windows_HaveTheirDocumentedValues()
+    public void IsToEnqueue_RecordAWorkerTookOrThatEnded_IsNot()
     {
-        KnowledgeBaseWorker.AcceptWindow.Should().Be(TimeSpan.FromMinutes(1));
-        KnowledgeBaseWorker.SilenceWindow.Should().Be(TimeSpan.FromMinutes(10));
-        KnowledgeBaseWorker.HeartbeatInterval.Should().Be(TimeSpan.FromMinutes(1));
-        CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds.Should().Be(3600);
-        KnowledgeBaseWorker.HeartbeatInterval.Should().BeLessThan(KnowledgeBaseWorker.SilenceWindow, "a job that only beats keeps the account");
+        KnowledgeBaseWorker.IsToEnqueue(Record(status: DistributedTaskStatus.Running), "start").Should().BeFalse();
+        KnowledgeBaseWorker.IsToEnqueue(Record(isCompleted: true), "start").Should().BeFalse();
     }
 
     [Fact]
-    public void SelectAccountJob_JobWaitingBehindARunningJobOfItsWorker_IsInProgress()
+    public void IsToEnqueue_RecordOfAnotherStartOrNone_IsNot()
     {
-        var waiting = Record(DistributedTaskStatus.Running, _now.AddMinutes(-30), instanceId: 7);
-        var runningJob = Record(DistributedTaskStatus.Running, _now.AddMinutes(-1), instanceId: 7, userId: Guid.NewGuid());
-
-        var job = KnowledgeBaseWorker.SelectAccountJob([waiting, runningJob], 1, _userId, _now);
-
-        job.Record.Should().BeSameAs(waiting);
-        job.InProgress.Should().BeTrue("the worker that holds the job publishes the job before it");
+        KnowledgeBaseWorker.IsToEnqueue(Record(startId: "later"), "start").Should().BeFalse();
+        KnowledgeBaseWorker.IsToEnqueue(null, "start").Should().BeFalse();
     }
 
     [Fact]
-    public void SelectAccountJob_SilentJob_IsNotKeptByAnotherWorkerOrAnEndedJob()
+    public void Keys_AreOnePerAccount()
     {
-        var silent = Record(DistributedTaskStatus.Running, _now.AddMinutes(-30), instanceId: 7);
-        var otherWorker = Record(DistributedTaskStatus.Running, _now, instanceId: 8, userId: Guid.NewGuid());
-        var ended = Record(DistributedTaskStatus.Running, _now, instanceId: 7, userId: Guid.NewGuid());
-        ended.IsCompleted = true;
+        var otherUser = Guid.NewGuid();
 
-        KnowledgeBaseWorker.SelectAccountJob([silent, otherWorker, ended], 1, _userId, _now).InProgress.Should().BeFalse();
+        foreach (var key in new Func<int, Guid, string>[] { KnowledgeBaseWorker.GetTaskId, KnowledgeBaseWorker.GetHeartbeatKey, KnowledgeBaseWorker.GetLockKey })
+        {
+            key(TenantId, _userId).Should().Be(key(TenantId, _userId));
+            key(TenantId, _userId).Should().NotBe(key(TenantId + 1, _userId));
+            key(TenantId, _userId).Should().NotBe(key(TenantId, otherUser));
+        }
+
+        KnowledgeBaseWorker.GetTaskId(TenantId, _userId).Should().NotBe(KnowledgeBaseWorker.GetHeartbeatKey(TenantId, _userId));
+        KnowledgeBaseWorker.GetLockKey(TenantId, _userId).Should().NotBe(KnowledgeBaseWorker.GetHeartbeatKey(TenantId, _userId));
     }
 
     [Fact]
-    public void SelectAccountJob_RecordNotAccepted_IsNotKeptByItsWorker()
+    public void Timings_HaveTheirDocumentedValues()
     {
-        var notAccepted = Record(DistributedTaskStatus.Created, _now.AddMinutes(-5), instanceId: 7);
-        var runningJob = Record(DistributedTaskStatus.Running, _now, instanceId: 7, userId: Guid.NewGuid());
-
-        KnowledgeBaseWorker.SelectAccountJob([notAccepted, runningJob], 1, _userId, _now).InProgress.Should().BeFalse();
+        KnowledgeBaseWorker.HeartbeatTimeout.Should().Be(TimeSpan.FromMinutes(3));
+        KnowledgeBaseWorker.HeartbeatPulse.Should().Be(TimeSpan.FromMinutes(1));
+        CreateKnowledgeBaseOperation.ProgressInterval.Should().Be(TimeSpan.FromSeconds(10));
+        CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds.Should().Be(60);
     }
 
     [Fact]
-    public void SelectAccountJob_JobInProgress_ComesFirst_ThenTheLatestStart()
+    public void Timings_KeepTheHeartbeatAndTheRecordOfARunningJob()
     {
-        var ended = Record(DistributedTaskStatus.Completed, _now, requestedOn: _now);
-        ended.IsCompleted = true;
-        var running = Record(DistributedTaskStatus.Running, _now, requestedOn: _now.AddMinutes(-5));
-        var older = Record(DistributedTaskStatus.Completed, _now, requestedOn: _now.AddMinutes(-10));
-        older.IsCompleted = true;
-
-        KnowledgeBaseWorker.SelectAccountJob([ended, running, older], 1, _userId, _now).Record.Should().BeSameAs(running);
-        KnowledgeBaseWorker.SelectAccountJob([older, ended], 1, _userId, _now).Record.Should().BeSameAs(ended, "the latest start wins, whichever record was published last");
+        KnowledgeBaseWorker.HeartbeatPulse.Should().BeLessThan(KnowledgeBaseWorker.HeartbeatTimeout);
+        CreateKnowledgeBaseOperation.ProgressInterval.Should().BeLessThan(TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds));
     }
 
     [Fact]
-    public void SelectAccountJob_RecordsOfOtherAccounts_AreNotTheCallers()
+    public void ParseCopiedIds_ResultOfACopy_IsItsFileIdsInOrder()
     {
-        var otherUser = Record(DistributedTaskStatus.Running, _now, userId: Guid.NewGuid());
-        var otherTenant = Record(DistributedTaskStatus.Running, _now, tenantId: 2);
-
-        KnowledgeBaseWorker.SelectAccountJob([otherUser, otherTenant], 1, _userId, _now).Should().BeNull();
+        CreateKnowledgeBaseOperation.ParseCopiedIds("file_12:file_5:").Should().Equal(12, 5);
     }
 
     [Fact]
-    public void DecideStart_LaterStartOfTheAccount_ReplacesTheJob()
+    public void ParseCopiedIds_FoldersAndBrokenParts_AreLeftOut()
     {
-        var later = Record(DistributedTaskStatus.Created, _now, requestedOn: _now.AddSeconds(1));
-
-        KnowledgeBaseWorker.DecideStart(true, _now, [later]).Should().Be(KnowledgeBaseJobStart.Replaced);
-        KnowledgeBaseWorker.DecideStart(false, _now, [later]).Should().Be(KnowledgeBaseJobStart.Replaced);
+        CreateKnowledgeBaseOperation.ParseCopiedIds("folder_3:file_x:file_:file_8").Should().Equal(8);
+        CreateKnowledgeBaseOperation.ParseCopiedIds("").Should().BeEmpty();
+        CreateKnowledgeBaseOperation.ParseCopiedIds(null).Should().BeEmpty();
     }
 
     [Fact]
-    public void DecideStart_NoLaterStart_RunsWithItsRecordAndIsDroppedWithout()
+    public void PlanRollback_RoomWithOnlyTheJobsCopies_GoesWithThem()
     {
-        var earlier = Record(DistributedTaskStatus.Completed, _now, requestedOn: _now.AddSeconds(-1));
+        var (copies, foreign) = CreateKnowledgeBaseOperation.PlanRollback([1, 2], [1, 2], hasFolders: false);
 
-        KnowledgeBaseWorker.DecideStart(true, _now, [earlier]).Should().Be(KnowledgeBaseJobStart.Run);
-        KnowledgeBaseWorker.DecideStart(false, _now, [earlier]).Should().Be(KnowledgeBaseJobStart.Dropped);
-        KnowledgeBaseWorker.DecideStart(true, _now, []).Should().Be(KnowledgeBaseJobStart.Run);
-        KnowledgeBaseWorker.DecideStart(true, _now, [Record(DistributedTaskStatus.Created, _now, requestedOn: _now)]).Should().Be(KnowledgeBaseJobStart.Run, "only a later start replaces the job");
+        copies.Should().Equal(1, 2);
+        foreign.Should().BeFalse();
     }
 
     [Fact]
-    public void ToAnswer_JobNeitherEndedNorInProgress_IsAnsweredAsStopped_WithoutChangingTheRecord()
+    public void PlanRollback_FileSomeoneElseAdded_KeepsTheRoom()
     {
-        var record = Record(DistributedTaskStatus.Running, _now.AddHours(-1));
+        var (copies, foreign) = CreateKnowledgeBaseOperation.PlanRollback([1, 2, 3], [1, 2], hasFolders: false);
 
-        var answer = KnowledgeBaseWorker.ToAnswer(new KnowledgeBaseJob(record, false), "stopped");
-
-        answer.Should().NotBeSameAs(record);
-        answer.IsCompleted.Should().BeTrue();
-        answer.Status.Should().Be(DistributedTaskStatus.Failted);
-        answer.Error.Should().Be("stopped");
-        answer.Id.Should().Be(record.Id);
-        answer.RoomId.Should().Be(record.RoomId);
-        record.IsCompleted.Should().BeFalse("the record is the cached object of the queue");
-    }
-
-    [Fact]
-    public void ToAnswer_StoppedJobWithAnErrorOfItsOwn_KeepsIt()
-    {
-        var record = Record(DistributedTaskStatus.Running, _now.AddHours(-1));
-        record.Exception = new InvalidOperationException("own");
-
-        KnowledgeBaseWorker.ToAnswer(new KnowledgeBaseJob(record, false), "stopped").Error.Should().Be("own");
-    }
-
-    [Fact]
-    public void ToAnswer_JobInProgressOrEnded_IsItsRecord()
-    {
-        var running = Record(DistributedTaskStatus.Running, _now);
-        var ended = Record(DistributedTaskStatus.Completed, _now.AddHours(-1));
-        ended.IsCompleted = true;
-
-        KnowledgeBaseWorker.ToAnswer(new KnowledgeBaseJob(running, true), "stopped").Should().BeSameAs(running);
-        KnowledgeBaseWorker.ToAnswer(new KnowledgeBaseJob(ended, false), "stopped").Should().BeSameAs(ended);
-        KnowledgeBaseWorker.ToAnswer(null, "stopped").Should().BeNull();
-    }
-
-    [Fact]
-    public void SavedByFailedCopies_CopyFileSavedDuringTheFailedCopy_IsTheJobs()
-    {
-        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
-
-        CreateKnowledgeBaseOperation.SavedByFailedCopies(
-                [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(2))], [10], [failed], CopyComment)
-            .Should().Equal(12);
-    }
-
-    [Fact]
-    public void SavedByFailedCopies_FileTheJobRecorded_IsNotFoundAgain()
-    {
-        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
-
-        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(10, _now.AddSeconds(1))], [10], [failed], CopyComment)
-            .Should().BeEmpty("a copy that failed before its file was saved leaves nothing");
-        CreateKnowledgeBaseOperation.SavedByFailedCopies([], [], [failed], CopyComment).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void SavedByFailedCopies_FileSomeoneUploaded_IsNotTheJobs()
-    {
-        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
-
-        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2), comment: "Uploaded")], [], [failed], CopyComment)
-            .Should().BeEmpty("only the copy call marks a file as a copy");
-        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2), length: 101)], [], [failed], CopyComment)
-            .Should().BeEmpty("a copy has the length of its source");
-        CreateKnowledgeBaseOperation.SavedByFailedCopies([RoomFile(12, _now.AddSeconds(2))], [], [], CopyComment)
-            .Should().BeEmpty("no copy failed");
-    }
-
-    [Fact]
-    public void SavedByFailedCopies_FileSavedOutsideTheFailedCopy_IsNotTheJobs()
-    {
-        var failed = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
-
-        CreateKnowledgeBaseOperation.SavedByFailedCopies(
-                [RoomFile(12, _now.AddTicks(-1)), RoomFile(13, _now.AddSeconds(5).AddTicks(1))], [], [failed], CopyComment)
-            .Should().BeEmpty();
-        CreateKnowledgeBaseOperation.SavedByFailedCopies(
-                [RoomFile(12, _now), RoomFile(13, _now.AddSeconds(5))], [], [failed], CopyComment)
-            .Should().Equal(12, 13);
-    }
-
-    [Fact]
-    public void PlanRollback_RoomWithOnlyTheJobsFiles_DeletesThemAndTheRoom()
-    {
-        var unresolved = new KnowledgeBaseFailedCopy(100, _now, _now.AddSeconds(5));
-
-        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback(
-            [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(1))], [10], [unresolved], CopyComment, hasFolders: false);
-
-        toDelete.Should().BeEquivalentTo([10, 12]);
-        keepRoom.Should().BeFalse();
-    }
-
-    [Fact]
-    public void PlanRollback_FileSomeoneElseUploaded_StaysWithTheRoom()
-    {
-        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback(
-            [RoomFile(10, _now), RoomFile(12, _now.AddSeconds(1), comment: "Uploaded")], [10], [], CopyComment, hasFolders: false);
-
-        toDelete.Should().Equal(10);
-        keepRoom.Should().BeTrue();
+        copies.Should().Equal(1, 2);
+        foreign.Should().BeTrue();
     }
 
     [Fact]
     public void PlanRollback_FolderInTheRoom_KeepsTheRoom()
     {
-        var (toDelete, keepRoom) = CreateKnowledgeBaseOperation.PlanRollback([RoomFile(10, _now)], [10], [], CopyComment, hasFolders: true);
+        var (_, foreign) = CreateKnowledgeBaseOperation.PlanRollback([1], [1], hasFolders: true);
 
-        toDelete.Should().Equal(10);
-        keepRoom.Should().BeTrue();
+        foreign.Should().BeTrue();
     }
 
-    private static KnowledgeBaseRoomFile RoomFile(int id, DateTime createOn, string comment = CopyComment, long length = 100)
+    [Fact]
+    public void PlanRollback_ReportedIdNotInTheRoom_IsNeverTakenBack()
     {
-        return new KnowledgeBaseRoomFile(id, comment, length, createOn);
+        // a copy that stopped in the middle reports the ids of the source files it had copied
+        var (copies, foreign) = CreateKnowledgeBaseOperation.PlanRollback([20, 21], [5, 6], hasFolders: false);
+
+        copies.Should().BeEmpty();
+        foreign.Should().BeTrue();
     }
 
-    private static CreateKnowledgeBaseOperation Record(
-        DistributedTaskStatus status,
-        DateTime lastModifiedOn,
-        int instanceId = 1,
-        Guid? userId = null,
-        int tenantId = 1,
-        DateTime? requestedOn = null)
+    [Fact]
+    public void PlanRollback_EmptyRoom_GoesWithoutCopies()
     {
-        return new CreateKnowledgeBaseOperation
-        {
-            TenantId = tenantId,
-            UserId = userId ?? _userId,
-            Status = status,
-            LastModifiedOn = lastModifiedOn,
-            InstanceId = instanceId,
-            RequestedOn = requestedOn ?? lastModifiedOn,
-            RoomId = 5
-        };
+        var (copies, foreign) = CreateKnowledgeBaseOperation.PlanRollback([], [5], hasFolders: false);
+
+        copies.Should().BeEmpty();
+        foreign.Should().BeFalse();
     }
 }

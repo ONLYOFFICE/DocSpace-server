@@ -171,9 +171,12 @@ public class KnowledgeBaseSourceReader(
     /// not read is not returned at all, so neither the summary nor the job names or counts it. The token is checked
     /// before each page and each file.
     /// </summary>
-    public IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(int roomId, CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(Folder<int> room, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        return DecideAsync(ReadFilesAsync(roomId, int.MaxValue, new SummaryLimit(), cancellationToken));
+        await foreach (var file in DecideAsync(room, ReadFilesAsync(room.Id, int.MaxValue, new SummaryLimit(), cancellationToken)))
+        {
+            yield return file;
+        }
     }
 
     /// <summary>
@@ -193,7 +196,7 @@ public class KnowledgeBaseSourceReader(
 
         try
         {
-            await foreach (var (file, reason) in DecideAsync(ReadFilesAsync(room.Id, MaxSummaryFiles, limit, deadline.Token)))
+            await foreach (var (file, reason) in DecideAsync(room, ReadFilesAsync(room.Id, MaxSummaryFiles, limit, deadline.Token)))
             {
                 builder.Add(file.Id, file.Title, file.ContentLength, reason);
             }
@@ -212,11 +215,20 @@ public class KnowledgeBaseSourceReader(
         public bool Reached { get; set; }
     }
 
-    // the token reaches the access checks through the files: their reading checks it before each file
-    private async IAsyncEnumerable<KnowledgeBaseSourceFile> DecideAsync(IAsyncEnumerable<File<int>> files)
+    /// <summary>
+    /// The readable files, each with its reason. Whether the user may copy and download a file out of the room is
+    /// decided by the user's role in the room and the room's settings, so it is checked once, on the room; the copy
+    /// still checks it on each file when it runs. The token reaches the access checks through the files: their reading
+    /// checks it before each file.
+    /// </summary>
+    private async IAsyncEnumerable<KnowledgeBaseSourceFile> DecideAsync(Folder<int> room, IAsyncEnumerable<File<int>> files)
     {
-        await foreach (var (file, mayCopy) in fileSecurity.FilterReadWithCopyRightAsync(files))
+        var mayCopy = await fileSecurity.CanCopyAsync(room) && await fileSecurity.CanDownloadAsync(room);
+
+        await foreach (var entry in fileSecurity.FilterReadAsync(files.Select(f => (FileEntry<int>)f)))
         {
+            var file = (File<int>)entry;
+
             yield return new KnowledgeBaseSourceFile(file, GetSkipReason(file, mayCopy));
         }
     }
@@ -236,14 +248,13 @@ public class KnowledgeBaseSourceReader(
 
     /// <summary>
     /// The checks <c>PermissionCheckStarter.CheckFilesPermissionsAsync</c> makes for a copy of a live file into a
-    /// Knowledge room, in its order: copy and download rights, the upload filter and the formats a Knowledge room
-    /// indexes, then its size limit.
+    /// Knowledge room, in its order: copy and download rights, the upload filter, then the rule of the Knowledge room
+    /// (<see cref="VectorizationGlobalSettings.GetKnowledgeRefusal"/>).
     /// </summary>
     public KnowledgeBaseSkipReason GetSkipReason(File<int> file, bool mayCopy)
     {
-        var supportedFormat = (!global.EnableUploadFilter || fileUtility.ExtsUploadable.Contains(FileUtility.GetFileExtension(file.Title)))
-                              && vectorizationSettings.IsSupportedContentExtraction(file.Title);
+        var uploadable = !global.EnableUploadFilter || fileUtility.ExtsUploadable.Contains(FileUtility.GetFileExtension(file.Title));
 
-        return KnowledgeBaseSource.GetSkipReason(mayCopy, supportedFormat, file.ContentLength, vectorizationSettings.MaxContentLength);
+        return KnowledgeBaseSource.GetSkipReason(mayCopy, uploadable, vectorizationSettings.GetKnowledgeRefusal(file.Title, file.ContentLength));
     }
 }

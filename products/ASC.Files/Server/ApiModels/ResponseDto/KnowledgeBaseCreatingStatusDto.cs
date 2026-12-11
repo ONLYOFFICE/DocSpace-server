@@ -41,7 +41,7 @@ public class KnowledgeBaseCreatingStatusDto
     /// <summary>
     /// The knowledge base the job is creating. It is -1 until the room exists and after a failed job that deleted
     /// the room; next to an `error` any other value names a room the job kept: one it could not delete, one that holds
-    /// a file or a folder someone else added, or one of a job that stopped. The room is complete only once
+    /// a file or a folder someone else added. The room is complete only once
     /// `isCompleted` is true and `error` is null.
     /// </summary>
     /// <example>456</example>
@@ -55,8 +55,8 @@ public class KnowledgeBaseCreatingStatusDto
     public required double Progress { get; set; }
 
     /// <summary>
-    /// Why the job stopped. Null while the job runs and after a successful one. A failed job deletes its copies and
-    /// the half-built knowledge base, and `roomId` is -1 when the room is gone; a job that stopped deletes nothing.
+    /// Why the job failed. Null while the job runs and after a successful one. A failed job deletes its copies and
+    /// the half-built knowledge base, and `roomId` is -1 when the room is gone.
     /// </summary>
     /// <example>No file of the room could be copied into the knowledge base</example>
     public string Error { get; set; }

@@ -915,19 +915,19 @@ internal class FileDao(
                 }
             }
 
-            await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
             {
                 FileId = file.Id,
                 Version = file.Version,
                 Action = FileIndexAction.Index
-            });
+            }, file.Id);
 
             if (needVectorization)
             {
-                await eventBus.PublishAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
+                await PublishFileEventAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
                 {
                     FileId = file.Id
-                });
+                }, file.Id);
             }
 
             return await GetFileAsync(file.Id);
@@ -1114,12 +1114,12 @@ internal class FileDao(
             }
         }
 
-        await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.ModifiedBy, tenantId)
+        await PublishFileEventAsync(new FileIndexIntegrationEvent(file.ModifiedBy, tenantId)
         {
             FileId = file.Id,
             Version = file.Version,
             Action = FileIndexAction.Index
-        });
+        }, file.Id);
 
         return await GetFileAsync(file.Id);
     }
@@ -1278,17 +1278,10 @@ internal class FileDao(
 
         foreach (var fileId in vectorizedFileIds)
         {
-            try
+            await PublishFileEventAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = fileId
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = fileId
+            }, fileId);
         }
 
         try
@@ -1327,18 +1320,11 @@ internal class FileDao(
 
         foreach (var deletedId in deletedIds)
         {
-            try
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = deletedId,
-                    Action = FileIndexAction.Delete
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = deletedId,
+                Action = FileIndexAction.Delete
+            }, deletedId);
         }
 
         return deletedIds;
@@ -1730,35 +1716,35 @@ internal class FileDao(
             }
 
             // the worker refreshes the search document of the file: the ancestor chain stored in it is stale after a move
-            await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
             {
                 FileId = fileId,
                 Action = FileIndexAction.UpdateFolders
-            });
+            }, fileId);
 
             if (title != null)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+                await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
                 {
                     FileId = fileId,
                     Action = FileIndexAction.UpdateInfo
-                });
+                }, fileId);
             }
 
             if (needDeleteVectors)
             {
-                await eventBus.PublishAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+                await PublishFileEventAsync(new VectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
                 {
                     FileId = fileId
-                });
+                }, fileId);
             }
 
             if (needVectorization)
             {
-                await eventBus.PublishAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
+                await PublishFileEventAsync(new VectorizationIntegrationEvent(file.CreateBy, tenantId)
                 {
                     FileId = fileId
-        });
+        }, fileId);
             }
         });
 
@@ -1869,18 +1855,11 @@ internal class FileDao(
 
         foreach (var movedId in movedIds)
         {
-            try
+            await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
             {
-                await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
-                {
-                    FileId = movedId,
-                    Action = FileIndexAction.UpdateFolders
-                });
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
-            }
+                FileId = movedId,
+                Action = FileIndexAction.UpdateFolders
+            }, movedId);
         }
 
         return movedIds;
@@ -1946,9 +1925,18 @@ internal class FileDao(
             copy = await SaveFileAsync(copy, stream, true, true, null);
         }
 
-        if (await daoFactory.GetMetadataDao<int>().CopyMetadataAsync(file.Id, copy.Id, FileEntryType.File))
+        // the copy is saved: what follows completes it, and a failure of it is logged and leaves the copy to the caller,
+        // who would otherwise not know of a file it has to announce or take back
+        try
         {
-            await metadataIndexHelper.IndexEntriesAsync(FileEntryType.File, [copy.Id]);
+            if (await daoFactory.GetMetadataDao<int>().CopyMetadataAsync(file.Id, copy.Id, FileEntryType.File))
+            {
+                await metadataIndexHelper.IndexEntriesAsync(FileEntryType.File, [copy.Id]);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.WarningCopyMetadataOfCopy(file.Id, copy.Id, e);
         }
 
         if (file.ThumbnailStatus != Thumbnail.Created)
@@ -1956,22 +1944,57 @@ internal class FileDao(
             return copy;
         }
 
-        var tenantId = _tenantManager.GetCurrentTenantId();
-        var dataStore = await storageFactory.GetStorageAsync(tenantId, FileConstant.StorageModule, (IQuotaController)null);
+        // Waiting: the thumbnails of the copy are made again from its content
+        var thumbnailStatus = Thumbnail.Waiting;
 
-        foreach (var size in thumbnailSettings.Sizes)
+        try
         {
-            await dataStore.CopyAsync(string.Empty,
-                                 GetUniqThumbnailPath(file, size.Width, size.Height),
-                                 string.Empty,
-                                 GetUniqThumbnailPath(copy, size.Width, size.Height));
+            var tenantId = _tenantManager.GetCurrentTenantId();
+            var dataStore = await storageFactory.GetStorageAsync(tenantId, FileConstant.StorageModule, (IQuotaController)null);
+
+            foreach (var size in thumbnailSettings.Sizes)
+            {
+                await dataStore.CopyAsync(string.Empty,
+                                     GetUniqThumbnailPath(file, size.Width, size.Height),
+                                     string.Empty,
+                                     GetUniqThumbnailPath(copy, size.Width, size.Height));
+            }
+
+            thumbnailStatus = Thumbnail.Created;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.WarningCopyThumbnailsOfCopy(file.Id, copy.Id, e);
         }
 
-        await SetThumbnailStatusAsync(copy, Thumbnail.Created);
-
-        copy.ThumbnailStatus = Thumbnail.Created;
+        try
+        {
+            await SetThumbnailStatusAsync(copy, thumbnailStatus);
+            copy.ThumbnailStatus = thumbnailStatus;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // the copy keeps Creating, as it was saved
+            logger.WarningCopyThumbnailsOfCopy(file.Id, copy.Id, e);
+        }
 
         return copy;
+    }
+
+    /// <summary>
+    /// Publishes an event of a file whose change is already stored. The change stands whatever the bus answers: a
+    /// failure is logged and the caller goes on.
+    /// </summary>
+    private async Task PublishFileEventAsync(IntegrationEvent @event, int fileId)
+    {
+        try
+        {
+            await eventBus.PublishAsync(@event);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.WarningPublishFileEvent(@event.GetType().Name, fileId, e);
+        }
     }
 
     public async Task<File<int>> CopyFileAsync(int fileId, int toFolderId)
@@ -2012,11 +2035,11 @@ internal class FileDao(
 
         await filesDbContext.SaveChangesAsync();
 
-        await eventBus.PublishAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+        await PublishFileEventAsync(new FileIndexIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
         {
             FileId = file.Id,
             Action = FileIndexAction.UpdateInfo
-        });
+        }, file.Id);
 
         if (!Path.HasExtension(file.Title))
         {

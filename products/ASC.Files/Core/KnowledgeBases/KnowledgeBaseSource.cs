@@ -42,7 +42,7 @@ public enum KnowledgeBaseSkipReason
     [Description("Taken")]
     None,
 
-    /// <summary>The caller may read the file but may not copy or download it.</summary>
+    /// <summary>The caller may read the file but may not copy or download files of its room.</summary>
     [Description("No access")]
     NoAccess,
 
@@ -85,22 +85,34 @@ public static class KnowledgeBaseSource
     }
 
     /// <summary>
-    /// One reason per file, in the order the copy into a Knowledge room checks it: access first, then the format,
-    /// then the size. A file of exactly <paramref name="maxContentLength"/> bytes is taken.
+    /// Whether a Knowledge room takes a file, the one rule for it: <see cref="KnowledgeBaseSkipReason.None"/>, or why it
+    /// refuses the file, the format first, then the size. A file of exactly <paramref name="maxContentLength"/> bytes is
+    /// taken. The copy into a Knowledge room (<c>PermissionCheckStarter.CheckFilesPermissionsAsync</c>), the right to ask
+    /// the AI about a file and the summary of a source room all decide by it, through
+    /// <see cref="VectorizationGlobalSettings.GetKnowledgeRefusal"/>.
     /// </summary>
-    public static KnowledgeBaseSkipReason GetSkipReason(bool mayCopy, bool supportedFormat, long contentLength, long maxContentLength)
+    public static KnowledgeBaseSkipReason GetKnowledgeRefusal(bool supportedFormat, long contentLength, long maxContentLength)
     {
-        if (!mayCopy)
-        {
-            return KnowledgeBaseSkipReason.NoAccess;
-        }
-
         if (!supportedFormat)
         {
             return KnowledgeBaseSkipReason.UnsupportedFormat;
         }
 
         return contentLength > maxContentLength ? KnowledgeBaseSkipReason.TooLarge : KnowledgeBaseSkipReason.None;
+    }
+
+    /// <summary>
+    /// One reason per file, in the order the copy into a Knowledge room checks it: access first, then the upload
+    /// filter of the portal, then the rule of the Knowledge room (<paramref name="knowledgeRefusal"/>).
+    /// </summary>
+    public static KnowledgeBaseSkipReason GetSkipReason(bool mayCopy, bool uploadable, KnowledgeBaseSkipReason knowledgeRefusal)
+    {
+        if (!mayCopy)
+        {
+            return KnowledgeBaseSkipReason.NoAccess;
+        }
+
+        return uploadable ? knowledgeRefusal : KnowledgeBaseSkipReason.UnsupportedFormat;
     }
 
     /// <summary>

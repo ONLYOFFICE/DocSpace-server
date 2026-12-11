@@ -133,7 +133,7 @@ the files of the room. While the caller's job is in progress, it SHALL return th
 
 #### Scenario: A second start
 
-- **WHEN** the caller starts a second job while their first one is queued (within 1 minute of its start) or running (its worker reported within 10 minutes)
+- **WHEN** the caller starts a second job while their first one is queued or running
 - **THEN** no second room is created and the status of that job is returned, whichever room the second start names
 
 ### Requirement: What the job creates
@@ -186,8 +186,8 @@ holds what someone else added.
 
 `getKnowledgeBaseCreatingStatus` SHALL return the caller's own job: `roomId`, `progress` from 0 to 100, `error`,
 `isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an answer without
-`response` when the caller has no job record. It SHALL show the job of the caller's latest start, kept at least an hour after its last
-report or until the next start. A job neither ended nor in progress SHALL show `isCompleted` true with an `error`.
+`response` when the caller has no job record. It SHALL show the job of the caller's latest start, kept about a minute after the job ends
+or until the next start. A job whose worker stopped SHALL hold the account no longer than 3 minutes.
 
 #### Scenario: Polling to the end
 
@@ -196,8 +196,8 @@ report or until the next start. A job neither ended nor in progress SHALL show `
 
 #### Scenario: A job whose worker stopped
 
-- **WHEN** the caller polls a job whose worker took it and then reported nothing for more than 10 minutes
-- **THEN** the answer has `isCompleted` true and an `error`, and the next start is accepted
+- **WHEN** the worker of the caller's job stops before the job ends
+- **THEN** within 3 minutes the answer has no `response`, the next start is accepted, and the stopped job's room stays
 
 #### Scenario: Another account
 

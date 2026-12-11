@@ -55,6 +55,7 @@ public static class DefaultDistributedTaskQueueFactoryExtension
     public static void RegisterQueue<T>(this IServiceCollection services, int? maxThreadsCount = 0, int? timeUntilUnregisterInSeconds = 60) where T : DistributedTask
     {
         services.TryAddSingleton(svc => svc.GetRequiredService<Channel<T>>().Reader);
+        services.TryAddSingleton<DistributedTaskWaitingTasks<T>>();
         services.TryAddSingleton<DistributedTaskQueueService<T>>();
         services.AddHostedService<DistributedTaskQueueService<T>>();
 

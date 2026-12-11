@@ -51,7 +51,7 @@ public class KnowledgeBaseFromRoomController(
     /// Files in the form filling folders of a Form filling room or a Virtual Data Room are left out.
     /// Each skipped file is counted under one reason.
     /// A file the caller cannot read is neither counted nor listed.
-    /// A readable file the caller may not copy counts as `noAccess`, whatever its format and size.
+    /// If the caller may not copy or download files of the room, every readable file counts as `noAccess`.
     /// The call looks at no more than 2000 files of the room and counts for no more than 20 seconds.
     /// If it stops before the last file, `complete` is false and the counts cover only the files it looked at.
     /// The `files` list names at most 1000 of the counted files, those with the lowest IDs.
@@ -89,8 +89,7 @@ public class KnowledgeBaseFromRoomController(
     /// Each copied file is queued for indexing.
     /// The status shows one job per account, the one of your latest start.
     /// While your job is queued or running, the call returns that job and starts none, whatever room you name.
-    /// A job counts as queued for 1 minute until a worker takes it.
-    /// It counts as running while its worker reports progress at least every 10 minutes.
+    /// If the worker of a job stops, a new start works again within 3 minutes.
     /// The call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.
     /// It also returns 400 for a protected room without `confirmProtected`.
     /// Call `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.
@@ -103,7 +102,7 @@ public class KnowledgeBaseFromRoomController(
     /// <path>api/2.0/files/rooms/{id}/knowledgebase</path>
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "once the queued job creates the knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for each file the queued job copies")]
-    [RaisesWebhook(WebhookTrigger.FileDeleted, When = "for each copy a failed job deletes")]
+    [RaisesWebhook(WebhookTrigger.FileDeleted, When = "for each copy a failed job deletes from a knowledge base it keeps")]
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "when a failed job deletes the knowledge base it created")]
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The progress record of the job, or of the caller's job that is still queued or running", typeof(KnowledgeBaseCreatingStatusDto))]
@@ -128,9 +127,9 @@ public class KnowledgeBaseFromRoomController(
     /// A non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.
     /// If `roomId` still names a room next to an `error`, the job kept that room.
     /// It keeps a room it cannot delete, or one where someone else added a file or a folder.
-    /// A job that stopped without finishing also returns `isCompleted` true with an `error`.
-    /// Such a job deletes nothing, so `roomId` may name a room it made.
-    /// The record is kept for at least an hour after the job ends, or until you start the next job.
+    /// From a room where someone else added a file or a folder, it deletes only its own copies.
+    /// If the worker stops before the job ends, the job deletes nothing, and its record is gone within 3 minutes.
+    /// The record is kept for about 1 minute after the job ends, or until you start the next job.
     /// If your account has no record, the answer carries no `response`.
     /// It returns 403 if AI features are turned off on the portal.
     /// </remarks>

@@ -35,7 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The decisions of a Knowledge room made from a room: which rooms can be a source, which of them protect their
-/// content, and the one reason a file is left out for, in the order access, format, size.
+/// content, the one rule of a Knowledge room for a file (format, then size), and the one reason a file is left out for,
+/// in the order access, upload filter, the rule of the Knowledge room.
 /// </summary>
 public class KnowledgeBaseSourceTests
 {
@@ -105,43 +106,60 @@ public class KnowledgeBaseSourceTests
     }
 
     [Fact]
-    public void GetSkipReason_FileTheRoomTakes_IsNone()
+    public void GetKnowledgeRefusal_FileTheRoomTakes_IsNone()
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: true, supportedFormat: true, MaxContentLength - 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.None);
+        KnowledgeBaseSource.GetKnowledgeRefusal(supportedFormat: true, MaxContentLength - 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.None);
     }
 
     [Fact]
-    public void GetSkipReason_FileOfExactlyTheLimit_IsTaken()
+    public void GetKnowledgeRefusal_FileOfExactlyTheLimit_IsTaken()
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: true, supportedFormat: true, MaxContentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.None);
+        KnowledgeBaseSource.GetKnowledgeRefusal(supportedFormat: true, MaxContentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.None);
     }
 
     [Fact]
-    public void GetSkipReason_FileOneByteOverTheLimit_IsTooLarge()
+    public void GetKnowledgeRefusal_FileOneByteOverTheLimit_IsTooLarge()
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: true, supportedFormat: true, MaxContentLength + 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.TooLarge);
+        KnowledgeBaseSource.GetKnowledgeRefusal(supportedFormat: true, MaxContentLength + 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.TooLarge);
     }
 
     [Fact]
-    public void GetSkipReason_UnsupportedFormat_IsUnsupportedFormat()
+    public void GetKnowledgeRefusal_UnsupportedFormat_IsUnsupportedFormat()
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: true, supportedFormat: false, MaxContentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.UnsupportedFormat);
+        KnowledgeBaseSource.GetKnowledgeRefusal(supportedFormat: false, MaxContentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.UnsupportedFormat);
     }
 
     [Fact]
-    public void GetSkipReason_UnsupportedFormatAndTooLarge_IsCountedOnceAsUnsupportedFormat()
+    public void GetKnowledgeRefusal_UnsupportedFormatAndTooLarge_IsCountedOnceAsUnsupportedFormat()
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: true, supportedFormat: false, MaxContentLength + 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.UnsupportedFormat);
+        KnowledgeBaseSource.GetKnowledgeRefusal(supportedFormat: false, MaxContentLength + 1, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.UnsupportedFormat);
     }
 
     [Theory]
-    [InlineData(true, MaxContentLength)]
-    [InlineData(false, MaxContentLength)]
-    [InlineData(true, MaxContentLength + 1)]
-    [InlineData(false, MaxContentLength + 1)]
-    public void GetSkipReason_NoAccess_WinsOverFormatAndSize(bool supportedFormat, long contentLength)
+    [InlineData(KnowledgeBaseSkipReason.None)]
+    [InlineData(KnowledgeBaseSkipReason.UnsupportedFormat)]
+    [InlineData(KnowledgeBaseSkipReason.TooLarge)]
+    public void GetSkipReason_NoAccess_WinsOverTheUploadFilterAndTheKnowledgeRoom(KnowledgeBaseSkipReason knowledgeRefusal)
     {
-        KnowledgeBaseSource.GetSkipReason(mayCopy: false, supportedFormat, contentLength, MaxContentLength).Should().Be(KnowledgeBaseSkipReason.NoAccess);
+        KnowledgeBaseSource.GetSkipReason(mayCopy: false, uploadable: false, knowledgeRefusal).Should().Be(KnowledgeBaseSkipReason.NoAccess);
+        KnowledgeBaseSource.GetSkipReason(mayCopy: false, uploadable: true, knowledgeRefusal).Should().Be(KnowledgeBaseSkipReason.NoAccess);
+    }
+
+    [Theory]
+    [InlineData(KnowledgeBaseSkipReason.None)]
+    [InlineData(KnowledgeBaseSkipReason.TooLarge)]
+    public void GetSkipReason_FileTheUploadFilterRefuses_IsUnsupportedFormat(KnowledgeBaseSkipReason knowledgeRefusal)
+    {
+        KnowledgeBaseSource.GetSkipReason(mayCopy: true, uploadable: false, knowledgeRefusal).Should().Be(KnowledgeBaseSkipReason.UnsupportedFormat);
+    }
+
+    [Theory]
+    [InlineData(KnowledgeBaseSkipReason.None)]
+    [InlineData(KnowledgeBaseSkipReason.UnsupportedFormat)]
+    [InlineData(KnowledgeBaseSkipReason.TooLarge)]
+    public void GetSkipReason_CopyableUploadableFile_HasTheReasonOfTheKnowledgeRoom(KnowledgeBaseSkipReason knowledgeRefusal)
+    {
+        KnowledgeBaseSource.GetSkipReason(mayCopy: true, uploadable: true, knowledgeRefusal).Should().Be(knowledgeRefusal);
     }
 
     [Fact]
