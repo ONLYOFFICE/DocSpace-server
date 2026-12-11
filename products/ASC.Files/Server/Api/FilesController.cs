@@ -1411,7 +1411,7 @@ public class FilesControllerCommon(
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpPut("access")]
-    public IEnumerable<FileKeysBatchWrittenDto> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequestDto> inDto)
+    public IEnumerable<FileKeysBatchWrittenDto> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequest> inDto)
     {
         DemandStandalone();
 

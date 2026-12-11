@@ -37,7 +37,7 @@ namespace ASC.Files.ApiModels.RequestDto;
 /// <summary>
 /// The file keys of one file in a call that issues keys for several files.
 /// </summary>
-public class SetEncryptionInfoBatchItemRequestDto
+public class SetEncryptionInfoBatchItemRequest
 {
     /// <summary>
     /// The file the keys are issued for. It has to lie in a private room, and its id is a number.
