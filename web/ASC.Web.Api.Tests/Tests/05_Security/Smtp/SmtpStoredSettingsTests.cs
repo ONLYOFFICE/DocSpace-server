@@ -35,7 +35,7 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.Smtp;
 
 /// <summary>
 /// What the saved SMTP settings keep and give back: the password is never returned, a missing port is stored as 25,
-/// and the credentials are stored only while authentication is on.
+/// and the credentials and <c>useNtlm</c> are stored only while authentication is on.
 /// </summary>
 [Trait("Category", "Security")]
 public class SmtpStoredSettingsTests(
@@ -79,5 +79,37 @@ public class SmtpStoredSettingsTests(
 
         read.Response.EnableAuth.Should().BeFalse();
         read.Response.CredentialsUserName.Should().BeNullOrEmpty();
+    }
+
+    /// <summary>
+    /// Bug 86008: the save left <c>useNtlm</c> out of the stored settings, so the answer and the next read
+    /// always said <c>false</c> and the portal never signed in with NTLM. The flag is now stored with the
+    /// credentials and comes back as it was sent.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "86008")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveSmtpSettings_UseNtlmWithAuthentication_StoresTheFlag(bool useNtlm)
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var saved = await _smtpSettingsApi.SaveSmtpSettingsAsync(SmtpSettingsTestData.CreateValid(useNtlm: useNtlm), TestContext.Current.CancellationToken);
+        var read = await _smtpSettingsApi.GetSmtpSettingsAsync(TestContext.Current.CancellationToken);
+
+        saved.Response.UseNtlm.Should().Be(useNtlm);
+        read.Response.UseNtlm.Should().Be(useNtlm);
+    }
+
+    [Fact]
+    public async Task SaveSmtpSettings_UseNtlmWithAuthenticationOff_StoresFalse()
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var saved = await _smtpSettingsApi.SaveSmtpSettingsAsync(SmtpSettingsTestData.CreateValid(enableAuth: false, useNtlm: true), TestContext.Current.CancellationToken);
+        var read = await _smtpSettingsApi.GetSmtpSettingsAsync(TestContext.Current.CancellationToken);
+
+        saved.Response.UseNtlm.Should().BeFalse();
+        read.Response.UseNtlm.Should().BeFalse();
     }
 }

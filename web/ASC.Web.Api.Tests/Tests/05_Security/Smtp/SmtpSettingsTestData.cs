@@ -49,7 +49,8 @@ internal static class SmtpSettingsTestData
         string credentialsUserName = "notify@example.com",
         string credentialsUserPassword = "P@ssw0rd!",
         bool enableSsl = true,
-        bool enableAuth = true)
+        bool enableAuth = true,
+        bool useNtlm = false)
     {
         return new SmtpSettingsDto(
             host: host,
@@ -60,7 +61,7 @@ internal static class SmtpSettingsTestData
             credentialsUserPassword: credentialsUserPassword,
             enableSSL: enableSsl,
             enableAuth: enableAuth,
-            useNtlm: false,
+            useNtlm: useNtlm,
             isDefaultSettings: false);
     }
 }

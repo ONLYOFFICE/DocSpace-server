@@ -1162,13 +1162,13 @@ public class FoldersControllerCommon(
     /// stay in the archive area; narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.
     /// </remarks>
     /// <summary>Get the private rooms section</summary>
-    /// <path>api/2.0/files/@private</path>
+    /// <path>api/2.0/files/@encrypted</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The private rooms section with one page of the private rooms the caller is a member of", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the metadata filter names an unknown template or field")]
     [SwaggerResponse(403, "The caller is not allowed to read the private rooms section")]
     [SwaggerResponse(404, "The end-to-end encrypted rooms app is turned off on this portal")]
-    [HttpGet("@private")]
+    [HttpGet("@encrypted")]
     public async Task<FolderContentDto<int>> GetPrivateRoomsFolder(GetCommonFolderRequestDto inDto)
     {
         if (!await privateRoomsGate.IsEnabledAsync())

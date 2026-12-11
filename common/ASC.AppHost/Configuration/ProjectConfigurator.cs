@@ -52,6 +52,7 @@ public class ProjectConfigurator(
         ("CustomerOperationsReportTask", 8),
         ("CreateRoomTemplateOperation", 8),
         ("CreateRoomFromTemplateOperation", 8),
+        ("CreateKnowledgeBaseOperation", 8),
         ("MetadataCascadeOperation", 8),
         ("RemoveProgressItem", 8),
         ("ReassignProgressItem", 8),

@@ -628,6 +628,29 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Writes the embedding provider settings of the portal straight into <c>webstudio_settings</c>: the
+    /// integration-test stack has no AI service to save them through, and without them the portal refuses to create
+    /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
+    /// settings of the portal, since that answer is cached.
+    /// </summary>
+    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Whether the suite's launch profile starts the resource at all - the environment signal for a feature whose
     /// container only some profiles include (<see cref="ResourceNames.DocSpaceMcp"/>).
     /// </summary>
@@ -967,8 +990,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
-    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks at the very end of its
-    /// run, from a test in a collection with <c>DisableParallelization</c>, which xUnit runs after the parallel ones.
+    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
+    /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
+    /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
     public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()

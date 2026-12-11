@@ -388,7 +388,7 @@ public class DocumentBuilderScriptRunner(
 
             if (!checkedFiles.TryGetValue(fileId, out var file))
             {
-                file = await fileDao.GetFileAsync(fileId).NotFoundIfNull("File not found");
+                file = (await fileDao.GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
                 // the script can change what it opens, so read or fill-only access is not enough
                 if (!await fileSecurity.CanEditAsync(file))
@@ -433,17 +433,35 @@ public class DocumentBuilderScriptRunner(
     /// sends no such header. The temporary address is authorised by its key alone, and the portal drops the copy as
     /// soon as it has been read.
     /// </summary>
-    private async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
+    internal async Task<string> GetBuilderUrlAsync(IFileDao<int> fileDao, File<int> file)
     {
         await using var stream = await fileDao.GetFileStreamAsync(file);
 
-        var url = await pathProvider.GetTempUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+        return await GetBuilderUrlAsync(stream, FileUtility.GetFileExtension(file.Title));
+    }
+
+    /// <summary>
+    /// Publishes a content to the portal temporary storage, as for a file, and answers with the address the document
+    /// builder downloads it from.
+    /// </summary>
+    internal async Task<string> GetBuilderUrlAsync(Stream stream, string extension)
+    {
+        var url = await pathProvider.GetTempUrlAsync(stream, extension);
 
         return documentServiceConnector.ReplaceCommunityAddress(url);
     }
 
-    private async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs the script and answers with the address of each file it saved, keyed by the name it saved it under. An
+    /// error -3 of the document service names no cause; <paramref name="failureHint"/> is added to it, and without one
+    /// the usual causes of an error in a caller's script are.
+    /// </summary>
+    internal async Task<Dictionary<string, string>> BuildAsync(string script, string argument, Func<Task> heartbeat, CancellationToken cancellationToken, string failureHint = null, BuilderSign sign = null)
     {
+        failureHint ??= "The script may have an error. A loop cannot create or close a document: create or open " +
+                        "one before the loop, clear it with Api.GetDocument().RemoveAllElements() where each file needs new " +
+                        "content, and save each file under a name of its own";
+
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(script));
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -455,7 +473,7 @@ public class DocumentBuilderScriptRunner(
         {
             // Started asynchronously and polled by the issued key, as DocumentBuilderTask does. No key of our own: the
             // service reads it as a poll for a build it never started and answers "cannot read run file".
-            (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument) });
+            (var key, urls) = await documentServiceConnector.DocbuilderRequestFromFileAsync(stream, ScriptFileName, new BuilderFromFileBody { Async = true, Argument = argument == null ? null : JsonSerializer.Deserialize<JsonElement>(argument), Sign = sign });
 
             while (urls == null)
             {
@@ -477,11 +495,7 @@ public class DocumentBuilderScriptRunner(
         catch (Exception ex) when (ex.InnerException is DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert })
         {
             // error -3 names neither a cause nor a line, so the answer keeps it and adds the usual causes
-            throw new InvalidOperationException(
-                ex.Message + ". The script may have an error. A loop cannot create or close a document: create or open " +
-                "one before the loop, clear it with Api.GetDocument().RemoveAllElements() where each file needs new " +
-                "content, and save each file under a name of its own",
-                ex);
+            throw new InvalidOperationException(ex.Message + ". " + failureHint, ex);
         }
 
         CheckProducedFiles(urls.Count);
@@ -576,7 +590,7 @@ public class DocumentBuilderScriptRunner(
     // the checks the save runs, so a file that cannot be replaced is refused before the build
     private async Task<File<int>> GetEditableFileAsync(int fileId)
     {
-        var file = await daoFactory.GetFileDao<int>().GetFileAsync(fileId).NotFoundIfNull("File not found");
+        var file = (await daoFactory.GetFileDao<int>().GetFileAsync(fileId)).NotFoundIfNull("File not found");
 
         if (!await fileSecurity.CanEditAsync(file))
         {
@@ -608,7 +622,7 @@ public class DocumentBuilderScriptRunner(
 
     private async Task<Folder<int>> GetWritableFolderAsync(int folderId)
     {
-        var folder = await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId).NotFoundIfNull("Folder not found");
+        var folder = (await daoFactory.GetFolderDao<int>().GetFolderAsync(folderId)).NotFoundIfNull("Folder not found");
 
         if (DocSpaceHelper.IsRoomsSectionRoot(folder.FolderType) || !await fileSecurity.CanCreateAsync(folder))
         {

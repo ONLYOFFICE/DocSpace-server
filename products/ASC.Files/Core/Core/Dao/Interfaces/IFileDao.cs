@@ -108,6 +108,15 @@ public interface IFileDao<T>
     IAsyncEnumerable<T> GetFilesAsync(T parentId);
 
     /// <summary>
+    /// One page of the files at any depth under the folder, the current version of each, ordered by id: at most
+    /// <paramref name="count"/> files with an id above <paramref name="afterId"/>. Left out are the files under a folder
+    /// of <paramref name="excludedFolderTypes"/> and those the current user is restricted from, on the file or on a
+    /// folder above it. The page is read whole before it is returned, so no reader stays open while the caller works
+    /// on it. Only the portal's own storage has it.
+    /// </summary>
+    Task<List<File<T>>> GetTreeFilesPageAsync(T folderId, T afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes);
+
+    /// <summary>
     ///     Get files in folder
     /// </summary>
     /// <param name="parentId">folder id</param>
@@ -402,13 +411,11 @@ public interface IFileDao<T>
     /// <param name="userId"></param>
     /// <returns></returns>
     IAsyncEnumerable<FormRole> GetUserFormRolesInRoom(T roomId, Guid userId);
-    /// <summary>
-    /// Updates user role
-    /// </summary>
-    /// <param name="formId"></param>
-    /// <param name="formRole"></param>
-    /// <returns></returns>
-    Task<FormRole> ChangeUserFormRoleAsync(T formId, FormRole formRole);
+    /// <summary>Records the first opening of this role by its user.</summary>
+    Task MarkFormRoleOpenedAsync(T formId, FormRole role);
+
+    /// <summary>Records the submission of this role by its user.</summary>
+    Task SubmitFormRoleAsync(T formId, FormRole role);
 
     /// <summary>
     /// Deletes roles for form

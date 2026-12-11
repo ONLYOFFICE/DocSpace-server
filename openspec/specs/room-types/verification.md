@@ -182,7 +182,7 @@ is left to `ai-agents`, whose "`.ai` skills folder" requirement predates this ch
 
 | Claim | Source | Status |
 |---|---|---|
-| Room group areas are Active, Forms and PrivateRooms; a private room in an Active group and an ordinary room in a PrivateRooms group answer 400 | 08_Private/PrivateRoomSectionTests.cs:244-265; `c866c055e1` | TEST-CONFIRMED [run: PASS] |
+| Room group areas are Active, Forms and PrivateRooms; a private room in an Active group and an ordinary room in a PrivateRooms group answer 400 | 08_Private/PrivateRoomSectionTests.cs:241-262; `c866c055e1` | TEST-CONFIRMED [run: PASS] |
 | New owner of a private room needs a key to its encrypted files (409) | `private-rooms`, "The new owner must hold the file keys"; `1259577f63` | CROSS-REFERENCE |
 | Connected storage 400, editors that cannot encrypt 403, settings in the clear 400, no duplicate or template | `private-rooms` requirements of those names; `b562fc3fb1`, `bd89a24dcd` | CROSS-REFERENCE, not repeated here |
 

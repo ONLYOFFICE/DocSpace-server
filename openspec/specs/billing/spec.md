@@ -549,11 +549,11 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 ### Requirement: Automatic top-up settings
 
-`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with `enabled`,
-`minBalance`, `upToBalance`, `currency`, `lowBalanceThreshold`, `lowBalanceNotified`, `lastModified`,
-defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403)
-and a balance (404 "Balance could not be found"), take `settings` with `enabled`, `minBalance` 5–1000,
-`upToBalance` 6–5000 and above `minBalance` (400 naming `UpToBalance`), `currency`.
+`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with the stored settings,
+defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403) and a
+balance (404 "Balance could not be found"), take `settings`: `enabled`, `minBalance` 5–1000, `upToBalance` 6–5000
+and above `minBalance` (400 naming `UpToBalance`), and a `currency`, if sent, a wallet sub-account has exactly (400
+"Unsupported currency", nothing stored).
 
 #### Scenario: Owner and DocSpace admin read the settings
 
@@ -569,6 +569,12 @@ and a balance (404 "Balance could not be found"), take `settings` with `enabled`
 
 - **WHEN** the owner sends `minBalance` 5 and `upToBalance` 6 on an installation without a billing service
 - **THEN** the body passes validation and the system answers 403 from the configuration check
+
+#### Scenario: Currency the wallet has no sub-account in
+
+- **WHEN** the payer of a wallet with a USD sub-account only sends `currency` `XXX`, `EUR` or `zzz` with `enabled` true, or `XXX` with `enabled` false
+- **THEN** the system answers 400 "Unsupported currency" and `getTenantWalletSettings` still reports the settings stored before
+- **AND** the payer of a wallet with an EUR sub-account stores `currency` `EUR`
 
 #### Scenario: Enabling re-arms the warning
 
@@ -991,7 +997,7 @@ Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency
 
 `getAccountingServicePrices` SHALL return to a DocSpace admin (403 otherwise and without the billing and
 accounting services; 401 anonymous) the price records of one wallet service as the accounting service
-keeps them — time unit, cost, resulting price, validity, status and discount category —
+keeps them — time unit, cost, resulting price, validity and status —
 all records by default and the ones in force with `active=true`. `serviceName` is limited to 255
 characters (400). The list is cached for all portals for up to an hour.
 
