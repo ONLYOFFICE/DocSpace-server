@@ -46,8 +46,9 @@ import { aiService } from "./httpClient.js";
  * and a session passes it as any other call.
  *
  * Called next to the mark of a provider call (`markForwardHeadersToProvider`
- * of requestContext.ts): `app/__tests__/modelCallAccess.guard.test.ts` lists
- * the places that mark without asking, each with its reason.
+ * of requestContext.ts), and before an engine call that probes a stored
+ * profile without a mark: `app/__tests__/modelCallAccess.guard.test.ts` lists
+ * the places that mark or dial without asking, each with its reason.
  */
 export async function assertModelCallAccess(): Promise<void> {
   await aiService.post("/modelCalls", undefined);

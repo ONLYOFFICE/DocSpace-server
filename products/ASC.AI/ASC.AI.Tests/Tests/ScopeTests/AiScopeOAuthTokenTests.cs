@@ -107,6 +107,7 @@ public class AiScopeOAuthTokenTests(AspireAppFixture fixture) : ScopeTestBase(fi
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Forbidden");
     }
 
     /// <summary>

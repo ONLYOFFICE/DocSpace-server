@@ -73,6 +73,7 @@ public class AiScopePublicRouteTests(AspireAppFixture fixture) : ScopeTestBase(f
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Forbidden");
         await _aiChatClient.Authenticate(user);
         (await _aiThreads.AiThreadsListAsync(cancellationToken: TestContext.Current.CancellationToken)).Should().BeEmpty();
     }
@@ -106,6 +107,7 @@ public class AiScopePublicRouteTests(AspireAppFixture fixture) : ScopeTestBase(f
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Forbidden");
     }
 
     [Fact]
@@ -135,5 +137,6 @@ public class AiScopePublicRouteTests(AspireAppFixture fixture) : ScopeTestBase(f
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Forbidden");
     }
 }

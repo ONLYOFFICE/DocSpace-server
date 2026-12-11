@@ -42,10 +42,11 @@ API still needs that area's scope.
 
 ### Requirement: Scope of a call to a model or search provider
 
-An operation under `/api/2.0/ai/` that sends a request to a model or search provider SHALL answer 403 to an OAuth
-token or a scoped API key without `ai:write` or `*:write`, with no request sent to the provider: the OpenAI-compatible
-and web-search passthroughs, `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle` and `aiThreadsOpenOrCreate` for a
-new thread. Opening a thread that exists stays a read.
+An operation under `/api/2.0/ai/` that calls a model or search provider with a key the portal keeps SHALL, before
+the call, answer 403 to an OAuth token or scoped API key without `ai:write` or `*:write`: the OpenAI-compatible and
+web-search passthroughs, `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle`, `aiThreadsOpenOrCreate` for a new
+thread, `aiProfilesTestConnection`. Opening a thread that exists, `aiProfilesListModels` and a GET under
+`/api/2.0/ai/gateway/` stay reads.
 
 #### Scenario: Read scope on the OpenAI-compatible passthrough
 
@@ -67,3 +68,21 @@ new thread. Opening a thread that exists stays a read.
   `aiThreadsOpenOrCreate` without a thread id, and one holding only `ai:write` does the same
 - **THEN** each call of the first answers 403 and the model receives no request; each call of the second answers 200
   and the model receives one
+
+#### Scenario: Global read scope on the passthroughs
+
+- **WHEN** a key holding only `*:read` calls `aiOpenaiChatCompletions`, `aiWebSearchPassthroughSearch` or
+  `aiWebSearchPassthroughContents`
+- **THEN** each call answers 403 and the provider receives no request
+
+#### Scenario: Read scope on the connection test of a profile
+
+- **WHEN** a key holding only `ai:read` calls `aiProfilesTestConnection` for a profile of a third-party provider, and
+  one holding only `ai:write` does the same
+- **THEN** the first call answers 403 and the provider receives no request; the second answers 200 and the provider
+  receives one
+
+#### Scenario: Read scope lists the models of a profile
+
+- **WHEN** a key holding only `ai:read` calls `aiProfilesListModels` for a profile of a third-party provider
+- **THEN** the call answers 200 with the provider's models, and the provider receives one request

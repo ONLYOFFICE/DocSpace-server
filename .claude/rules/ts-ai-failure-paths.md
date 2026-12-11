@@ -17,7 +17,7 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
 - Only a 404 (or the AI's 400 for a bad id) reads as absent; a timeout, 5xx or unreadable 200 is rethrown (§1)
 - An engine refusal `{ success: false }` is sent as 400/404/409, unless its 200 is pinned as contract (§2)
 - The AI access gate runs before body or query checks, calls, tools and writes, except the `NOT_GATED_FIRST` routes (§3)
-- A route that calls a model or search provider asks `assertModelCallAccess` first, next to its provider mark (§3)
+- A provider call with a key the portal keeps is preceded by `assertModelCallAccess`, or is in the guard's list (§3)
 - Each body field is narrowed through `app/narrow.ts` with a 400 naming it; input arrays have a named limit (§4)
 - Answers list named fields; no key, headers or upstream 5xx body leaves, on any route returning the object (§5)
 - Refusing checks run first; a later failure undoes or names what exists; an unknown answer deletes nothing (§6)
@@ -102,13 +102,26 @@ only. Cite it as `[ts-ai-failure-paths.md §N]`.
   made one until the gate was put first). A new route is in it
   without a line of its own; a new exception goes into the list with its source. The same file pins
   the parser's 400 and 413 in front of the gates.
-- A route that sends a request to a model or search provider asks the scope check of such a call
-  first (`assertModelCallAccess`, `storage/modelCallAccess.ts`), next to its
-  `markForwardHeadersToProvider()`. The AI service checks the scope of a token or an API key only
-  on the calls made to it: a route that only reads there and then calls the provider itself, or
-  asks the model before it stores, would otherwise serve a caller without the write scope.
-  Guard: `app/__tests__/modelCallAccess.guard.test.ts` fails for a file that marks a provider call
-  without asking; an exception goes into its list with its reason.
+- A route that sends a request to a model or search provider with a key the portal keeps asks the
+  scope check of such a call (`assertModelCallAccess`, `storage/modelCallAccess.ts`) on the path of
+  the request, before the provider is called. The AI service checks the scope of a token or an API
+  key only on the calls made to it: a route that only reads there and then calls the provider
+  itself, or asks the model before it stores, would otherwise serve a caller without the write
+  scope. Where the question stands differs:
+  - in front of `markForwardHeadersToProvider()` in the chat rounds, `regenerate-title` and the
+    generators of metadata and of a skill;
+  - after the mark in the web-search passthrough, and after it inside the `try` that reads the
+    profile in the OpenAI-compatible one;
+  - in `getSuggestedQuestions`, before the background job whose `generate` marks;
+  - in `open-or-create` only when a thread is created: the engine sends the provider nothing for
+    a thread id (`app/__tests__/threadsEngine.openOrCreate.test.ts`);
+  - in `profiles/test-connection`, which has no mark, before the profile is read.
+  A call that sends the key of the request (a provider's models, a profile created or changed, a
+  search configuration tested or stored) does not ask, and `profiles/list-models` stays a read.
+  Guard: `app/__tests__/modelCallAccess.guard.test.ts` fails for a file whose number of questions
+  differs from its number of marks, and for an engine call that dials a provider without a mark
+  and neither asks inside its handler before the call nor stands in the list; an exception goes
+  into the list with its reason. It does not compare the order of a mark and its question.
 
 ## 4. A request body is narrowed, not cast
 

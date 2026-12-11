@@ -52,6 +52,7 @@ public class AiScopeProviderCallTests(AspireAppFixture fixture) : ScopeTestBase(
 
     [Theory]
     [InlineData("ai:read", 403, 0)]
+    [InlineData("*:read", 403, 0)]
     [InlineData("ai:write", 200, 1)]
     public async Task ChatCompletions_CallTheProviderOnlyWithTheWriteScope(string scope, int expectedStatus, int expectedCalls)
     {
@@ -81,8 +82,10 @@ public class AiScopeProviderCallTests(AspireAppFixture fixture) : ScopeTestBase(
 
     [Theory]
     [InlineData("search", "ai:read", 403, 0)]
+    [InlineData("search", "*:read", 403, 0)]
     [InlineData("search", "ai:write", 200, 1)]
     [InlineData("contents", "ai:read", 403, 0)]
+    [InlineData("contents", "*:read", 403, 0)]
     [InlineData("contents", "ai:write", 200, 1)]
     public async Task WebSearch_CallsTheProviderOnlyWithTheWriteScope(string route, string scope, int expectedStatus, int expectedCalls)
     {

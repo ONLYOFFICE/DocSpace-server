@@ -15,8 +15,9 @@ the first to hit it.
 - The routes of the DocSpace AI service — the storage routes the public `/api/2.0/ai/*` surface calls and the routes
   the service publishes under `/api/2.0/ai/` itself — accept `ai:read` or `ai:write` on GET and `ai:write` on POST,
   PUT, PATCH and DELETE, next to the global `*:read` / `*:write` they accept today.
-- An operation under `/api/2.0/ai/` that sends a request to a model or search provider takes `ai:write`, whether or
-  not it stores anything: the chat service asks the AI service for it before the provider is called.
+- An operation under `/api/2.0/ai/` that sends a request to a model or search provider with a key the portal keeps
+  takes `ai:write`, whether or not it stores anything: the chat service asks the AI service for it before the provider
+  is called. Listing the models of a stored profile and a GET through the gateway proxy stay reads.
 - **BREAKING** `getAllPermissions` returns 13 values instead of 11: `ai:read` and `ai:write` are added, and both are
   accepted in `permissions` of `createApiKey` and `updateApiKey`.
 - **BREAKING** `getScopes` returns two more entries, `ai:read` and `ai:write`, and an OAuth client may be registered
@@ -46,7 +47,8 @@ None.
   prefix; the operations used in its scenarios are `aiThreadsList` and `aiThreadsCreate`).
   A second new requirement states that a call to a model or search provider takes the write scope (the operations of
   its scenarios: `aiOpenaiChatCompletions`, `aiWebSearchPassthroughSearch`, `aiWebSearchPassthroughContents`,
-  `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle`, `aiThreadsOpenOrCreate`).
+  `aiSend`, `aiSendCustom`, `aiThreadsRegenerateTitle`, `aiThreadsOpenOrCreate`, `aiProfilesTestConnection`,
+  `aiProfilesListModels`).
 
 ## Breaks current behaviour
 
@@ -61,9 +63,14 @@ None.
   - Backup and restore, portal migration, stored data: an existing key keeps its permissions; no key holds the new
     values before the change.
 - **"Scope enforcement for API-key requests"** (`webhooks-and-api-keys`). An AI route that refused every scoped key or
-  token with 403 now answers a key or token holding `ai:read` (GET) or `ai:write`. Nothing changes for a key or token
-  without the new scopes, for a session, or for any route outside the AI product: a route outside the map still
-  demands `*:read` or `*:write`.
+  token with 403 now answers a key or token holding `ai:read` (GET) or `ai:write`. Nothing changes for a session, or
+  for any route outside the AI product: a route outside the map still demands `*:read` or `*:write`.
+  - A key holding `*:read` without `*:write` loses the operations that call a provider after GET calls only. Before
+    the change the AI routes were outside the map, so their GET calls accepted `*:read` and the provider was then
+    called; now the chat service asks for the write scope first and the operation answers 403. Pinned for the
+    OpenAI-compatible and the web-search passthroughs (`AiScopeProviderCallTests.cs`, the `*:read` rows). The same
+    holds for any other operation of the requirement "Scope of a call to a model or search provider" that made no
+    write to the AI service before its provider call; those are not listed one by one.
 - **"Scope catalogue"** (`oauth2-applications`). `getScopes` returns two more entries with group `ai`.
   - Web client: the OAuth application form shows a row without a title for an unknown group, and the consent page an
     empty list item; the client change in the tasks adds the texts.

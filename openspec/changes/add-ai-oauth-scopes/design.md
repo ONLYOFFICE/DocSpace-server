@@ -87,7 +87,16 @@ Existing behaviour the design relies on:
    - Where: next to every `markForwardHeadersToProvider()`, the line that precedes a provider call. A guard test
      (`modelCallAccess.guard.test.ts`) fails for a file that marks without asking; its exceptions are the editor
      tools (both routes read the tool catalogue with a POST first), the tools that run inside a chat round, and
-     `aiThreadsOpenOrCreate` for a thread that exists, which generates no title and stays a read.
+     `aiThreadsOpenOrCreate` for a thread that exists, which generates no title and stays a read
+     (`threadsEngine.openOrCreate.test.ts` runs the library's engine: with a thread id it reads the messages and
+     sends the provider nothing).
+   - The engine also calls a provider without a mark; the same guard finds those calls. Added at the review of
+     2026-12-11:
+     - `aiProfilesTestConnection` probes the provider with the stored key and asks, before the profile is read.
+     - `aiProfilesListModels` uses the stored key too and does not ask: listing the models of a profile is a read,
+       open to `ai:read`.
+     - `aiProfilesListProviderModels`, creating or changing a profile, testing or storing a web-search configuration
+       send the key of the request, not one the portal keeps, and do not ask.
    - The streamed chat rounds ask as well, so that their refusal does not rest on the order of the writes inside
      the chat library.
    - Suggested questions are generated in a background job: the check runs before the job starts, so the caller
@@ -139,5 +148,7 @@ migration, not from the backup; whether `identity_scopes` is part of a backup at
 
 ## Open Questions
 
-- Does `GET /api/2.0/ai/gateway/...` need to stay reachable with `ai:read`? It follows the GET row by default.
+- `GET /api/2.0/ai/gateway/...` stays reachable with `ai:read` (settled at the review of 2026-12-11): it follows the
+  GET row, and the requirement of a provider call names it as a read. The proxy forwards a GET as a GET; what the
+  gateway answers to a GET on a path other than its model list is the gateway's and is not pinned here.
 - The consent texts of the two scopes (English source) — to be agreed with the client change.
