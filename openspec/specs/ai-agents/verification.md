@@ -123,10 +123,11 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Audited (scenario) | `AI/Server/Service/AssignmentsStorageService.cs` (`AiProfileAssigned`, `AiProfileUnassigned`) | CODE-ONLY |
 | **The AI rooms section** | | |
 | Created by owner / admin / Room admin, User 403; section root (scenario "Section listing") | `Hub/AiHubRootTests.cs:48,63,124`; `Hub/AiProjectRoomTests.cs:46,63,77,87,101,132,164` | TEST-CONFIRMED [run: PASS] |
-| Settings that do not apply 400 (scenario) | `Hub/AiHubRoomSettingsTests.cs::CreateProject_WithDenyDownload_Returns400, CreateInstructionsRoom_WithIndexing_Returns400, UpdateInstructionsRoom_WithDenyDownload_Returns400, UpdateInstructionsRoom_TitleAndColor_AppliesChanges`; a private project 400: `Hub/AiHubRoomSettingsTests.cs::CreateProject_Private_Returns400` (not run yet); a quota is no longer refused: `Hub/AiHubQuotaTests.cs::CreateProject_WithQuota_AppliesItUnderTheAgentQuota, UpdateProject_WithQuota_AppliesIt` | TEST-CONFIRMED [run: PASS] |
 | Never archived, no template, no folder in the root (scenario) | `Hub/AiHubRootTests.cs:79,94,109`; `Hub/AiProjectRoomTests.cs:196,210` | TEST-CONFIRMED [run: PASS] |
-| Knowledge room needs vectorization 403 | `FileSecurity.cs::FilterEntryAsync`; `AI/Core/Settings` | CODE-ONLY |
-| AI project needs the AI gateway or a profile 403 | `Hub/AiHubNoAiProviderTests.cs:47,59` | TEST-CONFIRMED [run: PASS] |
+| **Prerequisites and settings of the AI rooms** | | |
+| Settings that do not apply 400 (scenario) | `Hub/AiHubRoomSettingsTests.cs::CreateProject_WithDenyDownload_Returns400, CreateInstructionsRoom_WithIndexing_Returns400, UpdateInstructionsRoom_WithDenyDownload_Returns400, UpdateInstructionsRoom_TitleAndColor_AppliesChanges`; a private project 400: `Hub/AiHubRoomSettingsTests.cs::CreateProject_Private_Returns400` (not run yet); a quota is no longer refused: `Hub/AiHubQuotaTests.cs::CreateProject_WithQuota_AppliesItUnderTheAgentQuota, UpdateProject_WithQuota_AppliesIt` | TEST-CONFIRMED [run: PASS] |
+| Knowledge room needs vectorization 403 | `FileSecurity.cs::FilterEntryAsync` (the Knowledge room checks); `AI/Core/Settings` | CODE-ONLY |
+| AI project needs the AI gateway or a profile 403; scenario "AI project without an AI provider" | `Hub/AiHubNoAiProviderTests.cs::CreateProject_NoAiProvider_Returns403, CreateInstructionsRoom_NoAiProvider_Succeeds` | TEST-CONFIRMED [run: PASS] |
 | **Members of the AI rooms** | | |
 | Content creator reads, does not write (scenario); non-member 403 | `Hub/AiProjectModelTests.cs:60,77,106`; `Hub/AiProjectRoomTests.cs:116,148,179` | TEST-CONFIRMED [run: PASS] |
 | Role sets of Instructions and Knowledge rooms | `Security` (`GetAccesses`); `products/ASC.Files/Core/Helpers` | CODE-ONLY |
@@ -536,9 +537,10 @@ two rows of the previous draft wrong (`0` as a preference scope, `ask` and a sav
 | Same title sent in one thread (scenario); with one message; a title of another thread kept | `T/ThreadAttachmentsTests/ThreadAttachmentTitlesTests.cs::Bind_FilesOfOneTitleWithTwoMessages_NumbersTheSecondInTheThread, Bind_FilesOfOneTitleWithOneMessage_NumbersTheSecondInTheThread, Bind_ATitleOfAnotherThread_KeepsTheTitle` | TEST-CONFIRMED [run: NOT-IN-RUN] |
 | **Privacy of the contents of a project** |  |  |
 | Artifact, thread folder and file not sent of another member 403 to a member, the owner and a DocSpace admin (scenarios) | `T/ThreadFilesAccessTests/ThreadFilesStrangerAccessTests.cs:51,67,83,99,116,132,148` | TEST-CONFIRMED |
-| Creator reads, downloads and copies (scenario) | `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs:41,52,63` | TEST-CONFIRMED |
-| Creator cannot change the file (scenario); creator opens the editor (scenario) | `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs:78,92,107,154,168`; `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs:121,143` | TEST-CONFIRMED |
 | Version list of an artifact (scenario) | `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs:132`; `T/ThreadFilesAccessTests/ThreadFilesStrangerAccessTests.cs:83` | TEST-CONFIRMED |
+| **What the creator may do with the contents of a project** |  |  |
+| Creator reads, downloads and copies (scenario) | `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs::Read_OwnArtifact_Succeeds, Download_OwnArtifact_Succeeds, Copy_OwnArtifactToMyDocuments_Succeeds` | TEST-CONFIRMED |
+| Creator cannot change the file (scenario); creator opens the editor (scenario) | `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs::Rename_OwnArtifact_Returns403, Delete_OwnArtifact_Returns403, Move_OwnArtifactToMyDocuments_Returns403, Share_OwnArtifact_Returns403, Insert_IntoOwnThreadFolder_Returns403`; `T/ThreadFilesAccessTests/ThreadFilesAuthorAccessTests.cs::OpenEdit_OwnArtifact_OpensForViewingOnly, OpenEdit_OwnArtifactFirstVersion_OpensForViewingOnly` | TEST-CONFIRMED |
 | **Used space of a project** |  |  |
 | Used space of a project (scenario) | `T/ThreadFilesAccessTests/ThreadFilesDisclosureTests.cs::GetRoomInfo_OfAProject_ShowsTheUsedSpaceToWhoManagesIt`; `products/ASC.Files/Core/ApiModels/ResponseDto/FolderDto.cs::GetAsync` | TEST-CONFIRMED |
 | Used space in an agent webhook (scenario) | `web/ASC.Web.Api.Tests/Tests/02_Settings/Webhooks/WebhookEntryContextTests.cs::AgentUpdated_UsedSpaceOfAnAiProject_GoesOnlyToWhoMayEditIt`; `products/ASC.Files/Core/ApiModels/WebhookDto/FileEntryWebhookDtoHelper.cs` (`RestrictForSubscriberAsync`); the test subscribes to every event, which includes `agent.updated` | TEST-CONFIRMED [run: NOT-IN-RUN] |
