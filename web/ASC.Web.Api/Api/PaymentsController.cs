@@ -2372,7 +2372,8 @@ public class PaymentController(
     /// get 403. The call also returns 403 if the installation has no billing service. The body replaces all stored
     /// settings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or
     /// `upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than
-    /// `minBalance`. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
+    /// `minBalance`. If the wallet has no sub-account in `currency`, the call returns 400 and keeps the stored
+    /// settings. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
     /// them. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on
     /// also resets the low-balance warning. The call returns the settings as the portal saved them.
     /// </remarks>
@@ -2382,7 +2383,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` the wallet has no sub-account in")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2398,6 +2399,15 @@ public class PaymentController(
             throw new ItemNotFoundException("Balance could not be found");
         }
 
+        // The top-up job charges the sub-account whose currency equals the stored one exactly, and the low-balance
+        // check reads the same sub-account, so a currency the wallet has no sub-account in would switch both off
+        // without a word. An omitted currency keeps its old meaning: the low-balance check uses the default one.
+        var currency = inDto?.Settings?.Currency;
+        if (!string.IsNullOrEmpty(currency) && balance.SubAccounts?.Any(x => x.Currency == currency) != true)
+        {
+            throw new ArgumentException("Unsupported currency");
+        }
+
         // The request carries only what a payer chooses; the low-balance warning state is always carried over from
         // what was stored, so a stale GET->POST round-trip cannot resurrect an old value.
         var existing = await settingsManager.LoadAsync<TenantWalletSettings>();
@@ -2406,7 +2416,7 @@ public class PaymentController(
             Enabled = inDto?.Settings?.Enabled ?? false,
             MinBalance = inDto?.Settings?.MinBalance ?? 0,
             UpToBalance = inDto?.Settings?.UpToBalance ?? 0,
-            Currency = inDto?.Settings?.Currency,
+            Currency = currency,
             LowBalanceThreshold = existing.LowBalanceThreshold,
             LowBalanceNotified = existing.LowBalanceNotified
         };
