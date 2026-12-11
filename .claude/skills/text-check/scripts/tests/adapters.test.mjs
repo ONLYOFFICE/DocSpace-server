@@ -290,10 +290,74 @@ test("csharp: a see href address is protected and hidden", () => {
   assert.equal(tokens["LINK https://example.com/quotas"], 1);
 });
 
+// The line of a JSON value is the line of its own key: blocks as [sub, line] pairs.
+const jsonLines = (lines) => fromSource(lines.join("\n"), "openapi").blocks.map((b) => [b.sub, b.line]);
+
+test("openapi JSON: a repeated description keeps its own line", () => {
+  const doc = [
+    '{"openapi": "3.0.1", "info": {"title": "t", "version": "1"}, "paths": {"/a": {',
+    '  "get": {"responses": {"200": {',
+    '    "description": "OK"}}},',
+    '  "put": {"responses": {"200": {',
+    '    "description": "OK"}}}}}}',
+  ];
+  assert.deepEqual(jsonLines(doc), [["response 200", 3], ["response 200", 5]]);
+});
+
+test("openapi JSON: the same text in an earlier field does not take the description's line", () => {
+  const doc = [
+    '{"openapi": "3.0.1", "info": {"title": "t", "version": "1"}, "components": {"schemas": {"A": {"properties": {"p": {',
+    '  "example": "Repeated text.",',
+    '  "description": "Repeated text."}}}}}}',
+  ];
+  assert.deepEqual(jsonLines(doc), [["property p", 3]]);
+});
+
+test("openapi JSON: numeric keys out of order in the file keep their lines", () => {
+  const doc = [
+    '{"openapi": "3.0.1", "info": {"title": "t", "version": "1"}, "paths": {"/a": {"get": {"responses": {',
+    '  "404": {"description": "Not found."},',
+    '  "200": {"description": "Done."}}}}}}',
+  ];
+  assert.deepEqual(jsonLines(doc), [["response 200", 3], ["response 404", 2]]);
+});
+
+test("openapi JSON: every paragraph of a description is on the line of its key", () => {
+  const doc = [
+    '{"openapi": "3.0.1", "info": {"title": "t", "version": "1"}, "paths": {"/a": {"get": {',
+    '  "description": "First paragraph.\\n\\nSecond paragraph.\\n\\n- An item.",',
+    '  "responses": {}}}}}',
+  ];
+  assert.deepEqual(jsonLines(doc), [["description", 2], ["description", 2], ["li", 2]]);
+});
+
+test("openapi YAML: a parameter's description carries the parameter's name, wherever `name` stands", () => {
+  const doc = [
+    "openapi: 3.0.1",
+    "paths:",
+    "  /a/{id}:",
+    "    get:",
+    "      parameters:",
+    "        - name: id",
+    "          in: path",
+    "          description: The room ID.",
+    "        - in: query",
+    "          description: The text to find.",
+    "          schema:",
+    "            type: string",
+    "            description: Any text.",
+    "          name: 'search'",
+    "      responses: {}",
+  ].join("\n");
+  assert.deepEqual(fromSource(doc, "openapi").blocks.map((b) => b.sub), ["param id", "param search", "param search"]);
+  const component = ["openapi: 3.0.1", "components:", "  parameters:", "    RoomId:", "      description: The room ID.", "      name: roomId"].join("\n");
+  assert.deepEqual(fromSource(component, "openapi").blocks.map((b) => b.sub), ["param roomId"]);
+});
+
 test("openapi: JSON and YAML give the same blocks", async () => {
   const json = await judgeView("openapi", read(fixture("openapi.json")));
   const yaml = await judgeView("openapi", read(fixture("openapi.yaml")));
-  const strip = (bs) => bs.map((b) => `${b.section}|${b.tag.replace(/^param.*/, "param")}|${b.text}`);
+  const strip = (bs) => bs.map((b) => `${b.section}|${b.tag}|${b.text}`);
   const j = strip(json);
   const y = strip(yaml);
   assert.equal(y.length, j.length);

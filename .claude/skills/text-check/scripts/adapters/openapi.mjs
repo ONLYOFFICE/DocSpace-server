@@ -49,7 +49,8 @@ function toBlocks(entries) {
     }
     const { blocks: inner } = markdownAdapter(e.value, { section, top: section, sub: subOf(e.path, e.names), lineOffset: (e.line ?? 1) - 1, statusCodes: true });
     for (const b of inner) {
-      if (e.line == null) b.line = b.endLine = null;
+      // A JSON string is one line of the file, whatever line breaks its value holds.
+      if (e.line == null || e.oneLine) b.line = b.endLine = e.line ?? null;
       blocks.push(b);
     }
   }
@@ -58,11 +59,56 @@ function toBlocks(entries) {
 
 // --- JSON ---------------------------------------------------------------------------------------
 
+// The line of every string `summary` and `description` value, by its path joined with "\0". One pass
+// over the source: searching for the value's text would find an equal text earlier in the file, and
+// the walk below visits integer-like keys ("200") in ascending order, not in the order of the file.
+function jsonValueLines(source) {
+  const lines = new Map();
+  let i = 0;
+  let line = 1;
+  const skip = () => {
+    for (; i < source.length && /[\s\uFEFF]/.test(source[i]); i++) if (source[i] === "\n") line++;
+  };
+  // A JSON string has no raw line break, so reading one never moves `line`.
+  const string = () => {
+    const start = i++;
+    for (; source[i] !== '"'; i++) if (source[i] === "\\") i++;
+    i++;
+    return JSON.parse(source.slice(start, i));
+  };
+  const value = (path) => {
+    skip();
+    const c = source[i];
+    if (c === "{" || c === "[") {
+      const object = c === "{";
+      i++;
+      for (let n = 0; ; n++) {
+        skip();
+        if (source[i] === (object ? "}" : "]")) break;
+        let key = String(n);
+        if (object) {
+          key = string();
+          skip();
+          i++; // the colon
+          skip();
+          if ((key === "summary" || key === "description") && source[i] === '"') lines.set([...path, key].join("\0"), line);
+        }
+        value([...path, key]);
+        skip();
+        if (source[i] === ",") i++;
+      }
+      i++;
+    } else if (c === '"') string();
+    else while (i < source.length && !/[\s,\]}]/.test(source[i])) i++;
+  };
+  value([]);
+  return lines;
+}
+
 function jsonEntries(source) {
   const doc = JSON.parse(source.replace(/^\uFEFF/, ""));
+  const lines = jsonValueLines(source);
   const entries = [];
-  let cursor = 0;
-  const lineAt = (pos) => (source.slice(0, pos).match(/\n/g) || []).length + 1;
   const walk = (node, path, names) => {
     if (Array.isArray(node)) {
       node.forEach((v, i) => walk(v, [...path, String(i)], names));
@@ -72,13 +118,7 @@ function jsonEntries(source) {
     const here = path[path.length - 2] === "parameters" && typeof node.name === "string" ? { ...names, param: node.name } : names;
     for (const [k, v] of Object.entries(node)) {
       if ((k === "summary" || k === "description") && typeof v === "string") {
-        const at = source.indexOf(JSON.stringify(v), cursor);
-        let line = null;
-        if (at >= 0) {
-          line = lineAt(at);
-          cursor = at;
-        }
-        entries.push({ path, key: k, value: v, line, names: here });
+        entries.push({ path, key: k, value: v, line: lines.get([...path, k].join("\0")) ?? null, oneLine: true, names: here });
       } else walk(v, [...path, k], here);
     }
   };
@@ -191,7 +231,10 @@ function readScalar(lines, i, keyIndent, value) {
 
 function yamlEntries(source) {
   const lines = source.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const stack = []; // { indent, key }
+  // { indent, key, param? }: a child of `parameters` (a list item, or a named one of `components`) has
+  // `param` = { name }, filled when its `name:` is read
+  const stack = [];
+  const frame = (indent, key) => (stack[stack.length - 1]?.key === "parameters" ? { indent, key, param: {} } : { indent, key });
   const entries = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -200,7 +243,7 @@ function yamlEntries(source) {
     let rest = line.slice(indent);
     while (/^-(?:\s|$)/.test(rest)) {
       while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
-      stack.push({ indent, key: "[]" });
+      stack.push(frame(indent, "[]"));
       const after = rest.slice(1);
       const gap = after.match(/^ */)[0].length;
       indent += 1 + gap;
@@ -212,19 +255,26 @@ function yamlEntries(source) {
     const key = unquoteKey(m[1]);
     const value = (m[2] ?? "").trim();
     if (!value || /^[&!][^\s]*$/.test(value)) {
-      stack.push({ indent, key });
+      stack.push(frame(indent, key));
       continue;
     }
     const path = stack.map((s) => s.key);
+    const top = stack[stack.length - 1];
     if (key === "summary" || key === "description") {
       const { text, end } = readScalar(lines, i, indent, value);
-      entries.push({ path, key, value: text, line: i + 1 });
+      // the innermost parameter: `name:` may come after the description, so it is read at the end
+      const param = stack.findLast((s) => s.param)?.param;
+      entries.push({ path, key, value: text, line: i + 1, param });
+      i = end;
+    } else if (key === "name" && top?.param) {
+      const { text, end } = readScalar(lines, i, indent, value);
+      top.param.name = text;
       i = end;
     } else if (/^[|>]/.test(value) || ((value[0] === '"' || value[0] === "'") && closingQuote(value.slice(1), value[0]) < 0)) {
       i = readScalar(lines, i, indent, value).end;
     }
   }
-  return entries;
+  return entries.map(({ param, ...e }) => ({ ...e, names: param?.name ? { param: param.name } : {} }));
 }
 
 export function openapiAdapter(source) {
