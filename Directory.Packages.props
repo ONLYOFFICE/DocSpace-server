@@ -178,6 +178,10 @@
     <PackageVersion Include="NUnit.Analyzers" Version="3.3.0" />
     <PackageVersion Include="NUnit3TestAdapter" Version="4.6.0" />
     <PackageVersion Include="NVelocity" Version="1.2.0" />
+    <!-- Transitive through Microsoft.IdentityModel.Tokens 8.23 (OpenIddict): 10.0.2 carries GHSA-jhxf-6qff-p2jg -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.Server.AspNetCore" Version="7.10.1" />
     <!-- Pre-release: consider upgrading when stable -->
     <PackageVersion Include="OpenTelemetry" Version="1.19.1" />
     <PackageVersion Include="OpenTelemetry.Api" Version="1.19.1" />
@@ -230,6 +234,7 @@
     <PackageVersion Include="xunit.v3" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.2" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.9.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.9.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.OpenTelemetry" Version="2.9.0" />

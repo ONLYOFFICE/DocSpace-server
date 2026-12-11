@@ -1,0 +1,234 @@
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// 
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+// 
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+// 
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+// 
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+// 
+// No trademark rights are granted under this License.
+// 
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+// 
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+// 
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Identity.Core.EF.Model;
+
+public class OAuthToken : OpenIddictEntityFrameworkCoreToken<string, OAuthApplication, OAuthAuthorization>;
+
+public static class OAuthTokenExtension
+{
+    public static ModelBuilderWrapper AddOAuthToken(this ModelBuilderWrapper modelBuilder)
+    {
+        // Cascade for the same reason as on the authorization: a token must not hold its application or its
+        // authorization in the database when their portal is removed.
+        modelBuilder.Entity<OAuthToken>()
+            .HasOne(e => e.Application)
+            .WithMany(e => e.Tokens)
+            .HasForeignKey("ApplicationId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<OAuthToken>()
+            .HasOne(e => e.Authorization)
+            .WithMany(e => e.Tokens)
+            .HasForeignKey("AuthorizationId")
+            .OnDelete(DeleteBehavior.Cascade);
+
+        return modelBuilder
+            .Add(MySqlAddOAuthToken, Provider.MySql)
+            .Add(PgSqlAddOAuthToken, Provider.PostgreSql);
+    }
+
+    extension(ModelBuilder modelBuilder)
+    {
+        private void MySqlAddOAuthToken()
+        {
+            modelBuilder.Entity<OAuthToken>(entity =>
+            {
+                entity.HasKey(e => e.Id)
+                    .HasName("PRIMARY");
+
+                entity.ToTable("identity_oauth_tokens")
+                    .HasCharSet("utf8");
+
+                entity.HasIndex(e => e.ReferenceId)
+                    .HasDatabaseName("reference_id");
+
+                entity.HasIndex("ApplicationId", "Status", "Subject", "Type")
+                    .HasDatabaseName("application_id_status_subject_type");
+
+                entity.HasIndex("AuthorizationId")
+                    .HasDatabaseName("authorization_id");
+
+                entity.Property(e => e.Id)
+                    .HasColumnName("id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36)
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property<string>("ApplicationId")
+                    .HasColumnName("application_id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36)
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property<string>("AuthorizationId")
+                    .HasColumnName("authorization_id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36)
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.Subject)
+                    .HasColumnName("subject")
+                    .HasColumnType("varchar")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.Status)
+                    .HasColumnName("status")
+                    .HasColumnType("varchar")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.Type)
+                    .HasColumnName("type")
+                    .HasColumnType("varchar")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.ReferenceId)
+                    .HasColumnName("reference_id")
+                    .HasColumnType("varchar")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_bin");
+
+                entity.Property(e => e.Payload)
+                    .HasColumnName("payload")
+                    .HasColumnType("text")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.Properties)
+                    .HasColumnName("properties")
+                    .HasColumnType("text")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+
+                entity.Property(e => e.CreationDate)
+                    .HasColumnName("creation_date")
+                    .HasColumnType("datetime");
+
+                entity.Property(e => e.ExpirationDate)
+                    .HasColumnName("expiration_date")
+                    .HasColumnType("datetime");
+
+                entity.Property(e => e.RedemptionDate)
+                    .HasColumnName("redemption_date")
+                    .HasColumnType("datetime");
+
+                entity.Property(e => e.ConcurrencyToken)
+                    .HasColumnName("concurrency_token")
+                    .HasColumnType("varchar")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci");
+            });
+        }
+
+        private void PgSqlAddOAuthToken()
+        {
+            modelBuilder.Entity<OAuthToken>(entity =>
+            {
+                entity.HasKey(e => e.Id)
+                    .HasName("pk_identity_oauth_tokens");
+
+                entity.ToTable("identity_oauth_tokens");
+
+                entity.HasIndex(e => e.ReferenceId)
+                    .HasDatabaseName("idx_identity_oauth_tokens_reference_id");
+
+                entity.HasIndex("ApplicationId", "Status", "Subject", "Type")
+                    .HasDatabaseName("idx_identity_oauth_tokens_app_status_subject_type");
+
+                entity.HasIndex("AuthorizationId")
+                    .HasDatabaseName("idx_identity_oauth_tokens_authorization_id");
+
+                entity.Property(e => e.Id)
+                    .HasColumnName("id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36);
+
+                entity.Property<string>("ApplicationId")
+                    .HasColumnName("application_id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36);
+
+                entity.Property<string>("AuthorizationId")
+                    .HasColumnName("authorization_id")
+                    .HasColumnType("varchar")
+                    .HasMaxLength(36);
+
+                entity.Property(e => e.Subject)
+                    .HasColumnName("subject")
+                    .HasColumnType("varchar");
+
+                entity.Property(e => e.Status)
+                    .HasColumnName("status")
+                    .HasColumnType("varchar");
+
+                entity.Property(e => e.Type)
+                    .HasColumnName("type")
+                    .HasColumnType("varchar");
+
+                entity.Property(e => e.ReferenceId)
+                    .HasColumnName("reference_id")
+                    .HasColumnType("varchar");
+
+                entity.Property(e => e.Payload)
+                    .HasColumnName("payload")
+                    .HasColumnType("text");
+
+                entity.Property(e => e.Properties)
+                    .HasColumnName("properties")
+                    .HasColumnType("text");
+
+                entity.Property(e => e.CreationDate)
+                    .HasColumnName("creation_date")
+                    .HasColumnType("timestamp");
+
+                entity.Property(e => e.ExpirationDate)
+                    .HasColumnName("expiration_date")
+                    .HasColumnType("timestamp");
+
+                entity.Property(e => e.RedemptionDate)
+                    .HasColumnName("redemption_date")
+                    .HasColumnType("timestamp");
+
+                entity.Property(e => e.ConcurrencyToken)
+                    .HasColumnName("concurrency_token")
+                    .HasColumnType("varchar");
+            });
+        }
+    }
+}

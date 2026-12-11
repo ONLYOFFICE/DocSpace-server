@@ -139,6 +139,12 @@ public class MigrationContext : DbContext
     public DbSet<IdentityPurgeCursor> IdentityPurgeCursors { get; set; }
     public DbSet<IdentityScope> IdentityScopes { get; set; }
     public DbSet<IdentityShedlock> IdentityShedlocks { get; set; }
+
+    public DbSet<OAuthApplication> OAuthApplications { get; set; }
+    public DbSet<OAuthAuthorization> OAuthAuthorizations { get; set; }
+    public DbSet<OAuthScope> OAuthScopes { get; set; }
+    public DbSet<OAuthToken> OAuthTokens { get; set; }
+
     public DbSet<DbUserRelation> UserRelations { get; set; }
 
     public DbSet<DbChat> Chats { get; set; }
@@ -253,6 +259,7 @@ public class MigrationContext : DbContext
                 .AddIdentityPurgeCursor()
                 .AddIdentityScope()
                 .AddIdentityShedlock()
+                .AddOAuth()
                 .AddUserRelation()
                 .AddUserRelation()
                 .AddDbChats()

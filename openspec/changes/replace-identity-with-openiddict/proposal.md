@@ -1,0 +1,97 @@
+# Proposal
+
+## Why
+
+The OAuth 2.0 applications of a portal are served by `common/ASC.Identity`: two Java services on Spring
+Authorization Server (`authorization`, `registration`, gRPC between them) and a third build, `minified`, that
+runs both in one process. It is the only Java in the server: its own build, images, migrations (Flyway), lock
+table, cache and audit writer, none of which the rest of DocSpace shares. Few portals use the feature, so the
+cost of keeping a second platform is not matched by its use.
+
+This change replaces it with one .NET service on OpenIddict (Apache-2.0) on the standard DocSpace host. The
+contract the web client, the portal API and third-party applications see stays as it is.
+
+## What Changes
+
+- **A new .NET service `ASC.Identity`** serves every route the Java services serve today: `/oauth2/*`,
+  `/.well-known/*` and `/api/2.0/oauth2/clients|scopes` (also reached as `/api/2.0/clients|scopes`).
+  The Java sources, their Dockerfiles and compose files are removed in the release after the one that
+  switches over.
+- **Storage** moves from the `identity_*` tables to the OpenIddict tables (applications, authorizations,
+  scopes, tokens), with the application entity extended by the DocSpace fields. Migrations are the usual EF
+  ones, for MySQL and PostgreSQL. In SaaS the clients leave DynamoDB for the region's database.
+- **A one-time migrator** carries clients, their secrets, scopes and consents over. Tokens and signing keys
+  are not carried over.
+- **Regions.** An authorization code and a refresh token keep the `region:` prefix and the access token its
+  `region` claim. A token request that reaches the wrong region is passed on to the home region as a whole
+  HTTP request; the regions no longer read each other's authorizations, clients and signing keys over
+  RabbitMQ.
+- **Audit and login history** are written through the server's own message service with the action codes
+  that exist today, not by direct inserts.
+- **Hosting.** One project in the AppHost in place of two containers; one upstream in nginx in place of two.
+- **Backup** declares the new tables in place of the eight `identity_*` ones.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `oauth2-applications` — found by the routes `/oauth2/authorize`, `/oauth2/token`,
+  `/api/2.0/oauth2/clients`, `/api/2.0/oauth2/scopes` and the operationIds `authorizeOAuth`, `submitConsent`,
+  `exchangeToken`, `createClient`, `getClients`, `getConsents`, `revokeUserClient`, `deleteUserClients`,
+  `deleteTenantClients`, `getScopes`. No existing requirement is modified or removed. Requirements are added
+  for behaviour the spec does not state today and the rewrite has to keep: refreshing a token, the developer
+  token grant, the contents of an access token, and a token request that arrives on a host other than the
+  portal's.
+
+## Breaks current behaviour
+
+No requirement of `oauth2-applications` is modified or removed. What existing callers see differently:
+
+- **Third-party applications, once, at the switch-over.** Access tokens and refresh tokens issued by the Java
+  service stop working: a refresh answers 400, an API call with an old access token is refused. The
+  application sends the user through `authorizeOAuth` again. Consents younger than 30 days are carried over,
+  so those users are not shown the consent page; older consents were already deleted by the Java service's
+  own daily cleanup.
+- **Web client (`../client`).** None. It calls the same routes with the same fields, reads `client_secret`
+  back from `getClient`, sends `page` (which the service ignores today and keeps ignoring) and `limit`, and
+  matches the same error texts and codes.
+- **Published SDKs and the OpenAPI document.** None intended: the operations keep their ids, routes and
+  schemas. The document is emitted by the Java service today and has to be emitted by the new one; a
+  difference found when it is regenerated is a defect of this change.
+- **Webhooks, socket events.** None: the service raises neither.
+- **Backup and restore.** A backup made before the switch-over holds `identity_*` rows; restoring it after
+  the switch-over does not restore the portal's applications. A backup made after it holds the new tables.
+- **Portal migration between regions.** Not examined; listed under Open Questions in the design.
+- **Stored data.** Clients, secrets, scopes and consents are migrated. `identity_authorizations` and
+  `identity_certs` are left in place, unread, until the release that removes the Java service.
+- **Rate limits.** The Java service limits requests per HTTP method (GET 200, POST 100, PUT, PATCH and DELETE
+  30 a minute by default). The new service uses the limits the DocSpace host applies to every API; the
+  per-method numbers are not kept.
+- **Signing keys.** The Java service makes a new key every 4 hours. The new service keeps one key set per
+  region and rotates it by hand. A relying party that reads the key set at `/oauth2/jwks` is unaffected.
+
+Deviations:
+
+- **OA3** (`getConsents` for a Guest answers 200 with an empty page): kept.
+- **OA4** (`deleteUserClients` by a DocSpace admin answers 500, suspected cause a Java migration of the
+  client child tables): expected to be fixed, since those tables are gone; proven only when
+  `08_OAuth2` runs green against the new service.
+
+## Impact
+
+- **Code**: new `ASC.Identity` service and its migrations; `common/ASC.AppHost` (resource graph, nginx
+  environment); `common/ASC.Data.Backup.Core` (module declaration); the test harness resource names;
+  `Directory.Packages.props` (OpenIddict). `JwtBearerAuthHandler`, `ScopesAuthorizationHandler`,
+  `IdentityClient` and `DynamicCorsPolicyProvider` are not changed: the new service answers what they ask for.
+- **Configuration** (`../buildtools/config`): nginx upstreams; the service's own settings.
+- **Operations**: the migrator needs the Java service's encryption secret of each environment; without it
+  client secrets cannot be carried over. RabbitMQ RPC queues and the DynamoDB table of the Java service are
+  retired with it.
+- **Tests**: `08_OAuth2` (125 tests) and `05_Security/OAuth2` (6 tests) run unchanged against the new
+  service; the authorization flow, which no .NET test drives today, gets a suite.
+- **Evidence so far**: `common/Tests/ASC.Identity.Tests/Characterization` — 27 characterization tests of
+  OpenIddict 7.10.1 without stores, green on net11.0 on 2026-12-11.

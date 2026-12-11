@@ -1,0 +1,17 @@
+{
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5028",
+      "launchUrl": "http://localhost:5028",
+      "environmentVariables": {
+        "$STORAGE_ROOT": "../../../../Data",
+        "log__name": "identity",
+        "log__dir": "../../../../Logs",
+        "core__products__folder": "../../../products",
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

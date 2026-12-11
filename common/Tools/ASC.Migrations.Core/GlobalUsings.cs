@@ -44,6 +44,7 @@ global using ASC.Data.Backup.EF.Model;
 global using ASC.EventBus.Extensions.Logger;
 global using ASC.EventBus.Extensions.Logger.Extensions;
 global using ASC.Files.Core.EF;
+global using ASC.Identity.Core.EF.Model;
 global using ASC.MessagingSystem.EF.Model;
 global using ASC.Migrations.Core.Identity;
 global using ASC.Migrations.Core.Utils;

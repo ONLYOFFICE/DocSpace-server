@@ -1,0 +1,130 @@
+# Tasks
+
+The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores) now lives in
+`common/Tests/ASC.Identity.Tests/Characterization`; its own project is deleted.
+
+## 1. Project and host
+
+- [x] 1.1 Create the `ASC.Identity` .NET service on the standard DocSpace host (`AddStandardHttpClients`,
+      health checks, logging), in a folder that does not collide with the Java sources, and add it to
+      `ASC.Web.slnx`
+- [x] 1.2 Add `OpenIddict.EntityFrameworkCore` and YARP to `Directory.Packages.props`; build with zero new
+      warnings
+- [x] 1.3 Read the service settings (region name, peer regions, internal issuer, token lifetimes) through
+      `ConfigurationValueExtensions` with bounds and safe defaults
+- [ ] 1.4 Move the characterization tests the service relies on into the service's unit-test project, on the
+      EF stores with the options the service uses; delete the spike project
+      Not done: the tests are moved (`ASC.Identity.Tests/Characterization`, lifetimes and internal issuer from
+      `IdentitySettings`) and the spike project is deleted, but they still run without stores. The EF stores
+      need the model of 2.1; the tests move onto them together with 2.5.
+
+## 2. Storage
+
+- [x] 2.1 EF model: OpenIddict entities with the extended application entity; precompiled queries for the DAO
+- [ ] 2.2 Migrations for MySQL and PostgreSQL, SaaS and Standalone (`db-migrations` skill)
+      Not done: MySQL has `MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
+      applied to the local stand's MySQL 8.0.30 on 2026-12-11; the Standalone project needs none, it holds only data of its own and runs
+      after the SaaS migrations. PostgreSQL has no migration: `migrations/postgre/SaaS` stops at the initial
+      migration of 2025-02-12, so generating one now would carry every schema change since then, and
+      `migrations/postgre/Standalone` has no migrations at all. The rows of the scope catalogue are not seeded:
+      the .NET model of `identity_scopes` seeds 9 scopes, the Java migrations name 13.
+- [ ] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
+      `BackupCoverageTests`
+- [ ] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock
+- [ ] 2.5 Characterization tests on the EF stores: two concurrent exchanges of one code give one success;
+      a revoked token is inactive at introspection; pruning removes an authorization unused for 30 days
+      Not done: `EfStoreCharacterizationTests.cs` pins the stores at the level of the OpenIddict managers, on
+      MySQL, with the service's registration: a token redeemed from two scopes is redeemed once, a revoked token
+      is not valid for another scope, and pruning removes old ad-hoc and revoked authorizations but keeps a valid
+      permanent one, so the service needs a purge of its own for consents (design decision 8). They run only
+      with IDENTITY_TESTS_MYSQL set and are skipped otherwise; they move to a suite on the AppHost with 7.1.
+      The code exchange and introspection over HTTP wait for the endpoints of 4.3 and 4.4.
+- [ ] 2.6 Tests of the rows each compiled query of `IdentityDbContext` returns, on a database with the tables
+      of 2.2 (2.1 checks only that the queries translate, `IdentityDbContextModelTests.cs::CompiledQuery_Translates`);
+      no `WarmupBaseDbContextStartupTask` warning for them in `identity.log`
+
+## 3. Application API (`/api/2.0/oauth2/clients|scopes`)
+
+- [x] 3.1 Signature authentication from the `x-signature` header and cookie, including the developer tools
+      restriction it carries
+      The scheme and `[SignatureAuthorize]` are registered (design decision 11); no action carries the attribute
+      until 3.2. The tests run it behind a copy of the host's authorization set-up, not on `BaseStartup` itself.
+- [ ] 3.2 Client create, read, update, activation, regenerate secret, delete, delete of a user's and of a
+      tenant's clients; the per-tenant and per-user limits with today's error texts
+- [ ] 3.3 Lists with keyset paging, consents, revoke, scope catalogue, public client information
+- [ ] 3.4 Error bodies as today: `detail`, `errors[]` with `field` and `code`
+- [ ] 3.5 The same routes without the `/oauth2` segment, as nginx and `DynamicCorsPolicyProvider` use them
+- [ ] 3.6 Audit through `MessageService` (codes 9901–9907), after the action took effect
+- [ ] 3.7 Run `08_OAuth2` (125 tests) unchanged against the new service; every test green or its failure
+      explained against the baseline run of the Java service
+
+## 4. OAuth flow
+
+- [ ] 4.1 `authorizeOAuth`: redirects to login and consent, the `client_state` and
+      `x-redirect-authorization-uri` cookies, `X-Disable-Redirect` / `X-Redirect-URI`, the error keys the login
+      page matches
+- [ ] 4.2 `submitConsent`: consent as a permanent authorization; denial when no scope is sent
+- [ ] 4.3 `exchangeToken` for `authorization_code` (with and without PKCE), `refresh_token` and
+      `personal_access_token`; access-token claims and issuer per decision 2 and 3 of the design
+- [ ] 4.4 Introspection, revocation, userinfo, key set, both discovery paths
+- [ ] 4.5 Audit and login history (codes 9908, 9909, 1028)
+- [ ] 4.6 Integration tests for "Refreshing an access token": valid refresh, unknown refresh token
+- [ ] 4.7 Integration tests for "Developer token": owner of a client, wrong secret
+- [ ] 4.8 Integration tests for "Contents of an access token": token from a code exchange, token after a
+      refresh
+- [ ] 4.9 Integration tests for "Token request on a host other than the portal's": code exchanged on the
+      shared host, refresh on the shared host
+- [ ] 4.10 Integration tests for the existing flow requirements no .NET test drives today ("Authorization
+      request", "Submitting a consent", "Exchanging an authorization code"), from the scenarios of the Java
+      `AuthorizationServiceIT`
+- [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
+      accepted, limited by its scope, refused after revocation, CORS allows a registered origin
+
+## 5. Regions
+
+- [ ] 5.1 Region prefix on codes and refresh tokens, `region` claim, inherited through refresh
+- [ ] 5.2 Forwarding of token, introspection and revocation requests to the home region; no second hop;
+      unknown answer of the home region is 502
+- [ ] 5.3 Reading a client of another region for `authorizeOAuth` and the public client information, cached
+      through FusionCache
+- [ ] 5.4 Tests for "Token request that reaches another region": code exchanged in another region, wrong
+      secret in another region, issuing region cannot be reached. A two-region stand does not exist in the
+      AppHost; until it does these run as unit tests on two in-process hosts, as `CrossRegionTests.cs` does
+
+## 6. Data migration
+
+- [ ] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
+- [ ] 6.2 Migrator: clients and child tables, DynamoDB source in SaaS, secrets, scopes, consents; idempotent
+- [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
+      second run changes nothing
+
+## 7. Hosting
+
+- [ ] 7.1 AppHost: the service as a project in place of the two containers; resource names of the test
+      harness
+- [ ] 7.2 nginx: one upstream in place of two, the path rules kept
+- [ ] 7.3 ASC.Monolith: add the service
+- [ ] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
+      `sdk/docspace-api-spec/docspace-backend.yaml`
+
+## 8. Web client
+
+- [ ] 8.1 Run the `login` tests (`oauth2.spec.ts`, `oauth2Consent.spec.ts`) and walk through: create an
+      application, issue and revoke a developer token, authorize a third-party application, revoke it under
+      Authorized apps
+
+## 9. Specs
+
+- [ ] 9.1 Sync the delta into `openspec/specs/oauth2-applications/spec.md` and add the `verification.md` rows,
+      each citing its test as `File.cs::Method`
+- [ ] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
+- [ ] 9.3 `openspec validate --specs --no-interactive` and
+      `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
+      the change adds no operationId
+
+## Follow-up (not part of this change)
+
+- Removing the Java sources, their images and the `identity_*` tables, in the release after the switch-over
+- A bridge that accepts refresh tokens of the Java service, if losing them proves unacceptable
+- Automatic key rotation with a reload on every node
+- A two-region stand in the AppHost

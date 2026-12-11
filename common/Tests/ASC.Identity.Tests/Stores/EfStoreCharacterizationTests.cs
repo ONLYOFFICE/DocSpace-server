@@ -1,0 +1,246 @@
+using ASC.Common.Logging;
+using ASC.Core.Common.EF;
+using ASC.Identity.Core.EF;
+using ASC.Identity.Core.EF.Model;
+using ASC.Identity.Extensions;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using OpenIddict.Abstractions;
+
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace ASC.Identity.Tests.Stores;
+
+/// <summary>
+/// What the OpenIddict EF Core stores do on MySQL with the service's own registration (pooled context, no
+/// tracking by default, a retrying execution strategy). The tests need the database of a stand with the
+/// <c>identity_oauth_*</c> tables: its connection string in IDENTITY_TESTS_MYSQL, and they are skipped without it.
+/// Pruning is not limited to the rows of a test, so the stand must hold no authorizations worth keeping.
+/// </summary>
+public sealed class EfStoreCharacterizationTests : IAsyncLifetime
+{
+    private static readonly string? _connectionString = Environment.GetEnvironmentVariable("IDENTITY_TESTS_MYSQL");
+
+    private readonly List<string> _applicationIds = [];
+    private ServiceProvider? _provider;
+    private int _tenantId;
+
+    private ServiceProvider Provider => _provider!;
+
+    public async ValueTask InitializeAsync()
+    {
+        if (string.IsNullOrEmpty(_connectionString))
+        {
+            return;
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:default:name"] = "default",
+                ["ConnectionStrings:default:connectionString"] = _connectionString,
+                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+            })
+            .Build();
+
+        _provider = new ServiceCollection()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddLogging()
+            .AddSingleton<EFLoggerFactory>()
+            .AddIdentityServices(configuration)
+            .BuildServiceProvider();
+
+        await using var context = await _provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync();
+        _tenantId = await context.Set<ASC.Core.Common.EF.Model.DbTenant>().OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_provider == null)
+        {
+            return;
+        }
+
+        // Deleting an application takes its authorizations and tokens with it.
+        foreach (var id in _applicationIds)
+        {
+            await using var scope = Provider.CreateAsyncScope();
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            var application = await manager.FindByIdAsync(id);
+            if (application != null)
+            {
+                await manager.DeleteAsync(application);
+            }
+        }
+
+        await _provider.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Token_RedeemedFromTwoScopesAtOnce_IsRedeemedOnce()
+    {
+        SkipWithoutDatabase();
+
+        var applicationId = await CreateApplicationAsync();
+        var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
+        var tokenId = await CreateTokenAsync(applicationId, authorizationId);
+
+        await using var first = Provider.CreateAsyncScope();
+        await using var second = Provider.CreateAsyncScope();
+        var firstManager = first.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var secondManager = second.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+
+        // Both read the token while it is valid, as two exchanges of one code do.
+        var firstToken = await firstManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+        var secondToken = await secondManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+
+        var results = await Task.WhenAll(
+            firstManager.TryRedeemAsync(firstToken!, TestContext.Current.CancellationToken).AsTask(),
+            secondManager.TryRedeemAsync(secondToken!, TestContext.Current.CancellationToken).AsTask());
+
+        results.Count(redeemed => redeemed).Should().Be(1);
+
+        await using var check = Provider.CreateAsyncScope();
+        var checkManager = check.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var stored = await checkManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+        (await checkManager.HasStatusAsync(stored!, Statuses.Redeemed, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Token_ReadBeforeAnotherScopeRedeemedIt_IsNotRedeemedAgain()
+    {
+        SkipWithoutDatabase();
+
+        var applicationId = await CreateApplicationAsync();
+        var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
+        var tokenId = await CreateTokenAsync(applicationId, authorizationId);
+
+        await using var first = Provider.CreateAsyncScope();
+        await using var second = Provider.CreateAsyncScope();
+        var firstManager = first.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var secondManager = second.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+
+        var firstToken = await firstManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+        var secondToken = await secondManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+
+        (await firstManager.TryRedeemAsync(firstToken!, TestContext.Current.CancellationToken)).Should().BeTrue();
+        (await secondManager.TryRedeemAsync(secondToken!, TestContext.Current.CancellationToken)).Should().BeFalse("its copy carries the concurrency token of before the first redemption");
+    }
+
+    [Fact]
+    public async Task RevokedToken_IsNoLongerValid_ForAnotherScope()
+    {
+        SkipWithoutDatabase();
+
+        var applicationId = await CreateApplicationAsync();
+        var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
+        var tokenId = await CreateTokenAsync(applicationId, authorizationId);
+
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+            var token = await manager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+            (await manager.TryRevokeAsync(token!, TestContext.Current.CancellationToken)).Should().BeTrue();
+        }
+
+        await using var check = Provider.CreateAsyncScope();
+        var checkManager = check.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var stored = await checkManager.FindByIdAsync(tokenId, TestContext.Current.CancellationToken);
+        (await checkManager.HasStatusAsync(stored!, Statuses.Valid, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await checkManager.HasStatusAsync(stored!, Statuses.Revoked, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Prune_RemovesOldAdHocAndRevokedAuthorizations_AndKeepsAValidPermanentOne()
+    {
+        SkipWithoutDatabase();
+
+        var old = DateTimeOffset.UtcNow.AddDays(-31);
+        var applicationId = await CreateApplicationAsync();
+        var adHocOld = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.AdHoc, Statuses.Valid, old);
+        var revokedOld = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Revoked, old);
+        var permanentOld = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, old);
+        var adHocRecent = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.AdHoc, Statuses.Valid, DateTimeOffset.UtcNow.AddDays(-1));
+
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+            await manager.PruneAsync(DateTimeOffset.UtcNow.AddDays(-30), TestContext.Current.CancellationToken);
+        }
+
+        await using var check = Provider.CreateAsyncScope();
+        var checkManager = check.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+        (await checkManager.FindByIdAsync(adHocOld, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await checkManager.FindByIdAsync(revokedOld, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await checkManager.FindByIdAsync(permanentOld, TestContext.Current.CancellationToken)).Should().NotBeNull("a consent is a valid permanent authorization, and OpenIddict does not prune those");
+        (await checkManager.FindByIdAsync(adHocRecent, TestContext.Current.CancellationToken)).Should().NotBeNull();
+    }
+
+    private static void SkipWithoutDatabase()
+    {
+        Assert.SkipWhen(string.IsNullOrEmpty(_connectionString), "IDENTITY_TESTS_MYSQL is not set");
+    }
+
+    private async Task<string> CreateApplicationAsync()
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
+        // The entity is created here, not from the descriptor alone: the tenant is a required foreign key.
+        var application = new OAuthApplication { TenantId = _tenantId, CreatedOn = DateTime.UtcNow, CreatedBy = Guid.NewGuid() };
+        await manager.PopulateAsync(application, new OpenIddictApplicationDescriptor
+        {
+            ClientId = Guid.NewGuid().ToString(),
+            ClientType = ClientTypes.Public,
+            DisplayName = "EfStoreCharacterizationTests"
+        });
+        await manager.CreateAsync(application);
+
+        _applicationIds.Add(application.Id!);
+
+        return application.Id!;
+    }
+
+    private async Task<string> CreateAuthorizationAsync(string applicationId, string type, string status, DateTimeOffset created)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+
+        var authorization = new OAuthAuthorization { TenantId = _tenantId, ModifiedOn = created.UtcDateTime };
+        await manager.PopulateAsync(authorization, new OpenIddictAuthorizationDescriptor
+        {
+            ApplicationId = applicationId,
+            Subject = Guid.NewGuid().ToString(),
+            Type = type,
+            Status = status,
+            CreationDate = created
+        });
+        await manager.CreateAsync(authorization);
+
+        return authorization.Id!;
+    }
+
+    private async Task<string> CreateTokenAsync(string applicationId, string authorizationId)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+
+        var token = await manager.CreateAsync(new OpenIddictTokenDescriptor
+        {
+            ApplicationId = applicationId,
+            AuthorizationId = authorizationId,
+            Subject = Guid.NewGuid().ToString(),
+            Type = TokenTypeIdentifiers.Private.AuthorizationCode,
+            Status = Statuses.Valid,
+            CreationDate = DateTimeOffset.UtcNow,
+            ExpirationDate = DateTimeOffset.UtcNow.AddMinutes(1)
+        });
+
+        return (await manager.GetIdAsync(token))!;
+    }
+}
