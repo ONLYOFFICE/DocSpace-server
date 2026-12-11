@@ -153,6 +153,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFileKeys> FileKeysOfUserAsync(int tenantId, IEnumerable<int> fileIds, Guid userId)
+    {
+        return AbstractQueries.FileKeysOfUserAsync(this, tenantId, fileIds, userId);
+    }
+
+    [PreCompileQuery]
     public Task<bool> AnyFileKeyOfUserAsync(int tenantId, Guid userId)
     {
         return AbstractQueries.AnyFileKeyOfUserAsync(this, tenantId, userId);
@@ -209,6 +215,10 @@ static file class AbstractQueries
                 .Where(x => x.TenantId == tenantId)
                 .Where(x => x.UserId == userId)
                 .ExecuteDelete());
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Guid, IAsyncEnumerable<DbFileKeys>> FileKeysOfUserAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, Guid userId) =>
+            ctx.DbFileKeys.Where(r => r.TenantId == tenantId && fileIds.Contains(r.FileId) && r.UserId == userId));
 
     public static readonly Func<FilesDbContext, int, Guid, Task<bool>> AnyFileKeyOfUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId) =>

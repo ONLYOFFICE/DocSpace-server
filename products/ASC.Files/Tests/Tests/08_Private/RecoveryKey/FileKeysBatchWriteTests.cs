@@ -50,6 +50,17 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
         return (roomId, await UploadEncryptedFile(roomId, "batched.docx"));
     }
 
+    /// <summary>The message of the refusal the single-file call answers for the same file and entry.</summary>
+    private async Task<string?> SingleCallRefusal(int fileId, Guid userId)
+    {
+        using var response = await new RawApiClient(_filesClient).PutAsync(
+            $"api/2.0/files/{fileId}/access", new[] { new { userId, publicKeyId = userId, privateKeyEnc = "key" } }, TestContext.Current.CancellationToken);
+        ((int)response.StatusCode).Should().Be(403);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return body.RootElement.GetProperty("error").GetProperty("message").GetString();
+    }
+
     [Fact]
     public async Task FilesOfTwoRooms_AreWrittenInOneCall()
     {
@@ -80,6 +91,7 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
         status.Should().Be(200);
         ErrorStatus(items[0]).Should().BeNull();
         ErrorStatus(items[1]).Should().Be(403);
+        items[1].GetProperty("error").GetProperty("message").GetString().Should().Be(await SingleCallRefusal(readOnly, member.Id));
         (await FileKeyValues(allowed)).Should().Equal("key-1");
         (await FileKeyValues(readOnly)).Should().BeEmpty();
     }

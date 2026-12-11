@@ -1344,15 +1344,19 @@ public abstract class FilesController<T>(
     /// returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns 404. A recipient
     /// may also be a working external link that covers the file. Take its id and public key from the `isLink` entries
     /// of `GET api/2.0/privacyroom/{roomId}/access`. The call skips other recipients without read access to the file,
-    /// and links of other items or revoked links. It returns them in `skippedUserIds`. To read the keys, use `GET
-    /// api/2.0/files/{fileId}/access`.
+    /// and links of other items or revoked links. It returns them in `skippedUserIds`. On a self-hosted installation, a
+    /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
+    /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
+    /// `alreadyWrittenUserIds`. A key of the wrong size, version, or maker returns 400. Then nothing is stored for any
+    /// recipient. To read the keys, use `GET api/2.0/files/{fileId}/access`.
     /// </remarks>
     /// <summary>
     /// Set file encryption information
     /// </summary>
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`", typeof(FileKeysWrittenDto))]
+    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, and a recovery key whose key the file already holds in `alreadyWrittenUserIds`", typeof(FileKeysWrittenDto))]
+    [SwaggerResponse(400, "The key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
     [HttpPut("{fileId}/access")]
@@ -1418,30 +1422,36 @@ public class FilesControllerCommon(
         Guid? recoveryKeyId = null;
         var recoveryFiles = 0;
 
-        // shortcut: one file at a time through the single-file write, 200 at most; batching the lookups waits for the
-        // load measurement of the plan.
-        foreach (var item in inDto)
+        try
         {
-            try
+            // One file at a time through the single-file write, 200 at most: decided for stage 1 until the load
+            // measurement of the plan (design.md, decision 11).
+            foreach (var item in inDto)
             {
-                var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project());
-                if (written.StoredRecoveryKeyId is { } keyId)
+                try
                 {
-                    recoveryKeyId = keyId;
-                    recoveryFiles++;
-                }
+                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project());
+                    if (written.StoredRecoveryKeyId is { } keyId)
+                    {
+                        recoveryKeyId = keyId;
+                        recoveryFiles++;
+                    }
 
-                result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = written.SkippedUserIds, AlreadyWrittenUserIds = written.AlreadyWrittenUserIds });
-            }
-            catch (Exception e) when (RefusalStatus(e) is { } status)
-            {
-                result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = new FileKeysBatchErrorDto { StatusCode = status, Message = e.Message } });
+                    result.Add(written.Map(item.FileId));
+                }
+                catch (Exception e) when (ApiRefusal.Of(e) is { } refusal)
+                {
+                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(refusal) });
+                }
             }
         }
-
-        if (recoveryKeyId is { } storedKeyId)
+        finally
         {
-            recoveryKeyManager.RecordWrapsStored(storedKeyId, recoveryFiles);
+            // Also when a later file fails the whole call: the wraps stored before it stay, so their record does too.
+            if (recoveryKeyId is { } storedKeyId)
+            {
+                recoveryKeyManager.RecordWrapsStored(storedKeyId, recoveryFiles);
+            }
         }
 
         return result;
@@ -1477,36 +1487,18 @@ public class FilesControllerCommon(
             throw new ArgumentException(null, nameof(inDto.FileIds));
         }
 
-        var result = new List<OwnFileKeysBatchDto>(fileIds.Count);
+        var files = await fileStorageService.GetOwnFileKeysOfFilesAsync(fileIds);
 
-        // shortcut: one file at a time through the single-file read check, 200 at most.
-        foreach (var fileId in fileIds)
-        {
-            try
-            {
-                var fileKeys = await fileStorageService.GetOwnFileKeysAsync(fileId);
-                result.Add(new OwnFileKeysBatchDto { FileId = fileId, FileKeys = [.. fileKeys.Select(k => k.Map())] });
-            }
-            catch (Exception e) when (RefusalStatus(e) is { } status)
-            {
-                result.Add(new OwnFileKeysBatchDto { FileId = fileId, Error = new FileKeysBatchErrorDto { StatusCode = status, Message = e.Message } });
-            }
-        }
-
-        return result;
+        return
+        [
+            .. files.Select(f => f.Refusal == null
+                ? new OwnFileKeysBatchDto { FileId = f.FileId, FileKeys = [.. f.Keys.Select(k => k.Map())] }
+                : new OwnFileKeysBatchDto { FileId = f.FileId, Error = new FileKeysBatchErrorDto { StatusCode = (int)HttpStatusCode.Forbidden, Message = f.Refusal } })
+        ];
     }
 
-    /// <summary>
-    /// The status the single-file call answers for a refusal, as the exception handler maps it; null for a fault, which
-    /// fails the whole call.
-    /// </summary>
-    private static int? RefusalStatus(Exception exception) => exception switch
-    {
-        ArgumentException => (int)HttpStatusCode.BadRequest,
-        SecurityException or InvalidOperationException => (int)HttpStatusCode.Forbidden,
-        HttpException http when http.StatusCode < 500 => http.StatusCode,
-        _ => null
-    };
+    private static FileKeysBatchErrorDto Error((int Status, string Message) refusal) =>
+        new() { StatusCode = refusal.Status, Message = refusal.Message };
 
     private void DemandStandalone()
     {

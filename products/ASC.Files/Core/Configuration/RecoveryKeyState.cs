@@ -41,7 +41,7 @@ namespace ASC.Web.Files.Classes;
 public enum RecoveryKeyState
 {
     /// <summary>The key is in use: clients wrap file keys for it, and the server stores those wraps.</summary>
-    [Description("Active")]
+    [Description("In use: clients wrap new file keys for it")]
     [JsonStringEnumMemberName("active")]
     Active
 }

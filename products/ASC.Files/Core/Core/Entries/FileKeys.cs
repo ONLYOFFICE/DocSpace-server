@@ -91,4 +91,6 @@ public class FileKeyData
 public static partial class FileKeysMapper
 {
     public static partial IQueryable<FileKeys> Project(this IQueryable<DbFileKeys> source);
+
+    public static partial FileKeys Map(this DbFileKeys source);
 }

@@ -2777,6 +2777,14 @@ internal class FileDao(
         await filesDbContext.DeleteAllFileKeysOfUserAsync(tenantId, userId);
     }
 
+    public async Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<int> fileIds, Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FileKeysOfUserAsync(tenantId, fileIds, userId).Select(r => r.Map()).ToListAsync();
+    }
+
     public async Task<bool> AddFileKeyIfAbsentAsync(int fileId, FileKeyData key)
     {
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();

@@ -61,7 +61,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
-    /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
     // The recovery key of the portal over raw HTTP: the pinned DocSpace.API.SDK has neither its route nor
     // alreadyWrittenUserIds yet. shortcut: raw until the SDK is regenerated, then move these calls to the SDK.
 
@@ -156,6 +155,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
     protected static string SignAsDocumentServer(string payload)
     {
         static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

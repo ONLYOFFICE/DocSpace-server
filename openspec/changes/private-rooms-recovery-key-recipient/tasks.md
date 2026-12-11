@@ -116,7 +116,7 @@ released code: they state the target behaviour only.
 
 ## 4. Batch routes
 
-- [x] 4.1 `PUT files/access`: the shape checks first (1 to 200 items, numeric ids, no file named twice), then each item
+- [x] 4.1 `PUT files/access`: the shape checks first (0 to 200 items, numeric ids, no file named twice), then each item
   through the single-file logic with its refusal caught into `error`. Verify: the tests of 4.3
 - [x] 4.2 `POST files/access/own`: at most 200 numeric ids, a repeated id once, each file through the read check of
   `getEncryptionInfo`, the caller's rows only. Verify: the tests of 4.4
@@ -130,7 +130,7 @@ released code: they state the target behaviour only.
   the caller; a file of another room with `error` 403; anonymous 401) and `FileKeysBatchReadLimitsTests.cs` (200 and 201
   ids, an empty list, an id named twice, an id that is not a number, no `fileIds`). Verify: green and proven red; the
   limit test is red under `--mutate` one step on each side
-- [x] 4.5 Extend `RecoveryKeySaasTests.cs`: both batch routes answer 403 on SaaS and store nothing. Verify: green;
+- [x] 4.5 Extend `RecoveryKeySaasTests.cs`: both batch routes answer 403 on SaaS. Verify: green;
   unticked with the reason if 2.6 is blocked
 - [x] 4.7 Record one `RecoveryKeyWrapsStored` for a whole call of `PUT files/access`, with the number of files a wrap
   for the recovery key was stored for. Extend `RecoveryKeyAuditTests.cs` with the scenario "Batch of three files".

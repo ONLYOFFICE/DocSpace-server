@@ -195,8 +195,8 @@ public class RecoveryKeyManager(
             await shareLinkKeyDao.GetAsync(id) != null ||
             await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(id))
         {
-            // shortcut: a random id that is already held is not retried; the caller repeats the request.
-            throw new InvalidOperationException("The issued id of the recovery key is already held.");
+            // shortcut: a random id that is already held is not retried; the call fails with 500 and creates nothing.
+            throw new Exception("The issued id of the recovery key is already held.");
         }
 
         return id;

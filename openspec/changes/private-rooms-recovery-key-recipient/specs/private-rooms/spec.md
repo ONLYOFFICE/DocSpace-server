@@ -76,9 +76,9 @@ caller who is not signed in and reads the settings as the visitor of a link. Not
 
 ### Requirement: Another instance learns of a new recovery key within its cache time
 
-An instance of the files service other than the one that created the recovery key MAY, for up to 5 minutes after the
-creation and longer while the database does not answer, report no `recoveryKey` and return the key's `id` in
-`skippedUserIds` of `setEncryptionInfo`, as on a portal without a key. The instance that created it SHALL report it at once.
+An instance of the files service other than the one that created the recovery key MAY, while it answers from a settings
+record it cached before the creation, report no `recoveryKey` and return the key's `id` in `skippedUserIds` of
+`setEncryptionInfo`, as on a portal without a key. The instance that created it SHALL report it at once.
 
 #### Scenario: The creating instance
 
@@ -89,7 +89,8 @@ creation and longer while the database does not answer, report no `recoveryKey` 
 
 After the recovery key is stored, the portal's clients SHALL get the socket event `s:change-recovery-key` with the key's
 `id` and `state`, and without `publicKey`: a client reads the key from `getFilesSettings`. While the socket service does
-not answer, the creation still answers 201 and no event arrives. A refused creation sends no event.
+not answer, the creation still answers 201 and no event arrives. A refused creation sends no event. Every client that
+listens to the portal's events gets it, a visitor of a link included; the event carries no public key.
 
 #### Scenario: Key created
 
@@ -115,8 +116,8 @@ keys" states.
 
 #### Scenario: Batch routes on SaaS
 
-- **WHEN** a member of a private room of a SaaS portal calls `PUT files/access` or `POST files/access/own` for a file of it
-- **THEN** each answer is 403 and no file key is stored
+- **WHEN** the portal owner of a SaaS portal calls `PUT files/access` or `POST files/access/own`
+- **THEN** each answer is 403
 
 ### Requirement: The recovery key is a recipient of file keys
 
@@ -317,7 +318,7 @@ with the same checks and the same rules for the recovery key. It answers 200 wit
 
 ### Requirement: The batch write is limited to 200 files
 
-`PUT files/access` SHALL accept from 1 to 200 items, each with a numeric `fileId` named once. More than 200 items, a
+`PUT files/access` SHALL accept from 0 to 200 items, each with a numeric `fileId` named once. More than 200 items, a
 `fileId` named twice, a `fileId` that is not a number, or an empty body MUST answer 400 for the whole call, storing
 nothing. An empty list answers 200 with an empty list.
 

@@ -40,15 +40,15 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class FileKeysBatchErrorDto
 {
     /// <summary>
-    /// The HTTP status code the call for this file alone would have returned.
+    /// The HTTP status code of the refusal, as the call for this file alone answers it.
     /// </summary>
     /// <example>403</example>
     public required int StatusCode { get; set; }
 
     /// <summary>
-    /// The text of the refusal, as the call for this file alone would have returned it.
+    /// The text of the refusal, as the call for this file alone answers it.
     /// </summary>
-    /// <example>You don't have enough permission to perform the operation</example>
+    /// <example>Access denied</example>
     public required string Message { get; set; }
 }
 
@@ -77,9 +77,16 @@ public class FileKeysBatchWrittenDto
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
 
     /// <summary>
-    /// Set only when the file was refused; then nothing was stored for it.
+    /// Set only when the file was refused. The checks that refuse a file come before anything is stored for it.
     /// </summary>
     public FileKeysBatchErrorDto Error { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class FileKeysBatchWrittenDtoMapper
+{
+    [MapperIgnoreTarget(nameof(FileKeysBatchWrittenDto.Error))]
+    public static partial FileKeysBatchWrittenDto Map(this FileStorageService.FileKeysWriteResult source, int fileId);
 }
 
 /// <summary>

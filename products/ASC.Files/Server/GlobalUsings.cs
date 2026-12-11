@@ -48,6 +48,7 @@ global using ASC.Api.Collections;
 global using ASC.Api.Core;
 global using ASC.Api.Core.Core;
 global using ASC.Api.Core.Extensions;
+global using ASC.Api.Core.Middleware;
 global using ASC.Api.Core.Routing;
 global using ASC.Api.Utils;
 global using ASC.Common;

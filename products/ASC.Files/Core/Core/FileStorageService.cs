@@ -5684,6 +5684,28 @@ public class FileStorageService //: IFileStorageService
         return await fileDao.GetFileKeys(fileId, authContext.CurrentAccount.ID) ?? [];
     }
 
+    /// <summary>
+    /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
+    /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
+    /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.
+    /// </summary>
+    public async Task<List<(int FileId, List<FileKeys> Keys, string Refusal)>> GetOwnFileKeysOfFilesAsync(IReadOnlyCollection<int> fileIds)
+    {
+        var fileDao = daoFactory.GetFileDao<int>();
+        var files = await fileDao.GetFilesAsync(fileIds).Cast<FileEntry<int>>().ToListAsync();
+        var readable = await fileSecurity.FilterReadAsync(files.ToAsyncEnumerable()).Select(f => f.Id).ToHashSetAsync();
+        var found = files.Select(f => f.Id).ToHashSet();
+        var keys = readable.Count == 0 ? [] : await fileDao.GetFileKeysAsync(readable, authContext.CurrentAccount.ID);
+        var keysByFile = keys.ToLookup(k => k.FileId);
+
+        return
+        [
+            .. fileIds.Select(id => !found.Contains(id) ? (id, null, FilesCommonResource.ErrorMessage_FileNotFound)
+                : !readable.Contains(id) ? (id, null, FilesCommonResource.ErrorMessage_SecurityException)
+                : (id, keysByFile[id].ToList(), (string)null))
+        ];
+    }
+
     public async Task<List<EncryptionKeyDto>> GetEncryptionAccessAsync<T>(T fileId)
     {
         var fileKeyPair = await encryptionKeyPairHelper.GetKeyPairAsync(fileId);
@@ -5728,7 +5750,10 @@ public class FileStorageService //: IFileStorageService
         // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
         // checked before anything is stored, for the other recipients too.
         var recoveryKey = await recoveryKeyManager.GetAsync();
-        var recoveryEntry = recoveryKey is { State: RecoveryKeyState.Active } ? entries.LastOrDefault(k => k.UserId == recoveryKey.Id) : null;
+        // Only a file of the portal's own storage holds file keys; for any other the id is an unknown recipient.
+        var recoveryEntry = recoveryKey is { State: RecoveryKeyState.Active } && file is File<int>
+            ? entries.LastOrDefault(k => k.UserId == recoveryKey.Id)
+            : null;
         if (recoveryEntry != null)
         {
             if (entries.Any(k => k.UserId == recoveryKey.Id && !RecoveryKeyManager.IsWrapOf(k.PrivateKeyEnc, authContext.CurrentAccount.ID)))

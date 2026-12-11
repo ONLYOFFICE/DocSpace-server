@@ -82,6 +82,20 @@ public class RecoveryKeyCreateTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task TwoCreationsAtOnce_GiveOneKey_AndOne409()
+    {
+        await _filesClient.Authenticate(Owner);
+
+        var both = await Task.WhenAll(
+            CreateRecoveryKey(new { publicKey = NewPublicKey() }),
+            CreateRecoveryKey(new { publicKey = NewPublicKey() }));
+
+        both.Select(r => r.Status).Should().BeEquivalentTo([201, 409]);
+        var created = both.Single(r => r.Status == 201).Response;
+        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(created.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task Anonymous_Gets401()
     {
         await _filesClient.Authenticate(null);

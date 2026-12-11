@@ -106,9 +106,12 @@ Capability `history-and-audit`: the scenario "File key events of a private room"
 10. **The link id check also names the recovery key.** `ValidatePrivateLinksAsync` and the check under the lock in
     `SetPrivateLinkAsync` refuse the id of the recovery key. Stage 1 has one key per portal and never retires it, so
     there are no former ids to check yet.
-11. **Batch routes are a loop over the single-file logic.** Each item runs the checks of the single call and catches its
-    refusal into `error` (`statusCode`, `message`). The limit and the shape checks (200 items, numeric ids, no repeated
-    file in a write) are decided before the first file is touched. Numeric ids only: the third-party stores hold no keys.
+11. **Batch routes run the checks of the single calls.** The limit and the shape checks (200 items, numeric ids, no
+    repeated file in a write) are decided before the first file is touched. The read is one pass: the files, the read
+    check and the caller's rows are loaded once for the whole list. The write is a loop over the single-file write,
+    each item's refusal caught into `error` with the status and the message the single call answers
+    (`ApiRefusal`); decided by the developer on 2026-12-11 for stage 1, until the load measurement of the plan. Numeric
+    ids only: the third-party stores hold no keys.
 12. **Self-hosted only, checked in each new route.** The three new routes answer 403 when the installation is not
     self-hosted, and the settings field and the recovery branch of the write are not reached there.
 13. **Proposed operationIds**: `createRecoveryKey`, `setEncryptionInfoBatch`, `getOwnEncryptionInfoBatch`. They are fixed
@@ -123,12 +126,15 @@ How the modified requirements stay consistent for existing data:
 ## Risks / Trade-offs
 
 - [The settings record is read through a cache, so an instance may not see a new key at once] → checked in task 2.1:
-  `SettingsManager` keeps a record for 5 minutes and serves the cached one while the database does not answer, so
-  another instance may miss a new key for that long. Named in the requirement "Another instance learns of a new
-  recovery key within its cache time". The creation itself reads the record past the cache under its lock.
+  another instance answers from the settings record it has cached, so it may miss a new key until it reloads that
+  record. Named in the requirement "Another instance learns of a new recovery key within its cache time". The creation
+  itself reads the record past the cache under its lock; `RecoveryKeyCreateTests` runs two creations at once.
 - [`SetEncryptionInfoAsync` loads the file once per recipient for the read check; 200 files with several recipients each
-  is many loads] → the limit of 200 is provisional until the load measurement of the plan; the batch reuses the file and
-  the room per item.
+  is many loads] → the limit of 200 is provisional until the load measurement of the plan; the batch read loads its
+  files and rows once, the batch write still loads per item (decision 11).
+- [A wrap for the recovery key is written once per file] → the key of a file does not change when a new version of the
+  file is saved (the client's change `private-rooms-editor-contract`, "no new key wraps"), so the first wrap stays the
+  right one.
 - [A covering pass floods the audit trail] → one `RecoveryKeyWrapsStored` event per request, not per file, and none in
   the file history (decision 9); a request that stored nothing for the key records none.
 - [A backup holds the recovery key record and not its wraps] → the restored portal reports the key, and clients write
