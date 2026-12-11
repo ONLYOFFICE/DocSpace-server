@@ -63,20 +63,20 @@ released code: they state the target behaviour only.
 
 ## 3. The recovery key as a recipient
 
-- [ ] 3.1 In the file key write, take the entry for the active recovery key out before the read check, check its
+- [x] 3.1 In the file key write, take the entry for the active recovery key out before the read check, check its
   format (canonical base64, 102 bytes, version byte 3, the caller's id as the maker's id) before any write, insert
   its row only when absent, and return `alreadyWrittenUserIds`. Leave it out of the recipients of `FileKeysSet`.
   Verify: the tests of 3.3 and 3.4
-- [ ] 3.2 Refuse the id of the recovery key as the `linkId` of a new link, in the link check and under the lock of the
+- [x] 3.2 Refuse the id of the recovery key as the `linkId` of a new link, in the link check and under the lock of the
   link id. Verify: the tests of 3.6
-- [ ] 3.3 Integration tests for "The recovery key is a recipient of file keys" and "A wrap for the recovery key has a
+- [x] 3.3 Integration tests for "The recovery key is a recipient of file keys" and "A wrap for the recovery key has a
   fixed format": `RecoveryKeyRecipientTests.cs` (first wrap; a second wrap is reported in `alreadyWrittenUserIds`
   while the member's entry of the same request is stored; two writers at once; without a key the id is skipped; a Read
   member and an archived room get 403 and store nothing) and `RecoveryKeyWrapFormatTests.cs` (102 bytes of version 3
   stored; version 2 refused with 400 and the member's entry of the same request not stored; 101 and 103 bytes; the
   maker's id of another member; not base64; empty; a member's entry of any version stored as before). Verify: green
   and proven red; the length and version tests are red under `--mutate` one step on each side
-- [ ] 3.4 Integration tests for "The wrap for the recovery key does not follow its writer", "The recovery key is not
+- [x] 3.4 Integration tests for "The wrap for the recovery key does not follow its writer", "The recovery key is not
   listed as a member or a link" and "A wrap for the recovery key is not a file key event":
   `RecoveryKeyWrapLifetimeTests.cs` (writer removed, writer disabled and deleted, access cleared),
   `RecoveryKeyListsTests.cs` (`getUserKeysForRoom`, `getEncryptionAccess`, `getRoomMissingFileKeys` with and without the
@@ -84,7 +84,10 @@ released code: they state the target behaviour only.
   event naming the member alone in a mixed request; audit rows polled on a deadline). Verify: green and proven red
 - [ ] 3.5 Extend `RecoveryKeySaasTests.cs`: on SaaS an entry with an unknown id is returned in `skippedUserIds` and
   `alreadyWrittenUserIds` is empty. Verify: green; unticked with the reason if 2.6 is blocked
-- [ ] 3.6 "A link of a private item takes an id of its own" (modified): add
+  Blocked (2026-12-11): the SaaS stack of `ASC.Web.Api.Billing.Tests` has no document server that can work with
+  encrypted files, so a private room cannot be created there (`createRoom` answers 403) and no file key can be written.
+  The recovery branch is not reached on SaaS by construction: `RecoveryKeyManager.GetAsync` returns no key there.
+- [x] 3.6 "A link of a private item takes an id of its own" (modified): add
   `PrivateLinkIdTests.cs::NewLink_WithTheIdOfTheRecoveryKey_IsRefusedAndKeepsItsWraps` and
   `PrivateLinkIdTests.cs::RevokeLink_WithTheIdOfTheRecoveryKey_KeepsItsWraps` next to
   `PrivateLinkIdTests.cs::NewLink_WithAUsersId_IsRefusedAndKeepsTheUsersFileKeys`,
@@ -93,7 +96,7 @@ released code: they state the target behaviour only.
   `PrivateLinkIdTests.cs::RevokeLink_WithTheIdOfAnotherItemsLink_KeepsThatLinksKeys`, which stay as they are.
   `verification.md` of `private-rooms` has no row for this requirement yet: add one that cites all six by name.
   Verify: the class is green and the two new tests are proven red
-- [ ] 3.7 "Issuing file keys" (modified): update the tests its TEST-CONFIRMED rows cite so that they also assert an empty
+- [x] 3.7 "Issuing file keys" (modified): update the tests its TEST-CONFIRMED rows cite so that they also assert an empty
   `alreadyWrittenUserIds`: `PrivateRoomFileKeysTests.cs::WriteKeys_ARecipientWhoCannotRead_IsSkippedAndTheOthersAreStored`,
   `PrivateRoomFileKeysTests.cs::WriteKeys_EveryRecipientGone_StoresNothingAndRecordsNothing`,
   `PrivateRoomFileKeysTests.cs::WriteKeys_IsRecordedInTheFileHistory`,
@@ -105,7 +108,7 @@ released code: they state the target behaviour only.
   `PrivateRoomFileKeysMembershipTests.cs::MemberOfOneRoom_CannotReadOrIssueKeysForAFileInAnother`,
   `PrivateRoomFileKeysMembershipTests.cs::FileOfAnArchivedPrivateRoom_CanBeReadButNoKeyCanBeIssued`. Update the two rows
   of `verification.md`. Verify: both classes green
-- [ ] 3.9 Record `RecoveryKeyWrapsStored` once per call of `setEncryptionInfo` that stored a wrap for the recovery key,
+- [x] 3.9 Record `RecoveryKeyWrapsStored` once per call of `setEncryptionInfo` that stored a wrap for the recovery key,
   with the id of the key and 1 file. Extend `RecoveryKeyAuditTests.cs` with the scenarios "One wrap stored", "Nothing
   stored" and "Together with a member". Verify: green and proven red
 - [ ] 3.8 Record on the coordination page that the write holds logic, with the commit, so that the client team can run

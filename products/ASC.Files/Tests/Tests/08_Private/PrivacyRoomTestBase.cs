@@ -62,6 +62,86 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     }
 
     /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
+    // The recovery key of the portal over raw HTTP: the pinned DocSpace.API.SDK has neither its route nor
+    // alreadyWrittenUserIds yet. shortcut: raw until the SDK is regenerated, then move these calls to the SDK.
+
+    protected const string CreatePath = "api/2.0/privacyroom/recoveryKey";
+    protected const int RecoveryKeyCreatedAction = 5175;
+    protected const int RecoveryKeyWrapsStoredAction = 5176;
+
+    /// <summary>What <c>setEncryptionInfo</c> answered: the status and both lists, empty when it refused.</summary>
+    protected sealed record Written(int Status, List<Guid> Skipped, List<Guid> AlreadyWritten);
+
+    protected static string NewPublicKey(int bytes = 32) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
+
+    /// <summary>Sends <c>createRecoveryKey</c> as the current caller and returns the status and the response.</summary>
+    protected async Task<(int Status, JsonElement Response)> CreateRecoveryKey(object? body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, CreatePath);
+        if (body != null)
+        {
+            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(body);
+        }
+
+        using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var root = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+        var answer = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out var inner) ? inner : root;
+
+        return ((int)response.StatusCode, answer);
+    }
+
+    /// <summary>The portal owner creates a key and the answer is returned.</summary>
+    protected async Task<JsonElement> CreateRecoveryKeyAsOwner(string? publicKey = null)
+    {
+        await _filesClient.Authenticate(Owner);
+        var (status, response) = await CreateRecoveryKey(new { publicKey = publicKey ?? NewPublicKey() });
+        status.Should().Be(201, response.ToString());
+
+        return response;
+    }
+
+    /// <summary>
+    /// A wrap laid out as format version 3: <c>HPKE</c>, the version, the suite, then random bytes with the maker's id at
+    /// bytes 38 to 53 in the byte order of the UUID's text form. The server cannot open it, so its content is not real.
+    /// </summary>
+    protected static string Wrap(Guid makerId, byte version = 3, int length = 102)
+    {
+        var bytes = RandomNumberGenerator.GetBytes(length);
+        "HPKE"u8.CopyTo(bytes);
+        bytes[4] = version;
+        bytes[5] = 1;
+        if (length >= 54)
+        {
+            makerId.TryWriteBytes(bytes.AsSpan(38, 16), bigEndian: true, out _);
+        }
+
+        return Convert.ToBase64String(bytes);
+    }
+
+    /// <summary>
+    /// <c>setEncryptionInfo</c> as the current caller, over raw HTTP: the SDK's answer model has no
+    /// <c>alreadyWrittenUserIds</c> yet.
+    /// </summary>
+    protected async Task<Written> WriteFileKeys(int fileId, params (Guid UserId, string Wrap)[] entries)
+    {
+        var raw = new RawApiClient(_filesClient);
+        var body = entries.Select(e => new { userId = e.UserId, publicKeyId = e.UserId, privateKeyEnc = e.Wrap }).ToList();
+        using var response = await raw.PutAsync($"api/2.0/files/{fileId}/access", body, TestContext.Current.CancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return new Written((int)response.StatusCode, [], []);
+        }
+
+        var answer = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return new Written((int)response.StatusCode, IdsOf(answer, "skippedUserIds"), IdsOf(answer, "alreadyWrittenUserIds"));
+    }
+
+    private static List<Guid> IdsOf(JsonElement answer, string name) =>
+        [.. answer.GetProperty(name).EnumerateArray().Select(e => e.GetGuid())];
+
     /// <summary>The audit records of this portal with the action whose description names the id.</summary>
     protected async Task<long> AuditRecords(int action, Guid mentioned)
     {

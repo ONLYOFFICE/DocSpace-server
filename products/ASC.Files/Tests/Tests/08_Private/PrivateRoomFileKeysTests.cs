@@ -364,9 +364,12 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
         var (room, fileId) = await CreateRoomWithEncryptedFile();
         await InviteToRoom(room.Id, member, FileShare.Read);
 
-        var skipped = memberFirst ? await WriteKeys(fileId, member.Id, gone.Id) : await WriteKeys(fileId, gone.Id, member.Id);
+        var written = memberFirst
+            ? await WriteFileKeys(fileId, (member.Id, "wrapped"), (gone.Id, "wrapped"))
+            : await WriteFileKeys(fileId, (gone.Id, "wrapped"), (member.Id, "wrapped"));
 
-        skipped.Should().BeEquivalentTo([gone.Id]);
+        written.Skipped.Should().BeEquivalentTo([gone.Id]);
+        written.AlreadyWritten.Should().BeEmpty();
         (await GetMissing(room.Id, member.Id)).Should().BeEmpty();
         (await GetMissing(room.Id, gone.Id)).Should().ContainSingle();
     }
@@ -377,7 +380,9 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
         var gone = await InviteWithKeys(EmployeeType.User);
         var (_, fileId) = await CreateRoomWithEncryptedFile();
 
-        (await WriteKeys(fileId, gone.Id)).Should().BeEquivalentTo([gone.Id]);
+        var written = await WriteFileKeys(fileId, (gone.Id, "wrapped"));
+        written.Skipped.Should().BeEquivalentTo([gone.Id]);
+        written.AlreadyWritten.Should().BeEmpty();
 
         var history = (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
@@ -391,7 +396,7 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
         var (room, fileId) = await CreateRoomWithEncryptedFile();
         await InviteToRoom(room.Id, member, FileShare.Read);
 
-        await WriteKeys(fileId, member.Id);
+        (await WriteFileKeys(fileId, (member.Id, "wrapped"))).AlreadyWritten.Should().BeEmpty();
 
         var history = await PollUntil(
             async () => (await _filesApi.GetFileHistoryAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response,

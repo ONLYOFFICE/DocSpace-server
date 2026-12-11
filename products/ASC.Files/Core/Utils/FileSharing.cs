@@ -62,6 +62,7 @@ public class FileSharingAceHelper(
     ShareLinkKeyDao shareLinkKeyDao,
     FilesSettingsHelper filesSettingsHelper,
     PrivateRoomsGate privateRoomsGate,
+    RecoveryKeyManager recoveryKeyManager,
     ILogger<FileSharingAceHelper> logger)
 {
     private const int MaxInvitationLinks = 1;
@@ -939,7 +940,8 @@ public class FileSharingAceHelper(
 
             // A new link takes an id nobody holds: another link would lose its key material or its record to this one,
             // and a user or a group would have their file keys deleted with the link.
-            if (existedShare == null && (storedKey != null || await IsUserOrGroupAsync(w.Id) || await IsShareSubjectAsync<T>(w.Id)))
+            if (existedShare == null && (storedKey != null || await IsUserOrGroupAsync(w.Id) || await IsShareSubjectAsync<T>(w.Id) ||
+                                         await IsRecoveryKeyAsync(w.Id)))
             {
                 throw new ArgumentException(null, "linkId");
             }
@@ -1009,6 +1011,11 @@ public class FileSharingAceHelper(
         return await daoFactory.GetSecurityDao<T>().GetSharesAsync([id]).AnyAsync();
     }
 
+    private async Task<bool> IsRecoveryKeyAsync(Guid id)
+    {
+        return (await recoveryKeyManager.GetAsync())?.Id == id;
+    }
+
     private async Task<bool> IsUserOrGroupAsync(Guid id)
     {
         return !Equals(await userManager.GetUsersAsync(id, false), Constants.LostUser)
@@ -1047,7 +1054,7 @@ public class FileSharingAceHelper(
             var storedKey = await shareLinkKeyDao.GetAsync(w.Id);
 
             // ValidatePrivateLinksAsync checked the id before the lock: a concurrent request may have taken it since.
-            if (existedShare == null && storedKey != null)
+            if (existedShare == null && (storedKey != null || await IsRecoveryKeyAsync(w.Id)))
             {
                 throw new ArgumentException(null, "linkId");
             }

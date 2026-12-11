@@ -2777,6 +2777,33 @@ internal class FileDao(
         await filesDbContext.DeleteAllFileKeysOfUserAsync(tenantId, userId);
     }
 
+    public async Task<bool> AddFileKeyIfAbsentAsync(int fileId, FileKeyData key)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        filesDbContext.DbFileKeys.Add(new DbFileKeys
+        {
+            TenantId = _tenantManager.GetCurrentTenantId(),
+            FileId = fileId,
+            UserId = key.UserId,
+            CreateOn = _tenantUtil.DateTimeNow(),
+            PublicKeyId = key.PublicKeyId,
+            PrivateKeyEnc = key.PrivateKeyEnc
+        });
+
+        try
+        {
+            await filesDbContext.SaveChangesAsync();
+
+            return true;
+        }
+        catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
+        {
+            // The key of the table is the portal, the file and the recipient: the row is there, written once.
+            return false;
+        }
+    }
+
     public async Task<bool> AnyFileKeyOfUserAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

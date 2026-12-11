@@ -595,6 +595,11 @@ internal class SharePointFileDao(
         return Task.FromResult(false);
     }
 
+    public Task<bool> AddFileKeyIfAbsentAsync(string fileId, FileKeyData key)
+    {
+        return Task.FromResult(false);
+    }
+
     public IAsyncEnumerable<string> GetFileIdsWithKeyAsync(IEnumerable<string> fileIds, Guid userId)
     {
         return AsyncEnumerable.Empty<string>();

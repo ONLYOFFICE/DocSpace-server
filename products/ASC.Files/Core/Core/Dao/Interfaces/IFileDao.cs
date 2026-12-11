@@ -551,6 +551,9 @@ public interface IFileDao<T>
     /// <summary>Whether any file of the portal holds a key for <paramref name="userId"/>.</summary>
     Task<bool> AnyFileKeyOfUserAsync(Guid userId);
 
+    /// <summary>Stores <paramref name="key"/> unless the file already holds a key for its recipient; false when it does.</summary>
+    Task<bool> AddFileKeyIfAbsentAsync(T fileId, FileKeyData key);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

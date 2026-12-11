@@ -38,38 +38,41 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// Calls of the recovery key of the portal. The routes and the <c>recoveryKey</c> field go over raw HTTP: the pinned
 /// DocSpace.API.SDK does not have them yet. shortcut: raw until the SDK is regenerated, then move to the SDK.
 /// </summary>
-public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivacyRoomTestBase(fixture)
+public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
-    protected const string CreatePath = "api/2.0/privacyroom/recoveryKey";
-    protected const int RecoveryKeyCreatedAction = 5175;
+    /// <summary>A private room of the owner with one encrypted file, a content creator in it, and the portal's recovery key.</summary>
+    protected sealed record Scene(int RoomId, int FileId, Guid KeyId, User Creator);
 
-    protected static string NewPublicKey(int bytes = 32) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
-
-    /// <summary>Sends <c>createRecoveryKey</c> as the current caller and returns the status and the response.</summary>
-    protected async Task<(int Status, JsonElement Response)> CreateRecoveryKey(object? body)
+    protected async Task<Scene> SceneWithRecoveryKey()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, CreatePath);
-        if (body != null)
-        {
-            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(body);
-        }
+        var creator = await KeyedMember(EmployeeType.User);
+        var roomId = await OwnerRoom();
+        await InviteToRoom(roomId, creator, FileShare.ContentCreator);
+        var fileId = await UploadEncryptedFile(roomId, "covered.docx");
+        var key = await CreateRecoveryKeyAsOwner();
 
-        using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
-        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var root = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
-        var answer = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out var inner) ? inner : root;
-
-        return ((int)response.StatusCode, answer);
+        return new Scene(roomId, fileId, key.GetProperty("id").GetGuid(), creator);
     }
 
-    /// <summary>The portal owner creates a key and the answer is returned.</summary>
-    protected async Task<JsonElement> CreateRecoveryKeyAsOwner(string? publicKey = null)
+    /// <summary>The stored file-key values of a file for one recipient, read in the database: no route returns another's rows.</summary>
+    protected async Task<List<string>> StoredKeys(int fileId, Guid userId)
     {
-        await _filesClient.Authenticate(Owner);
-        var (status, response) = await CreateRecoveryKey(new { publicKey = publicKey ?? NewPublicKey() });
-        status.Should().Be(201, response.ToString());
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
 
-        return response;
+        command.CommandText = "SELECT private_key_enc FROM files_file_keys WHERE tenant_id = @tenant AND file_id = @file AND user_id = @user;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@file", fileId);
+        command.Parameters.AddWithValue("@user", userId.ToString());
+
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
     }
 
     /// <summary><c>getFilesSettings</c> of the current caller, as JSON.</summary>

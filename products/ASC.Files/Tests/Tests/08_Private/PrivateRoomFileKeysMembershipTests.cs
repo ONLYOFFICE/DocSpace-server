@@ -210,7 +210,9 @@ public class PrivateRoomFileKeysMembershipTests(AspireAppFixture fixture) : Priv
         var fileB = await UploadBytes(roomB);
         await InviteToRoom(roomA, m1, FileShare.Read);
 
-        (await IssueFileKey(fileB.Id, m1.Id, "fk-leak")).Should().Equal(m1.Id);
+        var written = await WriteFileKeys(fileB.Id, (m1.Id, "fk-leak"));
+        written.Skipped.Should().Equal(m1.Id);
+        written.AlreadyWritten.Should().BeEmpty();
 
         await InviteToRoom(roomB, m1, FileShare.Read);
         await _filesClient.Authenticate(m1);
@@ -224,7 +226,9 @@ public class PrivateRoomFileKeysMembershipTests(AspireAppFixture fixture) : Priv
         var file = await UploadBytes(roomId);
         var ghost = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
-        (await IssueFileKey(file.Id, ghost, "k")).Should().Equal(ghost);
+        var written = await WriteFileKeys(file.Id, (ghost, "k"));
+        written.Skipped.Should().Equal(ghost);
+        written.AlreadyWritten.Should().BeEmpty();
 
         (await FileKeyValues(file.Id)).Should().BeEmpty();
     }

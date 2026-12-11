@@ -113,7 +113,8 @@ public class FileStorageService //: IFileStorageService
     AiAccessibility aiAccessibility,
     DocumentServiceLicense documentServiceLicense,
     PrivateRoomsGate privateRoomsGate,
-    ShareLinkKeyDao shareLinkKeyDao)
+    ShareLinkKeyDao shareLinkKeyDao,
+    RecoveryKeyManager recoveryKeyManager)
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger("ASC.Files");
 
@@ -5675,7 +5676,7 @@ public class FileStorageService //: IFileStorageService
     /// removed while another device was uploading with their key, must not cost everybody else theirs, so
     /// such a recipient is skipped and reported back.
     /// </summary>
-    public async Task<List<Guid>> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys)
+    public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys)
     {
         var fileDao = daoFactory.GetFileDao<T>();
         var file = await fileDao.GetFileAsync(fileId);
@@ -5701,11 +5702,27 @@ public class FileStorageService //: IFileStorageService
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
+        var entries = keys.ToList();
+
+        // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
+        // checked before anything is stored, for the other recipients too.
+        var recoveryKey = await recoveryKeyManager.GetAsync();
+        var recoveryEntry = recoveryKey is { State: RecoveryKeyState.Active } ? entries.LastOrDefault(k => k.UserId == recoveryKey.Id) : null;
+        if (recoveryEntry != null)
+        {
+            if (entries.Any(k => k.UserId == recoveryKey.Id && !RecoveryKeyManager.IsWrapOf(k.PrivateKeyEnc, authContext.CurrentAccount.ID)))
+            {
+                throw new ArgumentException(null, "privateKeyEnc");
+            }
+
+            entries.RemoveAll(k => k.UserId == recoveryKey.Id);
+        }
+
         var accepted = new List<FileKeyData>();
         var skipped = new List<Guid>();
         HashSet<Guid> coveringLinks = null;
 
-        foreach (var k in keys)
+        foreach (var k in entries)
         {
             // A security check keeps the share record it found on the entry and reuses it for whoever is asked about
             // next, so each recipient gets an instance of their own or they would pass on the previous one's access.
@@ -5734,8 +5751,22 @@ public class FileStorageService //: IFileStorageService
             await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", accepted.Select(k => k.UserId).Distinct()));
         }
 
-        return skipped;
+        if (recoveryEntry == null)
+        {
+            return new FileKeysWriteResult(skipped, [], null);
+        }
+
+        // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them.
+        return await fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry)
+            ? new FileKeysWriteResult(skipped, [], recoveryKey.Id)
+            : new FileKeysWriteResult(skipped, [recoveryKey.Id], null);
     }
+
+    /// <summary>
+    /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, and
+    /// the id of the recovery key when a wrap for it was stored.
+    /// </summary>
+    public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, Guid? StoredRecoveryKeyId);
 
     /// <summary>
     /// The working links of a private room that cover the file: set on the file, on a folder above it or on the room.

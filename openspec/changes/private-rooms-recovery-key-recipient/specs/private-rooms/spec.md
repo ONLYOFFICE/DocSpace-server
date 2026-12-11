@@ -136,10 +136,10 @@ recovery key such an id is returned in `skippedUserIds`.
 - **THEN** `alreadyWrittenUserIds` holds the recovery key's `id`, `skippedUserIds` is empty, and the member reads the new
   file key with `getEncryptionInfo`
 
-#### Scenario: Two writers at once
+#### Scenario: Two writes at once
 
-- **WHEN** two members send a wrap for the recovery key for the same file at the same time
-- **THEN** both answers are 200, and a third write reports the `id` in `alreadyWrittenUserIds`
+- **WHEN** two requests send a wrap for the recovery key for the same file at the same time
+- **THEN** both answers are 200, one wrap is stored, and a third write reports the `id` in `alreadyWrittenUserIds`
 
 #### Scenario: Portal without a recovery key
 

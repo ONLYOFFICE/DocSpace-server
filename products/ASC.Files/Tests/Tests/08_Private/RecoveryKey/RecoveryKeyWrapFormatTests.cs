@@ -1,0 +1,107 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+
+namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
+
+/// <summary>
+/// A wrap for the recovery key is canonical base64 of 102 bytes, format version 3, with the caller's id as its maker;
+/// anything else is 400 and stores nothing for any recipient of the request. Entries for members are not checked so.
+/// </summary>
+[Trait("Category", "Validation")]
+[Trait("Feature", "PrivacyRoom")]
+public class RecoveryKeyWrapFormatTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
+{
+    public enum Shape
+    {
+        Version2,
+        Length101,
+        Length103,
+        AnotherMaker,
+        NotBase64,
+        Empty
+    }
+
+    private static string WrapOf(Shape shape, Guid caller) => shape switch
+    {
+        Shape.Version2 => Wrap(caller, version: 2),
+        Shape.Length101 => Wrap(caller, length: 101),
+        Shape.Length103 => Wrap(caller, length: 103),
+        Shape.AnotherMaker => Wrap(Guid.NewGuid()),
+        Shape.NotBase64 => "not base64!",
+        _ => ""
+    };
+
+    [Fact]
+    public async Task Version3Of102Bytes_IsStored()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var wrap = Wrap(scene.Creator.Id);
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, wrap))).Status.Should().Be(200);
+
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().Equal(wrap);
+    }
+
+    [Theory]
+    [InlineData(Shape.Version2)]
+    [InlineData(Shape.Length101)]
+    [InlineData(Shape.Length103)]
+    [InlineData(Shape.AnotherMaker)]
+    [InlineData(Shape.NotBase64)]
+    [InlineData(Shape.Empty)]
+    public async Task AWrapOfAnotherShape_Is400_AndTheMembersEntryOfTheRequestIsNotStored(Shape shape)
+    {
+        var scene = await SceneWithRecoveryKey();
+
+        await _filesClient.Authenticate(scene.Creator);
+        var written = await WriteFileKeys(scene.FileId, (scene.KeyId, WrapOf(shape, scene.Creator.Id)), (scene.Creator.Id, "creator-key"));
+
+        written.Status.Should().Be(400);
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().BeEmpty();
+        (await FileKeyValues(scene.FileId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AMembersEntryOfAnyShape_IsStoredAsBefore()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var version2 = Wrap(scene.Creator.Id, version: 2, length: 101);
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.Creator.Id, version2))).Status.Should().Be(200);
+
+        (await FileKeyValues(scene.FileId)).Should().Equal(version2);
+    }
+}

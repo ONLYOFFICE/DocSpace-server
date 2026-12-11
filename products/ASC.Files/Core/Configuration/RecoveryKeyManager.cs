@@ -54,6 +54,15 @@ public class RecoveryKeyManager(
     /// <summary>The size of the public key in bytes.</summary>
     public const int PublicKeySize = 32;
 
+    /// <summary>The size of a wrap for the key in bytes: format version 3.</summary>
+    public const int WrapSize = 102;
+
+    /// <summary>The format version of a wrap for the key, its fifth byte.</summary>
+    public const byte WrapVersion = 3;
+
+    /// <summary>Where the maker's id starts in a wrap, 16 bytes in the byte order of the UUID's text form.</summary>
+    public const int WrapMakerOffset = 38;
+
     /// <summary>
     /// The recovery key of the portal, or null when it has none or the installation is not self-hosted.
     /// </summary>
@@ -131,19 +140,45 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
+    /// Records once for a whole call that it stored wraps for the key for <paramref name="files"/> files.
+    /// </summary>
+    public void RecordWrapsStored(Guid keyId, int files)
+    {
+        if (files > 0)
+        {
+            messageService.Send(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(keyId), keyId.ToString(), files.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>
     /// Whether <paramref name="value"/> is the canonical base64 of exactly <paramref name="length"/> bytes: no white
     /// space, no other padding, nothing that decodes to the same bytes in another spelling.
     /// </summary>
-    public static bool IsCanonicalBase64Of(string value, int length)
+    public static bool IsCanonicalBase64Of(string value, int length) => TryDecodeCanonicalBase64(value, length, out _);
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a wrap for the key that <paramref name="makerId"/> may store: canonical base64
+    /// of <see cref="WrapSize"/> bytes, format <see cref="WrapVersion"/>, the maker's id equal to <paramref name="makerId"/>.
+    /// The server checks nothing else of it and cannot open it.
+    /// </summary>
+    public static bool IsWrapOf(string value, Guid makerId)
     {
-        if (string.IsNullOrEmpty(value))
+        if (!TryDecodeCanonicalBase64(value, WrapSize, out var bytes) || bytes[4] != WrapVersion)
         {
             return false;
         }
 
-        var bytes = new byte[length + 3];
+        Span<byte> maker = stackalloc byte[16];
+        makerId.TryWriteBytes(maker, bigEndian: true, out _);
 
-        return Convert.TryFromBase64String(value, bytes, out var written) && written == length &&
+        return bytes.AsSpan(WrapMakerOffset, 16).SequenceEqual(maker);
+    }
+
+    private static bool TryDecodeCanonicalBase64(string value, int length, out byte[] bytes)
+    {
+        bytes = new byte[length + 3];
+
+        return !string.IsNullOrEmpty(value) && Convert.TryFromBase64String(value, bytes, out var written) && written == length &&
                Convert.ToBase64String(bytes, 0, written) == value;
     }
 

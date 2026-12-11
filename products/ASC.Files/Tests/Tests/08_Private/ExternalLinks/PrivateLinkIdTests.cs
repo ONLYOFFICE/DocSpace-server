@@ -121,6 +121,41 @@ public class PrivateLinkIdTests(AspireAppFixture fixture) : PrivateLinkTestBase(
         (await FileLinkCount(fileId)).Should().Be(0);
     }
 
+    /// <summary>A private room with two files, the portal's recovery key and a wrap for it on the first file.</summary>
+    private async Task<(int CoveredFileId, int OtherFileId, Guid KeyId)> RoomWithARecoveryWrap()
+    {
+        var room = await CreateRoomAsOwner();
+        var coveredFileId = await UploadEncryptedFile(room.Id, "covered.docx");
+        var otherFileId = await UploadEncryptedFile(room.Id, "other.docx");
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+
+        (await WriteFileKeys(coveredFileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().BeEmpty();
+
+        return (coveredFileId, otherFileId, keyId);
+    }
+
+    [Fact]
+    public async Task NewLink_WithTheIdOfTheRecoveryKey_IsRefusedAndKeepsItsWraps()
+    {
+        var (coveredFileId, otherFileId, keyId) = await RoomWithARecoveryWrap();
+
+        using var response = await PutFileLink(otherFileId, new LinkBody { LinkId = keyId });
+
+        ((int)response.StatusCode).Should().Be(400);
+        (await FileLinkCount(otherFileId)).Should().Be(0);
+        (await WriteFileKeys(coveredFileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(keyId);
+    }
+
+    [Fact]
+    public async Task RevokeLink_WithTheIdOfTheRecoveryKey_KeepsItsWraps()
+    {
+        var (coveredFileId, otherFileId, keyId) = await RoomWithARecoveryWrap();
+
+        await RevokeFileLink(otherFileId, keyId);
+
+        (await WriteFileKeys(coveredFileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(keyId);
+    }
+
     [Fact]
     public async Task NewLink_WithAUsersId_IsRefusedAndKeepsTheUsersFileKeys()
     {

@@ -36,7 +36,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// The recovery key leaves a record in the audit trail: its creation records <c>RecoveryKeyCreated</c> naming the
-/// caller and the key, a refused creation records nothing.
+/// caller and the key, a refused creation records nothing, and a call that stored a wrap for it records one
+/// <c>RecoveryKeyWrapsStored</c> with the number of files.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -76,5 +77,70 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         var actions = mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).ToList();
 
         actions.Should().Contain(["RecoveryKeyCreated", "RecoveryKeyWrapsStored"]);
+    }
+
+    private async Task<List<string>> WrapsStoredDescriptions()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT description FROM audit_events WHERE tenant_id = @tenant AND action = @action;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@action", RecoveryKeyWrapsStoredAction);
+
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
+    }
+
+    [Fact]
+    public async Task OneWrapStored_IsRecordedOnce_NamingTheMemberTheKeyAndOneFile()
+    {
+        var scene = await SceneWithRecoveryKey();
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+
+        var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
+        descriptions.Should().ContainSingle().Which.Should().Contain(scene.KeyId.ToString()).And.Contain("\"1\"");
+        (await AuditRecordsOf(RecoveryKeyWrapsStoredAction, scene.Creator.Id)).Should().Be(1);
+        await _filesClient.Authenticate(Owner);
+        var history = (await _filesApi.GetFileHistoryAsync(scene.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        history.Should().NotContain(e => (int?)e.Action!.Id == RecoveryKeyWrapsStoredAction);
+    }
+
+    [Fact]
+    public async Task NothingStored_RecordsNothing()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+        await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
+
+        await _filesClient.Authenticate(Owner);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(scene.KeyId);
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.Creator.Id, "marker"))).Status.Should().Be(200);
+
+        // The FileKeysSet of the last call is the marker that a record of the call before it would be in by now.
+        await PollUntil(() => AuditRecords(5164, scene.Creator.Id), count => count > 0);
+        (await WrapsStoredDescriptions()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task TogetherWithAMember_RecordsBothEvents()
+    {
+        var scene = await SceneWithRecoveryKey();
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)), (scene.Creator.Id, "creator-key"))).Status.Should().Be(200);
+
+        (await PollUntil(() => AuditRecords(5164, scene.Creator.Id), count => count > 0)).Should().Be(1);
+        (await PollUntil(WrapsStoredDescriptions, d => d.Count > 0)).Should().ContainSingle();
     }
 }

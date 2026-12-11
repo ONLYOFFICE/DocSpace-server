@@ -55,7 +55,8 @@ public class FilesControllerInternal(
     AuthContext authContext,
     GlobalStore globalStore,
     BaseCommonLinkUtility baseCommonLinkUtility,
-    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper)
+    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper,
+    RecoveryKeyManager recoveryKeyManager)
     : FilesController<int>(
         filesControllerHelper,
         fileStorageService,
@@ -76,7 +77,8 @@ public class FilesControllerInternal(
         authContext,
         globalStore,
         baseCommonLinkUtility,
-        encryptionKeyPairDtoHelper)
+        encryptionKeyPairDtoHelper,
+        recoveryKeyManager)
 {
     /// <remarks>
     /// Returns the activity log of one file from the portal audit trail. The log shows who renamed, moved, shared,
@@ -124,7 +126,8 @@ public class FilesControllerThirdparty(
     AuthContext authContext,
     GlobalStore globalStore,
     BaseCommonLinkUtility baseCommonLinkUtility,
-    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper)
+    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper,
+    RecoveryKeyManager recoveryKeyManager)
     : FilesController<string>(
         filesControllerHelper,
         fileStorageService,
@@ -145,7 +148,8 @@ public class FilesControllerThirdparty(
         authContext,
         globalStore,
         baseCommonLinkUtility,
-        encryptionKeyPairDtoHelper);
+        encryptionKeyPairDtoHelper,
+        recoveryKeyManager);
 
 public abstract class FilesController<T>(
     FilesControllerHelper filesControllerHelper,
@@ -167,7 +171,8 @@ public abstract class FilesController<T>(
     AuthContext authContext,
     GlobalStore globalStore,
     BaseCommonLinkUtility baseCommonLinkUtility,
-    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper)
+    EncryptionKeyPairDtoHelper encryptionKeyPairDtoHelper,
+    RecoveryKeyManager recoveryKeyManager)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
     /// <remarks>
@@ -1365,7 +1370,14 @@ public abstract class FilesController<T>(
     [HttpPut("{fileId}/access")]
     public async Task<FileKeysWrittenDto> SetEncryptionInfoAsync(AccessRequestDto<T> inDto)
     {
-        return new FileKeysWrittenDto { SkippedUserIds = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project()), AlreadyWrittenUserIds = [] };
+        var result = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project());
+
+        if (result.StoredRecoveryKeyId is { } keyId)
+        {
+            recoveryKeyManager.RecordWrapsStored(keyId, 1);
+        }
+
+        return new FileKeysWrittenDto { SkippedUserIds = result.SkippedUserIds, AlreadyWrittenUserIds = result.AlreadyWrittenUserIds };
     }
 }
 
