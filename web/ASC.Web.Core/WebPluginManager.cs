@@ -1141,7 +1141,7 @@ public class WebPluginManager(
         return null;
     }
 
-    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings, bool notify = true)
+    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings)
     {
         var webPluginSettings = CopyForChange(await LoadWebPluginSettingsAsync(webPlugin.Personal));
 
@@ -1149,7 +1149,7 @@ public class WebPluginManager(
 
         var encryptedSettings = string.IsNullOrEmpty(settings) ? null : await instanceCrypto.EncryptAsync(settings);
 
-        if (enabled || encryptedSettings != null)
+        if (enabled || encryptedSettings != null || webPlugin.System)
         {
             var webPluginState = new WebPluginState(enabled, encryptedSettings);
 
@@ -1169,12 +1169,24 @@ public class WebPluginManager(
         webPlugin.Enabled = enabled;
         webPlugin.Settings = settings;
 
-        if (notify)
-        {
-            await SendWebPluginChangeAsync(webPlugin, enabled);
-        }
+        await SendWebPluginChangeAsync(webPlugin, enabled);
 
         return webPlugin;
+    }
+
+    private async Task RemoveWebPluginStateAsync(WebPlugin webPlugin)
+    {
+        var webPluginSettings = CopyForChange(await LoadWebPluginSettingsAsync(webPlugin.Personal));
+
+        if (webPluginSettings.EnabledPlugins?.Remove(webPlugin.Name) == true)
+        {
+            webPluginSettings.EnabledPlugins = webPluginSettings.EnabledPlugins.Count != 0 ? webPluginSettings.EnabledPlugins : null;
+
+            await SaveWebPluginSettingsAsync(webPluginSettings, webPlugin.Personal);
+        }
+
+        webPlugin.Enabled = false;
+        webPlugin.Settings = null;
     }
 
     private async Task SendWebPluginChangeAsync(WebPlugin webPlugin, bool enabled)
@@ -1234,7 +1246,7 @@ public class WebPluginManager(
             throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
         }
 
-        await UpdateWebPluginAsync(webPlugin, false, null, notify: false);
+        await RemoveWebPluginStateAsync(webPlugin);
 
         try
         {
