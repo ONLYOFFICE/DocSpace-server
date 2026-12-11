@@ -60,40 +60,28 @@ public class KnowledgeBaseWorker(
         return record is { IsCompleted: false, Status: DistributedTaskStatus.Created };
     }
 
-    /// <summary>
-    /// Whether a record is still kept by the rule of its queue: published within
-    /// <see cref="CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds"/>. The queue's cleaner removes an older
-    /// one, but only in a process that runs the queue, and only once its key is listed; this rule holds without them.
-    /// </summary>
-    public static bool IsLive(DistributedTask record, DateTime utcNow)
+    /// <summary>Whether the record is a record of a job the account started.</summary>
+    public static bool IsOwn(CreateKnowledgeBaseOperation record, int tenantId, Guid userId)
     {
-        return record != null && utcNow - record.LastModifiedOn <= TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
-    }
-
-    /// <summary>Whether the record is a live record of a job the account started (<see cref="IsLive"/>).</summary>
-    public static bool IsOwnLive(CreateKnowledgeBaseOperation record, int tenantId, Guid userId, DateTime utcNow)
-    {
-        return IsLive(record, utcNow) && record.TenantId == tenantId && record.UserId == userId;
+        return record != null && record.TenantId == tenantId && record.UserId == userId;
     }
 
     /// <summary>
     /// The records of the jobs the account started, running or ended, oldest first; with <paramref name="taskId"/>,
-    /// only that job's. A record of another account and one older than the queue keeps (<see cref="IsLive"/>) are
-    /// left out.
+    /// only that job's. A record of another account is left out; the queue's cleaner removes the record of a job that
+    /// was not published for <see cref="CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds"/>.
     /// </summary>
     public async Task<List<CreateKnowledgeBaseOperation>> GetRecordsAsync(int tenantId, Guid userId, string taskId = null)
     {
-        var utcNow = DateTime.UtcNow;
-
         if (!string.IsNullOrEmpty(taskId))
         {
             var record = await _queue.PeekTask(taskId);
 
-            return IsOwnLive(record, tenantId, userId, utcNow) ? [record] : [];
+            return IsOwn(record, tenantId, userId) ? [record] : [];
         }
 
         return (await _queue.GetAllTasks())
-            .Where(record => IsOwnLive(record, tenantId, userId, utcNow))
+            .Where(record => IsOwn(record, tenantId, userId))
             .OrderBy(record => record.RequestedOn)
             .ToList();
     }
@@ -121,7 +109,7 @@ public class KnowledgeBaseWorker(
         {
             var record = await _queue.PeekTask(taskId);
 
-            if (!IsOwnLive(record, tenantId, userId, DateTime.UtcNow) || !IsToEnqueue(record))
+            if (!IsOwn(record, tenantId, userId) || !IsToEnqueue(record))
             {
                 return;
             }

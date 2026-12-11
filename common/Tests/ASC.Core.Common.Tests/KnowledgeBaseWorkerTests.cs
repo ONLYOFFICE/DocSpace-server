@@ -35,22 +35,21 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The decisions of the queue of "Knowledge room from a room" jobs: which record an event starts a job for, which records
-/// an account reads, the lock of a job, the values of the timings, and what a rollback takes back.
+/// an account reads, the lock of a job, the values of the queue, what a rollback takes back, and the error of a job that fails before its own catch.
 /// </summary>
 public class KnowledgeBaseWorkerTests
 {
     private const int TenantId = 7;
     private static readonly Guid _userId = Guid.NewGuid();
-    private static readonly DateTime _now = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
 
     private static CreateKnowledgeBaseOperation Record(bool isCompleted = false, DistributedTaskStatus status = DistributedTaskStatus.Created)
     {
         return new CreateKnowledgeBaseOperation { IsCompleted = isCompleted, Status = status };
     }
 
-    private static CreateKnowledgeBaseOperation OwnRecord(int tenantId, Guid userId, int secondsAgo = 0)
+    private static CreateKnowledgeBaseOperation OwnRecord(int tenantId, Guid userId)
     {
-        return new CreateKnowledgeBaseOperation { TenantId = tenantId, UserId = userId, LastModifiedOn = _now.AddSeconds(-secondsAgo) };
+        return new CreateKnowledgeBaseOperation { TenantId = tenantId, UserId = userId };
     }
 
     [Fact]
@@ -68,23 +67,17 @@ public class KnowledgeBaseWorkerTests
     }
 
     [Fact]
-    public void IsOwnLive_LiveRecordOfTheAccount_Is()
+    public void IsOwn_RecordOfTheAccount_Is()
     {
-        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, _userId), TenantId, _userId, _now).Should().BeTrue();
+        KnowledgeBaseWorker.IsOwn(OwnRecord(TenantId, _userId), TenantId, _userId).Should().BeTrue();
     }
 
     [Fact]
-    public void IsOwnLive_RecordOfAnotherUserOrPortal_IsNot()
+    public void IsOwn_RecordOfAnotherUserOrPortalOrNone_IsNot()
     {
-        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, Guid.NewGuid()), TenantId, _userId, _now).Should().BeFalse();
-        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId + 1, _userId), TenantId, _userId, _now).Should().BeFalse();
-    }
-
-    [Fact]
-    public void IsOwnLive_RecordOlderThanTheQueueKeepsOrNone_IsNot()
-    {
-        KnowledgeBaseWorker.IsOwnLive(OwnRecord(TenantId, _userId, secondsAgo: 61), TenantId, _userId, _now).Should().BeFalse();
-        KnowledgeBaseWorker.IsOwnLive(null, TenantId, _userId, _now).Should().BeFalse();
+        KnowledgeBaseWorker.IsOwn(OwnRecord(TenantId, Guid.NewGuid()), TenantId, _userId).Should().BeFalse();
+        KnowledgeBaseWorker.IsOwn(OwnRecord(TenantId + 1, _userId), TenantId, _userId).Should().BeFalse();
+        KnowledgeBaseWorker.IsOwn(null, TenantId, _userId).Should().BeFalse();
     }
 
     [Fact]
@@ -95,34 +88,28 @@ public class KnowledgeBaseWorkerTests
     }
 
     [Fact]
-    public void Timings_HaveTheirDocumentedValues()
+    public void QueueValues_HaveTheirDocumentedValues()
     {
         CreateKnowledgeBaseOperation.ProgressInterval.Should().Be(TimeSpan.FromSeconds(10));
-        CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds.Should().Be(60);
+        CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds.Should().Be(660);
+        CreateKnowledgeBaseOperation.MaxThreadsCount.Should().Be(5);
     }
 
     [Fact]
-    public void Timings_KeepTheRecordOfARunningJob()
+    public async Task RunJob_FailsBeforeItsOwnCatch_EndsWithTheError()
     {
-        CreateKnowledgeBaseOperation.ProgressInterval.Should().BeLessThan(TimeSpan.FromSeconds(CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds));
-    }
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped<TenantManager>(_ => throw new InvalidOperationException("no tenant manager"));
+        await using var provider = services.BuildServiceProvider();
 
-    [Theory]
-    [InlineData(59, true)]
-    [InlineData(60, true)]
-    [InlineData(61, false)]
-    public void IsLive_RecordPublishedWithinTheTimeTheQueueKeepsIt_Is(int secondsAgo, bool live)
-    {
-        var now = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
-        var record = new CreateKnowledgeBaseOperation { LastModifiedOn = now.AddSeconds(-secondsAgo) };
+        var job = new CreateKnowledgeBaseOperation(provider);
+        job.Init(TenantId, _userId, 1, "title", null);
 
-        KnowledgeBaseWorker.IsLive(record, now).Should().Be(live);
-    }
+        await job.RunJob(TestContext.Current.CancellationToken);
 
-    [Fact]
-    public void IsLive_NoRecord_IsNot()
-    {
-        KnowledgeBaseWorker.IsLive(null, DateTime.UtcNow).Should().BeFalse();
+        job.IsCompleted.Should().BeTrue();
+        job.Error.Should().Be("no tenant manager");
     }
 
     [Fact]

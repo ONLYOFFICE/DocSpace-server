@@ -106,16 +106,20 @@ answers that.
   cap, and stops when its operation is cancelled. This replaces the exact summary of task 5.2 after review finding
   R1 (2026-12-11). No measurement on a large room was taken.
 - [The record of a job is dropped by the queue when it is not published for a while] → the record lives
-  `CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds` (60 s) after its last publish, the default of a queue.
-  Nothing publishes the record of a job that waits in the queue, so the queue's cleaner drops it once it is 60 s
-  old, as in every queue; that is left to a change of the queues (decided 2026-12-11). A running job publishes at least every
-  `ProgressInterval` (10 s) while a file is read, copied or deleted. A single copy longer than a minute leaves the
-  record unpublished, and the status then does not list the job until it publishes again. Accepted (review finding R5).
-- [A worker that stops in the middle of a job] → the record of a stopped worker's job is gone 60 s after its last
-  publish (`KnowledgeBaseWorker.IsLive`). The stopped job takes nothing back, and its room stays.
+  `CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds` (11 minutes) after its last publish, the window of
+  `FormFillingReportTask`, passed to `RegisterQueue` (review finding of 2026-12-11). Nothing publishes the record of a
+  job that waits in the queue, so the queue's cleaner drops it once it is 11 minutes old, as in every queue. A running
+  job publishes after a file it read, copied or deleted, at most every `ProgressInterval` (10 s); there is no timer of
+  its own. A single copy or deletion of one file longer than 11 minutes leaves the record unpublished, and the cleaner
+  drops it and cancels the job. Accepted.
+- [A worker that stops in the middle of a job] → the queue's cleaner, in a process that runs the queue, removes the
+  record of a stopped worker's job 11 minutes after its last publish; until then the status lists it as running. The
+  stopped job takes nothing back, and its room stays.
+- [How many jobs run at once] → `CreateKnowledgeBaseOperation.MaxThreadsCount` (5) per worker process, set in the code
+  (decided by the branch owner on 2026-12-11); `core:queue:CreateKnowledgeBaseOperation:maxThreadsCount` overrides it.
 - [Several jobs of one account] → an account may run several jobs at once (decided by the branch owner on
   2026-12-11, as the file operations do). Each start publishes a record under a new id, and the status lists the
-  caller's records or the one named by `id` (`KnowledgeBaseWorker.IsOwnLive`). The worker enqueues a record only
+  caller's records or the one named by `id` (`KnowledgeBaseWorker.IsOwn`). The worker enqueues a record only
   under the lock of its id, and only one no worker has taken (`IsToEnqueue`), so a repeated event starts nothing.
 - [The job is the second writer of the `aiagent` count besides `createRoom`] → it creates the room through
   `CreateRoomAsync`, which checks the limit again under the portal's lock. Starts that pass the check together
@@ -130,10 +134,10 @@ acknowledged when the worker accepts the job.
 
 | Step | The step throws | The process stops after it |
 |---|---|---|
-| The API publishes the record | the start answers an error; nothing is on record, or a record listed until it is 60 s old (`KnowledgeBaseWorker.IsLive`) | as the next row |
-| The API publishes the event | the record is removed and the start answers the error | no worker takes the record; it is listed until it is 60 s old |
-| The worker takes the job | the record stays untaken, as above | the queue's cleaner drops the record of a waiting job once it is 60 s old, as in every queue |
-| The job reads the source room | the job ends with an `error`; no room was made | the record is gone 60 s after its last publish; nothing is taken back |
+| The API publishes the record | the start answers an error; nothing is on record, or a record listed until the queue's cleaner removes it 11 minutes later | as the next row |
+| The API publishes the event | the record is removed and the start answers the error | no worker takes the record; it is listed until it is 11 minutes old |
+| The worker takes the job | the record stays untaken, as above | the queue's cleaner drops the record of a waiting job once it is 11 minutes old, as in every queue |
+| The job reads the source room | the job ends with an `error`; no room was made | the record is gone 11 minutes after its last publish; nothing is taken back |
 | The job creates the room | no room: the job ends with an `error`. Room saved, an audit record, the webhook or the socket event failed: logged, the job goes on. Room saved, a later step of the create failed: the job ends with an `error`, and the room stays without `roomId` naming it | the room stays, empty; the record as above |
 | The job copies the files | the copy of files skips a file it cannot copy, and the job counts it as skipped; a saved copy whose metadata or thumbnails failed is kept (logged; thumbnails left `Waiting`); a saved copy whose audit record, webhook or socket event failed is deleted by the copy of files and counted as skipped, and a `FileCopied` webhook already sent for it stays sent | the room stays with the files copied so far; the record as above |
 | The job publishes its progress | logged; the job goes on | as above |

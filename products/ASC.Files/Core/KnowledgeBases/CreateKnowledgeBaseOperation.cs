@@ -46,16 +46,18 @@ namespace ASC.Files.Core.KnowledgeBases;
 public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 {
     /// <summary>
-    /// How long the queue keeps the record of a job after its last publish, in seconds: the default minute of a queue.
-    /// A running job publishes it every <see cref="ProgressInterval"/> whatever step it is in, its rollback included;
-    /// nothing publishes the record of a job that still waits in the queue. A
-    /// record older than this is taken for the record of a dead job (<see cref="KnowledgeBaseWorker.IsLive"/>).
+    /// How long the queue keeps the record of a job after its last publish, in seconds: eleven minutes, the window of
+    /// <see cref="Services.DocumentBuilderService.FormFillingReportTask"/>. The queue's cleaner drops an older record and cancels its job. A running job
+    /// publishes it after a file it read, copied or deleted, at most every <see cref="ProgressInterval"/>; nothing
+    /// publishes the record of a job that waits in the queue.
     /// </summary>
-    public const int TimeUntilUnregisterInSeconds = 60;
+    public const int TimeUntilUnregisterInSeconds = 60 * 11;
+
+    /// <summary>How many jobs one worker process runs at once.</summary>
+    public const int MaxThreadsCount = 5;
 
     /// <summary>
-    /// How often the job publishes its record while it runs, and at most as often after a file it read, copied or
-    /// deleted: well under <see cref="TimeUntilUnregisterInSeconds"/>.
+    /// At most how often the job publishes its record after a file it read, copied or deleted.
     /// </summary>
     public static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(10);
 
@@ -163,55 +165,20 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
         await using var scope = _serviceProvider.CreateAsyncScope();
         var logger = scope.ServiceProvider.GetService<ILogger<CreateKnowledgeBaseOperation>>();
 
-        // ends when the job ends, rollback included, not when the job is cancelled: the record of a job that takes
-        // its work back stays alive while it does
-        using var running = new CancellationTokenSource();
-
         try
         {
-            var keepAlive = KeepRecordAliveAsync(logger, running.Token);
-
-            try
-            {
-                await RunAsync(scope.ServiceProvider, logger);
-            }
-            finally
-            {
-                await running.CancelAsync();
-                await keepAlive;
-            }
+            await RunAsync(scope.ServiceProvider, logger);
         }
         catch (Exception ex)
         {
+            // what RunAsync does not catch itself: a failure before its own try, or one in its catch
             logger.ErrorCreateKnowledgeBase(ex, SourceRoomId);
-            Exception ??= ex;
+            Exception = ex;
         }
         finally
         {
             // not published here: the queue publishes the record of the ended job
             IsCompleted = true;
-        }
-    }
-
-    /// <summary>
-    /// Publishes the record every <see cref="ProgressInterval"/> while the job runs, whatever step it is in, so that the
-    /// queue, which drops a record not published for <see cref="TimeUntilUnregisterInSeconds"/> and cancels its job,
-    /// never takes a working job for a dead one. A failed publish is logged by <see cref="PublishProgressAsync"/>.
-    /// </summary>
-    private async Task KeepRecordAliveAsync(ILogger<CreateKnowledgeBaseOperation> logger, CancellationToken running)
-    {
-        using var timer = new PeriodicTimer(ProgressInterval);
-
-        try
-        {
-            while (await timer.WaitForNextTickAsync(running))
-            {
-                await PublishProgressAsync(logger);
-            }
-        }
-        catch (OperationCanceledException) when (running.IsCancellationRequested)
-        {
-            // the job ended
         }
     }
 

@@ -131,9 +131,9 @@ public class KnowledgeBaseFromRoomController(
     /// It keeps a room it cannot delete, or one that holds a folder or a file it did not copy.
     /// From a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.
     /// If the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.
-    /// If the worker stops before the job ends, the job deletes nothing, and its record is gone within 1 minute.
-    /// The record is kept for about 1 minute after the job ends.
-    /// A job that waits in the queue for more than 1 minute is missing from the list until it ends.
+    /// If the worker stops before the job ends, the job deletes nothing. Its record is gone within about 11 minutes.
+    /// The record is kept for about 11 minutes after the job ends.
+    /// A job that waits in the queue for more than 11 minutes is missing from the list until it ends.
     /// Read with its `id`, it is shown again once it starts.
     /// If you have no job, or none with this `id`, the list is empty.
     /// It returns 403 if AI features are turned off on the portal.

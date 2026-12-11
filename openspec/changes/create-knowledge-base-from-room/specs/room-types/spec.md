@@ -192,7 +192,7 @@ holds a folder or a file it did not copy.
 `getKnowledgeBaseCreatingStatus` SHALL list the caller's own jobs, oldest first, or only the one named by `id`:
 `id`, `sourceRoomId`, `roomId`, `progress` from 0 to 100, `error`, `isCompleted`, `copiedCount` and
 `skippedCount`. It SHALL be read-only and SHALL return an empty list when the caller has no such job. A record SHALL
-be kept about a minute after its last publish.
+be kept about 11 minutes after its last publish.
 
 #### Scenario: Polling to the end
 
@@ -202,7 +202,7 @@ be kept about a minute after its last publish.
 #### Scenario: A job whose worker stopped
 
 - **WHEN** the worker of the caller's job stops before the job ends
-- **THEN** within a minute the list no longer has the job, and the stopped job's room stays
+- **THEN** within about 11 minutes the list no longer has the job, and the stopped job's room stays
 
 #### Scenario: Another account
 
