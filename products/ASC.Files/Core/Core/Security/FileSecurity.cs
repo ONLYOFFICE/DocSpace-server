@@ -359,8 +359,6 @@ public class FileSecurity(
 
     private ConcurrentDictionary<string, FileShareRecord<int>> _cachedRecordsInternal;
     private ConcurrentDictionary<string, FileShareRecord<string>> _cachedRecordsThirdParty;
-    private (int TenantId, bool Available)? _knowledgeBaseAvailable;
-    private (int TenantId, Guid UserId, bool CanCreate)? _canCreateKnowledgeRoom;
     private readonly ConcurrentDictionary<string, Guid> _cachedRoomOwner = new();
 
     private ConcurrentDictionary<string, FileShareRecord<T>> GetCachedRecords<T>()
@@ -430,51 +428,28 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up. The
-    /// answer is the same for every room of the portal, so it is read once per portal and request and not for each
-    /// listed room.
+    /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up.
     /// </summary>
     private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
     {
-        var tenantId = tenantManager.GetCurrentTenantId();
-
-        if (_knowledgeBaseAvailable is { } known && known.TenantId == tenantId)
-        {
-            return known.Available;
-        }
-
-        var available = await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
-        _knowledgeBaseAvailable = (tenantId, available);
-
-        return available;
+        return await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
     }
 
     /// <summary>
     /// Whether the user may create a Knowledge room: the portal can make one (<see cref="IsKnowledgeBaseAvailableAsync"/>,
     /// the check <c>createRoom</c> makes for this type) and the user has the Create right on the root of the AI rooms,
-    /// the right <c>createRoom</c> checks on the parent of a new room. The answer is the same for every room the user
-    /// lists, so it is read once per portal, user and request.
+    /// the right <c>createRoom</c> checks on the parent of a new room.
     /// </summary>
     private async ValueTask<bool> CanCreateKnowledgeRoomAsync(Guid userId)
     {
-        var tenantId = tenantManager.GetCurrentTenantId();
-
-        if (_canCreateKnowledgeRoom is { } known && known.TenantId == tenantId && known.UserId == userId)
+        if (!await IsKnowledgeBaseAvailableAsync())
         {
-            return known.CanCreate;
+            return false;
         }
 
-        var canCreate = false;
+        var aiHub = await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderAiHubAsync(daoFactory));
 
-        if (await IsKnowledgeBaseAvailableAsync())
-        {
-            var aiHub = await daoFactory.GetFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderAiHubAsync(daoFactory));
-            canCreate = aiHub != null && await CanCreateAsync(aiHub, userId);
-        }
-
-        _canCreateKnowledgeRoom = (tenantId, userId, canCreate);
-
-        return canCreate;
+        return aiHub != null && await CanCreateAsync(aiHub, userId);
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
