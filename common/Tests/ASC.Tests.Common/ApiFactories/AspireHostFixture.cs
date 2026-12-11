@@ -967,8 +967,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
-    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks at the very end of its
-    /// run, from a test in a collection with <c>DisableParallelization</c>, which xUnit runs after the parallel ones.
+    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
+    /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
+    /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
     public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()

@@ -184,11 +184,11 @@ public class SettingsController(
     /// before. To read the value, use the `privateRoomLinks` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>Change the private room links setting</summary>
-    /// <path>api/2.0/files/settings/external/private</path>
+    /// <path>api/2.0/files/settings/external/encrypted</path>
     [Tags("Files / Settings")]
     [SwaggerResponse(200, "true if external links of items in private rooms may be created and opened in this portal", typeof(bool))]
     [SwaggerResponse(403, "The caller is not a DocSpace admin")]
-    [HttpPut("settings/external/private")]
+    [HttpPut("settings/external/encrypted")]
     public async Task<bool> PrivateRoomLinks(DisplayRequestDto inDto)
     {
         return await filesSettingsHelper.ChangePrivateRoomLinksSettingsAsync(inDto.Set);
