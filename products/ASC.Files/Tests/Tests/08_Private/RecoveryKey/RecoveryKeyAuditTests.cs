@@ -143,4 +143,24 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (await PollUntil(() => AuditRecords(5164, scene.Creator.Id), count => count > 0)).Should().Be(1);
         (await PollUntil(WrapsStoredDescriptions, d => d.Count > 0)).Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task ABatchOfThreeFiles_IsRecordedOnce_WithThreeFiles()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var second = await UploadEncryptedFile(scene.RoomId, "second.docx");
+        var third = await UploadEncryptedFile(scene.RoomId, "third.docx");
+
+        await _filesClient.Authenticate(scene.Creator);
+        var (status, _) = await WriteBatch(new[]
+        {
+            Item(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id))),
+            Item(second, (scene.KeyId, Wrap(scene.Creator.Id))),
+            Item(third, (scene.KeyId, Wrap(scene.Creator.Id)))
+        });
+
+        status.Should().Be(200);
+        var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
+        descriptions.Should().ContainSingle().Which.Should().Contain(scene.KeyId.ToString()).And.Contain("\"3\"");
+    }
 }

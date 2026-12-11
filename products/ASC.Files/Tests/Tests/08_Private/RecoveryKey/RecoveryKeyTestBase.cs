@@ -54,6 +54,43 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return new Scene(roomId, fileId, key.GetProperty("id").GetGuid(), creator);
     }
 
+    /// <summary>
+    /// A batch route as the current caller, over raw HTTP: the SDK does not have it yet, and a few cases send bodies a
+    /// typed model cannot carry. Returns the status and, on success, the array of items.
+    /// </summary>
+    protected async Task<(int Status, JsonElement Items)> SendBatch(HttpMethod method, string path, string? json)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (json != null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
+        using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, default);
+        }
+
+        return ((int)response.StatusCode, await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken));
+    }
+
+    protected Task<(int Status, JsonElement Items)> WriteBatch(object items) =>
+        SendBatch(HttpMethod.Put, "api/2.0/files/access", JsonSerializer.Serialize(items));
+
+    protected Task<(int Status, JsonElement Items)> ReadBatch(params int[] fileIds) =>
+        SendBatch(HttpMethod.Post, "api/2.0/files/access/own", JsonSerializer.Serialize(new { fileIds }));
+
+    /// <summary>One item of a batch write: the file and its entries.</summary>
+    protected static object Item(int fileId, params (Guid UserId, string Wrap)[] keys) =>
+        new { fileId, keys = keys.Select(k => new { userId = k.UserId, publicKeyId = k.UserId, privateKeyEnc = k.Wrap }) };
+
+    protected static List<Guid> Ids(JsonElement item, string name) =>
+        [.. item.GetProperty(name).EnumerateArray().Select(e => e.GetGuid())];
+
+    protected static int? ErrorStatus(JsonElement item) =>
+        item.TryGetProperty("error", out var error) ? error.GetProperty("statusCode").GetInt32() : null;
+
     /// <summary>The stored file-key values of a file for one recipient, read in the database: no route returns another's rows.</summary>
     protected async Task<List<string>> StoredKeys(int fileId, Guid userId)
     {

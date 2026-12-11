@@ -1324,25 +1324,13 @@ public abstract class FilesController<T>(
     [HttpGet("{fileId}/access")]
     public async Task<FileEncryptionInfoDto> GetEncryptionInfoAsync(T fileId)
     {
-        var fileDao = daoFactory.GetFileDao<T>();
-        var file = await fileDao.GetFileAsync(fileId);
-
-        if (file == null)
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FileNotFound);
-        }
-        if (!await fileSecurity.CanReadAsync(file))
-        {
-            throw new InvalidOperationException( FilesCommonResource.ErrorMessage_SecurityException);
-        }
-
+        var fileKeys = await fileStorageService.GetOwnFileKeysAsync(fileId);
         var userKeys = await encryptionKeyPairDtoHelper.GetKeyPairAsync();
-        var fileKeys = await fileDao.GetFileKeys(fileId, authContext.CurrentAccount.ID);
 
         return new FileEncryptionInfoDto
         {
             UserKeys = userKeys,
-            FileKeys = fileKeys?.Select(r => r.Map()).ToList()
+            FileKeys = fileKeys.Select(r => r.Map()).ToList()
         };
     }
 
@@ -1387,9 +1375,13 @@ public class FilesControllerCommon(
         FilesControllerHelper filesControllerHelperInternal,
         FolderDtoHelper folderDtoHelper,
         FileDtoHelper fileDtoHelper,
-        CoreBaseSettings coreBaseSettings)
+        CoreBaseSettings coreBaseSettings,
+        RecoveryKeyManager recoveryKeyManager)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
+    /// <summary>The most files one call of the batch routes takes.</summary>
+    public const int BatchLimit = 200;
+
     /// <remarks>
     /// Stores the file keys of several files of private rooms in one call. Each item handles one file as
     /// `PUT api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in
@@ -1411,14 +1403,48 @@ public class FilesControllerCommon(
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpPut("access")]
-    public IEnumerable<FileKeysBatchWrittenDto> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequest> inDto)
+    public async Task<List<FileKeysBatchWrittenDto>> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequest> inDto)
     {
         DemandStandalone();
 
-        // shortcut: shape only, nothing is stored; the write lands with task 4.1 of the stage.
-        _ = inDto;
+        // The shape of the whole call is decided before the first file is touched.
+        if (inDto == null || inDto.Count > BatchLimit || inDto.Any(item => item == null) ||
+            inDto.Select(item => item.FileId).Distinct().Count() != inDto.Count)
+        {
+            throw new ArgumentException(null, nameof(inDto));
+        }
 
-        return [];
+        var result = new List<FileKeysBatchWrittenDto>(inDto.Count);
+        Guid? recoveryKeyId = null;
+        var recoveryFiles = 0;
+
+        // shortcut: one file at a time through the single-file write, 200 at most; batching the lookups waits for the
+        // load measurement of the plan.
+        foreach (var item in inDto)
+        {
+            try
+            {
+                var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project());
+                if (written.StoredRecoveryKeyId is { } keyId)
+                {
+                    recoveryKeyId = keyId;
+                    recoveryFiles++;
+                }
+
+                result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = written.SkippedUserIds, AlreadyWrittenUserIds = written.AlreadyWrittenUserIds });
+            }
+            catch (Exception e) when (RefusalStatus(e) is { } status)
+            {
+                result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = new FileKeysBatchErrorDto { StatusCode = status, Message = e.Message } });
+            }
+        }
+
+        if (recoveryKeyId is { } storedKeyId)
+        {
+            recoveryKeyManager.RecordWrapsStored(storedKeyId, recoveryFiles);
+        }
+
+        return result;
     }
 
     /// <remarks>
@@ -1441,15 +1467,46 @@ public class FilesControllerCommon(
     [SwaggerResponse(400, "The body cannot be read, has no `fileIds`, has more than 200 ids, or has an id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpPost("access/own")]
-    public IEnumerable<OwnFileKeysBatchDto> GetOwnEncryptionInfoBatch(GetOwnEncryptionInfoBatchRequestDto inDto)
+    public async Task<List<OwnFileKeysBatchDto>> GetOwnEncryptionInfoBatch(GetOwnEncryptionInfoBatchRequestDto inDto)
     {
         DemandStandalone();
 
-        // shortcut: shape only, nothing is read; the read lands with task 4.2 of the stage.
-        _ = inDto;
+        var fileIds = inDto?.FileIds?.Distinct().ToList();
+        if (fileIds == null || fileIds.Count > BatchLimit)
+        {
+            throw new ArgumentException(null, nameof(inDto.FileIds));
+        }
 
-        return [];
+        var result = new List<OwnFileKeysBatchDto>(fileIds.Count);
+
+        // shortcut: one file at a time through the single-file read check, 200 at most.
+        foreach (var fileId in fileIds)
+        {
+            try
+            {
+                var fileKeys = await fileStorageService.GetOwnFileKeysAsync(fileId);
+                result.Add(new OwnFileKeysBatchDto { FileId = fileId, FileKeys = [.. fileKeys.Select(k => k.Map())] });
+            }
+            catch (Exception e) when (RefusalStatus(e) is { } status)
+            {
+                result.Add(new OwnFileKeysBatchDto { FileId = fileId, Error = new FileKeysBatchErrorDto { StatusCode = status, Message = e.Message } });
+            }
+        }
+
+        return result;
     }
+
+    /// <summary>
+    /// The status the single-file call answers for a refusal, as the exception handler maps it; null for a fault, which
+    /// fails the whole call.
+    /// </summary>
+    private static int? RefusalStatus(Exception exception) => exception switch
+    {
+        ArgumentException => (int)HttpStatusCode.BadRequest,
+        SecurityException or InvalidOperationException => (int)HttpStatusCode.Forbidden,
+        HttpException http when http.StatusCode < 500 => http.StatusCode,
+        _ => null
+    };
 
     private void DemandStandalone()
     {

@@ -318,7 +318,7 @@ with the same checks and the same rules for the recovery key. It answers 200 wit
 ### Requirement: The batch write is limited to 200 files
 
 `PUT files/access` SHALL accept from 1 to 200 items, each with a numeric `fileId` named once. More than 200 items, a
-`fileId` named twice, a `fileId` that is not a number, or a missing body MUST answer 400 for the whole call, storing
+`fileId` named twice, a `fileId` that is not a number, or an empty body MUST answer 400 for the whole call, storing
 nothing. An empty list answers 200 with an empty list.
 
 #### Scenario: At and over the limit
@@ -336,9 +336,9 @@ nothing. An empty list answers 200 with an empty list.
 - **WHEN** two items name the same `fileId`
 - **THEN** the answer is 400 and no key is stored for that file
 
-#### Scenario: Id that is not a number, or no body
+#### Scenario: Id that is not a number, or an empty body
 
-- **WHEN** an item's `fileId` is a string that is not a number, or the request has no body
+- **WHEN** an item's `fileId` is a string that is not a number, or the body is empty
 - **THEN** the answer is 400
 
 ### Requirement: A caller reads their own file keys of several files

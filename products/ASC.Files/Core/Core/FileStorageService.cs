@@ -5663,6 +5663,27 @@ public class FileStorageService //: IFileStorageService
         return result;
     }
 
+    /// <summary>
+    /// The file keys issued to the caller for a file the caller reads; never the rows of anybody else.
+    /// </summary>
+    public async Task<List<FileKeys>> GetOwnFileKeysAsync<T>(T fileId)
+    {
+        var fileDao = daoFactory.GetFileDao<T>();
+        var file = await fileDao.GetFileAsync(fileId);
+
+        if (file == null)
+        {
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FileNotFound);
+        }
+
+        if (!await fileSecurity.CanReadAsync(file))
+        {
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        return await fileDao.GetFileKeys(fileId, authContext.CurrentAccount.ID) ?? [];
+    }
+
     public async Task<List<EncryptionKeyDto>> GetEncryptionAccessAsync<T>(T fileId)
     {
         var fileKeyPair = await encryptionKeyPairHelper.GetKeyPairAsync(fileId);

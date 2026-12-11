@@ -69,4 +69,17 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         settings.TryGetProperty("extsDocument", out _).Should().BeTrue("the owner reads the settings");
         settings.TryGetProperty("recoveryKey", out _).Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("PUT", "api/2.0/files/access", "[]")]
+    [InlineData("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}")]
+    public async Task TheBatchRoutes_Are403ForThePortalOwner(string method, string path, string body)
+    {
+        var files = await FilesAsOwner();
+        using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+        using var response = await files.SendAsync(request, TestContext.Current.CancellationToken);
+
+        ((int)response.StatusCode).Should().Be(403);
+    }
 }
