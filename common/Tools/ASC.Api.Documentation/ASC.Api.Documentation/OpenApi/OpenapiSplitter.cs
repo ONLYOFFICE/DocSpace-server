@@ -143,10 +143,10 @@ internal static class OpenapiSplitter
     /// The joined document is also the input of the SDKs and the published contract, which keep those sections, so
     /// the reference reads a copy. A section is matched the way <see cref="SectionOf"/> files an operation, ignoring
     /// case. With an operation the copy loses the schemas nothing else in the document refers to, its tags that no
-    /// other operation states, and a group of `x-tagGroups` left without tags, so the copy holds what the join would
-    /// have made without those sections and no model page, tag or sidebar entry of theirs is left behind. Only the
-    /// order can differ: a schema they share with another section stays where the joined document has it, which is
-    /// where the join met it first.
+    /// other operation states, and a group of `x-tagGroups` left without tags, so no model page, tag or sidebar entry
+    /// reached from those operations is left behind. The copy keeps everything else: a schema those operations never
+    /// reach, the other components (`responses`, `parameters`, `securitySchemes`), and the order of the joined
+    /// document, so a schema they share with another section stays where the join met it first.
     /// </remarks>
     public static async Task<FilteredDocument> WithoutSectionsAsync(
         string joinedPath,
@@ -656,7 +656,7 @@ internal static class OpenapiSplitter
     /// <remarks>
     /// openapi-generator writes an operation once for every tag it states, so a second tag would
     /// put the operation on the section's pages twice. The call examples are rendered from the
-    /// joined document, which this method does not touch; they take the API class of the first tag
+    /// document the reference reads, which this method does not touch; they take the API class of the first tag
     /// too, because the snippet mode of each generator keeps an operation in that API only
     /// (<c>CallSnippets.attach</c> in the SDK generator).
     /// </remarks>

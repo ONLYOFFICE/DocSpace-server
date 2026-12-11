@@ -65,7 +65,8 @@ public class JoinSettings : CommandSettings
     /// The prefix to put before every path of an input document, by the document's full path. A service that the
     /// proxy publishes under a prefix and that strips it before the request reaches the service (API System,
     /// `/apisystem`) writes its paths without it, so the joined document needs it added to call the right URL.
-    /// Configured in `pathPrefix` as the name of a `join` entry and the prefix.
+    /// Configured in `pathPrefix` as the name of a `join` entry and the prefix. The webhook contract tool keeps its own
+    /// copy of the API System prefix (`RaisingOperations` in ASC.Webhooks.Contract): change both together.
     /// </summary>
     public Dictionary<string, string> PathPrefixes { get; } = new(StringComparer.OrdinalIgnoreCase);
 

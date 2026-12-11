@@ -152,8 +152,9 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         AnsiConsole.MarkupLine($"Cut [green]{models.Count}[/] model pages");
 
-        // Once for the whole API rather than per section: a language's generator names its classes
-        // and methods looking at the whole document, the way the SDK it documents was generated.
+        // Once for the whole document rather than per section: a language's generator names its classes
+        // and methods looking at the whole document. That is the copy without the excluded sections; the
+        // SDKs are generated from the joined document.
         var examples = await RenderExamplesAsync(joinedDocument, outputDirectory, markdown, cancellationToken);
 
         if (examples == null)

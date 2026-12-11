@@ -72,9 +72,10 @@ public class SettingsController(
     /// Returns the stored value of one portal setting by its `key`. Name the portal by `portalName` or `tenantId`.
     /// A `tenantId` of -1 means the whole installation. Otherwise, `portalName` wins over `tenantId`.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key. The call is read-only.
-    /// If the setting is not stored, `settings` is null.
-    /// The call returns 400 if a value is too long or no portal is named or found. It also returns 400 if `key` is empty.
+    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
+    /// The call is read-only. If the setting is not stored, `settings` is null.
+    /// The call returns 400 if `portalName` or `key` is too long, or no portal is named or found.
+    /// It also returns 400 if `key` is empty.
     /// </remarks>
     /// <summary>
     /// Get settings
@@ -83,6 +84,7 @@ public class SettingsController(
     [Tags("API System / Settings")]
     [SwaggerResponse(200, "Settings", typeof(IActionResult))]
     [SwaggerResponse(400, "A query value is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, or `key` is empty")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpGet("get")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -125,9 +127,9 @@ public class SettingsController(
     /// Name the portal by `portalName` or `tenantId`. A `tenantId` of -1 means the whole installation.
     /// Otherwise, `portalName` wins over `tenantId`.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key.
+    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
     /// The call replaces the stored value, and you can repeat it with the same body.
-    /// The call returns 400 if the body cannot be read or a value is too long.
+    /// The call returns 400 if the body cannot be read, or `portalName` or `key` is too long.
     /// It also returns 400 if no portal is named or found, or `key` or `value` is empty.
     /// It also returns 400 if `key` is `BaseDomain` and `value` is not a DNS host name.
     /// </remarks>
@@ -138,6 +140,7 @@ public class SettingsController(
     [Tags("API System / Settings")]
     [SwaggerResponse(200, "Settings", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read or a field is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, `key` or `value` is empty, or the `value` of `BaseDomain` is not a DNS host name")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("save")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -205,8 +208,8 @@ public class SettingsController(
     /// The call resolves `hostName` through DNS and compares the addresses with the addresses of the server.
     /// It returns `value` as true if any address matches. If a lookup fails, `value` is false.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key. The call is read-only.
-    /// The call returns 400 if the body cannot be read.
+    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
+    /// The call is read-only. The call returns 400 if the body cannot be read.
     /// It also returns 400 if `hostName` is empty, too long, or not a DNS host name.
     /// </remarks>
     /// <summary>
@@ -216,6 +219,7 @@ public class SettingsController(
     [Tags("API System / Settings")]
     [SwaggerResponse(200, "True if success", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, or `hostName` is empty, longer than 255 characters or not a DNS host name")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("checkdomain")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]

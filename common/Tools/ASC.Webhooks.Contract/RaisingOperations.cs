@@ -61,7 +61,9 @@ public static class RaisingOperations
     /// <summary>
     /// The route prefix of a document whose paths leave it out. The ApiSystem service publishes its paths relative to
     /// the `apisystem/` mount point the router puts it under, while the documents of the portal services carry the
-    /// whole route (`/api/2.0/...`); an operation is listed under the route a caller sends it to.
+    /// whole route (`/api/2.0/...`); an operation is listed under the route a caller sends it to. The joined API
+    /// document gets the same prefix from `pathPrefix` in the appsettings.json of ASC.Api.Documentation: change both
+    /// together.
     /// </summary>
     private static readonly Dictionary<string, string> _routePrefixes = new(StringComparer.OrdinalIgnoreCase)
     {
