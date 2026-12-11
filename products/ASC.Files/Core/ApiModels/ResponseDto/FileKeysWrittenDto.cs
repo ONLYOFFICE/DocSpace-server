@@ -52,3 +52,9 @@ public class FileKeysWrittenDto
     /// <example>["3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"]</example>
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class FileKeysWrittenDtoMapper
+{
+    public static partial FileKeysWrittenDto Map(this FileStorageService.FileKeysWriteResult source);
+}

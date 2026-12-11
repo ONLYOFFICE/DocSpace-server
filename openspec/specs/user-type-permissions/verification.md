@@ -18,8 +18,7 @@ or live evidence was found — flagged).
 Conventions that apply to every row: a refusal is asserted as an `ApiException` with the status code, the
 message only where the row says so; "Guest" and "User" are the user types (`EmployeeType` Guest / User),
 "Room admin" is `EmployeeType.RoomAdmin`. The message "The role is not available for this user type" is the
-resource `FilesCommonResource.resx:331` and is thrown by `products/ASC.Files/Core/Utils/FileSharing.cs:180,
-181-189, 206, 266-289`; the AI-project guest tests assert the text (`03_Rooms/AiHub/AiProjectGuestInviteTests.cs:57, 78`),
+resource `FilesCommonResource.resx:331` and is thrown by `products/ASC.Files/Core/Utils/FileSharing.cs::SetAceObjectAsync`; the AI-project guest tests assert the text (`03_Rooms/AiHub/AiProjectGuestInviteTests.cs:57, 78`),
 every other row only the 403. The user-type → room-role table is
 `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableUserAccesses` (`AvailableUserAccesses`: User and Guest
 without Room manager).

@@ -1377,7 +1377,7 @@ public abstract class FilesController<T>(
             recoveryKeyManager.RecordWrapsStored(keyId, 1);
         }
 
-        return new FileKeysWrittenDto { SkippedUserIds = result.SkippedUserIds, AlreadyWrittenUserIds = result.AlreadyWrittenUserIds };
+        return result.Map();
     }
 }
 
