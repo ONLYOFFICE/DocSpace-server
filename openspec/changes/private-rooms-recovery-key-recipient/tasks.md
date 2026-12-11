@@ -59,7 +59,7 @@ released code: they state the target behaviour only.
   `RecoveryKeyCreated` on a successful creation. Integration test for the scenarios "Key created" and "Creation refused"
   of "The recovery key leaves a record in the audit trail": `RecoveryKeyAuditTests.cs` (audit rows polled on a
   deadline). Verify: green and proven red; both actions appear in `getAuditTrailMappers`
-- [ ] 2.7 Record on the coordination page that the creation and the settings field hold logic, with the commit
+- [x] 2.7 Record on the coordination page that the creation and the settings field hold logic, with the commit
 
 ## 3. The recovery key as a recipient
 
