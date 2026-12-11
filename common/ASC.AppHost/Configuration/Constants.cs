@@ -124,6 +124,10 @@ public static class Constants
     public const int WebhookReceiverPort = 18089;
     public const string WebhookReceiverHost = "127.0.0.2";
 
+    // The port of the webhook target of the Files suite (WebhookTarget there), on WebhookReceiverHost; the port is
+    // HostPorts.Of(FilesWebhookTargetPort), like every other one of a test run.
+    public const int FilesWebhookTargetPort = 18091;
+
     // Where the integration-test-billing profile points the billing, accounting and docscloud services
     // (ConnectionStringManager.UsePaymentServices): one WireMock the billing tests run in the test process, started
     // before the stack, since the services ask billing as soon as a portal is registered. Each path is the base URL

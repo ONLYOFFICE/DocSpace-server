@@ -530,6 +530,11 @@ internal class ProviderFileDao(
         return movedFile.Id;
     }
 
+    public Task<List<File<string>>> GetTreeFilesPageAsync(string folderId, string afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes)
+    {
+        throw new NotSupportedException();
+    }
+
     public Task<File<string>> SaveThreadFileAsync(File<string> file, Stream fileStream, Guid threadId)
     {
         throw new NotSupportedException();

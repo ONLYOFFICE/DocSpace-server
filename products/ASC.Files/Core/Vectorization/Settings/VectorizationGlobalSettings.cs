@@ -65,6 +65,12 @@ public class VectorizationGlobalSettings
         var ext = FileUtility.GetFileExtension(fileTitle);
         return SupportedFormats.Contains(ext);
     }
+
+    /// <summary>Whether a Knowledge room takes a file of this title and length, by <see cref="KnowledgeBaseSource.GetKnowledgeRefusal"/>.</summary>
+    public KnowledgeBaseSkipReason GetKnowledgeRefusal(string fileTitle, long contentLength)
+    {
+        return KnowledgeBaseSource.GetKnowledgeRefusal(IsSupportedContentExtraction(fileTitle), contentLength, MaxContentLength);
+    }
     
     private class Settings
     {
