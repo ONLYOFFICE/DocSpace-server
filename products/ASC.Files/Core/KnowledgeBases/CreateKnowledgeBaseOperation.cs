@@ -47,8 +47,8 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
 {
     /// <summary>
     /// How long the queue keeps the record of a job after its last publish, in seconds: the default minute of a queue.
-    /// The queue keeps the record of a job that waits in it (<see cref="DistributedTaskWaitingTasks{T}"/>), and a
-    /// running job publishes it every <see cref="ProgressInterval"/> whatever step it is in, its rollback included. A
+    /// A running job publishes it every <see cref="ProgressInterval"/> whatever step it is in, its rollback included;
+    /// nothing publishes the record of a job that still waits in the queue. A
     /// record older than this is taken for the record of a dead job (<see cref="KnowledgeBaseWorker.IsLive"/>).
     /// </summary>
     public const int TimeUntilUnregisterInSeconds = 60;

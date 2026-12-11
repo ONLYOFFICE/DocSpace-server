@@ -36,8 +36,8 @@ namespace ASC.Files.Core.KnowledgeBases;
 /// <summary>
 /// The queue of the jobs that make a Knowledge room from a room. Each account has one record, under the id
 /// <see cref="GetTaskId"/>: the API publishes it, so that the status can be read at once, and the worker service
-/// enqueues the job under the same id. A record is replaced only when its job has ended. While a job waits in the
-/// queue, the queue keeps its record; while it runs, the job holds the heartbeat key of the account
+/// enqueues the job under the same id. A record is replaced only when its job has ended. While a job runs, it
+/// publishes its record and holds the heartbeat key of the account
 /// (<see cref="GetHeartbeatKey"/>).
 /// </summary>
 [Singleton]

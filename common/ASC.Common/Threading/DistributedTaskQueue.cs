@@ -41,8 +41,7 @@ public class DistributedTaskQueue<T>(
     ICacheNotify<DistributedTaskCancelation> cancelTaskNotify,
     IFusionCache hybridCache,
     ILogger<DistributedTaskQueue<T>> logger,
-    IDistributedLockProvider distributedLockProvider,
-    DistributedTaskWaitingTasks<T> waitingTasks) where T : DistributedTask
+    IDistributedLockProvider distributedLockProvider) where T : DistributedTask
 {
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = Environment.ProcessId;
@@ -79,8 +78,6 @@ public class DistributedTaskQueue<T>(
             distributedTask.LastModifiedOn = DateTime.UtcNow;
         }
 
-        // before the write: a reader may take the task at once, and it runs a task no longer in the set cancelled
-        waitingTasks.Add(distributedTask);
 
         await channelWriter.WriteAsync(distributedTask);
 
@@ -191,7 +188,6 @@ public class DistributedTaskQueueService<T>(
     ChannelReader<T> channelReader,
     IDistributedLockProvider distributedLockProvider,
     ICacheNotify<DistributedTaskCancelation> cancelTaskNotify,
-    DistributedTaskWaitingTasks<T> waitingTasks,
     ILogger<DistributedTaskQueueService<T>> logger
 ) : BackgroundService where T : DistributedTask
 {
@@ -203,9 +199,6 @@ public class DistributedTaskQueueService<T>(
         // a Redis timeout while the process starts is retried; if every attempt fails, the host stops with exit code 1 (HostExtension)
         await cancelTaskNotify.SubscribeWithRetryAsync(c =>
         {
-            // a task still waiting in this process runs cancelled when a reader takes it
-            waitingTasks.Cancel(c.Id);
-
             if (_cancellations.TryGetValue(c.Id, out var s))
             {
                 s.Cancel();
@@ -234,16 +227,6 @@ public class DistributedTaskQueueService<T>(
 
                     try
                     {
-                        // after the cancellation is registered: a cancel that comes before took the task out of the
-                        // waiting set, one that comes after cancels the token. A task cancelled while it waited runs
-                        // with its token cancelled, so that it ends, and publishes its end, as a cancelled task does
-                        if (!waitingTasks.TryTake(distributedTask))
-                        {
-                            logger.TraceRunCancelledWaitingTask(distributedTask.Id);
-
-                            await cancellation.CancelAsync();
-                        }
-
                         var task = distributedTask.RunJob(token);
                         await task.ContinueWith(async t => await OnCompleted(t, distributedTask, queue, token), CancellationToken.None).Unwrap().ConfigureAwait(false);
                     }
@@ -272,8 +255,6 @@ public class DistributedTaskQueueService<T>(
                 // tick; letting it fault would take down the whole host process via StopHost
                 try
                 {
-                    await RefreshWaitingTasksAsync(queue.TimeUntilUnregisterInSeconds);
-
                     var now = DateTime.UtcNow;
                     var queueTasks = await queue.LoadKeysFromCache();
                     var toRemove = new List<string>();
@@ -326,31 +307,6 @@ public class DistributedTaskQueueService<T>(
         tasks.Add(cleanerTask);
 
         await Task.WhenAll(tasks);
-    }
-
-    /// <summary>
-    /// Publishes again the record of each task that waits in the channel of this process and was last published half
-    /// the time the queue keeps a record ago or longer, so that no cleaner removes it as left behind while it waits. A
-    /// failure is logged and the record is tried again on the next tick.
-    /// </summary>
-    private async Task RefreshWaitingTasksAsync(int timeUntilUnregisterInSeconds)
-    {
-        foreach (var task in waitingTasks.Snapshot())
-        {
-            if (!DistributedTaskWaitingTasks<T>.IsDue(task.LastModifiedOn, timeUntilUnregisterInSeconds, DateTime.UtcNow))
-            {
-                continue;
-            }
-
-            try
-            {
-                await task.PublishChanges();
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.WarningCanNotRefreshWaitingTask(task.Id, e);
-            }
-        }
     }
 
     private static async Task OnCompleted(Task task, DistributedTask distributedTask, DistributedTaskQueue<T> queue, CancellationToken token)

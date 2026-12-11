@@ -155,7 +155,6 @@ global using DbQuota = ASC.Core.Common.EF.DbQuota;
 global using DistributedTaskCancelation = ASC.Common.Threading.DistributedTaskCancelation;
 global using DistributedTaskStatus = ASC.Common.Threading.DistributedTaskStatus;
 global using DistributedTask = ASC.Common.Threading.DistributedTask;
-global using WaitingTasks = ASC.Common.Threading.DistributedTaskWaitingTasks<ASC.Common.Threading.DistributedTask>;
 global using DocsTrialCache = ASC.Files.Core.Helpers.DocsTrialCache;
 global using DocsTrialCacheOptions = ASC.Files.Core.Helpers.DocsTrialCacheOptions;
 global using DocsTrialCheck = ASC.Files.Core.Helpers.DocsTrialCheck;

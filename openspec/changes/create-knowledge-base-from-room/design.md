@@ -107,8 +107,8 @@ answers that.
   R1 (2026-12-11). No measurement on a large room was taken.
 - [The record of a job is dropped by the queue when it is not published for a while] → the record lives
   `CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds` (60 s) after its last publish, the default of a queue.
-  While a job waits in the queue, the queue publishes its record again once half of that has passed
-  (`DistributedTaskWaitingTasks.IsDue`, on the cleaner's tick); a running job publishes at least every
+  Nothing publishes the record of a job that waits in the queue, so the queue's cleaner drops it once it is 60 s
+  old, as in every queue; that is left to a change of the queues (decided 2026-12-11). A running job publishes at least every
   `ProgressInterval` (10 s) while a file is read, copied or deleted. A single copy longer than a minute leaves the
   record unpublished, and the status then has no `response` until the job ends. Accepted (review finding R5).
 - [A worker that stops in the middle of a job] → a running job holds the heartbeat key of the account
@@ -134,7 +134,7 @@ acknowledged when the worker accepts the job.
 |---|---|---|
 | The API publishes the record | the start answers an error; nothing is on record, or a record that keeps the account busy until it is 60 s old (`KnowledgeBaseWorker.IsLive`) | as the next row |
 | The API publishes the event | the record is removed and the start answers the error, so a retry starts a job | no worker takes the record; the queue drops it 60 s after the start, and the account is free |
-| The worker takes the job | the record stays untaken, as above | the queue keeps the record of a waiting job; when the worker process stops, the record is gone 60 s later |
+| The worker takes the job | the record stays untaken, as above | the queue's cleaner drops the record of a waiting job once it is 60 s old, as in every queue |
 | The job reads the source room | the job ends with an `error`; no room was made | the record is gone 60 s after its last publish and the heartbeat key within 3 minutes; nothing is taken back |
 | The job creates the room | no room: the job ends with an `error`. Room saved, an audit record, the webhook or the socket event failed: logged, the job goes on. Room saved, a later step of the create failed: the job ends with an `error`, and the room stays without `roomId` naming it | the room stays, empty; the record as above |
 | The job copies the files | the copy of files skips a file it cannot copy, and the job counts it as skipped; a saved copy whose metadata or thumbnails failed is kept (logged; thumbnails left `Waiting`); a saved copy whose audit record, webhook or socket event failed is deleted by the copy of files and counted as skipped, and a `FileCopied` webhook already sent for it stays sent | the room stays with the files copied so far; the record as above |

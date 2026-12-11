@@ -44,9 +44,6 @@ Two requirements change, and other paths the job uses change what they do when a
   of the creation no longer fails the call; the room is returned. No requirement covers that failure.
 - The file storage: an event of an indexed or vectorized file that the event bus does not take no longer fails the
   save, move, rename or delete that stored the change; the change stands. No requirement covers that failure.
-- The queues of background operations: an operation cancelled while it waits in the queue of its process now runs
-  with its token cancelled and ends as cancelled. Before, the cancel did not reach it and it ran in full. No
-  requirement covers that case.
 
 Checked for each kind of caller:
 
