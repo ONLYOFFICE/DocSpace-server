@@ -95,6 +95,15 @@ internal static partial class CreateKnowledgeBaseOperationLogger
     [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the Knowledge room {roomId} of a failed job was deleted, but an announcement of it failed")]
     public static partial void WarningCanNotAnnounceRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
 
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copies in the Knowledge room {roomId} of a failed job could not be read, so their deletion is not announced")]
+    public static partial void WarningCanNotReadCopiesForRollback(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the announcement of the deletion of the copy {fileId} by a failed job could not be prepared")]
+    public static partial void WarningCanNotPrepareCopyDeletedAnnouncement(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+
+    [LoggerMessage(LogLevel.Warning, "CreateKnowledgeBaseOperation: the copy {fileId} was deleted by a failed job, but an announcement of it failed")]
+    public static partial void WarningCanNotAnnounceCopyDeleted(this ILogger<CreateKnowledgeBaseOperation> logger, Exception exception, int fileId);
+
     [LoggerMessage(LogLevel.Warning, "KnowledgeBaseFromRoomService: the record {taskId} of a job that was not queued was not removed")]
     public static partial void WarningCanNotRemoveRecord(this ILogger<KnowledgeBaseFromRoomService> logger, Exception exception, string taskId);
 }

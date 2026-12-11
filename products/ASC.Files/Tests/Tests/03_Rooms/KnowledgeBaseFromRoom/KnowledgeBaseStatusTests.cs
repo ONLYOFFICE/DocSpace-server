@@ -56,7 +56,7 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
     }
 
     [Fact]
-    public async Task Status_AnotherAccount_IsAnEmptyBody()
+    public async Task Status_AnotherAccount_HasNoResponse()
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB status another");
@@ -75,7 +75,7 @@ public class KnowledgeBaseStatusTests(AspireAppFixture fixture) : KnowledgeBaseF
     }
 
     [Fact]
-    public async Task Status_AccountWithoutAJob_IsAnEmptyBody()
+    public async Task Status_AccountWithoutAJob_HasNoResponse()
     {
         using var response = await GetStatusResponseAsync();
 

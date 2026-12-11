@@ -197,7 +197,7 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             var source = await reader.GetSourceRoomAsync(SourceRoomId);
             var files = new List<KnowledgeBaseSourceFile>();
 
-            await foreach (var file in reader.ReadAsync(source.Id).WithCancellation(CancellationToken))
+            await foreach (var file in reader.ReadAsync(source.Id, CancellationToken))
             {
                 files.Add(file);
                 await PublishProgressAsync(worker, logger, onlyIfDue: true);
@@ -560,11 +560,78 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
     }
 
     /// <summary>
+    /// Deletes a copy of the job with the announcements of a deleted file: the socket event, whose recipients are read
+    /// before the file goes, the audit record and the <c>file.deleted</c> webhook, whose payload is built before it
+    /// goes. A failure of the delete reaches the caller; a failure of an announcement is logged and leaves the others
+    /// alone.
+    /// </summary>
+    private static async Task DeleteCopyAsync(
+        IServiceProvider serviceProvider,
+        IFileDao<int> fileDao,
+        File<int> copy,
+        IDictionary<string, StringValues> headers,
+        ILogger<CreateKnowledgeBaseOperation> logger)
+    {
+        Func<Task> publishWebhook = null;
+
+        try
+        {
+            publishWebhook = await serviceProvider.GetService<WebhookManager>().TryPrepareAsync(WebhookTrigger.FileDeleted, copy);
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotPrepareCopyDeletedAnnouncement(ex, copy.Id);
+        }
+
+        var deleted = false;
+
+        try
+        {
+            await serviceProvider.GetService<SocketManager>().DeleteFileAsync(copy, action: async () =>
+            {
+                await fileDao.DeleteFileAsync(copy.Id);
+                deleted = true;
+            });
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotAnnounceCopyDeleted(ex, copy.Id);
+        }
+
+        if (!deleted)
+        {
+            // the delete did not run or failed under the event: it is tried once without the event
+            await fileDao.DeleteFileAsync(copy.Id);
+        }
+
+        try
+        {
+            await serviceProvider.GetService<FilesMessageService>().SendAsync(MessageAction.FileDeleted, copy, headers, copy.Title);
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotAnnounceCopyDeleted(ex, copy.Id);
+        }
+
+        if (publishWebhook != null)
+        {
+            try
+            {
+                await publishWebhook();
+            }
+            catch (Exception ex)
+            {
+                logger.WarningCanNotAnnounceCopyDeleted(ex, copy.Id);
+            }
+        }
+    }
+
+    /// <summary>
     /// Takes back what the job made and says whether the room is gone. The job's copies go first, so that their
     /// storage and quota are released. The room is kept while one of them could not be deleted, while the room could
-    /// not be read, and while it holds a file or a folder the job did not make. The deleted room is announced as a
-    /// deleted room is, each announcement on its own. A failure here is logged: the error of the job is the one the
-    /// caller reads.
+    /// not be read, and while it holds a file or a folder the job did not make. Each deleted copy is announced as a
+    /// deleted file is (<see cref="DeleteCopyAsync"/>), and the deleted room as a deleted room is, each announcement on
+    /// its own. A failure here is logged: the error of the job is the one the caller reads.
     /// </summary>
     private static async Task<bool> RollbackAsync(
         IServiceProvider serviceProvider,
@@ -596,11 +663,31 @@ public class CreateKnowledgeBaseOperation : DistributedTaskProgress
             return false;
         }
 
+        // each copy was announced as a copied file, so each deletion is announced as a deleted file is: the room may stay
+        // (it holds what someone else added, or another copy is not deleted), and its clients then still show the copy
+        Dictionary<int, File<int>> copies = null;
+
+        try
+        {
+            copies = await fileDao.GetFilesAsync(toDelete).ToDictionaryAsync(f => f.Id);
+        }
+        catch (Exception ex)
+        {
+            logger.WarningCanNotReadCopiesForRollback(ex, room.Id);
+        }
+
         foreach (var fileId in toDelete)
         {
             try
             {
-                await fileDao.DeleteFileAsync(fileId);
+                if (copies != null && copies.TryGetValue(fileId, out var copy))
+                {
+                    await DeleteCopyAsync(serviceProvider, fileDao, copy, headers, logger);
+                }
+                else
+                {
+                    await fileDao.DeleteFileAsync(fileId);
+                }
             }
             catch (Exception ex)
             {

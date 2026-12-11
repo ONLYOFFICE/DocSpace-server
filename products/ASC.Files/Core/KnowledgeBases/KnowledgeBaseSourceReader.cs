@@ -39,14 +39,17 @@ namespace ASC.Files.Core.KnowledgeBases;
 public record KnowledgeBaseSourceFile(File<int> File, KnowledgeBaseSkipReason Reason);
 
 /// <summary>
-/// What a Knowledge room made from a room would take and leave out.
+/// What a Knowledge room made from a room would take and leave out. <paramref name="Complete"/> is false when the
+/// counts stopped before the last file of the room (<see cref="KnowledgeBaseSourceReader.MaxSummaryFiles"/>,
+/// <see cref="KnowledgeBaseSourceReader.SummaryDeadline"/>).
 /// </summary>
 public record KnowledgeBaseSourceSummary(
     int EligibleCount,
     long EligibleSize,
     KnowledgeBaseSkippedFiles Skipped,
     bool Protected,
-    IReadOnlyList<KnowledgeBaseSourceFileSummary> Files);
+    IReadOnlyList<KnowledgeBaseSourceFileSummary> Files,
+    bool Complete);
 
 /// <summary>
 /// One file of a source room as the summary lists it: taken when <paramref name="Reason"/> is
@@ -100,21 +103,23 @@ public class KnowledgeBaseSummaryBuilder
         }
     }
 
-    public KnowledgeBaseSourceSummary Build(bool isProtected)
+    public KnowledgeBaseSourceSummary Build(bool isProtected, bool complete)
     {
         return new KnowledgeBaseSourceSummary(
             _eligibleCount,
             _eligibleSize,
             new KnowledgeBaseSkippedFiles(_unsupportedFormat, _tooLarge, _noAccess),
             isProtected,
-            _files);
+            _files,
+            complete);
     }
 }
 
 /// <summary>
-/// Reads the files of a source room for the current user: every file at any depth that the user may read, the system
-/// folders of a Form filling room left out, each with the decision of <see cref="KnowledgeBaseSource.GetSkipReason"/>. The summary and
-/// the job both read through it, so they cannot decide differently.
+/// Reads the files of a source room for the current user: every file at any depth that the user may read, the files
+/// under a form-filling system folder (<see cref="DocSpaceHelper.FormsFillingSystemFolders"/>, in a Form filling room
+/// or a Virtual Data Room) left out, each with the decision of <see cref="KnowledgeBaseSource.GetSkipReason"/>, in the
+/// order of their ids. The summary and the job both read through it, so they cannot decide differently.
 /// </summary>
 [Scope]
 public class KnowledgeBaseSourceReader(
@@ -124,6 +129,21 @@ public class KnowledgeBaseSourceReader(
     Global global,
     VectorizationGlobalSettings vectorizationSettings)
 {
+    /// <summary>
+    /// The most files one query reads. Each page is read whole before the access checks of its files, so no
+    /// database reader stays open while they run.
+    /// </summary>
+    public const int PageSize = 500;
+
+    /// <summary>
+    /// The most files of the room the summary looks at, readable or not; the summary of a larger room is not
+    /// <see cref="KnowledgeBaseSourceSummary.Complete"/>. It reads at most <c>MaxSummaryFiles / PageSize + 1</c> pages.
+    /// </summary>
+    public const int MaxSummaryFiles = 2000;
+
+    /// <summary>How long the summary counts before it answers with what it has counted, as not complete.</summary>
+    public static readonly TimeSpan SummaryDeadline = TimeSpan.FromSeconds(20);
+
     /// <summary>
     /// The room with this id, when the current user may make a Knowledge room from it.
     /// </summary>
@@ -147,51 +167,71 @@ public class KnowledgeBaseSourceReader(
     }
 
     /// <summary>
-    /// The files of the room the current user may read, at any depth. A file the user may not read is not returned at
-    /// all, so neither the summary nor the job names or counts it.
+    /// The files of the room the current user may read, at any depth, in the order of their ids. A file the user may
+    /// not read is not returned at all, so neither the summary nor the job names or counts it. The token is checked
+    /// before each page and each file.
     /// </summary>
-    public async IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(int roomId)
+    public IAsyncEnumerable<KnowledgeBaseSourceFile> ReadAsync(int roomId, CancellationToken cancellationToken = default)
     {
-        var folderDao = daoFactory.GetFolderDao<int>();
-        var fileDao = daoFactory.GetFileDao<int>();
-
-        var folderIds = new Queue<int>();
-        folderIds.Enqueue(roomId);
-
-        while (folderIds.TryDequeue(out var folderId))
-        {
-            var files = fileDao.GetFilesAsync(folderId, null, FilterType.None, false, Guid.Empty, string.Empty, null, false);
-
-            await foreach (var (file, mayCopy) in fileSecurity.FilterReadWithCopyRightAsync(files))
-            {
-                yield return new KnowledgeBaseSourceFile(file, GetSkipReason(file, mayCopy));
-            }
-
-            await foreach (var subFolder in folderDao.GetFoldersAsync(folderId))
-            {
-                if (!DocSpaceHelper.IsFormsFillingSystemFolder(subFolder.FolderType))
-                {
-                    folderIds.Enqueue(subFolder.Id);
-                }
-            }
-        }
+        return DecideAsync(ReadFilesAsync(roomId, int.MaxValue, new SummaryLimit(), cancellationToken));
     }
 
     /// <summary>
-    /// What a Knowledge room made from the room would take and leave out. The counts cover every file the current
-    /// user may read; <see cref="KnowledgeBaseSourceSummary.Files"/> names at most
-    /// <see cref="KnowledgeBaseSummaryBuilder.MaxListedFiles"/> of them.
+    /// What a Knowledge room made from the room would take and leave out, for the files of the room the current user
+    /// may read. The counts stop after <see cref="MaxSummaryFiles"/> files or at <see cref="SummaryDeadline"/>, and
+    /// the summary then says it is not complete; <see cref="KnowledgeBaseSourceSummary.Files"/> names at most
+    /// <see cref="KnowledgeBaseSummaryBuilder.MaxListedFiles"/> of the counted files, those with the lowest ids.
     /// </summary>
-    public async Task<KnowledgeBaseSourceSummary> GetSummaryAsync(Folder<int> room)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public async Task<KnowledgeBaseSourceSummary> GetSummaryAsync(Folder<int> room, CancellationToken cancellationToken)
     {
-        var builder = new KnowledgeBaseSummaryBuilder();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(SummaryDeadline);
 
-        await foreach (var (file, reason) in ReadAsync(room.Id))
+        var builder = new KnowledgeBaseSummaryBuilder();
+        var limit = new SummaryLimit();
+
+        try
         {
-            builder.Add(file.Id, file.Title, file.ContentLength, reason);
+            await foreach (var (file, reason) in DecideAsync(ReadFilesAsync(room.Id, MaxSummaryFiles, limit, deadline.Token)))
+            {
+                builder.Add(file.Id, file.Title, file.ContentLength, reason);
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // the deadline, not the caller: the summary answers with what it counted
+            limit.Reached = true;
         }
 
-        return builder.Build(KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null));
+        return builder.Build(KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null), !limit.Reached);
+    }
+
+    private sealed class SummaryLimit
+    {
+        public bool Reached { get; set; }
+    }
+
+    // the token reaches the access checks through the files: their reading checks it before each file
+    private async IAsyncEnumerable<KnowledgeBaseSourceFile> DecideAsync(IAsyncEnumerable<File<int>> files)
+    {
+        await foreach (var (file, mayCopy) in fileSecurity.FilterReadWithCopyRightAsync(files))
+        {
+            yield return new KnowledgeBaseSourceFile(file, GetSkipReason(file, mayCopy));
+        }
+    }
+
+    private IAsyncEnumerable<File<int>> ReadFilesAsync(int roomId, int maxFiles, SummaryLimit limit, CancellationToken cancellationToken)
+    {
+        var fileDao = daoFactory.GetFileDao<int>();
+
+        return KnowledgeBaseSource.ReadPagesAsync(
+            afterId => fileDao.GetTreeFilesPageAsync(roomId, afterId, PageSize, DocSpaceHelper.FormsFillingSystemFolders),
+            f => f.Id,
+            PageSize,
+            maxFiles,
+            () => limit.Reached = true,
+            cancellationToken);
     }
 
     /// <summary>

@@ -48,11 +48,13 @@ public class KnowledgeBaseFromRoomController(
     /// Requires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.
     /// The call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.
     /// It counts the files at every depth of the room.
-    /// The system folders of a form filling room and the trash are left out.
+    /// Files in the form filling folders of a Form filling room or a Virtual Data Room are left out.
     /// Each skipped file is counted under one reason.
     /// A file the caller cannot read is neither counted nor listed.
     /// A readable file the caller may not copy counts as `noAccess`, whatever its format and size.
-    /// The `files` list names at most 1000 files, while the counts cover all of them.
+    /// The call looks at no more than 2000 files of the room and counts for no more than 20 seconds.
+    /// If it stops before the last file, `complete` is false and the counts cover only the files it looked at.
+    /// The `files` list names at most 1000 of the counted files, those with the lowest IDs.
     /// The numbers describe the room at the moment of the call. The job counts again when it copies.
     /// It also returns 403 if AI features are turned off on the portal.
     /// If no room has this id, the call returns 404.
@@ -64,10 +66,10 @@ public class KnowledgeBaseFromRoomController(
     [SwaggerResponse(403, "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No room has this id")]
     [HttpGet("{id}/knowledgeBase/summary")]
-    public async Task<KnowledgeBaseSourceSummaryDto> GetKnowledgeBaseSourceSummary(RoomIdRequestDto<int> inDto)
+    public async Task<KnowledgeBaseSourceSummaryDto> GetKnowledgeBaseSourceSummary(RoomIdRequestDto<int> inDto, CancellationToken cancellationToken)
     {
         var room = await knowledgeBaseSourceReader.GetSourceRoomAsync(inDto.Id);
-        var summary = await knowledgeBaseSourceReader.GetSummaryAsync(room);
+        var summary = await knowledgeBaseSourceReader.GetSummaryAsync(room, cancellationToken);
 
         return summary.Map();
     }
@@ -79,19 +81,19 @@ public class KnowledgeBaseFromRoomController(
     /// Repeat `GET api/2.0/files/rooms/knowledgebase/status` until `isCompleted` is true. Then take `roomId` from it.
     /// A non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.
     /// It keeps the knowledge base if someone else added a file or a folder to it.
+    /// The job fails if the room has no eligible file when it runs. It then creates no knowledge base.
     /// The job copies the current version of every eligible file into the root of the knowledge base.
     /// Folders are not kept. A copy whose name is taken gets a free name.
     /// The source room is not changed. Its members, links, tags, logo, and settings are not carried over.
     /// The job skips a file that it cannot copy and counts it in `skippedCount`.
-    /// Each copied file is queued for indexing, which spends AI credits.
+    /// Each copied file is queued for indexing.
     /// The status shows one job per account, the one of your latest start.
     /// While your job is queued or running, the call returns that job and starts none, whatever room you name.
     /// A job counts as queued for 1 minute until a worker takes it.
     /// It counts as running while its worker reports progress at least every 10 minutes.
     /// The call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.
-    /// It also returns 400 if the room has no eligible file.
     /// It also returns 400 for a protected room without `confirmProtected`.
-    /// Call `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see the last two.
+    /// Call `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.
     /// It returns 402 if the portal reached the AI agent limit of its plan.
     /// It also returns 402 if the tariff of the portal is restricted.
     /// It also returns 403 if AI features are turned off on the portal.
@@ -101,10 +103,11 @@ public class KnowledgeBaseFromRoomController(
     /// <path>api/2.0/files/rooms/{id}/knowledgebase</path>
     [RaisesWebhook(WebhookTrigger.KnowledgeBaseCreated, When = "once the queued job creates the knowledge base")]
     [RaisesWebhook(WebhookTrigger.FileCopied, When = "for each file the queued job copies")]
-    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "when the job fails after it created the knowledge base")]
+    [RaisesWebhook(WebhookTrigger.FileDeleted, When = "for each copy a failed job deletes")]
+    [RaisesWebhook(WebhookTrigger.KnowledgeBaseDeleted, When = "when a failed job deletes the knowledge base it created")]
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The progress record of the job, or of the caller's job that is still queued or running", typeof(KnowledgeBaseCreatingStatusDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, the room is protected and `confirmProtected` is not true, or the room has no file that a knowledge base accepts")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, or the room is protected and `confirmProtected` is not true")]
     [SwaggerResponse(402, "The portal has reached the AI agent limit of its pricing plan, or its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows")]
     [SwaggerResponse(403, "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No room has this id")]
@@ -128,13 +131,13 @@ public class KnowledgeBaseFromRoomController(
     /// A job that stopped without finishing also returns `isCompleted` true with an `error`.
     /// Such a job deletes nothing, so `roomId` may name a room it made.
     /// The record is kept for at least an hour after the job ends, or until you start the next job.
-    /// The body is empty if your account has no record.
+    /// If your account has no record, the answer carries no `response`.
     /// It returns 403 if AI features are turned off on the portal.
     /// </remarks>
     /// <summary>Get the knowledge base creation progress</summary>
     /// <path>api/2.0/files/rooms/knowledgebase/status</path>
     [Tags("Rooms / AI")]
-    [SwaggerResponse(200, "The progress record of the caller's job, or an empty body when there is none", typeof(KnowledgeBaseCreatingStatusDto))]
+    [SwaggerResponse(200, "The progress record of the caller's job, or an answer without `response` when there is none", typeof(KnowledgeBaseCreatingStatusDto))]
     [SwaggerResponse(403, "The AI features are turned off on the portal")]
     [HttpGet("knowledgeBase/status")]
     public async Task<KnowledgeBaseCreatingStatusDto> GetKnowledgeBaseCreatingStatus()

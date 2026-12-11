@@ -39,15 +39,14 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class KnowledgeBaseSourceSummaryDto
 {
     /// <summary>
-    /// The number of files the knowledge base would take, at any depth of the room. Zero means that the knowledge
-    /// base cannot be made from this room.
+    /// The number of files the knowledge base would take, at any depth of the room. Zero with `complete` true means
+    /// that the knowledge base cannot be made from this room.
     /// </summary>
     /// <example>42</example>
     public required int EligibleCount { get; set; }
 
     /// <summary>
-    /// The total size of the files the knowledge base would take, in bytes. Indexing spends AI credits in proportion
-    /// to it.
+    /// The total size of the files the knowledge base would take, in bytes.
     /// </summary>
     /// <example>10485760</example>
     public required long EligibleSize { get; set; }
@@ -69,11 +68,20 @@ public class KnowledgeBaseSourceSummaryDto
     /// <summary>
     /// The files the counts above are made of, at any depth of the room, each with the decision for it: the files
     /// the knowledge base would take and those it would leave out. Lets a client name the files instead of only
-    /// counting them. It holds at most the first 1000 of them; when the counts add up to more, the rest are counted
-    /// but not listed. The job decides again when it runs, so a file changed in between may land on the other side.
+    /// counting them. It holds at most 1000 of them, those with the lowest IDs; when the counts add up to more, the
+    /// rest are counted but not listed. The job decides again when it runs, so a file changed in between may land on
+    /// the other side.
     /// </summary>
     /// <example>[{"id": 10245, "title": "Annual report 2025.pdf", "reason": "None"}, {"id": 10246, "title": "Site plan.png", "reason": "UnsupportedFormat"}]</example>
     public required List<KnowledgeBaseSourceFileDto> Files { get; set; }
+
+    /// <summary>
+    /// Whether the counts cover every file of the room. False when the call stopped before the last file: it looks at
+    /// no more than 2000 files and counts for no more than 20 seconds. The counts then cover only the files it looked
+    /// at, and the job, which reads the whole room, may take more.
+    /// </summary>
+    /// <example>true</example>
+    public required bool Complete { get; set; }
 }
 
 /// <summary>

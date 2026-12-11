@@ -37,10 +37,10 @@ create rooms under the AI rooms root, and vectorization is set up. Otherwise it 
 ### Requirement: Summary of a room as a knowledge-base source
 
 `getKnowledgeBaseSourceSummary` SHALL return, for a room whose `security.CreateKnowledgeBase` is true for the
-caller, `eligibleCount` and `eligibleSize` (bytes) of the files a Knowledge room would take, `skipped` counts by
-reason, `protected`, and `files`: up to 1000 counted files with `id`, `title` and `reason`. It SHALL count the files
-the caller may read at every depth, leave out the system folders of a Form filling room and the Trash, and change
-nothing.
+caller, `eligibleCount` and `eligibleSize` of the files a Knowledge room would take, `skipped` counts by reason,
+`protected`, `complete`, and up to 1000 counted `files`, lowest ids first. It SHALL count the files the caller may
+read at every depth, outside the form filling system folders, and change nothing; it SHALL stop after 2000 files or
+20 seconds with `complete` false.
 
 #### Scenario: A mixed room
 
@@ -71,6 +71,11 @@ nothing.
 
 - **WHEN** the summary of a Form filling room with a form in its root and filled-in forms in its system folders is asked for
 - **THEN** only the form in the root is counted
+
+#### Scenario: A large room
+
+- **WHEN** the summary of a room holding more than 2000 files is asked for
+- **THEN** `complete` is false and the counts cover the 2000 files with the lowest ids; a room of fewer files gets `complete` true
 
 #### Scenario: No right or no room
 
@@ -103,8 +108,8 @@ protected.
 
 `createKnowledgeBaseFromRoom` SHALL start a job for a room whose `security.CreateKnowledgeBase` is true for the
 caller and return its status. Before queueing it SHALL answer as `createRoom` does for a Knowledge room the caller
-may not create, without vectorization or at the plan's AI room limit, and 400 for a bad `title` or no eligible file.
-While the caller's job is in progress, it SHALL return that job, whatever room the request names.
+may not create, without vectorization or at the plan's AI room limit, and 400 for a bad `title`. It SHALL NOT read
+the files of the room. While the caller's job is in progress, it SHALL return that job, whatever room it names.
 
 #### Scenario: Started
 
@@ -119,7 +124,7 @@ While the caller's job is in progress, it SHALL return that job, whatever room t
 #### Scenario: Nothing eligible
 
 - **WHEN** it is called for a room that holds only `.png` files, or no files
-- **THEN** the system answers 400 and creates no room
+- **THEN** the job starts and ends with an `error` and `roomId` -1, and no Knowledge room is created
 
 #### Scenario: No right or no room
 
@@ -152,7 +157,7 @@ room is.
 #### Scenario: Counted as an AI room
 
 - **WHEN** the job ends
-- **THEN** the new room is listed in the AI rooms section as a room of type 11 and counts toward the `aiagent` limit of the plan
+- **THEN** the new room is listed in the AI rooms section as a Knowledge room (`roomType` KnowledgeRoom) and counts toward the `aiagent` limit of the plan
 
 ### Requirement: Files the job skips
 
@@ -175,13 +180,13 @@ holds what someone else added.
 #### Scenario: A file someone else added
 
 - **WHEN** the job fails after the creator of the new room uploaded a file into it
-- **THEN** the job deletes only its own copies, keeps the room with that file, and `roomId` names the room
+- **THEN** the job deletes only its own copies, announcing each as a deleted file, keeps the room with that file, and `roomId` names the room
 
 ### Requirement: Status of the job
 
 `getKnowledgeBaseCreatingStatus` SHALL return the caller's own job: `roomId`, `progress` from 0 to 100, `error`,
-`isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an empty body when the
-caller has no job record. It SHALL show the job of the caller's latest start, kept at least an hour after its last
+`isCompleted`, `copiedCount` and `skippedCount`. It SHALL be read-only and SHALL return an answer without
+`response` when the caller has no job record. It SHALL show the job of the caller's latest start, kept at least an hour after its last
 report or until the next start. A job neither ended nor in progress SHALL show `isCompleted` true with an `error`.
 
 #### Scenario: Polling to the end
@@ -197,7 +202,7 @@ report or until the next start. A job neither ended nor in progress SHALL show `
 #### Scenario: Another account
 
 - **WHEN** a second Room admin polls while the first one's job is running
-- **THEN** the answer is an empty body
+- **THEN** the answer has no `response`
 
 #### Scenario: Anonymous
 

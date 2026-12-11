@@ -232,7 +232,8 @@ public abstract class KnowledgeBaseFromRoomTestBase(AspireAppFixture fixture) : 
 
     protected record JobStatus(int RoomId, double Progress, string? Error, bool IsCompleted, int CopiedCount, int SkippedCount);
 
-    protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected);
+    // a room of a test holds a few files, so its summary is complete
+    protected record SourceSummary(int EligibleCount, long EligibleSize, SkippedFiles Skipped, bool Protected, bool Complete = true);
 
     protected record SkippedFiles(int UnsupportedFormat, int TooLarge, int NoAccess);
 

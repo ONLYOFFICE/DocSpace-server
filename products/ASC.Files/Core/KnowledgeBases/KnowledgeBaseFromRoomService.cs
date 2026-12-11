@@ -49,12 +49,13 @@ public class KnowledgeBaseFromRoomService(
     /// <summary>
     /// Queues the job and returns its record. While the caller's job is in progress (<see cref="KnowledgeBaseWorker.IsInProgress"/>:
     /// accepted within a minute and with a sign of life within the last ten), that job is returned and nothing is
-    /// checked or queued. The job is created by a background operation, so the checks <c>createRoom</c> makes, the
-    /// protection and the eligible files are refused here, before queueing.
+    /// checked or queued. The job is created by a background operation, so the checks <c>createRoom</c> makes and the
+    /// protection, read from the room's own settings, are refused here, before queueing. The files of the room are not
+    /// read here: whether one of them is eligible is decided by the job, which ends with an error when none is.
     /// </summary>
     /// <exception cref="ItemNotFoundException">No room has this id.</exception>
     /// <exception cref="SecurityException">The room is not a source for the current user.</exception>
-    /// <exception cref="ArgumentException">The room is protected and the protection loss is not confirmed, or it has no eligible file.</exception>
+    /// <exception cref="ArgumentException">The room is protected and the protection loss is not confirmed.</exception>
     public async Task<CreateKnowledgeBaseOperation> StartAsync(int roomId, string title, bool confirmProtected, IDictionary<string, string> headers)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
@@ -70,16 +71,9 @@ public class KnowledgeBaseFromRoomService(
 
         await countAIAgentChecker.CheckAppend();
 
-        var summary = await reader.GetSummaryAsync(room);
-
-        if (summary.Protected && !confirmProtected)
+        if (KnowledgeBaseSource.IsProtected(room.FolderType, room.SettingsDenyDownload, room.SettingsWatermark != null) && !confirmProtected)
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeBaseProtectedRoom);
-        }
-
-        if (summary.EligibleCount == 0)
-        {
-            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeBaseNoEligibleFiles);
         }
 
         title = title.Trim();

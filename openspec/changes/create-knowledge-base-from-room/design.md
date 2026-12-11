@@ -62,14 +62,16 @@ decide, not those at start time. Access is not asked again per copy; format and 
 
 ### Flattening
 
-The job walks the folder tree of the source and copies each eligible file into the root of the new room. It leaves
-out the system folders of a Form filling room with the filter the batch copy already uses
-(`DocSpaceHelper.IsFormsFillingSystemFolder`), so filled-in forms are not copied.
+The job reads the files at every depth of the source, page by page in the order of their ids, one query per page for
+the whole tree (`IFileDao.GetTreeFilesPageAsync`), and copies each eligible file into the root of the new room. It
+leaves out the files under a form filling system folder (`DocSpaceHelper.FormsFillingSystemFolders`), in a Form
+filling room or a Virtual Data Room, so filled-in forms are not copied.
 
 ### An empty result is a failure
 
-The start is refused when the summary finds no eligible file. If the room changes and the job copies nothing, the job
-deletes the room and reports an error rather than leaving an empty Knowledge room the caller did not ask for.
+The start does not read the files of the room. The job finds that no file is eligible before it creates the room and
+ends with an error. If it copies nothing, it deletes the room and reports an error rather than leaving an empty
+Knowledge room the caller did not ask for.
 
 ### Protection is confirmed on the server
 
@@ -90,15 +92,19 @@ answers that.
 
 ## Risks / Trade-offs
 
-- [A large room spends many AI credits and queues many vectorization tasks at once] → accepted by the owner; the
-  summary gives the client the numbers to warn with. A cap can be added later as a 400 of the start.
+- [A large room queues many vectorization tasks at once] → accepted by the owner; the summary gives the client the
+  numbers to warn with. A cap can be added later as a 400 of the start.
 - [Vectorization fails when credits run out; the room then reports a failed state] → existing behaviour of any
   Knowledge room; out of scope.
 - [Content of a protected room reaches a wider audience] → explicit `confirmProtected`; the new room has the caller
   as its only member.
-- [The tree walk of a very large room is slow for the summary] → accepted by the owner (task 5.2): the summary reads
-  the files of the room and checks the caller's access to each, because the count of files left out for access
-  cannot come from a counting query. No measurement on a large room was taken.
+- [Reading a very large room in a request] → the summary looks at no more than
+  `KnowledgeBaseSourceReader.MaxSummaryFiles` (2000) files and counts for no longer than `SummaryDeadline` (20 s);
+  past either, or when the request is cancelled, it stops, and it answers `complete` false after the first two. It
+  reads `PageSize` (500) files per query, each page whole before the access checks of its files, and loads the shares
+  of a file once for its three checks. The start reads no file. The job reads the whole room the same way, without a
+  cap, and stops when its operation is cancelled. This replaces the exact summary of task 5.2 after review finding
+  R1 (2026-12-11). No measurement on a large room was taken.
 - [The record of a job is dropped by the queue when it is not published for a while] → this queue keeps a record for
   an hour after its last publish (`CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds`), not the default
   minute: a job publishes nothing while it waits in the queue, and the status is read from the record after the job
@@ -137,7 +143,7 @@ acknowledged when the worker accepts the job.
 | The job copies a file | nothing saved: the file is skipped and counted. File saved, a later step of the copy failed: the job finds the file in the room and counts it as a copy; if the room cannot be read then, the file is counted as skipped and stays in the room | the room stays with the files copied so far; the record as above |
 | The job announces a copy | logged; the other announcements of the copy are still made | as above |
 | The job publishes its progress | logged; the job goes on. Its record is gone (a later start replaced it): the job stops and takes its work back | as above |
-| The job takes its work back | it deletes the copies it recorded and the files its failed copies saved (a file with the copy comment, the source's size and a creation time within the copy call), not a file or folder someone else added; a room whose files cannot be listed, a file that is not deleted, a file or folder someone else added and a room that is not deleted keep the room, and `roomId` keeps naming it next to the `error` | the room stays; the record as above |
+| The job takes its work back | it deletes the copies it recorded and the files its failed copies saved (a file with the copy comment, the source's size and a creation time within the copy call), each announced as a deleted file is (socket event, audit record, `file.deleted` webhook), not a file or folder someone else added; a room whose files cannot be listed, a file that is not deleted, a file or folder someone else added and a room that is not deleted keep the room, and `roomId` keeps naming it next to the `error` | the room stays; the record as above |
 
 A room left by a stopped worker is not found again by anything: the caller sees it in the AI section and deletes it.
 

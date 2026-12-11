@@ -3234,6 +3234,18 @@ internal class FileDao(
         return dbFile;
     }
 
+    public async Task<List<File<int>>> GetTreeFilesPageAsync(int folderId, int afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var userId = _authContext.CurrentAccount.ID;
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.TreeFilesPageAsync(tenantId, userId, folderId, afterId, excludedFolderTypes, count)
+            .Select(mapper.MapDbFileQueryToDbFileInternal)
+            .ToListAsync();
+    }
+
     private async Task<IQueryable<DbFile>> GetFilesQueryWithFilters(
         int parentId,
         OrderBy orderBy,

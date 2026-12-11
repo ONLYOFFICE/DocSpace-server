@@ -1165,7 +1165,8 @@ public class FileSecurity(
     /// <summary>
     /// The files of the list the current user may read, each with whether the user may also both copy and download
     /// it: the two rights a copy of a file out of its folder needs. A file the user may not read is left out, so
-    /// nothing of it reaches the caller. The parent folders are read once per folder of the list, not once per file.
+    /// nothing of it reaches the caller. The parent folders are read once per folder of the list, not once per file,
+    /// and the shares of a file at most once for its three checks.
     /// </summary>
     public async IAsyncEnumerable<(File<T> File, bool MayCopy)> FilterReadWithCopyRightAsync<T>(IAsyncEnumerable<File<T>> files)
     {
@@ -1193,7 +1194,7 @@ public class FileSecurity(
                 parentFoldersOf.Add(file.ParentId, parentFolders);
             }
 
-            var shares = new EntryShares<T>(shares: null);
+            var shares = new EntryShares<T>(() => PreloadEntrySharesAsync(file, userId, isDocSpaceAdmin));
 
             if (!await FilterEntryAsync(file, FilesSecurityActions.Read, userId, shares, isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao))
             {

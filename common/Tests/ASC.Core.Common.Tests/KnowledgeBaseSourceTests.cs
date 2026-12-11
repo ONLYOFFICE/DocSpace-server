@@ -156,7 +156,7 @@ public class KnowledgeBaseSourceTests
 
         builder.Add(0, "a.png", 10, KnowledgeBaseSkipReason.UnsupportedFormat);
 
-        var summary = builder.Build(isProtected: false);
+        var summary = builder.Build(isProtected: false, complete: true);
 
         summary.Files.Should().HaveCount(KnowledgeBaseSummaryBuilder.MaxListedFiles);
         summary.Files[^1].Id.Should().Be(KnowledgeBaseSummaryBuilder.MaxListedFiles);
@@ -179,7 +179,7 @@ public class KnowledgeBaseSourceTests
         builder.Add(2, "b.docx", 20, KnowledgeBaseSkipReason.NoAccess);
         builder.Add(3, "c.pdf", 30, KnowledgeBaseSkipReason.TooLarge);
 
-        var summary = builder.Build(isProtected: true);
+        var summary = builder.Build(isProtected: true, complete: false);
 
         summary.Files.Should().Equal(
             new KnowledgeBaseSourceFileSummary(1, "a.docx", KnowledgeBaseSkipReason.None),
@@ -189,5 +189,115 @@ public class KnowledgeBaseSourceTests
         summary.EligibleSize.Should().Be(10);
         summary.Skipped.Should().Be(new KnowledgeBaseSkippedFiles(0, 1, 1));
         summary.Protected.Should().BeTrue();
+        summary.Complete.Should().BeFalse();
+    }
+
+    [Fact]
+    public void SummaryBounds_HaveTheirDocumentedValues()
+    {
+        KnowledgeBaseSourceReader.PageSize.Should().Be(500);
+        KnowledgeBaseSourceReader.MaxSummaryFiles.Should().Be(2000);
+        KnowledgeBaseSourceReader.SummaryDeadline.Should().Be(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public async Task ReadPages_AsManyFilesAsTheLimit_ReadsThemAllAndDoesNotReachIt()
+    {
+        var pages = new PageSource(2000);
+        var limitReached = false;
+
+        var read = await ReadAllAsync(pages, 500, 2000, () => limitReached = true);
+
+        read.Should().Equal(Enumerable.Range(1, 2000));
+        limitReached.Should().BeFalse();
+        pages.AfterIds.Should().Equal(0, 500, 1000, 1500, 2000);
+    }
+
+    [Fact]
+    public async Task ReadPages_OneFileOverTheLimit_StopsAtTheLimitAndReachesIt()
+    {
+        var pages = new PageSource(2001);
+        var limitReached = false;
+
+        var read = await ReadAllAsync(pages, 500, 2000, () => limitReached = true);
+
+        read.Should().Equal(Enumerable.Range(1, 2000));
+        limitReached.Should().BeTrue();
+        pages.AfterIds.Should().HaveCount(2000 / 500 + 1, "a limit of n reads at most n / pageSize + 1 pages");
+    }
+
+    [Fact]
+    public async Task ReadPages_RoomFarOverTheLimit_ReadsNoPageAfterTheLimit()
+    {
+        var pages = new PageSource(50_000);
+        var limitReached = false;
+
+        var read = await ReadAllAsync(pages, 500, 1999, () => limitReached = true);
+
+        read.Should().HaveCount(1999);
+        limitReached.Should().BeTrue();
+        pages.AfterIds.Should().Equal(0, 500, 1000, 1500);
+    }
+
+    [Fact]
+    public async Task ReadPages_PageOneShortOfFull_IsTheLast()
+    {
+        var pages = new PageSource(999);
+
+        var read = await ReadAllAsync(pages, 500, int.MaxValue, () => { });
+
+        read.Should().HaveCount(999);
+        pages.AfterIds.Should().Equal(0, 500);
+    }
+
+    [Fact]
+    public async Task ReadPages_CancelledToken_ReadsNoPage()
+    {
+        var pages = new PageSource(10);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var act = async () => await KnowledgeBaseSource.ReadPagesAsync(pages.LoadAsync, i => i, 500, int.MaxValue, () => { }, cancelled.Token).ToListAsync(TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        pages.AfterIds.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReadPages_TokenCancelledWhileAPageIsRead_StopsBeforeTheNextFile()
+    {
+        var pages = new PageSource(10);
+        using var cancellation = new CancellationTokenSource();
+        var read = new List<int>();
+
+        var act = async () =>
+        {
+            await foreach (var id in KnowledgeBaseSource.ReadPagesAsync(pages.LoadAsync, i => i, 500, int.MaxValue, () => { }, cancellation.Token))
+            {
+                read.Add(id);
+                await cancellation.CancelAsync();
+            }
+        };
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        read.Should().Equal(1);
+    }
+
+    private static Task<List<int>> ReadAllAsync(PageSource pages, int pageSize, int maxItems, System.Action limitReached)
+    {
+        return KnowledgeBaseSource.ReadPagesAsync(pages.LoadAsync, i => i, pageSize, maxItems, limitReached, TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken).AsTask();
+    }
+
+    /// <summary>Files with the ids 1 to <paramref name="count"/>, served in pages as the file DAO serves them.</summary>
+    private sealed class PageSource(int count)
+    {
+        public List<int> AfterIds { get; } = [];
+
+        public Task<List<int>> LoadAsync(int afterId)
+        {
+            AfterIds.Add(afterId);
+
+            return Task.FromResult(Enumerable.Range(afterId + 1, Math.Max(0, Math.Min(500, count - afterId))).ToList());
+        }
     }
 }

@@ -38,8 +38,8 @@ namespace ASC.Files.Core.KnowledgeBases;
 /// </summary>
 public enum KnowledgeBaseSkipReason
 {
-    /// <summary>The file is copied.</summary>
-    [Description("Copied")]
+    /// <summary>No reason: the Knowledge room takes the file.</summary>
+    [Description("Taken")]
     None,
 
     /// <summary>The caller may read the file but may not copy or download it.</summary>
@@ -101,5 +101,54 @@ public static class KnowledgeBaseSource
         }
 
         return contentLength > maxContentLength ? KnowledgeBaseSkipReason.TooLarge : KnowledgeBaseSkipReason.None;
+    }
+
+    /// <summary>
+    /// The items of pages read in the order of their ids: <paramref name="loadPageAfter"/> gets the id of the last item
+    /// of the page before (0 for the first) and returns at most <paramref name="pageSize"/> items. A page shorter than
+    /// that is the last one. At most <paramref name="maxItems"/> items are returned; when there is one more,
+    /// <paramref name="limitReached"/> is called, so a limit of n reads at most <c>n / pageSize + 1</c> pages. The
+    /// token is checked before each page and each item.
+    /// </summary>
+    public static async IAsyncEnumerable<T> ReadPagesAsync<T>(
+        Func<int, Task<List<T>>> loadPageAfter,
+        Func<T, int> idOf,
+        int pageSize,
+        int maxItems,
+        System.Action limitReached,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var afterId = 0;
+        var read = 0;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var page = await loadPageAfter(afterId);
+
+            foreach (var item in page)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (read == maxItems)
+                {
+                    limitReached();
+
+                    yield break;
+                }
+
+                read++;
+
+                yield return item;
+            }
+
+            if (page.Count < pageSize)
+            {
+                yield break;
+            }
+
+            afterId = idOf(page[^1]);
+        }
     }
 }

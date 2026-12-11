@@ -95,7 +95,7 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Start_NothingEligible_Returns400AndCreatesNoRoom(bool withPictures)
+    public async Task Start_NothingEligible_JobEndsWithAnErrorAndCreatesNoRoom(bool withPictures)
     {
         await SetUpVectorizationAsync();
         var room = await CreateCustomRoom("Autotest KB start nothing eligible");
@@ -105,11 +105,11 @@ public class KnowledgeBaseStartTests(AspireAppFixture fixture) : KnowledgeBaseFr
             await UploadAsync(room.Id, "two.png");
         }
 
-        using var response = await StartResponseAsync(room.Id, new { title = "Autotest KB nothing eligible base" });
+        // the start does not read the files of the room: the job decides and ends with the error
+        var status = await RunJobAsync(room.Id, "Autotest KB nothing eligible base");
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ErrorMessageAsync(response)).Should().Be(NoEligibleFilesMessage);
-        await NoJobAndNoRoomAsync();
+        status.Should().BeEquivalentTo(new { Error = NoEligibleFilesMessage, RoomId = -1, CopiedCount = 0, SkippedCount = withPictures ? 2 : 0 });
+        (await GetKnowledgeRoomsAsync()).Should().BeEmpty();
     }
 
     [Fact]
