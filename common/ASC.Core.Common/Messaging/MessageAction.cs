@@ -693,6 +693,12 @@ public enum MessageAction
     [Description("Knowledge base copied")]
     KnowledgeBaseCopied = 5174,
 
+    [Description("Recovery key created")]
+    RecoveryKeyCreated = 5175,
+
+    [Description("File keys for the recovery key stored")]
+    RecoveryKeyWrapsStored = 5176,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

@@ -48,6 +48,7 @@ public class RecoveryKeyManager(
     ShareLinkKeyDao shareLinkKeyDao,
     IDistributedLockProvider distributedLockProvider,
     QuotaSocketManager quotaSocketManager,
+    MessageService messageService,
     ILogger<RecoveryKeyManager> logger)
 {
     /// <summary>The size of the public key in bytes.</summary>
@@ -81,6 +82,8 @@ public class RecoveryKeyManager(
         }
 
         var key = await StoreAsync(publicKey);
+
+        messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
 
         try
         {

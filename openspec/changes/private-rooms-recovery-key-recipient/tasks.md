@@ -54,7 +54,7 @@ released code: they state the target behaviour only.
   `web/ASC.Web.Api.Billing.Tests` has such a fixture). The portal owner gets 403 and `getFilesSettings` has no field.
   If the Files routes cannot be reached from a SaaS stack, this task stays unticked with the reason. Verify: green and
   proven red
-- [ ] 2.8 Add the audit actions `RecoveryKeyCreated` and `RecoveryKeyWrapsStored` with their texts and their mapping
+- [x] 2.8 Add the audit actions `RecoveryKeyCreated` and `RecoveryKeyWrapsStored` with their texts and their mapping
   in the audit trail (product, module, action type), outside the tracked actions of the file history, and record
   `RecoveryKeyCreated` on a successful creation. Integration test for the scenarios "Key created" and "Creation refused"
   of "The recovery key leaves a record in the audit trail": `RecoveryKeyAuditTests.cs` (audit rows polled on a

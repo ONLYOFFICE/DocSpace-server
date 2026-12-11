@@ -315,6 +315,12 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>File keys in the room {0} removed for: {1}</value>
   </data>
+  <data name="RecoveryKeyCreated" xml:space="preserve">
+    <value>Recovery key {0} created</value>
+  </data>
+  <data name="RecoveryKeyWrapsStored" xml:space="preserve">
+    <value>File keys for the recovery key {0} stored, files: {1}</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link "{1}" of "{0}" opened</value>
   </data>
