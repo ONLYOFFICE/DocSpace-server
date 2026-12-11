@@ -1035,10 +1035,8 @@ error before anything is queued. The call needs the rights that deleting the fil
 ### Requirement: Locking and unlocking a file
 
 `lockFile` (`PUT api/2.0/files/file/{fileId}/lock`, `lockFile` true/false) SHALL set or clear the lock and
-answer the file with `locked` true, or without the flag when unlocked. Locking works in My documents (v3.7)
-and in a room, except an Instructions room: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
-It is idempotent and affects only the named file. Another account's lock can only be released by someone
-with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
+answer the file with `locked` true, or without the flag when unlocked. It is idempotent and affects only the
+named file. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
 `room-role-permissions`.
 
 #### Scenario: Lock and unlock
@@ -1051,16 +1049,26 @@ with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles
 - **WHEN** three files are locked and the second is unlocked
 - **THEN** the first and third are still locked and the second is not (bug 82178)
 
-#### Scenario: Someone else's lock
+#### Scenario: Unknown file
 
-- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
-- **THEN** the first succeeds and the second answers 403
-- **AND** a lock request on file 999999999 answers 404 (bug 80788)
+- **WHEN** a lock request names file 999999999
+- **THEN** the system answers 404 (bug 80788)
 
 #### Scenario: Lock blocks others
 
 - **WHEN** another account tries to delete or copy a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
 - **THEN** the deletion, the copy, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
+
+### Requirement: Where a file can be locked and who releases a lock
+
+Locking a file SHALL work in My documents (v3.7) and in a room, except an Instructions room: there
+`security.Lock` is false and `lockFile` answers 403 (v4.1). Another account's lock SHALL only be released by
+someone with manager rights.
+
+#### Scenario: Someone else's lock
+
+- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
+- **THEN** the first succeeds and the second answers 403
 
 ### Requirement: Downloading a file
 

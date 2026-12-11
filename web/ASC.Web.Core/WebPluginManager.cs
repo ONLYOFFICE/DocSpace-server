@@ -307,7 +307,7 @@ public class WebPluginManager(
         return uri?.ToString() ?? string.Empty;
     }
 
-    public async Task<WebPlugin> AddWebPluginFromFileAsync(int tenantId, IFormFile file, bool system, bool personal = false)
+    public async Task<WebPlugin> AddWebPluginFromFileAsync(int tenantId, IFormFile file, bool system, bool personal = false, Func<WebPlugin, Task> validateChange = null)
     {
         if (personal)
         {
@@ -345,7 +345,7 @@ public class WebPluginManager(
 
         var owner = personal ? authContext.CurrentAccount.ID : (Guid?)null;
 
-        return await RunForOwnerAsync(tenantId, owner, () => AddWebPluginAsync(tenantId, file, system, personal, owner));
+        return await RunForOwnerAsync(tenantId, owner, () => AddWebPluginAsync(tenantId, file, system, personal, owner, validateChange));
     }
 
     private async Task<T> RunForOwnerAsync<T>(int tenantId, Guid? owner, Func<Task<T>> action)
@@ -390,7 +390,7 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<WebPlugin> AddWebPluginAsync(int tenantId, IFormFile file, bool system, bool personal, Guid? owner)
+    private async Task<WebPlugin> AddWebPluginAsync(int tenantId, IFormFile file, bool system, bool personal, Guid? owner, Func<WebPlugin, Task> validateChange)
     {
         var existingWebPlugins = owner.HasValue
             ? await GetWebPluginsFromCacheAsync(tenantId, owner)
@@ -399,6 +399,7 @@ public class WebPluginManager(
         string tempDirToDelete = null;
         var storeTouched = false;
         var storageChanged = false;
+        var validatingChange = false;
 
         try
         {
@@ -418,6 +419,13 @@ public class WebPluginManager(
                 !existingWebPlugins.Exists(x => string.Equals(x.Name, webPlugin.Name, StringComparison.InvariantCultureIgnoreCase)))
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginMaxCount);
+            }
+
+            if (validateChange != null)
+            {
+                validatingChange = true;
+                await validateChange(webPlugin);
+                validatingChange = false;
             }
 
             var storage = await GetPluginStorageAsync(system ? Tenant.DefaultTenant : tenantId, personal);
@@ -451,7 +459,7 @@ public class WebPluginManager(
 
             return webPlugin;
         }
-        catch (Exception ex) when (ex is not WebPluginRefusedException)
+        catch (Exception ex) when (ex is not WebPluginRefusedException && !validatingChange)
         {
             log.WarningWebPluginUploadFailed(file.FileName, ex);
 
@@ -603,7 +611,7 @@ public class WebPluginManager(
         return webPlugins;
     }
 
-    public async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId)
+    public async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId, WebPlugin switchedOn = null)
     {
         if (!authContext.IsAuthenticated || !webPluginConfigSettings.Enabled || !await IsPersonalWebPluginsAllowedAsync())
         {
@@ -611,6 +619,8 @@ public class WebPluginManager(
         }
 
         var personalWebPlugins = (await GetWebPluginsFromCacheAsync(tenantId, authContext.CurrentAccount.ID))
+            .Where(x => switchedOn == null || !x.Name.Equals(switchedOn.Name, StringComparison.InvariantCultureIgnoreCase))
+            .Concat(switchedOn == null ? [] : [switchedOn])
             .Where(x => !string.IsNullOrWhiteSpace(x.CspDomains))
             .ToList();
 
@@ -623,7 +633,7 @@ public class WebPluginManager(
         var webPlugins = await GetWebPluginsForTenantAsync(tenantId);
 
         return personalWebPlugins
-            .Where(x => webPluginStates.TryGetValue(x.Name, out var state) && state.Enabled && !ClashesWith(x, webPlugins))
+            .Where(x => (x == switchedOn || (webPluginStates.TryGetValue(x.Name, out var state) && state.Enabled)) && !ClashesWith(x, webPlugins))
             .SelectMany(x => SplitCspDomains(x.CspDomains))
             .Distinct()
             .ToList();
@@ -1100,12 +1110,12 @@ public class WebPluginManager(
         return webPlugin;
     }
 
-    public Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false)
+    public Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false, Func<WebPlugin, Task> validateChange = null)
     {
-        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginByNameAsync(tenantId, name, enabled, settings, personal));
+        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginByNameAsync(tenantId, name, enabled, settings, personal, validateChange));
     }
 
-    private async Task<WebPlugin> UpdateWebPluginByNameAsync(int tenantId, string name, bool enabled, string settings, bool personal)
+    private async Task<WebPlugin> UpdateWebPluginByNameAsync(int tenantId, string name, bool enabled, string settings, bool personal, Func<WebPlugin, Task> validateChange)
     {
         var webPlugin = personal
             ? await GetPersonalWebPluginByNameAsync(tenantId, name)
@@ -1115,6 +1125,11 @@ public class WebPluginManager(
             await IsDevToolsLimitedForCurrentUserAsync())
         {
             throw new SecurityException("Developer tools are limited to administrators");
+        }
+
+        if (validateChange != null)
+        {
+            await validateChange(webPlugin);
         }
 
         return await UpdateWebPluginAsync(webPlugin, enabled, settings);

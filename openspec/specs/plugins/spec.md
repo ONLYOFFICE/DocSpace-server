@@ -271,8 +271,8 @@ off and empty. A plugin whose settings cannot be decrypted SHALL read off and em
 
 A plugin manifest MAY declare `cspDomains`, a comma-separated list of origins. Uploading or switching the
 plugin on SHALL add them to the portal's Content Security Policy domains; switching it off or deleting it
-SHALL remove them. When adding them would push the policy header over 15 KB the call SHALL answer 403
-"CSP header size exceeds maximum allowed size of 15360 bytes." after the plugin state was already saved.
+SHALL remove them. When the policy header with them would pass 15 KB, the call SHALL answer 403 and change
+nothing, unless a concurrent policy change overtakes the check: it then answers 403 with its change kept.
 
 #### Scenario: Plugin with external domains enabled
 
@@ -282,7 +282,14 @@ SHALL remove them. When adding them would push the policy header over 15 KB the 
 #### Scenario: Header limit exceeded
 
 - **WHEN** switching a plugin on would make the CSP header longer than 15 KB
-- **THEN** the system answers 403 with the size message and the plugin is nevertheless stored as on
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin
+  stays off
+
+#### Scenario: Upload over the header limit
+
+- **WHEN** a plugin is uploaded whose domains would make the CSP header longer than 15 KB
+- **THEN** the system answers 403 with the same message and stores nothing: the plugin is not installed, or
+  keeps the version installed before
 
 ### Requirement: Deleting a plugin
 

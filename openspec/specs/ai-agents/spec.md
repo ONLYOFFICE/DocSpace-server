@@ -434,15 +434,8 @@ every binding of one profile.
 
 Instructions rooms, Knowledge rooms and AI projects SHALL be rooms created through `createRoom` with their
 `roomType`, by the owner, a DocSpace admin or a Room admin (User, Guest 403), landing in the AI rooms section
-and never in Rooms; a Knowledge room needs vectorization enabled (403), an AI project needs the AI gateway or an
-AI model profile of the portal (403). Settings that do not apply to the
-type SHALL be refused on create and update (400). They are never archived (403), make no template (403),
-take no folder in the section root (403) and are deleted outright.
-
-#### Scenario: Settings that do not apply
-
-- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
-- **THEN** the system answers 400 and nothing is created or changed
+and never in Rooms. They are never archived (403), make no template (403), take no folder in the section root
+(403) and are deleted outright.
 
 #### Scenario: Section listing
 
@@ -453,6 +446,23 @@ take no folder in the section root (403) and are deleted outright.
 
 - **WHEN** the owner archives an Instructions room or makes a template from a project
 - **THEN** the system answers 403
+
+### Requirement: Prerequisites and settings of the AI rooms
+
+A Knowledge room SHALL need vectorization enabled (403), and an AI project the AI gateway or an AI model
+profile of the portal (403). Settings that do not apply to the type of an Instructions room, a Knowledge room
+or an AI project SHALL be refused on create and update (400).
+
+#### Scenario: Settings that do not apply
+
+- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
+- **THEN** the system answers 400 and nothing is created or changed
+
+#### Scenario: AI project without an AI provider
+
+- **WHEN** the owner creates an AI project on a portal with neither the AI gateway nor an AI model profile
+- **THEN** the system answers 403 and the AI rooms section stays empty
+- **AND** an Instructions room is still created
 
 ### Requirement: Members of the AI rooms
 
@@ -1811,12 +1821,17 @@ exports with different titles each land in their folder.
 otherwise) and answer 200 with no job handle: a missing file fails the whole request (404), a file outside an
 agent's Knowledge folder or a Knowledge room is refused even for its owner (403), a Guest 403, anonymous 401,
 AI off 403. Repeats and duplicates are accepted; an indexed file is skipped. `vectorizationStatus` and a
-socket update report progress; a file that yields no text ends `Failed`.
+socket update report progress; an unreadable file ends `Failed`.
+
+#### Scenario: Damaged file
+
+- **WHEN** a damaged DOCX or PDF is vectorized
+- **THEN** its `vectorizationStatus` becomes `Failed`
 
 #### Scenario: File without text
 
-- **WHEN** a damaged DOCX or PDF, or an empty document, is vectorized
-- **THEN** its `vectorizationStatus` becomes `Failed`
+- **WHEN** a blank DOCX or PDF, or an empty text file, is vectorized
+- **THEN** its `vectorizationStatus` becomes `Completed` and no chunk of it is stored
 
 #### Scenario: File in My documents
 
@@ -2332,9 +2347,7 @@ numbered one (`name (1).ext`) when a file there already has it.
 
 A file or folder inside an AI project (an artifact, an attachment, a file not sent yet) SHALL be readable by
 its creator only: `getFileInfo`, `getPresignedFileUri`, `getFileVersionInfo`, `copyBatchItems`, `bulkDownload`
-and `getFolderInfo` SHALL answer 403 to another member, to the project's owner and to a DocSpace admin. The
-creator SHALL read, download and copy it, and read the version list of a file, and nothing else: `updateFile`,
-`deleteFile`, `moveBatchItems`, an external link and `insertFile` SHALL answer 403.
+and `getFolderInfo` SHALL answer 403 to another member, to the project's owner and to a DocSpace admin.
 
 #### Scenario: Artifact of another member
 
@@ -2351,6 +2364,17 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 - **WHEN** a member uploads a file into the project, and another member, the project's owner and a DocSpace admin each read it
 - **THEN** the system answers 403
 
+#### Scenario: Version list of an artifact
+
+- **WHEN** the creator, another member, the project's owner and a DocSpace admin each call `getFileVersionInfo` for the creator's artifact
+- **THEN** the creator gets its one version and every other call answers 403
+
+### Requirement: What the creator may do with the contents of a project
+
+The creator of a file or folder inside an AI project SHALL read, download and copy it, and read the version
+list of a file, and nothing else: `updateFile`, `deleteFile`, `moveBatchItems`, an external link and
+`insertFile` SHALL answer 403.
+
 #### Scenario: Creator reads, downloads and copies
 
 - **WHEN** the creator reads an own artifact, asks for its download link and copies it into their My documents
@@ -2365,11 +2389,6 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 
 - **WHEN** the creator calls `openEditFile` for an own artifact, without a version and with `version=1`
 - **THEN** the document opens with the edit permission false each time
-
-#### Scenario: Version list of an artifact
-
-- **WHEN** the creator, another member, the project's owner and a DocSpace admin each call `getFileVersionInfo` for the creator's artifact
-- **THEN** the creator gets its one version and every other call answers 403
 
 ### Requirement: Used space of a project
 

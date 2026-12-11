@@ -66,4 +66,7 @@ internal static partial class FileStorageServiceLogger
 
     [LoggerMessage(LogLevel.Information, "Unable to perform folder {folderId} move copy operation: {reason}")]
     public static partial void InformationUnableFolderMoveCopyOperation(this ILogger logger, string folderId, string reason);
+
+    [LoggerMessage(LogLevel.Warning, "The created room {roomId} was not announced")]
+    public static partial void WarningCanNotAnnounceCreatedRoom(this ILogger logger, string roomId, Exception exception);
 }

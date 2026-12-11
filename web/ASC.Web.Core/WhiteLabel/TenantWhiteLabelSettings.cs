@@ -395,11 +395,11 @@ public class TenantWhiteLabelSettings : ISettings<TenantWhiteLabelSettings>
             WhiteLabelLogoType.AboutPage => dark ? DarkLogoAboutPageExt : LogoAboutPageExt,
             WhiteLabelLogoType.Notification => "png",
             WhiteLabelLogoType.SpreadsheetEditor => dark ? DarkLogoSpreadsheetEditorExt : LogoSpreadsheetEditorExt,
-            WhiteLabelLogoType.SpreadsheetEditorEmbed => dark ? DarkLogoSpreadsheetEditorEmbedExt : LogoSpreadsheetEditorExt,
+            WhiteLabelLogoType.SpreadsheetEditorEmbed => dark ? DarkLogoSpreadsheetEditorEmbedExt : LogoSpreadsheetEditorEmbedExt,
             WhiteLabelLogoType.PresentationEditor => dark ? DarkLogoPresentationEditorExt : LogoPresentationEditorExt,
             WhiteLabelLogoType.PresentationEditorEmbed => dark ? DarkLogoPresentationEditorEmbedExt : LogoPresentationEditorEmbedExt,
             WhiteLabelLogoType.PdfEditor => dark ? DarkLogoPdfEditorExt : LogoPdfEditorExt,
-            WhiteLabelLogoType.PdfEditorEmbed => dark ? DarkLogoPdfEditorEmbedExt : LogoPdfEditorExt,
+            WhiteLabelLogoType.PdfEditorEmbed => dark ? DarkLogoPdfEditorEmbedExt : LogoPdfEditorEmbedExt,
             WhiteLabelLogoType.DiagramEditor => dark ? DarkLogoDiagramEditorExt : LogoDiagramEditorExt,
             WhiteLabelLogoType.DiagramEditorEmbed => dark ? DarkLogoDiagramEditorEmbedExt : LogoDiagramEditorEmbedExt,
             _ => ""

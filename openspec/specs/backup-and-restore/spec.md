@@ -197,33 +197,13 @@ uses more than `maxTotalSize`, the backup is refused with 402.
 
 On a hosted portal the tariff SHALL carry a number of free backups per calendar month
 (`countFreeBackup`; the hosted catalogue gives 0 to Startup and Non-profit, 2 to Business). Beyond
-it `startBackup` SHALL open a paid billing session and switch the backup service on; with no
-billing customer it answers 402 "Your pricing plan does not support this option", with a wallet
-that cannot be charged 402 "Payment required". The session SHALL be opened for the user who
-starts the backup, the same user the completed backup is charged to; when the billing service
-refuses it by a spending limit, `startBackup` answers 402 with the reason the billing service
-gave. A scheduled backup opens its session for no user. A standalone installation and a not-paid
-tariff SHALL have no limit.
+it `startBackup` SHALL open a paid billing session and switch the backup service on. A standalone
+installation and a not-paid tariff SHALL have no limit.
 
 #### Scenario: Free allowance available
 
 - **WHEN** fewer backups than `countFreeBackup` were recorded for the portal since the first day of the current month (UTC)
 - **THEN** the backup is started as a free one and `getBackupsCounts.free` grows by one when it completes
-
-#### Scenario: Allowance used up and the service cannot be charged
-
-- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
-- **THEN** the system answers 402 and nothing is queued
-
-#### Scenario: Allowance used up and a spending limit refuses the session
-
-- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
-- **THEN** the system answers 402 with the reason of the billing service and nothing is queued
-
-#### Scenario: Allowance used up and the backup service is not sold
-
-- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
-- **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
 
 #### Scenario: Allowance used up and the wallet covers it
 
@@ -239,6 +219,29 @@ tariff SHALL have no limit.
 
 - **WHEN** the owner of a standalone installation runs several backups in one month
 - **THEN** every one of them is counted as free and `getBackupsServiceState.enabled` does not change
+
+### Requirement: Billing session of a paid backup
+
+The billing session of a paid backup SHALL be opened for the user who starts the backup, the same user the
+completed backup is charged to; a scheduled backup opens its session for no user. When the session cannot be
+opened, `startBackup` SHALL answer 402 and queue nothing: with no billing customer "Your pricing plan does
+not support this option", with a wallet that cannot be charged "Payment required", and with the reason the
+billing service gave when it refuses the session by a spending limit.
+
+#### Scenario: Allowance used up and the service cannot be charged
+
+- **WHEN** the allowance of the month is used up and the portal has no billing customer, or the wallet cannot cover one backup
+- **THEN** the system answers 402 and nothing is queued
+
+#### Scenario: Allowance used up and a spending limit refuses the session
+
+- **WHEN** the allowance of the month is used up and the billing service refuses the session by a spending limit
+- **THEN** the system answers 402 with the reason of the billing service and nothing is queued
+
+#### Scenario: Allowance used up and the backup service is not sold
+
+- **WHEN** the allowance of the month is used up and the billing service answers that the backup service is not available (`service_not_found`)
+- **THEN** the system answers 402 with a reason that starts with "The service is not available" and nothing is queued
 
 ### Requirement: Progress and result of a backup job
 

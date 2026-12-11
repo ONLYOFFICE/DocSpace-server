@@ -612,14 +612,24 @@ to their creator. A room may be in several groups and two groups may share a nam
 
 `duplicateBatchItems` SHALL copy each listed file or folder next to itself as a background operation (v2.6).
 The copy keeps the original name with a numeric suffix so nothing is overwritten; a folder is copied with its
-content, and a room with its settings but without its members. The caller needs the rights that creating an
-item in that folder needs — inside a room, Room manager or Content creator; an empty selection queues nothing.
-Files of an Instructions room SHALL carry `security.Duplicate` false (v4.1);
+content, and a room with its settings but without its members.
+
 #### Scenario: Room duplicated
 
 - **WHEN** a room is duplicated
 - **THEN** the copy carries the room's colour, cover, indexing, lifetime, quota, watermark and deny-download settings, its logo, its custom tags and its metadata, and a Public or Form filling copy gets a primary external link of its own
 - **AND** members of the original are not copied, and the copy counts against the room limit of the tariff
+
+#### Scenario: Folder with content
+
+- **WHEN** a folder holding a file is duplicated, or a file and a folder are duplicated in one request
+- **THEN** a second folder with the nested file appears next to the original, and both the file and the folder copies appear
+
+### Requirement: Who may duplicate rooms, files and folders
+
+The caller of `duplicateBatchItems` SHALL need the rights that creating an item in that folder needs —
+inside a room, Room manager or Content creator; an empty selection queues nothing. Files of an Instructions
+room SHALL carry `security.Duplicate` false (v4.1).
 
 #### Scenario: File duplicated inside a room
 
@@ -635,11 +645,6 @@ Files of an Instructions room SHALL carry `security.Duplicate` false (v4.1);
 
 - **WHEN** a file of an archived room or a file in Trash is duplicated, or file id / folder id 999999999 is given
 - **THEN** the system answers 403 for the first two and 404 for the unknown ids
-
-#### Scenario: Folder with content
-
-- **WHEN** a folder holding a file is duplicated, or a file and a folder are duplicated in one request
-- **THEN** a second folder with the nested file appears next to the original, and both the file and the folder copies appear
 
 ### Requirement: Pinning rooms
 

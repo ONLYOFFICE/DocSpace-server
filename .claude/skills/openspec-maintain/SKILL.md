@@ -114,8 +114,8 @@ level; the "every row is TEST-CONFIRMED" level is the CODE-ONLY count of mode B.
 
 ## New features against the specs
 
-The OpenSpec change workflow (`openspec-propose`, `openspec-apply-change`, `openspec-verify-change`,
-`openspec-archive-change`) reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
+The OpenSpec change workflow (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`)
+reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
 requirements by operationId or route, and its `rules` make every proposal list the touched capabilities and a
 "Breaks current behaviour" section, make every delta quote the requirements it modifies or removes, state
 boundaries for new numeric, length and list inputs, and make the tasks update the tests that cite a modified

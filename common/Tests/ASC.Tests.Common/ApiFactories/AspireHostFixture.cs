@@ -628,6 +628,29 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Writes the embedding provider settings of the portal straight into <c>webstudio_settings</c>: the
+    /// integration-test stack has no AI service to save them through, and without them the portal refuses to create
+    /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
+    /// settings of the portal, since that answer is cached.
+    /// </summary>
+    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Whether the suite's launch profile starts the resource at all - the environment signal for a feature whose
     /// container only some profiles include (<see cref="ResourceNames.DocSpaceMcp"/>).
     /// </summary>
