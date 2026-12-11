@@ -908,6 +908,11 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.CompletedTask;
     }
 
+    public Task<bool> AnyFileKeyOfUserAsync(Guid userId)
+    {
+        return Task.FromResult(false);
+    }
+
     public IAsyncEnumerable<string> GetFileIdsWithKeyAsync(IEnumerable<string> fileIds, Guid userId)
     {
         return AsyncEnumerable.Empty<string>();

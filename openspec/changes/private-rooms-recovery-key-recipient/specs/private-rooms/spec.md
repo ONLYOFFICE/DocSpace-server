@@ -74,6 +74,17 @@ caller who is not signed in and reads the settings as the visitor of a link. Not
   recovery key
 - **THEN** the answer has no `recoveryKey` field
 
+### Requirement: Another instance learns of a new recovery key within its cache time
+
+An instance of the files service other than the one that created the recovery key MAY, for up to 5 minutes after the
+creation and longer while the database does not answer, report no `recoveryKey` and return the key's `id` in
+`skippedUserIds` of `setEncryptionInfo`, as on a portal without a key. The instance that created it SHALL report it at once.
+
+#### Scenario: The creating instance
+
+- **WHEN** the portal owner creates the recovery key and then reads `getFilesSettings`
+- **THEN** the answer holds `recoveryKey` with the `id` of the creation answer
+
 ### Requirement: Creating the recovery key is announced
 
 After the recovery key is stored, the portal's clients SHALL get the socket event `s:change-recovery-key` with the key's

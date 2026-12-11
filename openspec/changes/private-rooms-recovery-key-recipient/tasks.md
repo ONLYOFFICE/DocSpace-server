@@ -31,22 +31,22 @@ released code: they state the target behaviour only.
 
 ## 2. The recovery key and its settings field
 
-- [ ] 2.1 Add the settings record of the recovery key (`id`, `publicKey`, `state`) and its creation: portal owner only,
+- [x] 2.1 Add the settings record of the recovery key (`id`, `publicKey`, `state`) and its creation: portal owner only,
   self-hosted only, one key per portal under a lock, an `id` that no user, group, share subject, link key or file key
   row holds. Check how a saved settings record reaches the other instances; if a caller can miss a new key for a
   time, name that window in the delta before going on. Verify: the tests of 2.3
-- [ ] 2.2 Report the key as `recoveryKey` in `getFilesSettings` to signed-in callers only, and send
+- [x] 2.2 Report the key as `recoveryKey` in `getFilesSettings` to signed-in callers only, and send
   `s:change-recovery-key` with `id` and `state` after the save, awaited, its failure logged and not returned. Verify: the
   tests of 2.4 and 2.5
-- [ ] 2.3 Integration tests for "The portal owner creates the recovery key" and "The public key of the recovery key has a
+- [x] 2.3 Integration tests for "The portal owner creates the recovery key" and "The public key of the recovery key has a
   fixed size": `RecoveryKeyCreateTests.cs` (owner 201 with `id`, `publicKey`, `state`; DocSpace admin, user and guest
   403; second key 409 with the first one kept; anonymous 401) and `RecoveryKeyValidationTests.cs` (31 and 33 bytes, not
   base64, padded with spaces, empty, missing: 400 each, and 32 bytes accepted). Verify: green, and proven red with
   `prove-red.sh`; the size test is red under `--mutate` one byte on each side
-- [ ] 2.4 Integration tests for "The recovery key is reported with the file settings": `RecoveryKeySettingsTests.cs`
+- [x] 2.4 Integration tests for "The recovery key is reported with the file settings": `RecoveryKeySettingsTests.cs`
   (no field without a key; a user and a guest read the created key; a visitor of a link who is not signed in gets no
   field; every other field of the answer equals the answer before the key). Verify: green and proven red
-- [ ] 2.5 Integration test for "Creating the recovery key is announced": `RecoveryKeySocketTests.cs` (a member's
+- [x] 2.5 Integration test for "Creating the recovery key is announced": `RecoveryKeySocketTests.cs` (a member's
   client gets the event with `id` and `state` and no `publicKey`; a refused creation sends none), polled on a deadline.
   Verify: green and proven red
 - [ ] 2.6 Tests for "The recovery key exists only on a self-hosted installation", creation and settings part:

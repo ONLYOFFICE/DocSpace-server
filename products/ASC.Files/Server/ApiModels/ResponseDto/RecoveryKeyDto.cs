@@ -58,3 +58,9 @@ public class RecoveryKeyDto
     /// <example>active</example>
     public required RecoveryKeyState State { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyDtoMapper
+{
+    public static partial RecoveryKeyDto Map(this RecoveryKeySettings source);
+}

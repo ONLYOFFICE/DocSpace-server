@@ -513,7 +513,9 @@ public class FilesSettingsDtoConverter(
     SetupInfo setupInfo,
     VectorizationGlobalSettings vectorizationGlobalSettings,
     SearchSettingsHelper searchSettingsHelper,
-    DocumentServiceEncryptionChecker documentServiceEncryptionChecker)
+    DocumentServiceEncryptionChecker documentServiceEncryptionChecker,
+    AuthContext authContext,
+    RecoveryKeyManager recoveryKeyManager)
 {
     public async Task<FilesSettingsDto> Get()
     {
@@ -556,6 +558,7 @@ public class FilesSettingsDtoConverter(
             EnableThirdParty = await filesSettingsHelper.GetEnableThirdParty(),
             ExternalShare = await filesSettingsHelper.GetExternalShare(),
             PrivateRoomLinks = await filesSettingsHelper.GetPrivateRoomLinks(),
+            RecoveryKey = authContext.IsAuthenticated ? (await recoveryKeyManager.GetAsync())?.Map() : null,
             ExternalShareSocialMedia = await filesSettingsHelper.GetExternalShareSocialMedia(),
             StoreOriginalFiles = await filesSettingsHelper.GetStoreOriginalFiles(),
             KeepNewFileName = await filesSettingsHelper.GetKeepNewFileName(),

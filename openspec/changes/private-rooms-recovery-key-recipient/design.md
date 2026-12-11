@@ -122,9 +122,10 @@ How the modified requirements stay consistent for existing data:
 
 ## Risks / Trade-offs
 
-- [The settings record is read through a cache, so an instance may not see a new key at once] → check in task 2.1 how a
-  save reaches the other instances; if there is a window, name it in the requirement "The recovery key is a recipient of
-  file keys" before the logic lands.
+- [The settings record is read through a cache, so an instance may not see a new key at once] → checked in task 2.1:
+  `SettingsManager` keeps a record for 5 minutes and serves the cached one while the database does not answer, so
+  another instance may miss a new key for that long. Named in the requirement "Another instance learns of a new
+  recovery key within its cache time". The creation itself reads the record past the cache under its lock.
 - [`SetEncryptionInfoAsync` loads the file once per recipient for the read check; 200 files with several recipients each
   is many loads] → the limit of 200 is provisional until the load measurement of the plan; the batch reuses the file and
   the room per item.

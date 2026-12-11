@@ -45,7 +45,7 @@ public class PrivacyRoomControllerCommon(
     PermissionContext permissionContext,
     EncryptionKeyPairDtoHelper encryptionKeyPairHelper,
     MessageService messageService,
-    CoreBaseSettings coreBaseSettings)
+    RecoveryKeyManager recoveryKeyManager)
     : ControllerBase
 {
     /// <remarks>
@@ -65,12 +65,11 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
     [SwaggerResponse(409, "The portal already has a recovery key")]
     [HttpPost("recoveryKey")]
-    public ActionResult<RecoveryKeyDto> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
+    public async Task<ActionResult<RecoveryKeyDto>> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
     {
-        DemandStandalone();
+        var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey);
 
-        // shortcut: shape only, nothing is stored; the creation lands with task 2.1 of the stage.
-        return Created(Request.Path.Value, new RecoveryKeyDto { Id = Guid.Empty, PublicKey = inDto?.PublicKey ?? string.Empty, State = RecoveryKeyState.Active });
+        return Created(Request.Path.Value, key.Map());
     }
 
     /// <remarks>
@@ -277,14 +276,6 @@ public class PrivacyRoomControllerCommon(
         messageService.Send(MessageAction.PrivacyRoomKeyDeleted, MessageTarget.Create(inDto.Id), inDto.Id.ToString());
 
         return NoContent();
-    }
-
-    private void DemandStandalone()
-    {
-        if (!coreBaseSettings.Standalone)
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
     }
 
     private async Task Demand()

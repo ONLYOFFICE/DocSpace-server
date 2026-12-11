@@ -548,6 +548,9 @@ public interface IFileDao<T>
     /// <summary>Removes every file key held for <paramref name="userId"/> on the portal.</summary>
     Task DeleteFileKeysAsync(Guid userId);
 
+    /// <summary>Whether any file of the portal holds a key for <paramref name="userId"/>.</summary>
+    Task<bool> AnyFileKeyOfUserAsync(Guid userId);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

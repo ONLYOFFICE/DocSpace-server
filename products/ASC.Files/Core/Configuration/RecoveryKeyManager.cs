@@ -1,0 +1,166 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+
+namespace ASC.Web.Files.Classes;
+
+/// <summary>
+/// Creates the recovery key of the portal and reads it. The key exists on a self-hosted installation only.
+/// </summary>
+[Scope]
+public class RecoveryKeyManager(
+    SettingsManager settingsManager,
+    TenantManager tenantManager,
+    AuthContext authContext,
+    CoreBaseSettings coreBaseSettings,
+    UserManager userManager,
+    IDaoFactory daoFactory,
+    ShareLinkKeyDao shareLinkKeyDao,
+    IDistributedLockProvider distributedLockProvider,
+    QuotaSocketManager quotaSocketManager,
+    ILogger<RecoveryKeyManager> logger)
+{
+    /// <summary>The size of the public key in bytes.</summary>
+    public const int PublicKeySize = 32;
+
+    /// <summary>
+    /// The recovery key of the portal, or null when it has none or the installation is not self-hosted.
+    /// </summary>
+    public async Task<RecoveryKeySettings> GetAsync()
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            return null;
+        }
+
+        var key = await settingsManager.LoadAsync<RecoveryKeySettings>();
+
+        return key.Id == Guid.Empty ? null : key;
+    }
+
+    public async Task<RecoveryKeySettings> CreateAsync(string publicKey)
+    {
+        if (!coreBaseSettings.Standalone || tenantManager.GetCurrentTenant().OwnerId != authContext.CurrentAccount.ID)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        if (!IsCanonicalBase64Of(publicKey, PublicKeySize))
+        {
+            throw new ArgumentException(null, nameof(publicKey));
+        }
+
+        var key = await StoreAsync(publicKey);
+
+        try
+        {
+            await quotaSocketManager.ChangeRecoveryKeyAsync(key.Id, JsonSerializer.Serialize(key.State).Trim('"'));
+        }
+        catch (Exception exception)
+        {
+            logger.WarningRecoveryKeySocketFailed(exception);
+        }
+
+        return key;
+    }
+
+    private async Task<RecoveryKeySettings> StoreAsync(string publicKey)
+    {
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync($"{tenantManager.GetCurrentTenantId()}_recovery_key");
+
+        try
+        {
+            // Read past the cache: another instance may have created the key a moment ago, and the settings store has
+            // no conditional save, so this read under the lock is what keeps a portal at one key.
+            await settingsManager.ClearCacheAsync<RecoveryKeySettings>();
+
+            if (await GetAsync() != null)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
+            }
+
+            var key = new RecoveryKeySettings { Id = await IssueIdAsync(), PublicKey = publicKey, State = RecoveryKeyState.Active };
+
+            if (!await settingsManager.SaveAsync(key))
+            {
+                throw new Exception("The recovery key could not be saved.");
+            }
+
+            return key;
+        }
+        finally
+        {
+            if (handle != null)
+            {
+                await handle.ReleaseAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is the canonical base64 of exactly <paramref name="length"/> bytes: no white
+    /// space, no other padding, nothing that decodes to the same bytes in another spelling.
+    /// </summary>
+    public static bool IsCanonicalBase64Of(string value, int length)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        var bytes = new byte[length + 3];
+
+        return Convert.TryFromBase64String(value, bytes, out var written) && written == length &&
+               Convert.ToBase64String(bytes, 0, written) == value;
+    }
+
+    /// <summary>
+    /// A new id that nobody holds: the wraps of the key are file-key rows under it, the store users and links share.
+    /// </summary>
+    private async Task<Guid> IssueIdAsync()
+    {
+        var id = Guid.NewGuid();
+
+        if (!Equals(await userManager.GetUsersAsync(id, false), Constants.LostUser) ||
+            (await userManager.GetGroupInfoAsync(id)).ID != Constants.LostGroupInfo.ID ||
+            await daoFactory.GetSecurityDao<int>().GetSharesAsync([id]).AnyAsync() ||
+            await shareLinkKeyDao.GetAsync(id) != null ||
+            await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(id))
+        {
+            // shortcut: a random id that is already held is not retried; the caller repeats the request.
+            throw new InvalidOperationException("The issued id of the recovery key is already held.");
+        }
+
+        return id;
+    }
+}
