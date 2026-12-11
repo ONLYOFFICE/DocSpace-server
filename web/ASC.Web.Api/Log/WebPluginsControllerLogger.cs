@@ -41,6 +41,9 @@ internal static partial class WebPluginsControllerLogger
     [LoggerMessage(LogLevel.Warning, "The personal CSP header of the member is over the size limit, the portal header is used")]
     public static partial void WarningPersonalCspTooLarge(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "Failed to check the size of the personal CSP header, the change is not refused")]
+    public static partial void WarningPersonalCspNotChecked(this ILogger logger, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Failed to record the audit event of a member's web plugin")]
     public static partial void WarningMemberWebPluginAuditNotSent(this ILogger logger, Exception exception);
 }

@@ -298,20 +298,30 @@ header, outside `frame-ancestors`, never the portal's list.
 ### Requirement: Size limit of a member's policy header
 
 A personal upload or update that adds domains pushing the caller's header past the size limit, 15 KB by default,
- SHALL keep its change, answer 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and
-leave `asc_personal_csp` as it was, unless reading the caller's domains or the cache failed. Any other personal call, and `getWebPlugins` without `personal`, SHALL answer 200, and `getCspSettings` SHALL fall back to the
+ SHALL answer 403, change nothing and
+leave `asc_personal_csp` as it was, unless reading the caller's domains or the cache failed or a concurrent policy change overtakes the check. Any other personal call, and `getWebPlugins` without `personal`, SHALL answer 200, and `getCspSettings` SHALL fall back to the
 portal's header.
 
 #### Scenario: Personal upload over the limit
 
-- **WHEN** a User uploads with `personal=true` a plugin whose `cspDomains`, together with the portal's domains and the User's other enabled, unshadowed personal domains, push the policy header over its size limit
+- **WHEN** a User uploads with `personal=true` a new plugin whose `cspDomains`, together with the portal's domains and the User's other enabled, unshadowed personal domains, push the policy header over its size limit
 - **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and sets no `asc_personal_csp`
-- **AND** the User's `getWebPlugins` with `personal=true` lists the plugin with `enabled` true
+- **AND** the User's `getWebPlugins` with `personal=true` does not list the plugin
+
+#### Scenario: Personal switch-on over the limit
+
+- **WHEN** a User switches on with `personal=true` a plugin whose `cspDomains` push the policy header over its size limit
+- **THEN** the system answers 403 with the same message and the plugin stays off
 
 #### Scenario: Plugin without domains while the header is over the limit
 
-- **WHEN** a User whose personal header is over the size limit uploads with `personal=true` a plugin without `cspDomains`, then switches it off and on
+- **WHEN** a User whose personal header is over the size limit uploads with `personal=true` a plugin without `cspDomains`, then switches it off and on, or switches on again a plugin of theirs that is on
 - **THEN** the system answers 200 to each call
+
+#### Scenario: Personal re-upload with other domains
+
+- **WHEN** a User uploads with `personal=true` a new version of their plugin whose `cspDomains` fit the header in place of those of the version before, but not together with them
+- **THEN** the system answers 200 and the User's `getWebPlugins` with `personal=true` lists the plugin with the new `cspDomains`
 
 #### Scenario: Plugin list over the limit
 
@@ -418,8 +428,8 @@ changes SHALL reach it within a day.
 
 Once an upload of `addWebPluginFromFile` started to store the package, a failure SHALL answer 500 with "The
 upload of the web plugin failed after it started to store the package, so the plugin may or may not be
-installed": the storage may then hold the old, the new, a partial or no plugin. Only a Content Security Policy
-over its header limit still answers 403 after the install. Before that step a failure of the archive SHALL keep
+installed": the storage may then hold the old, the new, a partial or no plugin. Only a concurrent change of
+the portal policy can still bring 403 after the install. Before that step a failure of the archive SHALL keep
 its 400 and leave the stored plugins as they were.
 
 #### Scenario: Storage fails while the package is copied
@@ -557,8 +567,8 @@ not a form). It SHALL store the package, without the manifest's `enabled`, `sett
 
 #### Scenario: Personal upload over the header size limit
 
-- **WHEN** a User uploads with `personal=true` a plugin whose domains push the User's policy header over its size limit
-- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin stays installed and on
+- **WHEN** a User uploads with `personal=true` a new plugin whose domains push the User's policy header over its size limit
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin is not installed
 
 ### Requirement: Plugin name and uniqueness
 
@@ -681,7 +691,7 @@ SHALL answer 200 with no body and record the change in the audit trail.
 #### Scenario: Personal plugin switched on over the header size limit
 
 - **WHEN** a User switches on with `personal=true` a personal plugin whose domains push the User's policy header over its size limit
-- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the User's `getWebPlugin` with `personal=true` reports `enabled` true
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the User's `getWebPlugins` with `personal=true` lists the plugin with `enabled` false
 
 ### Requirement: Stored state of a plugin
 
@@ -716,9 +726,9 @@ off and empty. A plugin whose settings cannot be decrypted SHALL read off and em
 
 A plugin manifest MAY declare `cspDomains`, a comma-separated list of origins. Uploading or switching a portal
 plugin on SHALL add them to the portal's policy domains; switching it off or deleting it SHALL remove them. A
-personal plugin's domains SHALL never reach the portal's domains. When adding them would push the header over
-its limit, 15 KB by default, the call SHALL answer 403 "CSP header size exceeds maximum allowed size of 15360
-bytes." after the plugin state was already saved.
+personal plugin's domains SHALL never reach the portal's domains. When a portal plugin's domains
+would pass the header limit, the call SHALL answer 403 and change nothing, unless a concurrent policy change
+overtakes the check: it then answers 403 with its change kept.
 
 #### Scenario: Plugin with external domains enabled
 
@@ -727,8 +737,15 @@ bytes." after the plugin state was already saved.
 
 #### Scenario: Header limit exceeded
 
-- **WHEN** switching a plugin on would make the CSP header longer than 15 KB
-- **THEN** the system answers 403 with the size message and the plugin is nevertheless stored as on
+- **WHEN** switching a portal plugin on would make the CSP header longer than 15 KB
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin
+  stays off
+
+#### Scenario: Upload over the header limit
+
+- **WHEN** a portal plugin is uploaded whose domains would make the CSP header longer than 15 KB
+- **THEN** the system answers 403 with the same message and stores nothing: the plugin is not installed, or
+  keeps the version installed before
 
 #### Scenario: Personal plugin with external domains
 
