@@ -1,0 +1,215 @@
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// 
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+// 
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+// 
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+// 
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+// 
+// No trademark rights are granted under this License.
+// 
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+// 
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+// 
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Identity.Api;
+
+/// <summary>The authorization and token endpoints of the OAuth 2.0 flow.</summary>
+[Route("oauth2")]
+[AllowAnonymous]
+[DisableResponseWrapper]
+public class AuthorizationController(
+    OpenIddictApplicationManager<OAuthApplication> applicationManager,
+    AuthorizeService authorizeService) : ControllerBase
+{
+    /// <summary>Start an authorization</summary>
+    /// <remarks>
+    /// Starts the authorization code flow for a registered client. The user's browser calls it, not the client's
+    /// server. A user without a signature goes to the portal's login page. A signed user without a consent to the
+    /// scopes goes to the consent page. A user who consented goes to the client's redirect address with a code.
+    /// A request without a scope asks for every scope of the client. Send the `X-Disable-Redirect` header when
+    /// the caller cannot follow redirects. The answer is then a 200 with the target in `X-Redirect-URI`.
+    /// </remarks>
+    /// <path>oauth2/authorize</path>
+    /// <requiresAuthorization>false</requiresAuthorization>
+    [HttpGet("authorize")]
+    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
+    [SwaggerResponse(302, "To the client's redirect address with `code` and `state`, or with `error`; to the login page for the sign-in, for the consent, or with an `error` key")]
+    public async Task<IActionResult> AuthorizeOAuth()
+    {
+        var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The authorization request was not read by OpenIddict.");
+        var caller = HttpContext.Items[AuthorizeFlow.CallerItem] as SignatureCaller ?? throw new InvalidOperationException("The authorization request has no caller.");
+
+        var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
+        var scopes = await authorizeService.ScopesAsync(request, application);
+        var consent = await authorizeService.FindConsentAsync(caller, application, scopes);
+
+        if (consent == null)
+        {
+            AuthorizeFlow.AppendCookie(Response, AuthorizeFlow.ClientStateCookie, authorizeService.ProtectRequest(Request, caller));
+
+            return Redirect(LoginPage.Url(Request, request.ClientId));
+        }
+
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, consent), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>Submit the consent decision</summary>
+    /// <remarks>
+    /// Answers the consent page of an authorization request. The portal's consent page posts it, not the client.
+    /// Send the `client_state` cookie value as `state` and one `scope` field per agreed scope. A form without a
+    /// scope refuses the request. The client then gets `access_denied` on its redirect address. An agreement is
+    /// stored per user and client. Later requests for the same scopes skip the consent page. A `state` is accepted
+    /// only from the user it was issued to. With the `X-Disable-Redirect` header the target comes in `X-Redirect-URI`.
+    /// </remarks>
+    /// <path>oauth2/authorize</path>
+    /// <requiresAuthorization>false</requiresAuthorization>
+    [HttpPost("authorize")]
+    [Consumes("multipart/form-data", "application/x-www-form-urlencoded")]
+    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
+    [SwaggerResponse(302, "To the client's redirect address with `code` and `state`, or with `error`; to the login page with an `error` key")]
+    public async Task<IActionResult> SubmitConsent([FromForm] SubmitConsentRequestDto inDto)
+    {
+        _ = inDto;
+        var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The authorization request was not read by OpenIddict.");
+        var caller = HttpContext.Items[AuthorizeFlow.CallerItem] as SignatureCaller ?? throw new InvalidOperationException("The authorization request has no caller.");
+        var decision = HttpContext.Items[AuthorizeFlow.ConsentItem] as ConsentDecision ?? throw new InvalidOperationException("The authorization request has no consent decision.");
+
+        if (decision.Scopes.IsEmpty || !decision.WithinTheRequest)
+        {
+            return Refuse(decision.Scopes.IsEmpty ? Errors.AccessDenied : Errors.InvalidScope);
+        }
+
+        var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
+        var consent = await authorizeService.StoreConsentAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
+
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, decision.Scopes, consent), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>Exchange a grant for tokens</summary>
+    /// <remarks>
+    /// Issues an access token for one of three grants. With `authorization_code` send the code and the redirect
+    /// address that obtained it. With `refresh_token` send the refresh token; the answer carries a new one and the
+    /// old one stops working. With `personal_access_token` send the scopes and the portal's signature of a member.
+    /// That grant returns a token for the member and no refresh token. Send the client's secret with every grant.
+    /// A client registered with PKCE may send the code verifier instead of the secret.
+    /// </remarks>
+    /// <path>oauth2/token</path>
+    /// <requiresAuthorization>false</requiresAuthorization>
+    [HttpPost("token")]
+    [Consumes("application/x-www-form-urlencoded")]
+    [SwaggerResponse(200, "The tokens", typeof(TokenResponseDto))]
+    [SwaggerResponse(400, "The grant is not valid: `invalid_grant` for a code or refresh token that is unknown, expired or used; `invalid_request`, `invalid_scope`, `unauthorized_client`, `access_denied` otherwise")]
+    [SwaggerResponse(401, "`invalid_client`: the client is unknown or disabled, or its secret does not match")]
+    public async Task<IActionResult> ExchangeToken([FromForm] ExchangeTokenRequestDto inDto)
+    {
+        _ = inDto;
+        var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The token request was not read by OpenIddict.");
+
+        if (request.GrantType == ClientService.PersonalAccessTokenGrant)
+        {
+            return await DeveloperToken(request);
+        }
+
+        var granted = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        var principal = granted.Principal ?? throw new InvalidOperationException("The grant carries no principal.");
+        var withoutSecret = HttpContext.Features.Get<OpenIddictServerAspNetCoreFeature>()?.Transaction?.Properties.ContainsKey(AuthorizeFlow.WithoutSecretProperty) == true;
+
+        if (request.IsAuthorizationCodeGrantType())
+        {
+            principal.SetClaim(AuthorizeFlow.WithoutSecretClaim, withoutSecret ? "1" : null);
+        }
+        else if (withoutSecret && !principal.HasClaim(AuthorizeFlow.WithoutSecretClaim))
+        {
+            // Tokens obtained with the secret are renewed with the secret.
+            return Refuse(Errors.InvalidClient);
+        }
+
+        return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>Read the user of a token</summary>
+    /// <remarks>
+    /// Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer
+    /// names the user, the portal and the client the token was issued for. It also lists the granted scopes.
+    /// A token that is expired, revoked or not issued here is refused.
+    /// </remarks>
+    /// <path>oauth2/userinfo</path>
+    /// <requiresAuthorization>false</requiresAuthorization>
+    [HttpGet("userinfo")]
+    [HttpPost("userinfo")]
+    [SwaggerResponse(200, "The claims of the token", typeof(UserInfoDto))]
+    [SwaggerResponse(401, "The access token is missing or not valid")]
+    public async Task<IActionResult> GetUserInfo()
+    {
+        var granted = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        var principal = granted.Principal ?? throw new InvalidOperationException("The access token carries no principal.");
+        var portal = principal.GetAudiences().FirstOrDefault();
+
+        return Ok(new UserInfoDto
+        {
+            Subject = principal.GetClaim(Claims.Subject),
+            Issuer = portal == null ? null : portal.TrimEnd('/') + AccessTokenHandler.IssuerPath,
+            Audience = portal,
+            TenantId = long.TryParse(principal.GetClaim(AuthorizeFlow.TenantClaim), NumberStyles.None, CultureInfo.InvariantCulture, out var tenantId) ? tenantId : null,
+            ClientId = principal.GetClaim(AuthorizeFlow.ClientClaim),
+            Scope = [.. principal.GetScopes()]
+        });
+    }
+
+    private async Task<IActionResult> DeveloperToken(OpenIddictRequest request)
+    {
+        var scopes = request.GetScopes();
+
+        if (scopes.IsDefaultOrEmpty)
+        {
+            return Refuse(Errors.InvalidRequest);
+        }
+
+        var signature = await HttpContext.AuthenticateAsync(SignatureDefaults.AuthenticationScheme);
+        var caller = signature.Principal.GetSignatureCaller();
+
+        if (!signature.Succeeded || caller == null)
+        {
+            return Refuse(Errors.UnauthorizedClient);
+        }
+
+        if (caller.Role == SignatureRole.Guest)
+        {
+            return Refuse(Errors.AccessDenied);
+        }
+
+        HttpContext.Items[AuthorizeFlow.CallerItem] = caller;
+
+        var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
+        var authorization = await authorizeService.CreateDeveloperAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
+
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization, renewable: false), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    private ForbidResult Refuse(string error)
+    {
+        return Forbid(
+            new AuthenticationProperties(new Dictionary<string, string> { [OpenIddictServerAspNetCoreConstants.Properties.Error] = error }),
+            OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+}

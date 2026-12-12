@@ -40,4 +40,10 @@ public static partial class SignatureLogger
 
     [LoggerMessage(LogLevel.Error, "Application API {method} {path} failed")]
     public static partial void ErrorApplicationApi(this ILogger logger, string method, string path, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Audit record {action} for client {clientId} was not written")]
+    public static partial void ErrorClientAudit(this ILogger logger, MessageAction action, string clientId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Client {clientId} of an authorization request could not be read")]
+    public static partial void ErrorAuthorizeClient(this ILogger logger, string clientId, Exception exception);
 }

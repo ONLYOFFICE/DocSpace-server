@@ -60,6 +60,15 @@ public static class Constants
     public const int WebDavPort = 1900;
     public const int IdentityRegistrationPort = 9090;
     public const int IdentityAuthorizationPort = 8080;
+
+    /// <summary>The .NET identity service (common/services/ASC.Identity), see <see cref="IsDotNetIdentity"/>.</summary>
+    public const int IdentityPort = 5028;
+
+    /// <summary>
+    /// IDENTITY_DOTNET=true starts the .NET identity service under the name of the Java registration container,
+    /// so the tests and the router reach it where they reached the container. Not for the Docker mode.
+    /// </summary>
+    public static bool IsDotNetIdentity => string.Equals(Environment.GetEnvironmentVariable("IDENTITY_DOTNET"), "true", StringComparison.OrdinalIgnoreCase);
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;

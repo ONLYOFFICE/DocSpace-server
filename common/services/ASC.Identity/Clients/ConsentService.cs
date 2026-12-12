@@ -37,7 +37,8 @@ namespace ASC.Identity.Clients;
 public sealed class ConsentService(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
-    ClientDtoHelper dtoHelper)
+    ClientDtoHelper dtoHelper,
+    IClientAudit audit)
 {
     public async Task<ConsentPageDto> GetAsync(SignatureCaller caller, int limit, DateTime? lastModifiedOn)
     {
@@ -71,7 +72,11 @@ public sealed class ConsentService(
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
-        await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), clientId);
+        // Recorded only when something was revoked: the call answers 200 for any id, and the id becomes the record's target.
+        if (await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), clientId) > 0)
+        {
+            await audit.SendAsync(caller, MessageAction.RevokeUserClient, clientId);
+        }
     }
 
     public static string Subject(SignatureCaller caller)

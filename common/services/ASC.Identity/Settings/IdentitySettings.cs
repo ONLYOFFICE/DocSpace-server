@@ -56,6 +56,9 @@ public sealed class IdentitySettings
     /// <summary>An authorization or a consent not used for this long is removed.</summary>
     public TimeSpan UnusedGrantLifetime { get; private init; }
 
+    /// <summary>The user has this long on the consent page; a later decision is refused.</summary>
+    public TimeSpan ConsentRequestLifetime { get; private init; }
+
     /// <summary>A portal holds at most this many clients.</summary>
     public int ClientsPerTenant { get; private init; } = DefaultClientsPerTenant;
 
@@ -86,6 +89,10 @@ public sealed class IdentitySettings
         var unusedGrant = configuration.ReadInterval("identity:lifetime:unusedGrant",
             TimeSpan.FromDays(30), TimeSpan.FromDays(1), TimeSpan.FromDays(365), logger);
 
+        // identity:lifetime:consentRequest, d.hh:mm:ss, 1 minute to 1 day, e.g. "0.01:00:00" for an hour
+        var consentRequest = configuration.ReadInterval("identity:lifetime:consentRequest",
+            TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
+
         // identity:limits:clientsPerTenant, a count, 1 to 10000, e.g. "30"
         var clientsPerTenant = configuration.ReadInt("identity:limits:clientsPerTenant", DefaultClientsPerTenant, 1, 10000, logger);
 
@@ -102,6 +109,7 @@ public sealed class IdentitySettings
             AuthorizationCodeLifetime = authorizationCode,
             RefreshTokenLifetime = refreshToken,
             UnusedGrantLifetime = unusedGrant,
+            ConsentRequestLifetime = consentRequest,
             Peers = ReadPeers(configuration, region, logger)
         };
     }

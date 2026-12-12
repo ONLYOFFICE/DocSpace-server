@@ -39,6 +39,7 @@ using ASC.Common.Logging;
 using ASC.Core.Common.EF.Model;
 using ASC.Identity.Api;
 using ASC.Identity.ApiModels.RequestDto;
+using ASC.Identity.Clients;
 using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
 using ASC.Identity.Extensions;
@@ -510,6 +511,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddSingleton<EFLoggerFactory>();
         builder.Services.AddAuthentication();
         builder.Services.AddAuthorization();
+        builder.Services.AddSingleton<IClientAudit>(_audit);
         builder.Services.AddIdentityServices(builder.Configuration);
         builder.Services
             .AddMvcCore(options => options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())))

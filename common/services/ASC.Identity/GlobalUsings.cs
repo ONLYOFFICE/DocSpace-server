@@ -32,10 +32,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 global using System.Buffers;
+global using System.Collections.Immutable;
 global using System.Data.Common;
 global using System.Globalization;
 global using System.Security.Claims;
 global using System.Security.Cryptography;
+global using System.Text;
 global using System.Text.Encodings.Web;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
@@ -49,6 +51,7 @@ global using ASC.Core.Common.EF;
 global using ASC.Identity;
 global using ASC.Identity.ApiModels.RequestDto;
 global using ASC.Identity.ApiModels.ResponseDto;
+global using ASC.Identity.Authorization;
 global using ASC.Identity.Clients;
 global using ASC.Identity.Core.EF;
 global using ASC.Identity.Core.EF.Model;
@@ -56,27 +59,36 @@ global using ASC.Identity.Extensions;
 global using ASC.Identity.Log;
 global using ASC.Identity.Security;
 global using ASC.Identity.Settings;
+global using ASC.MessagingSystem.Core;
+global using ASC.MessagingSystem.EF.Model;
 global using ASC.Security.Cryptography;
 
 global using Autofac;
 
+global using Microsoft.AspNetCore;
 global using Microsoft.AspNetCore.Authentication;
 global using Microsoft.AspNetCore.Authorization;
+global using Microsoft.AspNetCore.Http.Extensions;
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.Filters;
 global using Microsoft.AspNetCore.WebUtilities;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Hosting.WindowsServices;
+global using Microsoft.Extensions.Logging.Abstractions;
 global using Microsoft.Extensions.Options;
 global using Microsoft.IdentityModel.JsonWebTokens;
 global using Microsoft.IdentityModel.Tokens;
+global using Microsoft.Net.Http.Headers;
 
 global using OpenIddict.Abstractions;
 global using OpenIddict.Core;
+global using OpenIddict.Server;
+global using OpenIddict.Server.AspNetCore;
 
 global using Riok.Mapperly.Abstractions;
 
 global using Swashbuckle.AspNetCore.Annotations;
 
 global using static OpenIddict.Abstractions.OpenIddictConstants;
+global using static OpenIddict.Server.OpenIddictServerEvents;

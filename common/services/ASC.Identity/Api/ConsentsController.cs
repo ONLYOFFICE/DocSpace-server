@@ -35,6 +35,7 @@ namespace ASC.Identity.Api;
 
 /// <summary>What the member named by the signature granted to clients. Open to every role, a guest included.</summary>
 [Route("api/2.0/oauth2/clients")]
+[Route("api/2.0/clients")]
 [SignatureAuthorize]
 [IdentityProblemFilter]
 [DisableResponseWrapper]

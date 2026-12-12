@@ -56,7 +56,7 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       tenant's clients; the per-tenant and per-user limits with today's error texts. Design decision 12.
       `ClientsController` on `api/2.0/oauth2/clients`; tests in `ASC.Identity.Tests/Clients/`. The tests over
       HTTP need `IDENTITY_TESTS_MYSQL` and run behind a copy of the host's authorization set-up, not on
-      `BaseStartup`. Left to later tasks: no audit (3.6). A database without `MigrationContext_Upgrade116` has no scopes,
+      `BaseStartup`. A database without `MigrationContext_Upgrade116` has no scopes,
       and every create there is refused with `ErrorInvalidScope`.
 - [x] 3.3 Lists with keyset paging, consents, revoke, scope catalogue, public client information. Design
       decision 13. Lists in `ClientsController`; `ConsentsController`, `ScopesController`,
@@ -67,21 +67,45 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       `ProblemFilterTests.cs`, `PagingTests.cs`, `ClientsApiTests.Lists.cs`. Kept different on purpose: a body
       that is missing or not JSON answers 400, where the Java service answers 500. Not covered: the answers of
       the host itself to an unknown route, a wrong method or a wrong media type.
-- [ ] 3.5 The same routes without the `/oauth2` segment, as nginx and `DynamicCorsPolicyProvider` use them
-- [ ] 3.6 Audit through `MessageService` (codes 9901–9907), after the action took effect
+- [x] 3.5 The same routes without the `/oauth2` segment, as nginx and `DynamicCorsPolicyProvider` use them.
+      Each controller of the application API carries both prefixes
+      (`ClientsApiTests.Lists.cs::EveryOperation_AnswersTheSameWithoutTheOAuth2Segment`, needs
+      `IDENTITY_TESTS_MYSQL`). Not checked behind nginx: the service is not routed yet (7.2).
+- [x] 3.6 Audit through `MessageService` (codes 9901–9907), after the action took effect. Design decision 15.
+      Sent: 9901–9905 and 9907; 9906 has no operation here, as in the Java controller. Tests in
+      `ASC.Identity.Tests/Clients/ClientsApiTests.Audit.cs` (need `IDENTITY_TESTS_MYSQL`, record through a
+      substitute of `IClientAudit`) and `ClientAuditTests.cs`. Not checked: a row in `audit_events` (design
+      decision 16).
 - [ ] 3.7 Run `08_OAuth2` (125 tests) unchanged against the new service; every test green or its failure
-      explained against the baseline run of the Java service
+      explained against the baseline run of the Java service. Not run: Docker was down on 2026-12-11 and no
+      baseline run of the Java service exists. Prepared: with `IDENTITY_DOTNET=true` the AppHost starts
+      `ASC.Identity` under the resource name of the Java registration container and points the router at it
+      (design decision 16); the AppHost builds, the switch itself has never run.
 
 ## 4. OAuth flow
 
-- [ ] 4.1 `authorizeOAuth`: redirects to login and consent, the `client_state` and
+- [x] 4.1 `authorizeOAuth`: redirects to login and consent, the `client_state` and
       `x-redirect-authorization-uri` cookies, `X-Disable-Redirect` / `X-Redirect-URI`, the error keys the login
-      page matches
-- [ ] 4.2 `submitConsent`: consent as a permanent authorization; denial when no scope is sent
-- [ ] 4.3 `exchangeToken` for `authorization_code` (with and without PKCE), `refresh_token` and
-      `personal_access_token`; access-token claims and issuer per decision 2 and 3 of the design
-- [ ] 4.4 Introspection, revocation, userinfo, key set, both discovery paths
-- [ ] 4.5 Audit and login history (codes 9908, 9909, 1028)
+      page matches. Design decision 17. Tests in `ASC.Identity.Tests/Clients/ClientsApiTests.Authorize.cs` (need
+      `IDENTITY_TESTS_MYSQL`). The OpenIddict server is registered with keys of the process only, until 2.4.
+      Not run on `BaseStartup`.
+- [x] 4.2 `submitConsent`: the consent stored as a permanent authorization; a denial when no scope is sent.
+      Design decision 18. Tests `Consent_*` in `ASC.Identity.Tests/Clients/ClientsApiTests.Authorize.cs` (need
+      `IDENTITY_TESTS_MYSQL`). New setting `identity:lifetime:consentRequest`. Not run on `BaseStartup` and not
+      with the real consent page. Two consents sent at once by one user for one client can store two rows.
+- [x] 4.3 `exchangeToken` for `authorization_code` (with and without PKCE), `refresh_token` and
+      `personal_access_token`; access-token claims and issuer per decision 2 and 3 of the design.
+      Design decision 19. Tests in `ASC.Identity.Tests/Clients/ClientsApiTests.Token.cs` (need
+      `IDENTITY_TESTS_MYSQL`). The signing key is of the process only, until 2.4. No region prefix (5.1), no
+      audit (4.5). Not run on `BaseStartup`.
+- [x] 4.4 Introspection, revocation, userinfo, key set, both discovery paths. Design decision 20. Tests in
+      `ASC.Identity.Tests/Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). The key set
+      publishes the key of the process only, until 2.4. Not run on `BaseStartup` nor against the portal API
+      (4.11).
+- [x] 4.5 Audit and login history (codes 9908, 9909, 1028). Design decision 21. Tests in
+      `ASC.Identity.Tests/Clients/ClientsApiTests.Audit.cs` (need `IDENTITY_TESTS_MYSQL`, behind a recording
+      `IClientAudit`) and `ClientAuditTests.cs`. That a row reaches `login_events` and `audit_events` is not
+      tested.
 - [ ] 4.6 Integration tests for "Refreshing an access token": valid refresh, unknown refresh token
 - [ ] 4.7 Integration tests for "Developer token": owner of a client, wrong secret
 - [ ] 4.8 Integration tests for "Contents of an access token": token from a code exchange, token after a

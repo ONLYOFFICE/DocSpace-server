@@ -85,10 +85,10 @@ public class ProjectConfigurator(
         return this;
     }
 
-    private void AddProjectWithDefaultConfiguration<TProject>(int projectPort) where TProject : IProjectMetadata, new()
+    private void AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()
     {
         var project = builder
-            .AddProject<TProject>(GetProjectName<TProject>())
+            .AddProject<TProject>(name ?? GetProjectName<TProject>())
             .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
             // The project's own appsettings.json points at buildtools by a relative path, which misses it in a git
             // worktree (server/.claude/worktrees/<name>/); the AppHost already found it.
@@ -584,25 +584,14 @@ public class ProjectConfigurator(
     {
         var path = Path.Combine("..", "ASC.Identity");
 
-        var registrationBuilder = builder
-            .AddDockerfile(Constants.IdentityRegistrationContainer, path)
-            .WithImageTag("dev")
-            .WithEnvironment("log:dir", "/logs")
-            .WithEnvironment("log:name", "identity.registration")
-            .WithEnvironment("SERVER_PORT", Constants.IdentityRegistrationPort.ToString())
-            .WithEnvironment("SPRING_PROFILES_ACTIVE", "dev,server")
-            .WithEnvironment("SPRING_APPLICATION_SIGNATURE_SECRET", builder.Configuration["core:machinekey"])
-            .WithEnvironment("SPRING_APPLICATION_NAME", "ASC.Identity.Registration")
-            .WithEnvironment("GRPC_CLIENT_AUTHORIZATION_ADDRESS", new UriBuilder("static", Constants.IdentityAuthorizationContainer, 9999).ToString())
-            .WithHttpEndpoint(HostPorts.Of(Constants.IdentityRegistrationPort), Constants.IdentityRegistrationPort, isProxied: false)
-            .WithBuildArg("MODULE", "registration/registration-container")
-            // Spring boots long after the container reports Running; without this, anything waiting
-            // for the resource to go healthy (the integration-test fixtures) starts too early.
-            .WithHttpHealthCheck("/health")
-            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-        connectionManager.AddIdentityEnv(registrationBuilder);
-        ApplyServiceName(registrationBuilder);
+        if (Constants.IsDotNetIdentity && !isDocker)
+        {
+            AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
+        }
+        else
+        {
+            AddJavaIdentityRegistration(path);
+        }
 
         var authorizationBuilder = builder
             .AddDockerfile(Constants.IdentityAuthorizationContainer, path)
@@ -623,6 +612,29 @@ public class ProjectConfigurator(
         ApplyServiceName(authorizationBuilder);
 
         return this;
+    }
+
+    private void AddJavaIdentityRegistration(string path)
+    {
+        var registrationBuilder = builder
+            .AddDockerfile(Constants.IdentityRegistrationContainer, path)
+            .WithImageTag("dev")
+            .WithEnvironment("log:dir", "/logs")
+            .WithEnvironment("log:name", "identity.registration")
+            .WithEnvironment("SERVER_PORT", Constants.IdentityRegistrationPort.ToString())
+            .WithEnvironment("SPRING_PROFILES_ACTIVE", "dev,server")
+            .WithEnvironment("SPRING_APPLICATION_SIGNATURE_SECRET", builder.Configuration["core:machinekey"])
+            .WithEnvironment("SPRING_APPLICATION_NAME", "ASC.Identity.Registration")
+            .WithEnvironment("GRPC_CLIENT_AUTHORIZATION_ADDRESS", new UriBuilder("static", Constants.IdentityAuthorizationContainer, 9999).ToString())
+            .WithHttpEndpoint(HostPorts.Of(Constants.IdentityRegistrationPort), Constants.IdentityRegistrationPort, isProxied: false)
+            .WithBuildArg("MODULE", "registration/registration-container")
+            // Spring boots long after the container reports Running; without this, anything waiting
+            // for the resource to go healthy (the integration-test fixtures) starts too early.
+            .WithHttpHealthCheck("/health")
+            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
+
+        connectionManager.AddIdentityEnv(registrationBuilder);
+        ApplyServiceName(registrationBuilder);
     }
 
     private void AddBaseBind<T>(IResourceBuilder<T> resourceBuilder) where T : ContainerResource

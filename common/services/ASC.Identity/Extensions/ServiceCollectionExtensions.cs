@@ -57,19 +57,95 @@ public static class ServiceCollectionExtensions
         services.AddOpenIddict()
             .AddCore(options => options.UseEntityFrameworkCore()
                 .UseDbContext<IdentityDbContext>()
-                .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>());
+                .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>())
+            .AddServer(options => ConfigureServer(options, IdentitySettings.Read(configuration, NullLogger.Instance)));
 
         services.AddSignatureAuthentication();
 
         services.TryAddSingleton<InstanceCrypto>();
+        services.TryAddScoped<IClientAudit, ClientAudit>();
         services.AddScoped<ClientDtoHelper>();
         services.AddScoped<ClientService>();
         services.AddScoped<ConsentService>();
         services.AddScoped<ScopeService>();
+        services.AddSingleton<ConsentState>();
+        services.AddScoped<AuthorizeService>();
 
         services.PostConfigure<MvcOptions>(RemovePortalFilters);
 
         return services;
+    }
+
+    private static ValueTask RequireClient(ValidateTokenRequestContext context)
+    {
+        if (string.IsNullOrEmpty(context.Transaction.Request?.ClientId))
+        {
+            context.Reject(Errors.InvalidClient);
+        }
+
+        return default;
+    }
+
+    private static void ConfigureServer(OpenIddictServerBuilder options, IdentitySettings settings)
+    {
+        options.SetAuthorizationEndpointUris("oauth2/authorize")
+            .SetTokenEndpointUris("oauth2/token")
+            .SetIntrospectionEndpointUris("oauth2/introspect")
+            .SetRevocationEndpointUris("oauth2/revoke")
+            .SetUserInfoEndpointUris("oauth2/userinfo")
+            .SetJsonWebKeySetEndpointUris("oauth2/jwks")
+            .SetConfigurationEndpointUris(
+                "oauth2/.well-known/openid-configuration",
+                ".well-known/openid-configuration",
+                ".well-known/oauth-authorization-server");
+
+        // Introspection is asked by the portal API with the token alone; the other endpoints refuse a request without a client.
+        options.AcceptAnonymousClients();
+
+        options.AllowAuthorizationCodeFlow()
+            .AllowRefreshTokenFlow()
+            .AllowCustomFlow(ClientService.PersonalAccessTokenGrant);
+
+        // A refresh token works once, as in the Java service.
+        options.SetRefreshTokenReuseLeeway(TimeSpan.Zero);
+
+        // One issuer for every portal and host: a code issued on a portal's host is exchanged on any other.
+        options.SetIssuer(settings.InternalIssuer);
+
+        options.SetAccessTokenLifetime(settings.AccessTokenLifetime)
+            .SetAuthorizationCodeLifetime(settings.AuthorizationCodeLifetime)
+            .SetRefreshTokenLifetime(settings.RefreshTokenLifetime);
+
+        // Keys of this process only: a code does not outlive a restart and is not read by another node.
+        options.AddEphemeralSigningKey(SecurityAlgorithms.EcdsaSha256)
+            .AddEphemeralEncryptionKey()
+            .DisableAccessTokenEncryption();
+
+        // The service is reached over HTTP behind the router.
+        options.UseAspNetCore()
+            .EnableAuthorizationEndpointPassthrough()
+            .EnableTokenEndpointPassthrough()
+            .EnableUserInfoEndpointPassthrough()
+            .DisableTransportSecurityRequirement();
+
+        options.RemoveEventHandler(OpenIddictServerHandlers.ValidateClientType.Descriptor);
+        options.RemoveEventHandler(OpenIddictServerHandlers.ValidateClientSecret.Descriptor);
+        options.AddEventHandler(ClientAuthenticationHandler.Descriptor);
+
+        // OpenIddict does not authenticate a token request that names no client.
+        options.AddEventHandler<ValidateTokenRequestContext>(builder => builder.UseInlineHandler(RequireClient).SetOrder(int.MinValue + 1000));
+        options.AddEventHandler(TokenPortalHandler.Descriptor);
+        options.AddEventHandler(AccessTokenHandler.Descriptor);
+        options.AddEventHandler(TokenResponseHandler.Descriptor);
+        options.AddEventHandler(CodeAuditHandler.Descriptor);
+        options.AddEventHandler(DeveloperTokenAuditHandler.Descriptor);
+        options.AddEventHandler(AccessTokenIssuerHandler.Descriptor);
+        options.AddEventHandler(IntrospectionHandler.Descriptor);
+        options.AddEventHandler(DiscoveryHandler.Descriptor);
+
+        options.AddEventHandler(ConsentSubmissionHandler.Descriptor);
+        options.AddEventHandler(AuthorizeSignatureHandler.Descriptor);
+        options.AddEventHandler(AuthorizeResponseHandler.Descriptor);
     }
 
     /// <summary>

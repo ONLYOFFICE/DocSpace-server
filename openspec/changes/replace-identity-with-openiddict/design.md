@@ -142,9 +142,9 @@ so the job also deletes the consents unchanged for 30 days itself.
 The stores get their context from the scope with tracking switched on. DocSpace contexts do not track by
 default, and a store then inserts the application of a new authorization a second time
 (`ScopedContextTests.cs::ScopedContext_Tracks_AndThePoolHandsTheSameContextOutUntrackedAgain`). Not tested
-yet: an authorization OpenIddict creates by itself (an ad-hoc one at sign-in) is built without the tenant
-column the model requires; the flow of section 4 has to show whether the service must create every
-authorization it signs in with. Client and scope lookups are cached through FusionCache with its backplane.
+yet by a kept test: an authorization OpenIddict creates by itself (an ad-hoc one at sign-in) has no tenant,
+so the service signs in only with an authorization of its own, the consent (decision 17; with that line
+removed the tests that expect a code failed, in a mutation run on 2026-12-12). Client and scope lookups are cached through FusionCache with its backplane.
 
 ### 9. Audit
 
@@ -281,6 +281,11 @@ only for field errors (`ProblemFilterTests.cs::Refusal_IsAProblemWithItsStatusDe
   host (`ProblemFilterTests.cs::UnexpectedException_Is500_AndNamesNoCause`,
   `DatabaseException_Is500_WithTheDatabaseText`, `CancellationByTheCaller_IsLeftAlone`).
 
+Both prefixes: every operation answers on `api/2.0/oauth2/clients|scopes` and on `api/2.0/clients|scopes`.
+nginx strips the segment before it proxies, so the short ones are the routes requests arrive on, and the
+`instance` of a problem is the path as it arrived
+(`ClientsApiTests.Lists.cs::EveryOperation_AnswersTheSameWithoutTheOAuth2Segment`).
+
 Different on purpose: a body that is missing or not JSON answers 400 here. The Java service has no handler
 for it and answers 500 `Something went wrong`
 (`ClientsApiTests.cs::InvalidBody_UnknownScope_AndUrlWithoutScheme_Answer400`). Outside this decision: what
@@ -300,6 +305,269 @@ the host answers before an action runs, to an unknown route, a wrong method or m
 No requirement is listed under "Breaks current behaviour" as modified; for existing data the migrator keeps
 every client reachable under its `client_id` with its secret, and every consent the Java cleanup has not
 deleted yet.
+
+### 15. Audit of the client operations
+
+`ClientAudit` sends one message per change after it is stored: create (9901, no target, as the Java
+controller builds it), update (9902), regenerate secret (9903), delete (9904), activation (9905) and revoke
+(9907), the last five with the client id as the target
+(`ClientsApiTests.Audit.cs::EachChangeOfAClient_IsRecordedOnce_ForTheCallerOfTheSignature`,
+`DeleteOfAClient_IsRecordedAfterTheClientIsGone`; the order of the other five is CODE-ONLY). A refused
+change sends nothing (`RefusedChange_AndARevokeOfNothing_AreNotRecorded`). Reads and the two bulk deletes
+send nothing, as in the Java controller (`Reads_AndTheBulkDeletes_AreNotRecorded`). 9906 (visibility) has no
+operation: the Java controller has none either.
+
+The portal and the user of a message are the signature's. The request has no portal session, so
+`MessageService` got an overload that takes them as `MessageUserData` and reads neither the current tenant
+nor the current account (`ClientAuditTests.cs::Message_CarriesThePortalAndTheUserItIsGiven_AndTheRequestsAddressAgentAndPage`,
+with a factory built without a tenant manager and an account). The initiator is the new
+`MessageInitiator.IdentityService`; the Java service wrote its Spring application name there.
+
+A send that throws is logged and does not fail the change, which is already stored
+(`ClientAuditTests.cs::Send_ThatFails_DoesNotFailTheAction`).
+
+Different on purpose: a revoke that removed no authorization is not recorded. The call answers 200 for any
+id, and the id becomes the target of the record; the Java controller publishes the message whenever the
+authorization service reports success.
+
+Not checked: that a row reaches `audit_events` (decision 16), and how the audit trail page shows the new
+initiator.
+
+### 16. The test stack and the real host
+
+`IDENTITY_DOTNET=true` makes the AppHost start `ASC.Identity` as a project under the resource name
+`onlyoffice-identity-registration` and send the router's `SERVICE_IDENTITY_API` to its port; the Java
+authorization container still starts. The `08_OAuth2` suite finds the service by that name, so it runs
+unchanged. Without the variable, and in the Docker mode, nothing changes. CODE-ONLY: the AppHost builds, the
+switch has not run (no Docker on 2026-12-11). Open: whether the Java authorization container becomes
+healthy without the registration container; the fixture waits for it.
+
+One manual run on the real host (`BaseStartup`, the service started with `dotnet run` next to the local
+stand, 2026-12-11; no test keeps it): `/health` 200; no signature 403 with an empty body on both prefixes;
+public information of an unknown client 404 in the problem format; with a signature of the stand's machine
+key the scope list 200, create 201, list 200, regenerate 200, delete 200, read after delete 404. The three
+audit sends logged no error. No row was seen in `audit_events`: `MessagesRepository` publishes these actions
+to the event bus, and the only subscriber, Web.Studio, was not running.
+
+### 17. The authorization request
+
+The OpenIddict server is registered in the service with the authorization endpoint in pass-through mode,
+the internal issuer and the lifetimes of `IdentitySettings`. Its keys are of the process only until 2.4
+stores them: a code does not outlive a restart and no other node reads it. The token endpoint is declared,
+because the code flow requires one, and has no action of the service yet (4.3).
+
+Two handlers of the service stand around OpenIddict's own check of the request
+(tests in `ClientsApiTests.Authorize.cs`, each named below without the file):
+
+- Before it, `AuthorizeSignatureHandler`, in the order of the Java filter. No `client_id`: the login page
+  with `missing_client_id_error`, no cookie (`Authorize_WithoutAClientId_GoesToTheLoginPageWithItsErrorKey_AndSetsNoCookie`).
+  Then the `x-redirect-authorization-uri` cookie with the request's URL, base64url, for 3650 days. No
+  signature: `missing_asc_signature_error`
+  (`Authorize_WithoutASignature_GoesToTheLoginPageWithTheClientId_AndLeavesTheUrlInACookie`); a signature
+  that is not valid: `something_went_wrong_error`; a client that is unknown or disabled:
+  `client_not_found_error`. A client that is not public is refused the same way, CODE-ONLY: no operation
+  makes a client private. The login URL carries the client id only when it is a UUID
+  (`Authorize_WithAClientIdThatIsNotAUuid_LeavesItOutOfTheLoginRedirect`).
+- After it, `AuthorizeResponseHandler`. OpenIddict does not send a request it refused while checking it to
+  the client. The handler sends the error and the state to the redirect address of the request when the
+  client registered that address, and to the login page with the error otherwise
+  (`Authorize_ForAScopeTheClientMayNotAsk_OrAnUnknownOne_GoesToTheClientWithTheErrorAndTheState`,
+  `Authorize_WithARedirectAddressTheClientDidNotRegister_GoesToTheLoginPage_NotToThatAddress`). It removes
+  the `iss` parameter OpenIddict adds, which would name the internal issuer. With `X-Disable-Redirect` an
+  answer for the client is a 200 with the target in `X-Redirect-URI`
+  (`Authorize_WithTheDisableRedirectHeader_Answers200_WithTheTargetInAHeader`); an answer for the login page
+  stays a redirect, as in the Java service.
+
+Between them the action looks for the caller's consent: a valid permanent authorization of the user for
+the client that covers every requested scope, in the caller's portal (the portal check is CODE-ONLY: the
+tests have one portal). A request without a scope asks for every scope of the client
+(`Authorize_ForMoreScopesThanConsentedTo_GoesToTheConsentPage`). With a consent the code is issued on that
+authorization; without one the user goes to the login page with the client id, and the `client_state` cookie
+carries the request (`Authorize_WithoutAConsent_GoesToTheConsentPage_WithTheRequestInTheClientStateCookie`).
+
+`client_state` is not a key of stored state as in the Java service: it is the query of the request, the
+user, the portal and the moment, encrypted with the instance key, so any node reads it and nothing is
+stored before the user decides. Both cookies are written without percent-encoding and without HttpOnly: the
+login page reads them raw in its script.
+
+Library behaviour the handlers rest on, each seen in the tests above: `AttachIssuer` runs before the
+response is written and the redirect address and `iss` are set by then; a request without `redirect_uri`
+is answered on the one address the client registered
+(`Authorize_WithoutARedirectAddress_UsesTheOneTheClientRegistered`); a scope outside the client's own is
+`invalid_request` and an unknown scope `invalid_scope`.
+
+Different from the Java service: the consent redirect goes straight to the login page, not through
+`/oauth2/consent`; a scope the client may not ask is `invalid_request`, where Spring answers `invalid_scope`.
+The main spec says invalid parameters answer 400; neither the Java handlers read for this change nor this
+service answer 400 to an authorization request, they redirect. The spec row is CODE-ONLY, taken from the
+yaml; it is left as it is until the product owner decides.
+
+Not done here: the audit and the login event of an issued code (4.5), the region prefix of the code (5.1),
+a client of another region (5.3).
+
+### 18. The consent form
+
+`POST /oauth2/authorize` takes the form of the consent page: `client_id`, the `client_state` value as `state`
+and one `scope` field per scope, multipart or URL-encoded
+(`Consent_AsTheLoginPageSendsIt_MultipartWithTheDisableRedirectHeader_Answers200WithTheTarget`). OpenIddict
+reads a posted authorization request only from a URL-encoded form and needs the whole request, so
+`ConsentSubmissionHandler` runs before OpenIddict reads the request and puts the request the state carries
+in the form's place, with the agreed scopes as its scope. OpenIddict and `AuthorizeSignatureHandler` then check
+it as they checked the first request: the redirect address, the scopes against the client's own, the
+signature, the client. Tests in `ClientsApiTests.Authorize.cs`, named below without the file.
+
+- A state that this instance did not issue, one of another client, one older than
+  `identity:lifetime:consentRequest` (an hour by default, a minute to a day), and a body that is not a form go
+  to the login page with `invalid_request`, without a client id
+  (`Consent_WithAStateOfAnotherUser_OfAnotherClient_OrNotAState_GoesToTheLoginPage_AndStoresNothing`,
+  `Consent_AfterTheTimeTheSettingGives_IsRefused`). The Java service keeps the pending request in its store and
+  has no such time of its own.
+- A state issued to another user goes to the login page with `something_went_wrong_error` (the same test). A
+  state of another portal is refused by the same line, CODE-ONLY: the tests have one portal.
+- No scope is a denial: the client gets `access_denied` and the state, nothing is stored
+  (`Consent_WithoutAScope_RefusesTheRequest_AndStoresNothing`).
+- A scope the request did not ask for: the client gets `invalid_scope`
+  (`Consent_ToAScopeTheRequestDidNotAsk_GoesToTheClientWithInvalidScope_AndStoresNothing`). After a request
+  without a scope, a scope the client does not have is refused by OpenIddict with `invalid_request`
+  (`Consent_ToAScopeTheClientDoesNotHave_AfterARequestWithoutAScope_IsRefused_AndStoresNothing`).
+- An agreement is one permanent authorization per user and client of a portal; a later agreement adds its
+  scopes to it (`Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst`). The code is
+  issued on that authorization. That the code carries only the agreed scopes is CODE-ONLY until the token
+  endpoint exists (4.3).
+- The state stays usable until it is too old: a second post of the same form gives a second code. The Java
+  service removes the pending request with the first answer.
+- A consent form does not set the `x-redirect-authorization-uri` cookie
+  (`Consent_ToTheScopes_IsStored_AnswersWithACode_AndTheNextRequestSkipsTheConsentPage`).
+
+An error answer to the client carries `error` and `state` only: the response handler removes OpenIddict's
+`error_description` and `error_uri`, for a refusal of the action as for one of the check (same tests as the
+denial and `invalid_scope`).
+
+Not atomic: two forms of one user for one client at the same moment can each find no consent and store two
+rows; either one answers later requests. The main spec says an invalid form answers 400; as with the
+authorization request (decision 17) the service redirects, and the spec row is left for the product owner.
+No audit record yet (4.5).
+
+### 19. The token endpoint
+
+`POST /oauth2/token` is OpenIddict's token endpoint in pass-through mode with the custom grant
+`personal_access_token`. Tests in `ClientsApiTests.Token.cs`, named below without the file.
+
+**The client.** Every client is stored as a confidential one, with a secret. OpenIddict's own checks of the
+client type and of the secret are removed for `ClientAuthenticationHandler`, because a client registered with
+PKCE is both kinds at once. A client that is unknown or disabled, a secret that does not match and a
+request without a secret answer 401 `invalid_client`, and the code stays good
+(`Client_ThatIsUnknown_Disabled_WithAWrongSecret_OrWithoutOne_IsInvalidClient_AndTheCodeStaysGood`). Without
+a secret only a client registered with PKCE is accepted, for a code with its verifier and for a refresh
+token (`PkceClient_ExchangesTheCodeWithItsVerifier_WithoutTheSecret_AndRenewsWithoutIt`). The tokens of an
+exchange without the secret carry a mark, a claim that does not reach the access token; a refresh without
+the secret is accepted only for tokens with the mark
+(`PkceClient_ThatExchangedWithItsSecret_DoesNotRenewWithoutIt`), as the Java service keeps the
+authentication method on the authorization.
+
+**The code and the refresh token.** A code works once, for the client and the redirect address that
+obtained it (`Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once`,
+`Code_WithAnotherRedirectAddress_OfAnotherClient_OrNotACode_IsInvalidGrant`). A refresh gives a new pair with
+the same `iss`, `aud`, `sub`, `tid`, `cid` and `scope` (`RefreshToken_GivesANewPairForTheSameUserPortalAndClient`).
+The reuse leeway of OpenIddict is set to zero. The store keeps the moment a token was used in whole seconds
+and MySQL rounds it, so a used refresh token is still accepted until that second has passed and refused
+after it; OpenIddict then revokes the tokens it was renewed into
+(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking`). A revoked
+consent ends its refresh tokens (`RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant`).
+
+**The access token** (`AccessToken_IsAnEs256Jwt_InTheNameOfTheUsersPortal_WithTheScopesAsAnArray`): ES256,
+`iss` the user's portal plus `/oauth2` and `aud` the portal on whatever host the request arrived, `tid` a
+number, `scope` an array without `offline_access`; the portal claim and the mark stay out of it. The token
+response names the scopes without `offline_access`. `expires_in` follows
+`identity:lifetime:accessToken`; the tests assert 3590 to 3600 for the default of an hour.
+
+**The developer token** (`DeveloperToken_IsAnAccessTokenForTheSignedMember_WithoutARefreshToken_AndIsNotAConsent`,
+`DeveloperToken_WithAWrongSecret_WithoutASignature_ForAGuest_OrForScopesNotOfTheClient_IsRefused`): the
+client's secret, the scopes and a signature of a member. It rests on an ad-hoc authorization the service
+creates with the portal, since OpenIddict's own would lack it; that authorization is not a consent. As in
+the Java service any signed member may ask, not only the client's creator. Different from it: a member the
+developer-tools setting restricts is refused as a guest is (`access_denied`); a signature that is not valid
+answers `unauthorized_client` as a missing one does, where the Java converter answers `server_error`; a
+scope the client does not have is `invalid_request`, not `invalid_scope`.
+
+An error answer carries `error` only, without OpenIddict's description and link (`ShouldBeError` of every
+refusal above).
+
+Not covered: client credentials in a Basic header (CODE-ONLY: OpenIddict reads them into the same request
+fields), an expired code or refresh token, two exchanges of one code at the same moment over HTTP
+(`EfStoreCharacterizationTests.cs` pins it at the managers), the `openid` scope and an id token.
+
+### 20. Introspection, revocation, userinfo, the key set and discovery
+
+All five are OpenIddict's endpoints; userinfo is in pass-through mode, the others are answered by the
+library with handlers of the service around it. Tests in `ClientsApiTests.Endpoints.cs`, named below
+without the file.
+
+**Introspection** (`POST /oauth2/introspect`). The portal API sends the token alone
+(`HttpClientTokenIntrospectionExtensions.cs::IntrospectTokenAsync`), as the Java endpoint allows, so the
+server accepts requests without a client and `ClientAuthenticationHandler` lets only introspection through
+without one (`Introspection_OfAnAccessToken_WithTheTokenAlone_SaysActive_AndNamesThePortalAsTheIssuer`). A
+request that names a client needs its secret (`Introspection_ByAClient_NeedsItsSecret`). An access token
+names the portal as its issuer, which OpenIddict would not take back: `AccessTokenIssuerHandler` accepts an
+issuer that is the server's own or an http(s) address ending in `/oauth2`; the signature and the stored
+entry decide as before. The answer names the portal plus `/oauth2` as `iss` and adds `tid` and `cid`. An
+unknown token answers 200 with `active` false alone.
+
+**Revocation** (`POST /oauth2/revoke`). The client is required: its secret, or none for a client registered
+with PKCE (`Revocation_OfTheRefreshToken_ByAPkceClientWithoutItsSecret_EndsTheRefreshToken`). A request without `client_id`
+is refused (`Revocation_ByTheTokensClient_MakesTheTokenInactive_AndNobodyElseRevokesIt`). Once the server
+accepts requests without a client, OpenIddict does not authenticate a token request that names none, so a
+handler of the service refuses it first
+(`Client_ThatIsUnknown_Disabled_WithAWrongSecret_OrWithoutOne_IsInvalidClient_AndTheCodeStaysGood` in
+`ClientsApiTests.Token.cs`). Another client's request answers 200 and revokes nothing. A revoked access token
+is inactive at introspection and refused at userinfo; so is the access token of a revoked consent
+(`RevokedConsent_MakesItsAccessTokenInactive`).
+
+**Userinfo** (`GET` and `POST /oauth2/userinfo`, the access token as a Bearer header): `sub`, `iss`, `aud`,
+`tid`, `cid` and `scope` as an array, which has no `offline_access` because the access token has none; anything but a valid access token answers
+401 (`UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse`). The Java service
+returns every claim of the JWT; `exp`, `iat` and `jti` are left out here.
+
+**The key set** (`GET /oauth2/jwks`): the public part of the ES256 key, and a token validates against it
+with the portal's issuer and audience, the check `JwtBearerAuthHandler.cs::ValidateToken` makes
+(`KeySet_PublishesThePublicKeyTheAccessTokenIsSignedWith`).
+
+**Discovery** on `/oauth2/.well-known/openid-configuration` (the path the portal API reads),
+`/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`
+(`Discovery_AnswersForTheHostItWasAskedOn`): the issuer is the host of the request plus `/oauth2`, every
+endpoint is on that host, the grant types are the three of the service, the scopes are the catalogue, and
+the authentication methods are `client_secret_post` and `none` for the token and revocation endpoints and
+`client_secret_post` for introspection, as the Java service declares them.
+
+Not covered: what the host of a request is behind the router (the forwarded headers, 7.2); an expired
+token; the introspection of a refresh token; `AccessTokenIssuerHandler.cs::IsPortalIssuer` refusing a
+foreign issuer is CODE-ONLY, since no test holds a token this server signed for another issuer.
+
+### 21. Audit and login history of an issued code and developer token
+
+A code that goes out to a client and a developer token each write two records, as the Java service does:
+a login of the member (`LoginSuccessViaOAuth`, 1028) and an audit record with the client as its target
+(`GenerateAuthorizationCodeToken`, 9908, or `GeneratePersonalAccessToken`, 9909). Both are for the portal
+and the user of the signature. The consent page, a denial, a refused request, an exchange of a code and a
+refresh write nothing (`ClientsApiTests.Audit.cs::CodeThatGoesOut_IsALoginAndAnAuditRecord_ForTheMemberAndTheClient_AndNothingElseOfTheFlowIs`,
+`ClientsApiTests.Audit.cs::DeveloperToken_IsALoginAndAnAuditRecord_AndARefusedOneIsNeither`).
+
+The records are written by two handlers of OpenIddict's response events (`IssuanceAuditHandlers.cs`), so a
+code or token that was not produced leaves none. The login goes through a new
+`MessageService.SendLoginAsync`: the login history shows the message's initiator as the login, here the
+member's email, and the entry is not an active connection
+(`ClientAuditTests.cs::LoginMessage_IsNamedByTheMembersEmail_AndIsNotAnActiveConnection`). A record that
+cannot be written is logged and the code or token still goes out
+(`ClientAuditTests.cs::Login_ThatFails_DoesNotFailTheAction`); the Java service writes both rows in one
+transaction and fails the request when it cannot.
+
+CODE-ONLY, no test fails without them: `ClientAudit.cs::SendLoginAsync` passing the email and not the name
+(the HTTP tests see the caller, not the message), and `IssuanceAuditHandlers.cs::DeveloperTokenAuditHandler`
+skipping a response without a token (every refusal the tests make happens before the caller is known).
+
+Not covered: the rows themselves. The HTTP tests record the calls of `IClientAudit`; that `MessageService`
+stores the login in `login_events` at once and hands the audit record to the event bus is CODE-ONLY
+(`MessagesRepository.cs::IsForceSave`).
 
 ## Risks / Trade-offs
 

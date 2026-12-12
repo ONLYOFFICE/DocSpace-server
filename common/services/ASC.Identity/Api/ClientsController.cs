@@ -35,6 +35,7 @@ namespace ASC.Identity.Api;
 
 /// <summary>The OAuth 2.0 clients of the portal named by the caller's signature.</summary>
 [Route("api/2.0/oauth2/clients")]
+[Route("api/2.0/clients")]
 [SignatureAuthorize(SignatureRole.Admin, SignatureRole.User)]
 [IdentityProblemFilter]
 [DisableResponseWrapper]

@@ -35,6 +35,7 @@ namespace ASC.Identity.Api;
 
 /// <summary>What a login or consent page shows of a client before the user is known.</summary>
 [Route("api/2.0/oauth2/clients")]
+[Route("api/2.0/clients")]
 [AllowAnonymous]
 [IdentityProblemFilter]
 [DisableResponseWrapper]

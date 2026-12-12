@@ -35,6 +35,7 @@ namespace ASC.Identity.Api;
 
 /// <summary>The scopes a client may ask for.</summary>
 [Route("api/2.0/oauth2/scopes")]
+[Route("api/2.0/scopes")]
 [SignatureAuthorize]
 [IdentityProblemFilter]
 [DisableResponseWrapper]

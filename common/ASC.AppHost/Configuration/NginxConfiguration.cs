@@ -316,7 +316,11 @@ public static class NginxConfiguration
             { "SERVICE_HELTHCHECKS", BackendUrl<ASC_Web_Api>(5033, isDocker, isPreview) },
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
-            { "SERVICE_IDENTITY_API", $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}" },
+            {
+                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity && !isDocker
+                    ? HostUrl(Constants.IdentityPort, isDocker: false)
+                    : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
+            },
             { "SERVICE_IDENTITY", $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}" },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
             { "SERVICE_AI_CHAT", HostUrl(Constants.AiChatPort, isDocker) },

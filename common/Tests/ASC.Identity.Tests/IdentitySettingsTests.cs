@@ -22,6 +22,7 @@ public class IdentitySettingsTests
         settings.AuthorizationCodeLifetime.Should().Be(TimeSpan.FromMinutes(1));
         settings.RefreshTokenLifetime.Should().Be(TimeSpan.FromDays(60));
         settings.UnusedGrantLifetime.Should().Be(TimeSpan.FromDays(30));
+        settings.ConsentRequestLifetime.Should().Be(TimeSpan.FromHours(1));
         settings.Peers.Should().BeEmpty();
         warnings.Should().BeEmpty();
     }

@@ -42,7 +42,8 @@ public sealed class ClientService(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
     InstanceCrypto instanceCrypto,
     IdentitySettings settings,
-    ClientDtoHelper dtoHelper)
+    ClientDtoHelper dtoHelper,
+    IClientAudit audit)
 {
     public const string PersonalAccessTokenGrant = "personal_access_token";
 
@@ -109,6 +110,7 @@ public sealed class ClientService(
 
         await manager.PopulateAsync(application, descriptor);
         await manager.CreateAsync(application, secret);
+        await audit.SendAsync(caller, MessageAction.CreateClient);
 
         return await dtoHelper.GetAsync(application, secret);
     }
@@ -188,6 +190,7 @@ public sealed class ClientService(
         SetAddressesAndScopes(descriptor, request.RedirectUris, request.Scopes);
 
         await SaveAsync(clientId, "update client {0}", () => manager.UpdateAsync(application, descriptor));
+        await audit.SendAsync(caller, MessageAction.UpdateClient, application.ClientId);
     }
 
     public async Task ChangeActivationAsync(SignatureCaller caller, string clientId, ChangeClientActivationRequestDto request)
@@ -205,6 +208,7 @@ public sealed class ClientService(
         Touch(application, caller);
 
         await SaveAsync(clientId, "change activation for client {0}", () => manager.UpdateAsync(application));
+        await audit.SendAsync(caller, MessageAction.ChangeClientActivation, application.ClientId);
     }
 
     public async Task<ClientSecretDto> RegenerateSecretAsync(SignatureCaller caller, string clientId)
@@ -216,6 +220,7 @@ public sealed class ClientService(
         Touch(application, caller);
 
         await SaveAsync(clientId, "regenerate secret for client {0}", () => manager.UpdateAsync(application, secret));
+        await audit.SendAsync(caller, MessageAction.RegenerateSecret, application.ClientId);
 
         return new ClientSecretDto { ClientSecret = secret };
     }
@@ -226,6 +231,7 @@ public sealed class ClientService(
         var application = await FindForChangeAsync(caller, clientId);
 
         await SaveAsync(clientId, "delete client {0}", () => manager.DeleteAsync(application));
+        await audit.SendAsync(caller, MessageAction.DeleteClient, application.ClientId);
     }
 
     /// <summary>Deletes the clients the caller created, whatever the caller's role, with their authorizations and tokens.</summary>
