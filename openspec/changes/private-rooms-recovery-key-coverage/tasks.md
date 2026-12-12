@@ -200,6 +200,12 @@ are recorded on the coordination page, not in the repository.
   coverage summary, `POST files/access/own` and `PUT files/access` at 200 files with one wrap for the key per file,
   alone and with several users at once; note the time per call, the queries per call and the load of the database.
   Verify: the coordination page holds the table of results
+- [ ] 7.6 Measure on the same stand, on the rooms of 1 000, 20 000 and 100 000 files, the existing report of missing
+  member keys (`getRoomMissingFileKeys`, without `userIds` and with one user) and the check of the new owner in
+  `changeFileOwner` for a room, which reads the same files of the room: the time per call and the memory of the files service
+  during the call. This is a measurement of existing routes under the load of the stand; their code is not changed in
+  this stage. If the numbers call for work, a separate task outside this change is opened and named on the
+  coordination page. Verify: the coordination page holds the numbers with a date, and the task if one was opened
 - [ ] 7.4 Decide with the client team from 7.3 and from the client's measurement of the encryption in the browser:
   the size of a batch, the size of a report page, the pauses, the limit of `keys`, and the number of files above which
   the pass starts by a button and not in the background. Verify: the coordination page holds each value with its date
@@ -234,11 +240,19 @@ are recorded on the coordination page, not in the repository.
 - [ ] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
   in the code, the commits, the limits of 7.4, the refusals of each route, and what a mock has to mirror. Verify: the
   log of the page holds the entry
-- [ ] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the status table of the
-  coordination page complete. Verify: `openspec validate --all --strict` passes
+- [ ] 8.7 Check the document editor together with the client team, on a stand the developer provides whose Document
+  Server carries the encryption library. On a portal with a recovery key in `state` `active`: create a file in a
+  private room, open it in the editor, edit it, save it and open it again. Then the same on a portal without a
+  recovery key. This is an acceptance condition of the stage: it is not closed without it. Verify: the coordination
+  page holds the result of both runs with the date and the versions of the stand
+- [ ] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the editor check of 8.7
+  recorded as passed, the status table of the coordination page complete. Verify: `openspec validate --all --strict`
+  passes
 
 ## Workflow follow-up
 
 - Regenerate `sdk/docspace-api-spec` and the SDKs with the next regular regeneration, then move the tests of
   `08_Private/RecoveryKey` from raw HTTP to the SDK.
-- Archive together with the client change of the same name.
+- Archive together with the client change of the same name. The stage ends with the archive: the branch is merged
+  into `release/v4.1.0` once, after the last stage of the plan, and a fresh `release/v4.1.0` is merged into the branch
+  at the start of each stage (task 1.1).

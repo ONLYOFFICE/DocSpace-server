@@ -85,6 +85,11 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
 
 - Recovery administrators, disabling the key, replacing a key that has wraps, handing wraps out, verifying wraps.
 - A screen for the coverage summary.
+- Asking the portal owner for the password again when the key is created or replaced: it comes with the settings page
+  (stage 4, decided by the plan owner on 2026-12-12).
+- A change of the portal owner: the product only reminds of the words of the key, with the settings page (stage 4,
+  decided by the plan owner on 2026-12-12).
+- Changing `getRoomMissingFileKeys` or the check of a new room owner: group 7 measures them, their code stays.
 - Reading or checking the pin value: its content belongs to the client's change.
 - A recovery key on SaaS.
 
@@ -92,7 +97,7 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
 
 1. **Decisions about the key read the record from the store.** `RecoveryKeyManager` gets a read past the cache, built
    on the direct read `SettingsManager.LoadForUsersAsync` already has. The file key write, the link id check
-   (`IsRecoveryKeyAsync`), the replacement, the guard of decision 3 and both reports use it. `getFilesSettings` keeps the
+   (`IsRecoveryKeyAsync`), the replacement, the guard of decision 5 and both reports use it. `getFilesSettings` keeps the
    cached read: it is asked on every page load and decides nothing. The batch write reads the record once per call and
    hands it to each item. This replaces the window stage 1 named for `setEncryptionInfo`; the window of the settings
    answer stays. On SaaS no record is read, as before.
@@ -196,6 +201,8 @@ How the modified requirements stay consistent for existing data:
   summary names only rooms that have uncovered files, to the portal owner only, and a DocSpace admin gets 403.
 - [The coverage summary counts over the whole portal on every call] → owner only, no screen calls it in this stage;
   measured in group 7, and the measurement decides whether the totals stay in every page.
+- [The editor works with encrypted files through its own library, which this stage does not change] → the stage is
+  accepted only after the joint check of the editor on a portal with a key and on one without (task 8.7).
 - [A covering pass floods the audit trail] → one event per call, as in stage 1; its description is bounded by the
   batch limit.
 - [A failure of the store cannot be made to happen on the integration stack at will] → task 1.7 names the way the
@@ -208,8 +215,9 @@ How the modified requirements stay consistent for existing data:
 
 ## Migration Plan
 
-Nothing stored changes and nothing is migrated. The stage can merge on its own: without a created key no new request
-is sent by the client, and the new routes answer their empty or refusing shapes. Rollback reverts the code; pin records
+Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged
+into `release/v4.1.0` once, after the last stage of the plan. The stage adds nothing a portal has to migrate to:
+without a created key no new request is sent by the client, and the new routes answer their empty or refusing shapes. Rollback reverts the code; pin records
 stay in the settings store unread.
 
 ## Open Questions
@@ -225,10 +233,11 @@ is then recorded here with its date.
    404 there (decision 13).
 4. The limit of `keys` in a batch item: 500 until the measurement (decision 8). The file ids of
    `RecoveryKeyWrapsStored`: the third value of the description (decision 10).
-5. Asking the owner for the password again on creation and replacement: not in this stage; with the settings page.
+5. Asking the owner for the password again on creation and replacement: not in this stage; with the settings page
+   in stage 4. Decided by the plan owner on 2026-12-12.
 6. The pin record while the `e2e-rooms` app is off: stays open (decision 14).
-7. A change of the portal owner does not hand the secret over: belongs to the administrator's guide and to the stage
-   of the settings page.
+7. A change of the portal owner does not hand the secret over: the product only shows a reminder about the words, in
+   stage 4. Decided by the plan owner on 2026-12-12.
 8. An archived room in the report of a room: 403, not an empty list (decision 12). The client skips archived rooms
    without a request.
 9. A caller who is not signed in on the pin routes: 401, as on every route of `privacyroom`. A guest is signed in and
