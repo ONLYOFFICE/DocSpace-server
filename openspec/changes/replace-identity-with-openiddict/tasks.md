@@ -33,7 +33,12 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
 - [ ] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
-- [ ] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock
+- [x] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock.
+      Design decision 22. Table `identity_oauth_keys`, MySQL SaaS migration `MigrationContext_Upgrade117`
+      (applied to the stand's database 2026-12-12); no PostgreSQL and no Standalone migration, as for the other
+      tables (2.2). Tests in `ASC.Identity.Tests/Stores/ServerKeysTests.cs` and
+      `Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). The table is not declared in the
+      backup module (2.3). The lock of the tests is the in-memory one.
 - [ ] 2.5 Characterization tests on the EF stores: two concurrent exchanges of one code give one success;
       a revoked token is inactive at introspection; pruning removes an authorization unused for 30 days
       Not done: `EfStoreCharacterizationTests.cs` pins the stores at the level of the OpenIddict managers, on
@@ -87,7 +92,7 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 - [x] 4.1 `authorizeOAuth`: redirects to login and consent, the `client_state` and
       `x-redirect-authorization-uri` cookies, `X-Disable-Redirect` / `X-Redirect-URI`, the error keys the login
       page matches. Design decision 17. Tests in `ASC.Identity.Tests/Clients/ClientsApiTests.Authorize.cs` (need
-      `IDENTITY_TESTS_MYSQL`). The OpenIddict server is registered with keys of the process only, until 2.4.
+      `IDENTITY_TESTS_MYSQL`).
       Not run on `BaseStartup`.
 - [x] 4.2 `submitConsent`: the consent stored as a permanent authorization; a denial when no scope is sent.
       Design decision 18. Tests `Consent_*` in `ASC.Identity.Tests/Clients/ClientsApiTests.Authorize.cs` (need
@@ -96,12 +101,10 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 - [x] 4.3 `exchangeToken` for `authorization_code` (with and without PKCE), `refresh_token` and
       `personal_access_token`; access-token claims and issuer per decision 2 and 3 of the design.
       Design decision 19. Tests in `ASC.Identity.Tests/Clients/ClientsApiTests.Token.cs` (need
-      `IDENTITY_TESTS_MYSQL`). The signing key is of the process only, until 2.4. No region prefix (5.1), no
-      audit (4.5). Not run on `BaseStartup`.
+      `IDENTITY_TESTS_MYSQL`). No region prefix (5.1). Not run on `BaseStartup`.
 - [x] 4.4 Introspection, revocation, userinfo, key set, both discovery paths. Design decision 20. Tests in
-      `ASC.Identity.Tests/Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). The key set
-      publishes the key of the process only, until 2.4. Not run on `BaseStartup` nor against the portal API
-      (4.11).
+      `ASC.Identity.Tests/Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). Not run on
+      `BaseStartup` nor against the portal API (4.11).
 - [x] 4.5 Audit and login history (codes 9908, 9909, 1028). Design decision 21. Tests in
       `ASC.Identity.Tests/Clients/ClientsApiTests.Audit.cs` (need `IDENTITY_TESTS_MYSQL`, behind a recording
       `IClientAudit`) and `ClientAuditTests.cs`. That a row reaches `login_events` and `audit_events` is not

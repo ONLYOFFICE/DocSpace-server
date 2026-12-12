@@ -41,6 +41,12 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Error, "Application API {method} {path} failed")]
     public static partial void ErrorApplicationApi(this ILogger logger, string method, string path, Exception exception);
 
+    [LoggerMessage(LogLevel.Information, "Created the service keys: {uses}")]
+    public static partial void InformationServerKeysCreated(this ILogger logger, string uses);
+
+    [LoggerMessage(LogLevel.Warning, "Stored key {keyId} cannot be read with the instance key and is skipped")]
+    public static partial void WarningServerKeyUnreadable(this ILogger logger, string keyId, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "Audit record {action} for client {clientId} was not written")]
     public static partial void ErrorClientAudit(this ILogger logger, MessageAction action, string clientId, Exception exception);
 

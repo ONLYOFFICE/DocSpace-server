@@ -352,8 +352,8 @@ to the event bus, and the only subscriber, Web.Studio, was not running.
 ### 17. The authorization request
 
 The OpenIddict server is registered in the service with the authorization endpoint in pass-through mode,
-the internal issuer and the lifetimes of `IdentitySettings`. Its keys are of the process only until 2.4
-stores them: a code does not outlive a restart and no other node reads it. The token endpoint is declared,
+the internal issuer and the lifetimes of `IdentitySettings`. Its keys are the stored ones of decision 22.
+The token endpoint is declared,
 because the code flow requires one, and has no action of the service yet (4.3).
 
 Two handlers of the service stand around OpenIddict's own check of the request
@@ -569,6 +569,39 @@ Not covered: the rows themselves. The HTTP tests record the calls of `IClientAud
 stores the login in `login_events` at once and hands the audit record to the event bus is CODE-ONLY
 (`MessagesRepository.cs::IsForceSave`).
 
+### 22. The keys of the service
+
+The service has two keys: an ES256 key that signs access tokens and a 256-bit symmetric key that encrypts
+codes and refresh tokens. Both are rows of `identity_oauth_keys`, the private material encrypted with the
+instance key (`InstanceCrypto`), and are read when the host starts (`ServerKeys.cs`). Tests in
+`Stores/ServerKeysTests.cs`, named below without the file.
+
+- A node that finds a key of either use missing creates it under the distributed lock
+  `identity:oauth:keys` and reads the table again inside the lock, so nodes that start together on an empty
+  table store one key of each use and all work with it
+  (`NodesThatStartTogetherOnNoKeys_StoreOneSigningAndOneEncryptionKey_TheSameForAll`, four nodes on the
+  in-memory lock). A node that starts later reads the same private keys and writes none
+  (`NodeThatStartsLater_ReadsTheStoredKeys_WithTheSamePrivateKey_AndWritesNone`).
+- Of several stored keys of one use the oldest is the one in use, then the lowest id; the others are not
+  loaded (`OfSeveralStoredKeys_TheOldestOfEachUse_IsTheOneInUse`). Nodes whose lock is not shared (no Redis
+  and no ZooKeeper, each node its own in-memory lock) may each write a key; a node reads the table back after
+  it writes, so they take the same one unless a node read before the other's older row was written. That
+  case is CODE-ONLY and ends at the next restart.
+- A row that the instance key does not decrypt is skipped with a warning, as the Java service skips it; a
+  node with another instance key therefore makes keys of its own
+  (`StoredKey_IsEncryptedWithTheInstanceKey_AndANodeWithAnotherOneSkipsItAndMakesItsOwn`).
+- What one node issues another reads: a second host over the same database publishes the same key set,
+  exchanges the code of the first and its tokens are active on the first
+  (`ClientsApiTests.Endpoints.cs::SecondNode_PublishesTheSameKey_ExchangesTheCodeOfTheFirst_AndKnowsItsTokens`).
+- The keys are kept in memory for the life of the process (CODE-ONLY: without that a request would read the
+  table). A node that cannot read or create them does not start (CODE-ONLY, `ServerKeys.cs::ServerKeysLoader`).
+
+There is no rotation: the Java service makes a new key every 4 hours (proposal), this one keeps its keys until
+a row is removed by hand and every node restarted.
+
+Not covered: a real distributed lock (Redis, ZooKeeper); the host that fails to start without a database;
+the table in a backup (2.3).
+
 ## Risks / Trade-offs
 
 - **Regions must reach each other over HTTP.** If they cannot, forwarding has to go over the shared RabbitMQ
@@ -576,7 +609,8 @@ stores the login in `login_events` at once and hands the audit record to the eve
 - **Tokens in force are lost at the switch-over.** Accepted; mitigated by carrying consents over.
 - **The characterization tests run without stores.** One-time use of a code under two concurrent exchanges, revocation and
   introspection on the EF stores are not characterized yet; they are the first tests of the implementation.
-- **Manual key rotation** needs every node to reload keys; until that exists a rotation is a restart.
+- **Manual key rotation** is the removal of the key's row and a restart of every node (decision 22); the
+  tokens and codes of the removed key stop working.
 - **A cached foreign client** stays usable in another region until its cache entry expires.
 - **The migrator needs the Java encryption secret** of each environment.
 

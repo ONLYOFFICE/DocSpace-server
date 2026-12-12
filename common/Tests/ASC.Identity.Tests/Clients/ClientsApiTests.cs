@@ -37,6 +37,8 @@ using System.Text.Json;
 
 using ASC.Common.Logging;
 using ASC.Core.Common.EF.Model;
+using ASC.Common.Threading.DistributedLock.Abstractions;
+using ASC.Common.Threading.DistributedLock.InMemoryLock;
 using ASC.Identity.Api;
 using ASC.Identity.ApiModels.RequestDto;
 using ASC.Identity.Clients;
@@ -512,6 +514,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddAuthentication();
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IClientAudit>(_audit);
+        builder.Services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
         builder.Services.AddIdentityServices(builder.Configuration);
         builder.Services
             .AddMvcCore(options => options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())))

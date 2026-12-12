@@ -144,6 +144,7 @@ public class MigrationContext : DbContext
     public DbSet<OAuthAuthorization> OAuthAuthorizations { get; set; }
     public DbSet<OAuthScope> OAuthScopes { get; set; }
     public DbSet<OAuthToken> OAuthTokens { get; set; }
+    public DbSet<OAuthKey> OAuthKeys { get; set; }
 
     public DbSet<DbUserRelation> UserRelations { get; set; }
 

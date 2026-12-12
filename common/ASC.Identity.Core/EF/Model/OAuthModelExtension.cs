@@ -36,7 +36,7 @@ namespace ASC.Identity.Core.EF.Model;
 public static class OAuthModelExtension
 {
     /// <summary>
-    /// The four OAuth tables, the same for the service's context and for the migration context: the keys, lengths,
+    /// The OAuth tables and the table of the service's keys, the same for the service's context and for the migration context: the keys, lengths,
     /// indexes and concurrency tokens of OpenIddict first, then the DocSpace columns and every table, column and
     /// index name.
     /// </summary>
@@ -48,7 +48,8 @@ public static class OAuthModelExtension
             .AddOAuthApplication()
             .AddOAuthAuthorization()
             .AddOAuthScope()
-            .AddOAuthToken();
+            .AddOAuthToken()
+            .AddOAuthKey();
     }
 
     private static void UseOpenIddict(ModelBuilder modelBuilder)

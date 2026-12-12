@@ -60,6 +60,10 @@ public static class ServiceCollectionExtensions
                 .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>())
             .AddServer(options => ConfigureServer(options, IdentitySettings.Read(configuration, NullLogger.Instance)));
 
+        services.AddSingleton<ServerKeys>();
+        services.AddSingleton<IConfigureOptions<OpenIddictServerOptions>, ServerKeysSetup>();
+        services.AddHostedService<ServerKeysLoader>();
+
         services.AddSignatureAuthentication();
 
         services.TryAddSingleton<InstanceCrypto>();
@@ -116,10 +120,8 @@ public static class ServiceCollectionExtensions
             .SetAuthorizationCodeLifetime(settings.AuthorizationCodeLifetime)
             .SetRefreshTokenLifetime(settings.RefreshTokenLifetime);
 
-        // Keys of this process only: a code does not outlive a restart and is not read by another node.
-        options.AddEphemeralSigningKey(SecurityAlgorithms.EcdsaSha256)
-            .AddEphemeralEncryptionKey()
-            .DisableAccessTokenEncryption();
+        // The keys come from the database (ServerKeysSetup).
+        options.DisableAccessTokenEncryption();
 
         // The service is reached over HTTP behind the router.
         options.UseAspNetCore()

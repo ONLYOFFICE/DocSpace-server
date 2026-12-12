@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211183518_MigrationContext_Upgrade116";
+    public override string LastMigrationId => "20261212195211_MigrationContext_Upgrade117";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6288,6 +6288,42 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("application_id_status_subject_type");
 
                 b.ToTable("identity_oauth_authorizations");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthKey", b =>
+            {
+                b.Property<string>("Id")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime>("CreatedOn")
+                    .HasColumnType("datetime")
+                    .HasColumnName("created_on");
+
+                b.Property<string>("Use")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("varchar")
+                    .HasColumnName("use")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("value")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.ToTable("identity_oauth_keys");
 
                 b.HasAnnotation("MySql:CharSet", "utf8");
             });

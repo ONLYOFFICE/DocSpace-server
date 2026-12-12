@@ -90,7 +90,8 @@ public partial class IdentityDbContextModelTests
         script.Should().Contain("identity_oauth_applications")
             .And.Contain("identity_oauth_authorizations")
             .And.Contain("identity_oauth_scopes")
-            .And.Contain("identity_oauth_tokens");
+            .And.Contain("identity_oauth_tokens")
+            .And.Contain("identity_oauth_keys");
     }
 
     /// <summary>
@@ -126,7 +127,7 @@ public partial class IdentityDbContextModelTests
     {
         QueryMethods().Select(m => m.Name).Should().BeEquivalentTo(
             "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "DeleteApplicationsAsync", "ConsentsAsync",
-            "DeleteAuthorizationsAsync", "ScopeNamesAsync", "ScopesAsync");
+            "DeleteAuthorizationsAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
     }
 
     /// <summary>

@@ -39,6 +39,7 @@ public partial class IdentityDbContext(DbContextOptions<IdentityDbContext> optio
     public DbSet<OAuthAuthorization> Authorizations { get; set; }
     public DbSet<OAuthScope> Scopes { get; set; }
     public DbSet<OAuthToken> Tokens { get; set; }
+    public DbSet<OAuthKey> Keys { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

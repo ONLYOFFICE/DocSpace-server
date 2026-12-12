@@ -234,6 +234,39 @@ public sealed partial class ClientsApiTests
         Names(document, "id_token_signing_alg_values_supported").Should().Equal("ES256");
     }
 
+    /// <summary>The keys are the database's, not the process's: what one node issues another reads.</summary>
+    [Fact]
+    public async Task SecondNode_PublishesTheSameKey_ExchangesTheCodeOfTheFirst_AndKnowsItsTokens()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        using var second = await StartAsync([]);
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        var code = await CodeAsync(id, user);
+
+        using var exchange = await Post(second, "oauth2/token", CodeGrant(id, secret, code));
+        var tokens = await Json(exchange);
+        var accessToken = tokens.GetProperty("access_token").GetString()!;
+        using var introspection = await Form("oauth2/introspect", new() { ["token"] = accessToken });
+        using var refresh = await Token(RefreshGrant(id, secret, tokens.GetProperty("refresh_token").GetString()!));
+        var ofTheFirst = await _client.GetStringAsync("oauth2/jwks", TestContext.Current.CancellationToken);
+        var ofTheSecond = await second.GetStringAsync("oauth2/jwks", TestContext.Current.CancellationToken);
+
+        exchange.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(introspection)).GetProperty("active").GetBoolean().Should().BeTrue();
+        refresh.StatusCode.Should().Be(HttpStatusCode.OK);
+        ofTheSecond.Should().Be(ofTheFirst);
+        JsonDocument.Parse(ofTheFirst).RootElement.GetProperty("keys")[0].GetProperty("kid").GetString()
+            .Should().Be(Part(accessToken, 0).GetProperty("kid").GetString());
+    }
+
+    private static async Task<HttpResponseMessage> Post(HttpClient client, string path, Dictionary<string, string> fields)
+    {
+        using var content = new FormUrlEncodedContent(fields);
+
+        return await client.PostAsync(path, content, TestContext.Current.CancellationToken);
+    }
+
     private static List<string?> Names(JsonElement document, string name)
     {
         return [.. document.GetProperty(name).EnumerateArray().Select(v => v.GetString())];
