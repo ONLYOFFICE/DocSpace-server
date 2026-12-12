@@ -52,6 +52,8 @@ public class MessagesRepository(
         MessageAction.PortalRenamed,
         MessageAction.RoomCreated,
         MessageAction.AgentCreated,
+        MessageAction.SkillSetCreated,
+        MessageAction.KnowledgeBaseCreated,
         MessageAction.FileOpenedForChange,
         MessageAction.FormOpenedForFilling
     ];
@@ -173,7 +175,7 @@ public class EventDataIntegrationEventHandler : IIntegrationEventHandler<EventDa
 
             if (await _channelWriter.WaitToWriteAsync())
             {
-                await _channelWriter.WriteAsync(new EventData(@event.RequestMessage, tariff.State));
+                await _channelWriter.WriteAsync(new EventData(@event.RequestMessage, tariff.LaneState));
             }
         }
     }

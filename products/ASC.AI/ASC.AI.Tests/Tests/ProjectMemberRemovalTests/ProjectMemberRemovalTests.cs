@@ -204,6 +204,7 @@ public class ProjectMemberRemovalTests(AspireAppFixture fixture) : ThreadFilesTe
             new ChangeOwnerRequestDto(folderIds: [new BatchRequestDtoAllOfFileIds(projectId)], userId: newOwner.Id),
             TestContext.Current.CancellationToken);
         await SetMemberAccessAsync(projectId, control.Member, FileShare.None, actor: newOwner);
+        await FilesHttpClient.Authenticate(newOwner);
 
         var controlState = await WaitForCleanupAsync(projectId, control.Artifact.Id, control.Attachment.Id, spaceWithOwners);
         var formerRead = await ThreadStatusAsync(Owner, formerOwnerThread.ThreadId);

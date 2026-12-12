@@ -85,6 +85,45 @@ public class PaymentServiceStubTests(AspireAppFixture fixture)
             .Should().BeFalse();
     }
 
+    public static TheoryData<string> AccountingRoutesNamingThePortal => [.. AccountingRoutes().Where(path => path.Contains("{portalId}"))];
+
+    public static TheoryData<string> AccountingRoutesNamingNoPortal => [.. AccountingRoutes().Where(path => !path.Contains("{portalId}"))];
+
+    [Theory]
+    [MemberData(nameof(AccountingRoutesNamingThePortal))]
+    public void AccountingRoute_NamingThePortal_IsReadWithItsPortal(string template)
+    {
+        // Every route of the client that names the portal in its path reaches the stub with that portal, or the stub
+        // answers it as a portal it does not know.
+        PaymentServiceStub.PortalIdInAccountingPath(Fill(template)).Should().Be("stub-42");
+    }
+
+    [Theory]
+    [MemberData(nameof(AccountingRoutesNamingNoPortal))]
+    public void AccountingRoute_NamingNoPortal_IsReadWithoutOne(string template)
+    {
+        PaymentServiceStub.PortalIdInAccountingPath(Fill(template)).Should().BeNull();
+    }
+
+    private static IEnumerable<string> AccountingRoutes()
+    {
+        return typeof(ASC.Core.Billing.IAccountingApi).GetMethods()
+            .Select(method => method.GetCustomAttribute<Refit.HttpMethodAttribute>()?.Path)
+            .OfType<string>()
+            .Distinct();
+    }
+
+    private static string Fill(string template)
+    {
+        return template
+            .Replace("{portalId}", "stub-42", StringComparison.Ordinal)
+            .Replace("{groupName}", "ai-services", StringComparison.Ordinal)
+            .Replace("{serviceName}", "ai-service", StringComparison.Ordinal)
+            .Replace("{serviceId}", "7", StringComparison.Ordinal)
+            .Replace("{sessionId}", "42", StringComparison.Ordinal)
+            .Replace("{id}", "42", StringComparison.Ordinal);
+    }
+
     // As the AuthHandler of the service's client signs a request.
     private static string Sign(PaymentService service, string key, string secret)
     {

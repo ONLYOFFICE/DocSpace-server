@@ -133,10 +133,9 @@ public class PeopleNamesItem
 [Scope]
 public class CustomNamingPeople(SettingsManager settingsManager)
 {
-    private static readonly Lock _locked = new();
-    private static bool _loaded;
-
-    private static readonly List<PeopleNamesItem> _items = [];
+    // The predefined schemas, parsed once by the type initializer: the runtime finishes it before any
+    // caller reads the field, so a request never finds the list half filled.
+    private static readonly List<PeopleNamesItem> _items = LoadItems();
 
     public async Task<PeopleNamesItem> GetCurrent()
     {
@@ -164,8 +163,6 @@ public class CustomNamingPeople(SettingsManager settingsManager)
 
     public Dictionary<string, string> GetSchemas()
     {
-        Load();
-
         var dict = _items.ToDictionary(i => i.Id.ToLower(), i => i.SchemaName);
         dict.Add(PeopleNamesItem.CustomID, Resource.CustomNamingPeopleSchema);
         return dict;
@@ -195,8 +192,6 @@ public class CustomNamingPeople(SettingsManager settingsManager)
             return result;
         }
 
-        Load();
-
         return _items.Find(i => i.Id.Equals(schemaId, StringComparison.InvariantCultureIgnoreCase));
     }
 
@@ -224,8 +219,6 @@ public class CustomNamingPeople(SettingsManager settingsManager)
             return result;
         }
 
-        Load();
-
         return _items.Find(i => i.Id.Equals(schemaId, StringComparison.InvariantCultureIgnoreCase));
     }
 
@@ -246,44 +239,32 @@ public class CustomNamingPeople(SettingsManager settingsManager)
     }
 
 
-    private void Load()
+    private static List<PeopleNamesItem> LoadItems()
     {
-        if (_loaded)
+        var doc = new XmlDocument();
+        doc.LoadXml(NamingPeopleResource.PeopleNames);
+
+        var items = new List<PeopleNamesItem>();
+        foreach (XmlNode node in doc.SelectNodes("/root/item"))
         {
-            return;
+            var item = new PeopleNamesItem
+            {
+                Id = node.SelectSingleNode("id").InnerText,
+                SchemaName = node.SelectSingleNode("names/schemaname").InnerText,
+                GroupHeadCaption = node.SelectSingleNode("names/grouphead").InnerText,
+                GroupCaption = node.SelectSingleNode("names/group").InnerText,
+                GroupsCaption = node.SelectSingleNode("names/groups").InnerText,
+                UserCaption = node.SelectSingleNode("names/user").InnerText,
+                UsersCaption = node.SelectSingleNode("names/users").InnerText,
+                UserPostCaption = node.SelectSingleNode("names/userpost").InnerText,
+                RegDateCaption = node.SelectSingleNode("names/regdate").InnerText,
+                GuestCaption = node.SelectSingleNode("names/guest").InnerText,
+                GuestsCaption = node.SelectSingleNode("names/guests").InnerText
+            };
+            items.Add(item);
         }
 
-        lock (_locked)
-        {
-            if (_loaded)
-            {
-                return;
-            }
-
-            _loaded = true;
-            var doc = new XmlDocument();
-            doc.LoadXml(NamingPeopleResource.PeopleNames);
-
-            _items.Clear();
-            foreach (XmlNode node in doc.SelectNodes("/root/item"))
-            {
-                var item = new PeopleNamesItem
-                {
-                    Id = node.SelectSingleNode("id").InnerText,
-                    SchemaName = node.SelectSingleNode("names/schemaname").InnerText,
-                    GroupHeadCaption = node.SelectSingleNode("names/grouphead").InnerText,
-                    GroupCaption = node.SelectSingleNode("names/group").InnerText,
-                    GroupsCaption = node.SelectSingleNode("names/groups").InnerText,
-                    UserCaption = node.SelectSingleNode("names/user").InnerText,
-                    UsersCaption = node.SelectSingleNode("names/users").InnerText,
-                    UserPostCaption = node.SelectSingleNode("names/userpost").InnerText,
-                    RegDateCaption = node.SelectSingleNode("names/regdate").InnerText,
-                    GuestCaption = node.SelectSingleNode("names/guest").InnerText,
-                    GuestsCaption = node.SelectSingleNode("names/guests").InnerText
-                };
-                _items.Add(item);
-            }
-        }
+        return items;
     }
 
     private async Task<string> SubstituteUser(string text)

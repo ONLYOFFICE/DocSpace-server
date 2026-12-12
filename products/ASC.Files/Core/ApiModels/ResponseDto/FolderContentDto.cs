@@ -114,15 +114,16 @@ public class FolderContentDtoHelper(
     AuthContext authContext,
     BreadCrumbsManager breadCrumbsManager,
     AiAccessibility accessibility,
+    AiHubRoomsInfoProvider aiHubRoomsInfoProvider,
     IDaoFactory daoFactory,
     FolderContentDtoHelperSettings settings)
 {
 
-    public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool pinnedAiProjects = false)
+    public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool aiHubRootProjects = false)
     {
         var types = filterType.HasValue ? new[] { filterType.Value } : null;
 
-        var folderContentWrapper = await ToFolderContentWrapperAsync(folderId, userIdOrGroupId ?? Guid.Empty, sharedBy ?? Guid.Empty,types, roomId, searchInContent ?? false, withSubFolders ?? false, excludeSubject ?? false, applyFilterOption ?? ApplyFilterOption.All, text, extension, searchArea ?? SearchArea.Active, formsItemDto, location, sortByFilter, sortOrder, startIndex, limit, folderType, metadataFilter, pinnedAiProjects);
+        var folderContentWrapper = await ToFolderContentWrapperAsync(folderId, userIdOrGroupId ?? Guid.Empty, sharedBy ?? Guid.Empty,types, roomId, searchInContent ?? false, withSubFolders ?? false, excludeSubject ?? false, applyFilterOption ?? ApplyFilterOption.All, text, extension, searchArea ?? SearchArea.Active, formsItemDto, location, sortByFilter, sortOrder, startIndex, limit, folderType, metadataFilter, aiHubRootProjects);
 
         return folderContentWrapper.NotFoundIfNull();
     }
@@ -162,7 +163,12 @@ public class FolderContentDtoHelper(
 
         var aiStatus = await accessibility.GetStatusAsync();
 
-        var linkedProjectsCounts = await folderWrapperHelper.GetLinkedProjectsCountsAsync(folderItems.Entries.Append(folderItems.FolderInfo));
+        var pageFolders = folderItems.Entries.Append(folderItems.FolderInfo);
+        var linkedProjectsCounts = await aiHubRoomsInfoProvider.GetLinkedProjectsCountsAsync(pageFolders);
+        var aiSummaries = await aiHubRoomsInfoProvider.GetSummariesAsync(pageFolders);
+        var vectorizationStatuses = await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
+
+        await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
 
         if (folderItems.ParentRoom is { FolderType: FolderType.VirtualDataRoom, SettingsIndexing: true })
         {
@@ -288,7 +294,7 @@ public class FolderContentDtoHelper(
         {
             return folderEntry switch
             {
-                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts),
+                Folder<int> fol1 => await folderWrapperHelper.GetAsync(fol1, currentUsersRecords, entriesOrder, contextFolder, linkedProjectsCounts, aiSummaries, vectorizationStatuses),
                 Folder<string> fol2 => await folderWrapperHelper.GetAsync(fol2, currentUsersRecords, entriesOrder, contextFolder),
                 _ => null,
             };
@@ -336,7 +342,7 @@ public class FolderContentDtoHelper(
         int count,
         List<FolderType> folderType = null,
         MetadataFilter metadataFilter = null,
-        bool pinnedAiProjects = false)
+        bool aiHubRootProjects = false)
     {
         OrderBy orderBy = null;
         if (SortedByTypeExtensions.TryParse(sortByFilter, true, out var sortBy))
@@ -365,11 +371,11 @@ public class FolderContentDtoHelper(
             location: location,
             folderType: folderType,
             metadataFilter: metadataFilter,
-            pinnedAiProjects: pinnedAiProjects);
+            aiHubRootProjects: aiHubRootProjects);
 
-        var pinnedOnly = pinnedAiProjects && items.FolderInfo is { FolderType: FolderType.AiHub };
+        var aiHubRoot = aiHubRootProjects && items.FolderInfo is { FolderType: FolderType.AiHub };
 
-        return await GetAsync(folderId, items, pinnedOnly ? 0 : startIndex, text, metadataFilter?.IncludeHiddenTemplates ?? false);
+        return await GetAsync(folderId, items, aiHubRoot ? 0 : startIndex, text, metadataFilter?.IncludeHiddenTemplates ?? false);
     }
 
 }

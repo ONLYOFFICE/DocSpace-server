@@ -68,6 +68,7 @@ public sealed class PortalClients : PortalClientsBase
     public UserStatusApi UserStatusApi { get; }
     public UserDataApi UserDataApi { get; }
     public PhotosApi PhotosApi { get; }
+    public UserTypeApi UserTypeApi { get; }
 
     // WebApi service
     public AuthenticationApi AuthenticationApi { get; }
@@ -76,6 +77,8 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.Settings.QuotaApi SettingsQuotaApi { get; }
     public PaymentApi PaymentApi { get; }
     public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
+    public DocSpace.API.SDK.Api.Security.CSPApi CspApi { get; }
+    public DocSpace.API.SDK.Api.Settings.WebhooksApi WebhooksApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -103,6 +106,7 @@ public sealed class PortalClients : PortalClientsBase
         UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);
         UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
         PhotosApi = new PhotosApi(PeopleHttpClient, peopleConfig);
+        UserTypeApi = new UserTypeApi(PeopleHttpClient, peopleConfig);
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
         AuthenticationApi = new AuthenticationApi(WebApiHttpClient, webApiConfig);
@@ -111,5 +115,7 @@ public sealed class PortalClients : PortalClientsBase
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
         PaymentApi = new PaymentApi(WebApiHttpClient, webApiConfig);
         AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
+        CspApi = new DocSpace.API.SDK.Api.Security.CSPApi(WebApiHttpClient, webApiConfig);
+        WebhooksApi = new DocSpace.API.SDK.Api.Settings.WebhooksApi(WebApiHttpClient, webApiConfig);
     }
 }

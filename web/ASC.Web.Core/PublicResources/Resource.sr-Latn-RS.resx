@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektorizacija</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Povraćaj sredstava</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Dopuna stanja</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID aplikacije</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID klijenta mobilne aplikacije (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Prijavite se u svoj radni prostor pomoću Apple ID naloga</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Omogućite ovoj aplikaciji da poveže vaš Dropbox nalog sa modulom Dokumenti. Moći ćete upravljati, uređivati i deliti datoteke sa Dropbox korisnicima {LogoText}-a. {0}Prijavite se na svoj nalog na Dropbox Developers veb sajtu i kreirajte novu aplikaciju za {LogoText} integraciju. Unesite podatke koje ste dobili ispod:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ključ aplikacije</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox ključ</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Tajna aplikacije</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Pogrešna arhiva dodataka</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Vrednost cspDomains sadrži nevažeću adresu ili je predugačka</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Dodatak već postoji</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Promene sistemskih dodataka su zabranjene</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Dodatak sa istim imenom ili pluginName već je instaliran za ceo portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Broj dodataka premašuje ograničenje</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Broj AI agenata ne sme preći {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Ukupan broj AI agenata, baza znanja i skupova veština ne sme preći {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI pretraga</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Korisnici</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Cilj webhook-a nije postojeći korisnik ili grupa</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

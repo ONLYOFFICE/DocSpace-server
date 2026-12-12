@@ -100,6 +100,9 @@ public static class FilesWorkerServiceExtensions
         services.RegisterQueue<FormRecoveryTask>(2);
         services.RegisterQueue<CreateRoomTemplateOperation>();
         services.RegisterQueue<CreateRoomFromTemplateOperation>();
+        // the running job publishes its record only after a file, and its status is read from the record after it
+        // ends: the window outlasts a long copy of one file, as for FormFillingReportTask
+        services.RegisterQueue<CreateKnowledgeBaseOperation>(CreateKnowledgeBaseOperation.MaxThreadsCount, timeUntilUnregisterInSeconds: CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
         // the folder move runs here and stamps the moved subtree through the same queue
         services.RegisterQueue<MetadataCascadeOperation>();
         services.RegisterQueue<EncryptionOperation>(timeUntilUnregisterInSeconds: 60 * 60 * 24);
@@ -157,6 +160,8 @@ public static class FilesWorkerServiceExtensions
                 DuplicateIntegrationEventHandler>(),
             eventBus.SubscribeAsync<BulkDownloadIntegrationEvent,
                 BulkDownloadIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<UserDisabledIntegrationEvent,
+                UserDisabledIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MarkAsReadIntegrationEvent,
                 MarkAsReadIntegrationEventHandler>(),
             eventBus.SubscribeAsync<FileBuilderIntegrationEvent,
@@ -179,6 +184,8 @@ public static class FilesWorkerServiceExtensions
                 RoomTemplatesIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CreateRoomFromTemplateIntegrationEvent,
                 RoomTemplatesIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<CreateKnowledgeBaseIntegrationEvent,
+                CreateKnowledgeBaseIntegrationEventHandler>(),
             eventBus.SubscribeAsync<DataStorageEncryptionIntegrationEvent,
                 DataStorageEncryptionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CustomerOperationsReportIntegrationEvent,

@@ -74,6 +74,14 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         var joinedDocument = ReadJoinedDocument(configuration);
         var markdown = ReadMarkdownSettings(configuration);
+
+        // Before anything is rendered, so that a tab without its template fails the run at once rather than after the
+        // whole API. The templates sit with those of the generators, which fill the examples of the endpoint pages.
+        var webhookExamples = await WebhookExamples.LoadAsync(
+            Path.Combine(WorkingDirectory, "src", "main", "resources", "templates", "webhooks"),
+            markdown.WebhookTabs,
+            cancellationToken);
+
         var splitDirectory = Path.Combine(WorkingDirectory, "json", "split");
         var outputDirectory = ReadOutputDirectory();
         var operationsDirectory = Path.Combine(outputDirectory, markdown.OperationsDirectory);
@@ -123,6 +131,17 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         AnsiConsole.MarkupLine($"Cut [green]{models.Count}[/] model pages");
 
+        // Once for the whole API rather than per section: a language's generator names its classes
+        // and methods looking at the whole document, the way the SDK it documents was generated.
+        var examples = await RenderExamplesAsync(joinedDocument, outputDirectory, markdown, cancellationToken);
+
+        if (examples == null)
+        {
+            return 1;
+        }
+
+        var placed = new HashSet<(string Tab, string OriginalOperationId)>();
+
         foreach (var document in sections)
         {
             AnsiConsole.MarkupLine($"Rendering [green]{Markup.Escape(document.Section)}[/]");
@@ -152,7 +171,15 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
                 documentPath,
                 sectionDirectory,
                 modelPages.GetValueOrDefault,
-                operationId => MarkdownSettings.NameFor(groups.GetValueOrDefault(operationId, string.Empty)),
+                originalOperationId => MarkdownSettings.NameFor(groups.GetValueOrDefault(originalOperationId, string.Empty)),
+                cancellationToken);
+
+            // Onto the cut pages, past the escaping and the heading promotion, both of which would
+            // break the tabs (see ExampleTabs).
+            var exampled = await ExampleTabs.ApplyAsync(
+                sliced,
+                markdown.Examples.GroupId,
+                ForSection(examples, sliced, placed),
                 cancellationToken);
 
             await WriteCategoryAsync(sectionDirectory, document.Section, cancellationToken);
@@ -198,7 +225,9 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
                     operation.Summary));
             }
 
-            AnsiConsole.MarkupLine($"  cut into [green]{sliced.Count}[/] endpoint pages");
+            AnsiConsole.MarkupLine(markdown.Examples.Tabs.Count == 0
+                ? $"  cut into [green]{sliced.Count}[/] endpoint pages"
+                : $"  cut into [green]{sliced.Count}[/] endpoint pages, [green]{exampled}[/] with examples");
         }
 
         // After the sections: a trigger page links the API operations that raise it, so their pages have to be
@@ -214,6 +243,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
                 outputDirectory,
                 webhooksDirectory,
                 operationDocuments,
+                webhookExamples,
                 cancellationToken);
 
             if (rendered == null)
@@ -223,8 +253,13 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
             webhookPages = rendered;
 
-            AnsiConsole.MarkupLine($"Rendered [green]{webhookPages.Count}[/] webhook pages");
+            // every trigger page gets every tab, or the run has failed
+            AnsiConsole.MarkupLine(webhookExamples.Count == 0
+                ? $"Rendered [green]{webhookPages.Count}[/] webhook pages"
+                : $"Rendered [green]{webhookPages.Count}[/] webhook pages, example tabs on every trigger page: [green]{webhookExamples.Count}[/]");
         }
+
+        CheckPlaced(examples, placed);
 
         if (!string.IsNullOrWhiteSpace(markdown.BundleDirectory))
         {
@@ -360,6 +395,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
         var webhooks = section.GetSection("webhooks");
         var contract = webhooks.GetSection("contract").Get<string[]>();
+        var examples = ReadExampleSettings(section.GetSection("examples"));
 
         return new MarkdownSettings(
             configuration["serverUrl"],
@@ -369,9 +405,208 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             section["siteUrl"],
             section["indexTitle"] ?? "ONLYOFFICE Apps API",
             titles,
+            examples,
             contract is { Length: > 0 } ? Path.GetFullPath(Path.Combine(contract)) : null,
             webhooks["directory"] ?? "webhooks",
-            webhooks["title"] ?? "ONLYOFFICE DocSpace Webhooks");
+            webhooks["title"] ?? "ONLYOFFICE DocSpace Webhooks",
+            ReadWebhookTabs(webhooks.GetSection("tabs"), examples));
+    }
+
+    /// <summary>
+    /// The tabs the webhook trigger pages show their examples in: the listed values of the endpoint pages' tabs, with
+    /// their labels and in their order, so that a language picked on one reference stays picked on the other. With
+    /// none listed the trigger pages are published without an example section.
+    /// </summary>
+    private static IReadOnlyList<ExampleTabs.Tab> ReadWebhookTabs(IConfigurationSection section, ExampleSettings examples)
+    {
+        // an array is read element by element; a value of its own is something else, such as a list in one string
+        if (!string.IsNullOrEmpty(section.Value))
+        {
+            throw new Exception($"{section.Path} has to be a list of example tab values, not '{section.Value}'");
+        }
+
+        var values = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var tab in section.GetChildren())
+        {
+            var value = tab.Value;
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new Exception($"The webhook example tab at {tab.Path} needs a value");
+            }
+
+            if (!examples.Tabs.Any(source => string.Equals(source.Tab.Value, value, StringComparison.Ordinal)))
+            {
+                throw new Exception($"The webhook example tab at {tab.Path} is '{value}', which is not the value of any markdown:examples:tabs");
+            }
+
+            if (!values.Add(value))
+            {
+                throw new Exception($"The webhook example tab '{value}' is listed twice in {section.Path}");
+            }
+        }
+
+        return [.. examples.Tabs.Select(source => source.Tab).Where(tab => values.Contains(tab.Value))];
+    }
+
+    /// <summary>
+    /// The tabs the endpoint pages show their examples in, in the order they are shown. With none
+    /// configured the pages are published without an example section.
+    /// </summary>
+    private static ExampleSettings ReadExampleSettings(IConfigurationSection section)
+    {
+        var tabs = new List<ExampleSource>();
+
+        foreach (var tab in section.GetSection("tabs").GetChildren())
+        {
+            var value = tab["value"];
+            var label = tab["label"];
+            var generator = tab["generator"];
+
+            if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(generator))
+            {
+                throw new Exception($"The example tab at {tab.Path} needs a 'value', a 'label' and a 'generator'");
+            }
+
+            // The value goes into a file name and the page URL, and both go into a quoted MDX
+            // attribute, where a quote would end the attribute and break every page.
+            if (!IsTabKey(value))
+            {
+                throw new Exception($"The example tab at {tab.Path} has the value '{value}': use letters, digits, '-' and '_' only");
+            }
+
+            if (label.Contains('"'))
+            {
+                throw new Exception($"The example tab at {tab.Path} has a double quote in its label '{label}'");
+            }
+
+            // The value names the snippet file a tab is read from, so two tabs sharing one would
+            // print the same examples twice under different labels.
+            if (tabs.Exists(existing => string.Equals(existing.Tab.Value, value, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new Exception($"Two example tabs share the value '{value}'");
+            }
+
+            tabs.Add(new ExampleSource(new ExampleTabs.Tab(value, label), generator));
+        }
+
+        var groupId = section["groupId"] ?? "api-example";
+
+        // The group id is a URL parameter and a quoted MDX attribute too.
+        if (!IsTabKey(groupId))
+        {
+            throw new Exception($"The example tabs have the group id '{groupId}': use letters, digits, '-' and '_' only");
+        }
+
+        return new ExampleSettings(groupId, tabs);
+    }
+
+    private static bool IsTabKey(string key) =>
+        key.Length > 0 && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>
+    /// Runs the generator of every tab's language over the whole API in its snippet mode, and reads
+    /// the snippets it wrote. Null when a generator refused the document.
+    /// </summary>
+    /// <remarks>
+    /// The generator writes into the directory of the section documents rather than into the SDK it
+    /// normally generates, and the file is deleted once read, because it exists only to be put on
+    /// the pages. A run that leaves no file is an error rather than a tab left off: the language
+    /// would otherwise disappear from every page without a word.
+    /// </remarks>
+    private async Task<IReadOnlyList<ExampleTabs.TabSnippets>?> RenderExamplesAsync(
+        string joinedDocument,
+        string outputDirectory,
+        MarkdownSettings markdown,
+        CancellationToken cancellationToken)
+    {
+        var examples = new List<ExampleTabs.TabSnippets>();
+
+        foreach (var source in markdown.Examples.Tabs)
+        {
+            var fileName = $"snippets.{source.Tab.Value}.md";
+            var path = Path.Combine(outputDirectory, fileName);
+
+            AnsiConsole.MarkupLine($"Rendering [green]{Markup.Escape(source.Tab.Label)}[/] examples");
+
+            var arguments = new List<string> { "-i", joinedDocument, "-o", outputDirectory };
+
+            AddProperty(arguments, "snippetsOnly", "true");
+            AddProperty(arguments, "snippetsFile", fileName);
+            AddProperty(arguments, "snippetsServerUrl", markdown.ServerUrl);
+
+            // A generator can render more than one tab: the Markdown one writes both the cURL and the
+            // JavaScript calls, and tells which from the tab it is run for.
+            AddProperty(arguments, "snippetsTab", source.Tab.Value);
+
+            if (await RunGeneratorAsync(source.Generator, arguments, cancellationToken) != 0)
+            {
+                return null;
+            }
+
+            if (!File.Exists(path))
+            {
+                throw new Exception($"The {source.Generator} generator wrote no {source.Tab.Label} examples: {path} does not exist");
+            }
+
+            examples.Add(new ExampleTabs.TabSnippets(source.Tab, await ExampleTabs.ReadSnippetsAsync(path, cancellationToken)));
+
+            File.Delete(path);
+        }
+
+        return examples;
+    }
+
+    /// <summary>
+    /// The examples of the operations one section holds, out of those rendered for the whole API.
+    /// Each one handed out is recorded in <paramref name="placed"/>.
+    /// </summary>
+    private static List<ExampleTabs.TabSnippets> ForSection(
+        IReadOnlyList<ExampleTabs.TabSnippets> examples,
+        IReadOnlyList<MarkdownSlicer.SlicedOperation> operations,
+        HashSet<(string Tab, string OriginalOperationId)> placed)
+    {
+        var pages = operations.Select(operation => operation.OriginalOperationId).ToHashSet(StringComparer.Ordinal);
+        var section = new List<ExampleTabs.TabSnippets>();
+
+        foreach (var tab in examples)
+        {
+            var snippets = tab.Snippets
+                .Where(snippet => pages.Contains(snippet.Key))
+                .ToDictionary(snippet => snippet.Key, snippet => snippet.Value, StringComparer.Ordinal);
+
+            foreach (var originalOperationId in snippets.Keys)
+            {
+                placed.Add((tab.Tab.Value, originalOperationId));
+            }
+
+            section.Add(tab with { Snippets = snippets });
+        }
+
+        return section;
+    }
+
+    /// <summary>
+    /// Fails on an example no section had a page for, which would otherwise be lost unseen. The
+    /// examples and the pages are matched by the id the document gives the operation, which no
+    /// generator recases, so this means the language's generator wrote an example for an operation
+    /// no section document holds.
+    /// </summary>
+    private static void CheckPlaced(
+        IReadOnlyList<ExampleTabs.TabSnippets> examples,
+        HashSet<(string Tab, string OriginalOperationId)> placed)
+    {
+        foreach (var tab in examples)
+        {
+            foreach (var originalOperationId in tab.Snippets.Keys)
+            {
+                if (!placed.Contains((tab.Tab.Value, originalOperationId)))
+                {
+                    throw new Exception($"The {tab.Tab.Label} example of '{originalOperationId}' has no page to go on");
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -489,6 +724,7 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         string outputDirectory,
         string webhooksDirectory,
         IReadOnlyList<MarkdownBundle.OperationDocument> operations,
+        WebhookExamples examples,
         CancellationToken cancellationToken)
     {
         AnsiConsole.MarkupLine($"Rendering [green]{Markup.Escape(markdown.WebhooksTitle)}[/]");
@@ -543,6 +779,8 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             markdown.WebhooksTitle,
             modelFiles.GetValueOrDefault,
             apiPages.GetValueOrDefault,
+            markdown.Examples.GroupId,
+            examples,
             cancellationToken);
     }
 
@@ -674,9 +912,11 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         string? SiteUrl,
         string IndexTitle,
         IReadOnlyDictionary<string, string> Titles,
+        ExampleSettings Examples,
         string? WebhooksContract,
         string WebhooksDirectory,
-        string WebhooksTitle)
+        string WebhooksTitle,
+        IReadOnlyList<ExampleTabs.Tab> WebhookTabs)
     {
         /// <summary>
         /// Titles are keyed by the published document name, so a section added to the API without
@@ -710,4 +950,15 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
             return slug.ToString().TrimEnd('-');
         }
     }
+
+    /// <summary>
+    /// The example tabs of the endpoint pages. <paramref name="GroupId"/> is shared by the tabs of
+    /// every page, so a language picked on one page stays picked on the next and travels in its URL.
+    /// </summary>
+    private sealed record ExampleSettings(string GroupId, IReadOnlyList<ExampleSource> Tabs);
+
+    /// <summary>
+    /// One example tab and the generator its snippets come from, named as its `tools{Generator}.json`.
+    /// </summary>
+    private sealed record ExampleSource(ExampleTabs.Tab Tab, string Generator);
 }

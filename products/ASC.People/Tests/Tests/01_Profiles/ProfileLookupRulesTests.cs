@@ -71,6 +71,43 @@ public class ProfileLookupRulesTests(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     [Fact]
+    public async Task CheckUserExistsByEmail_InvitedAddressNotYetAccepted_ReportsPending()
+    {
+        var email = Initializer.Faker.Internet.Email();
+        await _profilesApi.InviteUsersAsync(
+            new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.User, Email = email }]),
+            TestContext.Current.CancellationToken);
+
+        var result = await _profilesApi.CheckUserExistsByEmailAsync(email: email, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Response.Exists.Should().BeTrue();
+        result.Response.Status.Should().Be(EmployeeStatus.Pending);
+    }
+
+    [Fact]
+    public async Task CheckUserExistsByEmail_DeactivatedProfile_StillHoldsAddressAndReportsTerminated()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await TerminateUser(user);
+
+        var result = await _profilesApi.CheckUserExistsByEmailAsync(email: user.Email, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.Response.Exists.Should().BeTrue();
+        result.Response.Status.Should().Be(EmployeeStatus.Terminated);
+    }
+
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData(null)]
+    public async Task CheckUserExistsByEmail_MalformedOrMissingAddress_ReturnsBadRequest(string? email)
+    {
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.CheckUserExistsByEmailAsync(email: email, cancellationToken: TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+    }
+
+    [Fact]
     public async Task CheckUserExistsByEmail_BlankAddress_ReturnsBadRequest()
     {
         var exception = await Assert.ThrowsAsync<ApiException>(async () =>

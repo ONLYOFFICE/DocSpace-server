@@ -34,8 +34,9 @@
 namespace ASC.Files.Tests.Tests._01_Files.FormFilling;
 
 /// <summary>
-/// The filling state follows a PDF form that is moved or copied: a form arriving in a form filling room
-/// is started there and shown to its form fillers, and a form leaving the room loses its filling state.
+/// A PDF brought into a form filling room from My documents becomes visible to form fillers on explicit
+/// start. A move within the room keeps the form started or stopped. A form leaving the room loses its
+/// filling state.
 /// </summary>
 [Trait("Category", "Features")]
 [Trait("Feature", "FormFilling")]
@@ -85,7 +86,7 @@ public class FormMoveCopyTests(
     }
 
     [Fact]
-    public async Task MoveBatchItems_PdfFromMyDocumentsIntoFillingRoom_StartsFillingAndShowsItToFormFillers()
+    public async Task MoveBatchItems_PdfFromMyDocumentsIntoFillingRoom_IsHiddenUntilStarted()
     {
         // Arrange
         var (roomId, filler) = await CreateFillingRoomWithFiller();
@@ -97,25 +98,14 @@ public class FormMoveCopyTests(
         // Assert
         var moved = (await _filesApi.GetFileInfoAsync(pdf.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
         moved.FolderId.Should().Be(roomId);
-        moved.StartFilling.Should().BeTrue();
-
-        await _filesClient.Authenticate(filler);
-        var asFiller = (await _filesApi.GetFileInfoAsync(pdf.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
-        asFiller.StartFilling.Should().BeTrue();
+        await AssertHiddenUntilStarted(moved, filler);
     }
 
-    /// <summary>
-    /// A move into the room starts the form (<see cref="MoveBatchItems_PdfFromMyDocumentsIntoFillingRoom_StartsFillingAndShowsItToFormFillers"/>),
-    /// and so do a creation and an upload there; the copy branch of the operation writes no filling state,
-    /// so the copy arrives not started and hidden from the form fillers. Suspected defect F5 of the
-    /// form-filling-workflow spec.
-    /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task CopyBatchItems_PdfFromMyDocumentsIntoFillingRoom_StartsTheCopy()
+    public async Task CopyBatchItems_PdfFromMyDocumentsIntoFillingRoom_IsHiddenUntilStarted()
     {
         // Arrange
-        var (roomId, _) = await CreateFillingRoomWithFiller();
+        var (roomId, filler) = await CreateFillingRoomWithFiller();
         var pdf = await CreateFileInMy("Autotest Copied In.pdf", Owner);
 
         // Act
@@ -124,7 +114,66 @@ public class FormMoveCopyTests(
         // Assert
         var copy = await SingleFileIn(roomId);
         copy.Id.Should().NotBe(pdf.Id);
-        copy.StartFilling.Should().BeTrue();
+        await AssertHiddenUntilStarted(copy, filler);
+    }
+
+    [Fact]
+    public async Task MoveBatchItems_StartedFormWithinFillingRoom_KeepsFilling()
+    {
+        // Arrange
+        var (roomId, filler) = await CreateFillingRoomWithFiller();
+        var folder = await CreateFolder("Autotest Form Destination", roomId);
+        var form = await CreateFormInRoom(roomId);
+        await StartFormFilling(form.Id);
+
+        // Act
+        await Transfer(form.Id, folder.Id, move: true);
+
+        // Assert
+        await _filesClient.Authenticate(filler);
+        var moved = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        moved.FolderId.Should().Be(folder.Id);
+        moved.StartFilling.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task MoveBatchItems_StoppedFormWithinFillingRoom_StaysStopped()
+    {
+        // Arrange
+        var (roomId, filler) = await CreateFillingRoomWithFiller();
+        var folder = await CreateFolder("Autotest Form Destination", roomId);
+        var form = await CreateFormInRoom(roomId);
+        await StartFormFilling(form.Id);
+        await StopFormFilling(form.Id);
+
+        // Act
+        await Transfer(form.Id, folder.Id, move: true);
+
+        // Assert
+        var moved = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        moved.FolderId.Should().Be(folder.Id);
+        moved.StartFilling.Should().BeFalse();
+
+        await _filesClient.Authenticate(filler);
+        var refused = await Assert.ThrowsAsync<ApiException>(() =>
+            _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken));
+        refused.ErrorCode.Should().Be(403);
+    }
+
+    private async Task AssertHiddenUntilStarted(FileDto form, User filler)
+    {
+        form.StartFilling.Should().BeFalse();
+        await _filesClient.Authenticate(filler);
+        var refused = await Assert.ThrowsAsync<ApiException>(() =>
+            _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken));
+        refused.ErrorCode.Should().Be(403);
+
+        await _filesClient.Authenticate(Owner);
+        await StartFormFilling(form.Id);
+
+        await _filesClient.Authenticate(filler);
+        var visible = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        visible.StartFilling.Should().BeTrue();
     }
 
     [Fact]

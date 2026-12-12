@@ -52,6 +52,12 @@ public partial class WebstudioDbContext
     {
         return Queries.WebStudioSettingsOfAllTenantsAsync(this, id);
     }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbWebstudioSettings> WebStudioSettingsOfUsersAsync(int tenantId, Guid id, IEnumerable<Guid> userIds)
+    {
+        return Queries.WebStudioSettingsOfUsersAsync(this, tenantId, id, userIds);
+    }
 }
 
 static file class Queries
@@ -79,4 +85,10 @@ static file class Queries
             (WebstudioDbContext ctx, Guid id) =>
                 ctx.WebstudioSettings
                     .Where(r => r.Id == id && r.UserId == Guid.Empty));
+
+    public static readonly Func<WebstudioDbContext, int, Guid, IEnumerable<Guid>, IAsyncEnumerable<DbWebstudioSettings>> WebStudioSettingsOfUsersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (WebstudioDbContext ctx, int tenantId, Guid id, IEnumerable<Guid> userIds) =>
+                ctx.WebstudioSettings
+                    .Where(r => r.TenantId == tenantId && r.Id == id && userIds.Contains(r.UserId)));
 }

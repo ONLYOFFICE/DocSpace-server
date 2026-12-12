@@ -229,9 +229,10 @@ public class ApiKeysController(
     /// <remarks>
     /// Renames an API key, replaces its scopes, or turns it on or off. The secret stays the same.
     /// Requires the creator of the key or a DocSpace admin. Other callers get 403.
+    /// While developer tools are limited to administrators, only a DocSpace admin can change a key.
     /// The call changes data. You can repeat it with the same body.
     /// It changes only the fields in the body.
-    /// Pass only `*` in `permissions` to remove all scope restrictions.
+    /// A `permissions` list that contains `*` removes all scope restrictions.
     /// With `isActive` set to false, the key stops authenticating requests but stays in the list.
     /// The call returns `true` after a change.
     /// For an expired key, it changes nothing and returns `false`.
@@ -247,7 +248,7 @@ public class ApiKeysController(
     [Tags("Api keys")]
     [SwaggerResponse(200, "True if the key was changed, false if it was left untouched because it has already expired", typeof(bool))]
     [SwaggerResponse(400, "The request body cannot be read, the name is empty, made of whitespace only or longer than 30 characters, or the permissions array is empty or contains a scope the portal does not know")]
-    [SwaggerResponse(403, "The key belongs to another member and the caller is not a DocSpace admin")]
+    [SwaggerResponse(403, "The caller is not a DocSpace admin, and the key belongs to another member or developer tools are limited to administrators")]
     [SwaggerResponse(404, "The portal has no key with this ID")]
     [HttpPut("{keyId:guid}")]
     public async Task<bool> UpdateApiKey(UpdateApiKeyRequestDto requestDto)
@@ -256,12 +257,19 @@ public class ApiKeysController(
         var isAdmin = currentType is EmployeeType.DocSpaceAdmin;
         var apiKey = await apiKeyManager.GetApiKeyAsync(requestDto.KeyId) ?? throw new ItemNotFoundException("API key not found");
 
+        // The ownership check comes first, so a non-owner is refused another member's key without learning whether it
+        // has expired.
+        if (!isAdmin && apiKey.CreateBy != authContext.CurrentAccount.ID)
+        {
+            throw new SecurityException("Access denied");
+        }
+
         if (apiKey.ExpiresAt.HasValue && apiKey.ExpiresAt.Value < DateTime.UtcNow)
         {
             return false;
         }
 
-        if (!isAdmin && apiKey.CreateBy != authContext.CurrentAccount.ID)
+        if (!isAdmin && (await settingsManager.LoadAsync<TenantDevToolsAccessSettings>()).LimitedAccessForUsers)
         {
             throw new SecurityException("Access denied");
         }

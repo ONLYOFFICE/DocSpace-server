@@ -48,10 +48,22 @@ internal static class Plans
     public const int AdminProductId = 1006;
     public const string AdminPlanName = "admin";
 
+    // The yearly plan of the hosted checkout, "adminyear".
+    public const int AdminYearProductId = 1009;
+
     // The same plan paid from the wallet, "adminwallet": renewed by the stack itself when its due date comes, at 20 USD
     // per administrator.
+    public const int AdminWalletQuotaId = -14;
     public const int AdminWalletProductId = 1013;
     public const decimal AdminWalletPrice = 20m;
+
+    // The yearly plan paid from the wallet, "adminwalletyear" (quota -19), at 220 USD per administrator. The stubbed
+    // payment services do not price it, so the price is the one the catalogue stores.
+    public const int AdminWalletYearQuotaId = -19;
+    public const int AdminWalletYearProductId = 1021;
+    public const decimal AdminWalletYearPrice = 220m;
+    public const string AdminWalletPlanName = "adminwallet";
+    public const string AdminWalletYearPlanName = "adminwalletyear";
 
     // The DocsCloud wallet services: DocsCloud (quota -15) and its developer pack (quota -16).
     public const int DocsCloudQuotaId = -15;

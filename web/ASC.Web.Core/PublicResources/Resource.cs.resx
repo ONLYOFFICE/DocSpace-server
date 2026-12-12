@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektorizace</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Vrácení peněz</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Doplnění zůstatku</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID klienta aplikace</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID klienta mobilní aplikace (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Přihlaste se do pracovního prostoru pomocí účtu Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Povolením této aplikace propojíte svůj účet Dropbox s modulem Dokumenty. Budete moci spravovat, upravovat a sdílet soubory ze služby Dropbox s uživateli aplikace {LogoText}. {0}Přihlaste se ke svému účtu na webu Dropbox Developers a vytvořte novou aplikaci pro integraci s {LogoText}. Vložte údaje, které jste obdrželi níže:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>ID služby DropBox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Klíč aplikace</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Klíč DropBoxu</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Tajný klíč aplikace</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Špatný archiv zásuvných modulů</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Hodnota cspDomains obsahuje neplatnou adresu nebo je příliš dlouhá</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin již existuje</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Změny systémových zásuvných modulů jsou zakázány</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Plugin se stejným názvem nebo pluginName je již nainstalován pro celý portál</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Počet pluginů překračuje limit</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Počet AI agentů by neměl překročit {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Celkový počet AI agentů, znalostních bází a sad dovedností by neměl překročit {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Vyhledávání AI</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">
     <value>Uživatelé</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Cíl webhooku není existující uživatel ani skupina</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

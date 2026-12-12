@@ -113,7 +113,9 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
         claims: new List<Claim> {
                 new("sub", effectiveUserId.ToString()),
                 new("user_id", effectiveUserId.ToString()),
-                new("user_name", userFormatter.GetUserName(userInfo)),
+                // The identity service refuses a signature with an empty user name (403). An invited member who has
+                // not signed up yet has no name, and deleting such a member asks identity to delete their clients.
+                new("user_name", GetSignatureUserName(userFormatter.GetUserName(userInfo), userInfo.Email)),
                 new("user_email", userInfo.Email),
                 new("tenant_id", tenant.Id.ToString()),
                 new("tenant_url", serverRootPath),
@@ -133,21 +135,16 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
         {
 
             var jwt = await GenerateJwtTokenAsync(true, userId);
-#pragma warning disable CA2000
-            var httpClient = httpClientFactory.CreateClient();
-#pragma warning restore CA2000
-
             using var request = new HttpRequestMessage(HttpMethod.Delete, Url + "clients");
 
             request.Headers.Add("x-signature", jwt);
-            using var cts = new CancellationTokenSource(_requestTimeout);
-            using var response = await httpClient.SendAsync(request, cts.Token);
+            using var response = await SendAsync(request);
 
             // Deleting the clients of a user who has none is idempotent: a 404 must not abort
             // the user-deletion flow this cleanup is part of.
-            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
+            if (response.StatusCode != HttpStatusCode.NotFound)
             {
-                throw new InvalidOperationException(response.ReasonPhrase);
+                ThrowIfFailed(response);
             }
         }
     }
@@ -157,19 +154,64 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
         if (!string.IsNullOrEmpty(Url))
         {
             var jwt = await GenerateJwtTokenAsync(true, Guid.Empty);
-#pragma warning disable CA2000
-            var httpClient = httpClientFactory.CreateClient();
-#pragma warning restore CA2000
-
             using var request = new HttpRequestMessage(HttpMethod.Delete, (Url + "clients/tenant"));
             request.Headers.Add("x-signature", jwt);
-            using var cts = new CancellationTokenSource(_requestTimeout);
-            using var response = await httpClient.SendAsync(request, cts.Token);
+            using var response = await SendAsync(request);
 
-            if (!response.IsSuccessStatusCode && throwIfNotSuccess)
+            if (throwIfNotSuccess)
             {
-                throw new InvalidOperationException(response.ReasonPhrase);
+                ThrowIfFailed(response);
             }
+        }
+    }
+
+    /// <summary>
+    /// The user name of the signature: the formatted name, or the email when the user has no name.
+    /// </summary>
+    internal static string GetSignatureUserName(string userName, string email)
+    {
+        return string.IsNullOrWhiteSpace(userName) ? email : userName;
+    }
+
+    /// <summary>
+    /// Turns an answer with an error into the caller's refusal. An answer of 500 or above is a failure of the identity
+    /// service itself, not a refusal: it is 502 with a fixed text, as a service that does not answer. Any other error
+    /// status is a refusal of the request (403).
+    /// </summary>
+    internal static void ThrowIfFailed(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        if ((int)response.StatusCode >= 500)
+        {
+            throw new CustomHttpException(HttpStatusCode.BadGateway, "The OAuth service failed");
+        }
+
+        throw new InvalidOperationException(response.ReasonPhrase);
+    }
+
+    /// <summary>
+    /// Sends a request to the identity service. A service that does not answer (no connection, a failed TLS
+    /// handshake, the timeout above) reached the caller as a 500; it is a failure of the upstream service, so it is
+    /// 502, as a failing document server is. An answer with an error is left to the caller.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    {
+        var httpClient = httpClientFactory.CreateClient();
+
+        using var cts = new CancellationTokenSource(_requestTimeout);
+
+        try
+        {
+            return await httpClient.SendAsync(request, cts.Token);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            // The message of the failure names the internal host of the service: it stays inside for the log.
+            throw new CustomHttpException(HttpStatusCode.BadGateway, "The OAuth service could not be reached", e);
         }
     }
 }

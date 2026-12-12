@@ -62,7 +62,9 @@ internal static class ContractHeader
         ["file"] = "Files, in rooms and in the personal section alike.",
         ["folder"] = "Folders, in rooms and in the personal section alike.",
         ["room"] = "Rooms.",
-        ["agent"] = "AI agents, which are rooms of their own kind and are delivered as rooms.",
+        ["agent"] = "AI agents of AI Chat.",
+        ["skillSet"] = "Skill sets of AI Chat.",
+        ["knowledgeBase"] = "Knowledge bases of AI Chat.",
         ["form"] = "PDF forms: submitted, filled out by everyone, or stopped."
     };
 
@@ -121,8 +123,8 @@ internal static class ContractHeader
         {
             Description = "The ID of the entity a subscription is scoped to, which depends on the trigger family: the " +
                           "GUID of the user or group, as a string, for user.* and group.* events, and an entry ID for " +
-                          "file, folder, room, form and agent events - an integer for DocSpace's own storage, a string " +
-                          "for a third-party provider.\n",
+                          "file, folder, room, form, agent, skill set and knowledge base events - an integer for DocSpace's " +
+                          "own storage, a string for a third-party provider.\n",
             OneOf = [new OpenApiSchema { Type = JsonSchemaType.Integer }, new OpenApiSchema { Type = JsonSchemaType.String }]
         };
 

@@ -62,9 +62,10 @@ public class ExternalDbSyncFormResultDto
     public bool Success { get; set; }
 
     /// <summary>
-    /// Why this form was not exported. It is empty for a successful entry, and for a failed one it carries either the
-    /// message of the underlying failure or the generic export error of the portal.
+    /// Why this form was not exported. It is empty for a successful entry. For a failed one it is the text of a
+    /// refusal, such as a missing form or a lack of rights, a note that the form is not indexed yet, or a generic text
+    /// for any other failure.
     /// </summary>
-    /// <example>Connection refused</example>
+    /// <example>Failed to synchronize form data to external database.</example>
     public string? Error { get; set; }
 }

@@ -36,24 +36,13 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 
 /// <summary>
 /// A room of the AI rooms section takes only the settings that mean something for it through the shared room routes:
-/// a title, a color, a cover, tags, a logo and, except for an AI project, a storage quota. Anything else is refused
-/// with 400 instead of being dropped silently.
+/// a title, a color, a cover, tags, a logo and a storage quota (`AiHubQuotaTests`). Anything else is refused with 400
+/// instead of being dropped silently.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
 public class AiHubRoomSettingsTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
-    [Fact]
-    public async Task CreateProject_WithQuota_Returns400()
-    {
-        // Act
-        using var response = await CreateHubRoomResponseAsync(new { title = "Autotest Quota Project", roomType = AiProjectRoomType, quota = 1048576 });
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        IdsOf(await GetAiHubSectionAsync()).Should().BeEmpty();
-    }
-
     [Fact]
     public async Task CreateProject_WithDenyDownload_Returns400()
     {
@@ -87,19 +76,6 @@ public class AiHubRoomSettingsTests(AspireAppFixture fixture) : AiHubTestBase(fi
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         IdsOf(await GetAiHubSectionAsync()).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task UpdateProject_WithQuota_Returns400()
-    {
-        // Arrange
-        var projectId = await CreateProjectAsync("Autotest Project");
-
-        // Act
-        using var response = await UpdateRoomResponseAsync(projectId, new { quota = 1048576 });
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

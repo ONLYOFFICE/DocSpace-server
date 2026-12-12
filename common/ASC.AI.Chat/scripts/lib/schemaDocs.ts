@@ -96,6 +96,45 @@ interface SchemaDoc {
   examples?: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * `AiProfile` as the reads answer it: the profile plus the BYOK provider of a
+ * model that runs on the portal's own provider key (Bug 85479). The library
+ * declares the same properties, so the same prose and examples apply.
+ */
+const PROFILE_DOC: SchemaDoc = {
+  replaceProperties: {
+    providerType: {
+      replacing: "Provider type for this profile.",
+      text: "The provider type of the profile. `external` sends every request through a transport the embedding application supplies while parsing the answers with the provider named in `basedOn`.",
+    },
+    reasoningSupport: {
+      replacing: "Extended-thinking capabilities of the selected model",
+      text: "What the model can do with extended thinking, as the provider's catalogue reported it when the profile was saved; the effort choices in the chat follow it. When absent, the abilities are taken from the model ID.",
+    },
+    useProxy: {
+      replacing: "Route every provider request through the host's `fetchProxy`",
+      text: "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
+    },
+  },
+  examples: {
+    id: EXAMPLE_IDS.profile,
+    name: "OpenAI GPT-4o",
+    providerType: "openai",
+    basedOn: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    key: "sk-your-provider-api-key",
+    headers: { "X-Organization": "acme" },
+    modelId: "gpt-4o",
+    reasoning: false,
+    capabilities: 7,
+    canUseTool: true,
+    useResponsesApi: false,
+    isCloudProvider: true,
+    useProxy: false,
+    createdAt: EXAMPLE_AT_MS,
+  },
+};
+
 const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
   AiActionType: {
     description:
@@ -104,38 +143,11 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
 
   /* --- Request-side types: what a caller has to construct --------------- */
 
-  AiProfile: {
-    replaceProperties: {
-      providerType: {
-        replacing: "Provider type for this profile.",
-        text: "The provider type of the profile. `external` sends every request through a transport the embedding application supplies while parsing the answers with the provider named in `basedOn`.",
-      },
-      reasoningSupport: {
-        replacing: "Extended-thinking capabilities of the selected model",
-        text: "What the model can do with extended thinking, as the provider's catalogue reported it when the profile was saved; the effort choices in the chat follow it. When absent, the abilities are taken from the model ID.",
-      },
-      useProxy: {
-        replacing: "Route every provider request through the host's `fetchProxy`",
-        text: "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
-      },
-    },
-    examples: {
-      id: EXAMPLE_IDS.profile,
-      name: "OpenAI GPT-4o",
-      providerType: "openai",
-      basedOn: "openai",
-      baseUrl: "https://api.openai.com/v1",
-      key: "sk-your-provider-api-key",
-      headers: { "X-Organization": "acme" },
-      modelId: "gpt-4o",
-      reasoning: false,
-      capabilities: 7,
-      canUseTool: true,
-      useResponsesApi: false,
-      isCloudProvider: true,
-      useProxy: false,
-      createdAt: EXAMPLE_AT_MS,
-    },
+  AiProfile: PROFILE_DOC,
+
+  AiDocspaceProfile: {
+    ...PROFILE_DOC,
+    examples: { ...PROFILE_DOC.examples, byokProvider: "openai" },
   },
 
   AiCreateProfileInput: {

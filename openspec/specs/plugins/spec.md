@@ -245,27 +245,34 @@ The call SHALL answer 200 with no body and record the change in the audit trail.
 
 ### Requirement: Stored state of a plugin
 
-The portal SHALL keep one state row per plugin name only while the plugin is on or has settings; a plugin
-switched off with no settings SHALL have its row removed. A plugin with no stored row SHALL be reported
-with the `enabled` and `settings` values of its manifest (normally off and empty). A stored `settings`
-value that cannot be decrypted SHALL make the read report the plugin as off with empty settings.
+A state row SHALL be kept per plugin name, by the portal or for a personal plugin by its member, while
+the plugin is on or has settings, and for an installation-wide one also once switched off; any other
+plugin switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's or
+member's row. With no row, an installation-wide plugin SHALL read as its manifest declares, any other as
+off and empty. A plugin whose settings cannot be decrypted SHALL read off and empty.
 
 #### Scenario: Installation-wide plugin never touched
 
 - **WHEN** a portal reads an installation-wide plugin it never switched
 - **THEN** `enabled` and `settings` are whatever the plugin's manifest declares, off and empty for a manifest that declares nothing
 
+#### Scenario: Installation-wide plugin switched off
+
+- **WHEN** a portal switches off, with empty `settings`, an installation-wide plugin whose manifest declares `"enabled": true`
+- **THEN** `getWebPlugin` reports the plugin off on that portal
+
 #### Scenario: Undecryptable settings
 
 - **WHEN** the stored settings of a plugin were encrypted by another installation key
 - **THEN** the plugin is listed with `enabled` false and empty `settings`
+- **AND** the read stores nothing, so the stored row keeps its state and settings
 
 ### Requirement: Content Security Policy domains of a plugin
 
 A plugin manifest MAY declare `cspDomains`, a comma-separated list of origins. Uploading or switching the
 plugin on SHALL add them to the portal's Content Security Policy domains; switching it off or deleting it
-SHALL remove them. When adding them would push the policy header over 15 KB the call SHALL answer 403
-"CSP header size exceeds maximum allowed size of 15360 bytes." after the plugin state was already saved.
+SHALL remove them. When the policy header with them would pass 15 KB, the call SHALL answer 403 and change
+nothing, unless a concurrent policy change overtakes the check: it then answers 403 with its change kept.
 
 #### Scenario: Plugin with external domains enabled
 
@@ -275,7 +282,14 @@ SHALL remove them. When adding them would push the policy header over 15 KB the 
 #### Scenario: Header limit exceeded
 
 - **WHEN** switching a plugin on would make the CSP header longer than 15 KB
-- **THEN** the system answers 403 with the size message and the plugin is nevertheless stored as on
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin
+  stays off
+
+#### Scenario: Upload over the header limit
+
+- **WHEN** a plugin is uploaded whose domains would make the CSP header longer than 15 KB
+- **THEN** the system answers 403 with the same message and stores nothing: the plugin is not installed, or
+  keeps the version installed before
 
 ### Requirement: Deleting a plugin
 

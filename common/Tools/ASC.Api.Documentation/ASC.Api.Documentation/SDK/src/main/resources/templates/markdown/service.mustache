@@ -16,7 +16,7 @@ All URIs are relative to *{{{basePath}}}*, where the host is the address of your
 {{/operation}}
 {{#operation}}
 
-<!--op:{{operationId}}|{{vendorExtensions.x-anchor}}-->
+<!--op:{{operationId}}|{{vendorExtensions.x-anchor}}|{{{operationIdOriginal}}}-->
 ### {{operationId}}
 
 > {{#returnType}}{{.}} {{/returnType}}{{operationId}}({{#allParams}}{{{paramName}}}{{^-last}}, {{/-last}}{{/allParams}})
@@ -36,6 +36,7 @@ This endpoint does not need any parameter.
 {{/-first}}| **{{paramName}}** | {{vendorExtensions.x-param-in}} | {{#vendorExtensions.x-model-anchor}}[**{{dataType}}**](#{{vendorExtensions.x-model-anchor}}){{/vendorExtensions.x-model-anchor}}{{^vendorExtensions.x-model-anchor}}**{{dataType}}**{{/vendorExtensions.x-model-anchor}}{{#dataFormat}} ({{dataFormat}}){{/dataFormat}} | {{{description}}} | {{{vendorExtensions.x-notes}}} |
 {{/allParams}}
 
+<!--example-->
 #### Responses
 
 | Status code | Description | Type | Response headers |

@@ -144,7 +144,8 @@ public class StorageController(
     /// returns it. To email every user before the portals go down, set `notifyUsers` to true. The call returns `true`
     /// when the run is queued. In a custom build, it returns `false` and starts nothing. The call returns 415 if the
     /// installation does not offer encryption. It also returns 415 if the current portal uses a third-party storage
-    /// or CDN. Start it only when no portal runs a backup. If the portal is not paid, the call returns 402.
+    /// or CDN. If a backup of any portal is running, the call returns 409. If the portal is not paid, the call returns
+    /// 402.
     /// </remarks>
     /// <summary>
     /// Start the storage encryption
@@ -152,8 +153,9 @@ public class StorageController(
     /// <path>api/2.0/settings/encryption/start</path>
     [Tags("Settings / Encryption")]
     [SwaggerResponse(200, "True when the encryption job has been queued; false in a build where storage encryption is switched off", typeof(bool))]
-    [SwaggerResponse(402, "The portal pricing plan does not include storage encryption")]
+    [SwaggerResponse(402, "The portal subscription has expired or has not been paid")]
     [SwaggerResponse(403, "The caller may not edit portal settings, or this installation does not allow storage encryption")]
+    [SwaggerResponse(409, "A backup of one of the portals is still running")]
     [SwaggerResponse(415, "Storage encryption is not available on this installation, or the storage or the CDN of the current portal is a third-party provider")]
     [HttpPost("encryption/start")]
     public async Task<bool> StartStorageEncryption(StorageEncryptionRequestsDto inDto)
@@ -213,7 +215,9 @@ public class StorageController(
             var progress = await backupService.GetBackupProgressAsync(tenant.Id);
             if (progress is { IsCompleted: false })
             {
-                throw new Exception();
+                // A plain Exception, which nothing maps, came back as 500 with no message. A running backup is a
+                // state the caller waits out, so 409, as for a webhook retry or a migration still in progress.
+                throw new CustomHttpException(HttpStatusCode.Conflict, "A backup of one of the portals is still running");
             }
         }
 

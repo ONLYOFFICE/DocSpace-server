@@ -84,6 +84,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected DocSpace.API.SDK.Api.AI.EditorToolsApi _aiEditorTools = null!;
     protected DocSpace.API.SDK.Api.AI.VectorizationApi _aiVectorization = null!;
     protected DocSpace.API.SDK.Api.AI.WebSearchApi _aiWebSearch = null!;
+    protected DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi _aiOpenAiPassthrough = null!;
 
     /// <summary>The stub model provider every profile of the run points at.</summary>
     protected StubModelProvider ModelProvider => fixture.ModelProvider;
@@ -139,6 +140,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _aiEditorTools = _clients.AiEditorToolsApi;
         _aiVectorization = _clients.AiVectorizationApi;
         _aiWebSearch = _clients.AiWebSearchApi;
+        _aiOpenAiPassthrough = _clients.AiOpenAiPassthroughApi;
 
         await _aiClient.Authenticate(Owner);
         await _aiChatClient.Authenticate(Owner);
@@ -184,6 +186,12 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
+    }
+
+    // the wait is shared by the run, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForRouterAsync()
+    {
+        return fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>A context of the stack's database, on the provider the stack runs on. The test disposes it.</summary>
@@ -240,12 +248,20 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected UserDataApi UserDataApi => _clients.UserDataApi;
     protected DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi => _clients.PeopleQuotaApi;
     protected DocSpace.API.SDK.Api.Group.GroupApi GroupApi => _clients.GroupApi;
+    protected DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi => _clients.ApiKeysApi;
+
+    // Identity (OAuth2): the applications, the token endpoint and the signature both identity services ask for
+    protected HttpClient IdentityRegistrationHttpClient => _clients.IdentityRegistrationHttpClient;
+    protected HttpClient IdentityAuthorizationHttpClient => _clients.IdentityAuthorizationHttpClient;
+    protected DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi => _clients.ClientManagementApi;
+    protected DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api => _clients.OAuth2Api;
 
     // Web.Api, for portal settings and quotas. Starts unsigned: authenticate it before the first call.
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
+    protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 
     /// <summary>
     /// The profile input a public create takes: an OpenAI-compatible provider on the stub, which the chat service
@@ -456,6 +472,31 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         dto ??= BuildCreateDto();
         using var response = await _ai.PostAsync(ProfilesPath, dto, TestContext.Current.CancellationToken);
         return await _ai.ReadAsync<ProfileDto>(response, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Creates an AI project as whoever the Files client is signed in as; returns its room id. The Files API refuses
+    /// an AI project on a portal with neither the AI gateway nor a model profile, and the integration-test stack has
+    /// no gateway, so a portal without a profile gets one first. A profile the test made itself is left alone.
+    /// </summary>
+    protected async Task<int> CreateAiProjectAsync(string? title = null)
+    {
+        await EnsureAiProfileAsync();
+
+        return await AgentsTests.AiProjects.CreateAsync(RoomsApi, title);
+    }
+
+    // Creating a profile drops the cached "has a profile" answer of the portal on every node, so the project
+    // created right after sees it.
+    private async Task EnsureAiProfileAsync()
+    {
+        using var response = await _ai.GetAsync(ProfilesPath, TestContext.Current.CancellationToken);
+        var profiles = await _ai.ReadAsync<List<ProfileDto>>(response, TestContext.Current.CancellationToken);
+
+        if (profiles.Count == 0)
+        {
+            await CreateProfileInternalAsync();
+        }
     }
 
     protected async Task CreateAssignmentInternalAsync(string actionType, Guid profileId, string? entityId = null)

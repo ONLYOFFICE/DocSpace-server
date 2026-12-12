@@ -78,7 +78,11 @@ tags:
   - name: form
     description: 'PDF forms: submitted, filled out by everyone, or stopped.'
   - name: agent
-    description: AI agents, which are rooms of their own kind and are delivered as rooms.
+    description: AI agents of AI Chat.
+  - name: skillSet
+    description: Skill sets of AI Chat.
+  - name: knowledgeBase
+    description: Knowledge bases of AI Chat.
 paths: {}
 webhooks:
   user.created:
@@ -714,6 +718,7 @@ webhooks:
         - `PUT api/2.0/files/fileops/delete` (Delete files and folders), instead for a listed file deleted for good, not moved to the trash
         - `PUT api/2.0/files/fileops/deleteversion` (Delete file versions), instead when `versions` is empty, which deletes the whole file for good
         - `PUT api/2.0/files/fileops/emptytrash` (Empty the "Trash" folder), for each file directly in the trash, not for the files inside trashed folders
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), for each copy a failed job deletes from a knowledge base it keeps
 
         Also raised by the automatic clean-up of the trash, and the clean-up of a room with a file lifetime set to delete permanently, for every file they delete.
       tags:
@@ -819,6 +824,7 @@ webhooks:
 
         - `PUT api/2.0/files/fileops/copy` (Copy files and folders), for every copied file, and for files inside copied folders only within one storage
         - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), for every duplicated file, including the files inside duplicated folders and rooms
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), for each file the queued job copies
       tags:
         - file
       parameters:
@@ -1403,7 +1409,7 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `POST api/2.0/files/rooms` (Create a room), when `roomType` is not `AiRoom`
+        - `POST api/2.0/files/rooms` (Create a room), when `roomType` is not `AiRoom`, `AiProjectRoom`, `InstructionsRoom` or `KnowledgeRoom`
         - `POST api/2.0/files/rooms/fromtemplate` (Create a room from the template), once the queued operation builds the room
         - `POST api/2.0/files/rooms/thirdparty/{id}` (Create a third-party room), when `roomType` is not `AiRoom`
         - `POST api/2.0/files/roomtemplate` (Create a room template), for the new template, once the queued operation builds it
@@ -1679,8 +1685,8 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), for every listed room copied into its own section, an AI agent included
-        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), for every listed room, an AI agent included
+        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), for every listed room copied into its own section
+        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), for every listed room
       tags:
         - room
       parameters:
@@ -1881,7 +1887,7 @@ webhooks:
 
         Raised by these REST API operations:
 
-        - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `AiRoom`, which creates an AI agent in the Rooms section
+        - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `AiRoom` or `AiProjectRoom`
         - `POST api/2.0/files/rooms/fromtemplate` (Create a room from the template), instead for a room built from an AI agent template
         - `POST api/2.0/files/rooms/thirdparty/{id}` (Create a third-party room), instead when `roomType` is `AiRoom`
         - `POST api/2.0/files/roomtemplate` (Create a room template), instead for an AI agent template
@@ -1945,6 +1951,9 @@ webhooks:
         - `POST api/2.0/files/rooms/{id}/cover` (Change the room cover), instead when the room is an AI agent
         - `POST api/2.0/files/rooms/{id}/logo` (Set the room logo), instead when the room is an AI agent
         - `DELETE api/2.0/files/rooms/{id}/logo` (Remove a room logo), instead when the room is an AI agent
+        - `PUT api/2.0/files/rooms/{id}/model` (Set the AI agent model), for the AI agent, only when the call selects another model
+        - `POST api/2.0/files/rooms/{id}/sources` (Link sources to an AI agent), for the AI agent, only when the call links a new source
+        - `DELETE api/2.0/files/rooms/{id}/sources` (Unlink sources from an AI agent), for the AI agent, only when the call unlinks a linked source
         - `POST api/2.0/files/roomtemplate` (Create a room template), instead for an AI agent template with `quota`
         - `POST api/2.0/people/type` (Start updating user type), instead for an AI agent the account owns
         - `PUT internal/ai/agents/agentquota` (Change the AI agent quota limit), for every listed agent, even when its quota does not change
@@ -2045,6 +2054,442 @@ webhooks:
           description: >-
             Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
             on the schedule the description of this document gives.
+  skillSet.created:
+    post:
+      operationId: skillSetCreated
+      summary: skillSet.created
+      description: |
+        Sent on the `skillSet.created` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `InstructionsRoom`
+      tags:
+        - skillSet
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  skillSet.updated:
+    post:
+      operationId: skillSetUpdated
+      summary: skillSet.updated
+      description: |
+        Sent on the `skillSet.updated` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/folder/{folderId}` (Rename a folder), instead when it is a skill set
+        - `POST api/2.0/files/owner` (Change the room or file owner), instead for a listed skill set whose owner changes
+        - `PUT api/2.0/files/rooms/resetquota` (Reset the room quota limit), instead for a listed skill set
+        - `PUT api/2.0/files/rooms/roomquota` (Change the room quota limit), instead for a listed skill set
+        - `PUT api/2.0/files/rooms/{id}` (Update a room), instead when the room is a skill set
+        - `POST api/2.0/files/rooms/{id}/cover` (Change the room cover), instead when the room is a skill set
+        - `POST api/2.0/files/rooms/{id}/logo` (Set the room logo), instead when the room is a skill set
+        - `DELETE api/2.0/files/rooms/{id}/logo` (Remove a room logo), instead when the room is a skill set
+        - `POST api/2.0/people/type` (Start updating user type), instead for a skill set the account owns
+        - `PUT internal/ai/agents/agentquota` (Change the AI agent quota limit), instead for a listed skill set, which the operation does not refuse
+        - `PUT internal/ai/agents/resetquota` (Reset the AI agents quota limit), instead for a listed skill set, which the operation does not refuse
+      tags:
+        - skillSet
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  skillSet.deleted:
+    post:
+      operationId: skillSetDeleted
+      summary: skillSet.deleted
+      description: |
+        Sent on the `skillSet.deleted` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/delete` (Delete files and folders), instead for a listed skill set
+        - `DELETE api/2.0/files/folder/{folderId}` (Delete a folder), instead when it is a skill set
+        - `DELETE api/2.0/files/rooms/{id}` (Remove a room), instead when the room is a skill set
+      tags:
+        - skillSet
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  skillSet.copied:
+    post:
+      operationId: skillSetCopied
+      summary: skillSet.copied
+      description: |
+        Sent on the `skillSet.copied` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a skill set
+        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a skill set
+      tags:
+        - skillSet
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  knowledgeBase.created:
+    post:
+      operationId: knowledgeBaseCreated
+      summary: knowledgeBase.created
+      description: |
+        Sent on the `knowledgeBase.created` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `KnowledgeRoom`
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), once the queued job creates the knowledge base
+      tags:
+        - knowledgeBase
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  knowledgeBase.updated:
+    post:
+      operationId: knowledgeBaseUpdated
+      summary: knowledgeBase.updated
+      description: |
+        Sent on the `knowledgeBase.updated` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/folder/{folderId}` (Rename a folder), instead when it is a knowledge base
+        - `POST api/2.0/files/owner` (Change the room or file owner), instead for a listed knowledge base whose owner changes
+        - `PUT api/2.0/files/rooms/resetquota` (Reset the room quota limit), instead for a listed knowledge base
+        - `PUT api/2.0/files/rooms/roomquota` (Change the room quota limit), instead for a listed knowledge base
+        - `PUT api/2.0/files/rooms/{id}` (Update a room), instead when the room is a knowledge base
+        - `POST api/2.0/files/rooms/{id}/cover` (Change the room cover), instead when the room is a knowledge base
+        - `POST api/2.0/files/rooms/{id}/logo` (Set the room logo), instead when the room is a knowledge base
+        - `DELETE api/2.0/files/rooms/{id}/logo` (Remove a room logo), instead when the room is a knowledge base
+        - `POST api/2.0/people/type` (Start updating user type), instead for a knowledge base the account owns
+        - `PUT internal/ai/agents/agentquota` (Change the AI agent quota limit), instead for a listed knowledge base, which the operation does not refuse
+        - `PUT internal/ai/agents/resetquota` (Reset the AI agents quota limit), instead for a listed knowledge base, which the operation does not refuse
+      tags:
+        - knowledgeBase
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  knowledgeBase.deleted:
+    post:
+      operationId: knowledgeBaseDeleted
+      summary: knowledgeBase.deleted
+      description: |
+        Sent on the `knowledgeBase.deleted` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/delete` (Delete files and folders), instead for a listed knowledge base
+        - `DELETE api/2.0/files/folder/{folderId}` (Delete a folder), instead when it is a knowledge base
+        - `DELETE api/2.0/files/rooms/{id}` (Remove a room), instead when the room is a knowledge base
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), when a failed job deletes the knowledge base it created
+      tags:
+        - knowledgeBase
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
+  knowledgeBase.copied:
+    post:
+      operationId: knowledgeBaseCopied
+      summary: knowledgeBase.copied
+      description: |
+        Sent on the `knowledgeBase.copied` event. The body is a RoomDelivery, whose `payload` is a RoomPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`.
+
+        Raised by these REST API operations:
+
+        - `PUT api/2.0/files/fileops/copy` (Copy files and folders), instead for the copy of a knowledge base
+        - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), instead for the copy of a knowledge base
+      tags:
+        - knowledgeBase
+      parameters:
+        - name: x-docspace-signature-256
+          in: header
+          required: true
+          description: >-
+            `sha256=` and the uppercase hex HMAC-SHA256 of the raw body under the subscription's secret.
+            The only header that is authenticated; compare it case-insensitively.
+          schema:
+            type: string
+        - name: x-docspace-event-id
+          in: header
+          required: true
+          description: >-
+            A copy of `event.id`, for dropping an already-seen delivery without parsing the body. Not
+            covered by the signature.
+          schema:
+            type: string
+        - name: x-docspace-event-timestamp
+          in: header
+          required: true
+          description: A copy of `event.createOn`, in the same ISO-8601 UTC spelling. Not covered by the
+            signature.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomDelivery'
+      responses:
+        2XX:
+          description: Acknowledges the delivery. The answer's body is kept in the delivery log, not interpreted.
+        '410':
+          description: Deletes the subscription at once; nothing is retried or sent to it any more.
+        default:
+          description: >-
+            Any other status, a redirect, a timeout or a network error fails the attempt, which is retried
+            on the schedule the description of this document gives.
 x-docspace-trigger-payloads:
   description: >
     Machine-readable trigger -> payload schema map. Source of truth for the SDK dispatch layer. Generated
@@ -2086,6 +2531,14 @@ x-docspace-trigger-payloads:
     agent.created: RoomPayload
     agent.updated: RoomPayload
     agent.deleted: RoomPayload
+    skillSet.created: RoomPayload
+    skillSet.updated: RoomPayload
+    skillSet.deleted: RoomPayload
+    skillSet.copied: RoomPayload
+    knowledgeBase.created: RoomPayload
+    knowledgeBase.updated: RoomPayload
+    knowledgeBase.deleted: RoomPayload
+    knowledgeBase.copied: RoomPayload
     '*': null
 components:
   schemas:
@@ -2103,8 +2556,8 @@ components:
       description: >
         The ID of the entity a subscription is scoped to, which depends on the trigger family: the GUID
         of the user or group, as a string, for user.* and group.* events, and an entry ID for file, folder,
-        room, form and agent events - an integer for DocSpace's own storage, a string for a third-party
-        provider.
+        room, form, agent, skill set and knowledge base events - an integer for DocSpace's own storage,
+        a string for a third-party provider.
     WebhookEnvelope:
       type: object
       description: >-
@@ -2114,9 +2567,9 @@ components:
           $ref: '#/components/schemas/WebhookEventInfo'
         payload:
           description: >-
-            The user, group, file, folder, room, agent or form submission the event is about. Its schema
-            follows from `event.trigger`: a user.* event carries a user, a file.* event a file, and so
-            on.
+            The user, group, file, folder, room, agent, skill set, knowledge base or form submission the
+            event is about. Its schema follows from `event.trigger`: a user.* event carries a user, a
+            file.* event a file, and so on.
         webhook:
           $ref: '#/components/schemas/WebhookConfigInfo'
     WebhookEventInfo:
@@ -2233,9 +2686,9 @@ components:
         type:
           type: string
           description: >-
-            The prefix of the trigger the delivery is for: user, group, file, folder, room, form or agent
-            today. Deliberately not an enum: every new trigger family adds a value, and a receiver built
-            against an older contract must keep parsing it.
+            The prefix of the trigger the delivery is for: user, group, file, folder, room, form, agent,
+            skillSet or knowledgeBase today. Deliberately not an enum: every new trigger family adds a
+            value, and a receiver built against an older contract must keep parsing it.
           example: "file"
     UserPayload:
       type: object
@@ -2797,7 +3250,7 @@ components:
               example: 0
     RoomPayload:
       description: |-
-        The room carried by a room.* webhook, and the AI agent carried by every agent.* webhook.
+        The room carried by a room.* webhook, the AI agent carried by every agent.* webhook, the skill set carried by every skillSet.* webhook and the knowledge base carried by every knowledgeBase.* webhook.
 
         Carries no logo, watermark, file lifetime, tags or chat settings; read them from `GET api/2.0/files/rooms/{id}`.
       allOf:
@@ -2866,9 +3319,9 @@ components:
               type: integer
               format: int64
               description: >-
-                The space used by the room in bytes. Absent for an AI project when the subscription's
-                creator may not edit it, as the REST API hides it from them: the files of a project belong
-                to the members who added them.
+                The space used by the room in bytes. Absent for an AI agent when the subscription's creator
+                may not edit it, as the REST API hides it from them: the files of an agent belong to the
+                members who added them.
               example: 12345
             color:
               type: string

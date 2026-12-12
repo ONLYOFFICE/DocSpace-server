@@ -543,9 +543,12 @@ namespace {{packageName}}.Client
             {{/net60OrLater}}
                 {
                     if (_httpClientHandler == null) throw new InvalidOperationException("Request property `CookieContainer` not supported when the client is explicitly created without an HttpClientHandler, use the proper constructor.");
+                    // The API classes build a cookie from its name and value only; the container refuses
+                    // one without a domain, so it is added for the URI of the request, which gives it one
+                    // (CookieContainerCharacterizationTests in ASC.Core.Common.Tests of the DocSpace server).
                     foreach (var cookie in cookieContainer)
                     {
-                        _httpClientHandler.CookieContainer.Add(cookie);
+                        _httpClientHandler.CookieContainer.Add(req.RequestUri, cookie);
                     }
                 }
 

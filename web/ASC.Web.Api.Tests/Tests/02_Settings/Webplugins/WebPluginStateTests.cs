@@ -59,7 +59,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-denied", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-denied", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
@@ -76,7 +76,7 @@ public class WebPluginStateTests(
         await _webApiClient.Authenticate(admin);
 
         // Act
-        var result = await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-admin", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken);
+        var result = await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-admin", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -92,7 +92,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-anonymous", new WebPluginRequest(false, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-anonymous", new WebPluginRequest(false, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(401);
@@ -169,7 +169,7 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-4097", new WebPluginRequest(true, new string('s', 4097)), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-4097", new WebPluginRequest(true, new string('s', 4097)), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(400);
@@ -213,17 +213,19 @@ public class WebPluginStateTests(
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-unknown", new WebPluginRequest(true, ""), TestContext.Current.CancellationToken));
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("state-unknown", new WebPluginRequest(true, ""), cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);
         exception.ErrorContent!.ToString().Should().Contain("Plugin not found");
     }
 
-    // P1 of the plugins spec: the manifest is read into the object that carries the portal state, so a
-    // config.json declaring "enabled": true reports the plugin on whenever the portal has no stored row, and
-    // switching it off without settings removes that row.
-    [Trait("Category", "Bug")]
+    // P1 of the plugins spec: the manifest was read into the object that carries the portal state, so a
+    // config.json declaring "enabled": true reported the plugin on whenever the portal had no stored row, and
+    // switching it off without settings removed that row. Since the personal plugins change, a portal or personal
+    // plugin takes neither the enabled, the settings nor the cssUrl of its manifest, on upload or when the storage is
+    // read; P1 stays open for an installation-wide plugin.
+    [Trait("Bug", "P1")]
     [Fact]
     public async Task Update_ManifestDeclaringEnabled_PluginCanStillBeSwitchedOff()
     {

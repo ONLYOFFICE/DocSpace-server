@@ -312,4 +312,10 @@ $__AuthorName-ը ջնջել է ԱԲ գործակալը. $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} ծանուցում։ ԱԲ գործակալը ջնջվել է</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Մասնավոր թղթապանակ</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Կոդավորված սենյակ</value>
+  </data>
 </root>

@@ -35,7 +35,7 @@ namespace ASC.Files.Core.Services.WCFService.FileOperations;
 
 [Scope(GenericArguments = [typeof(int)])]
 [Scope(GenericArguments = [typeof(string)])]
-public class BuilderPermissionsCheck<T>(DocumentBuilderScriptRunner documentBuilderScriptRunner)
+public class BuilderPermissionsCheck<T>(DocumentBuilderScriptRunner documentBuilderScriptRunner, DocumentBuilderFormFiller documentBuilderFormFiller)
     : IPermissionsChecker<FileBuilderOperationData<T>, T>
 {
     public async Task RunPermissionCheckAsync(FileBuilderOperationData<T> data)
@@ -43,6 +43,12 @@ public class BuilderPermissionsCheck<T>(DocumentBuilderScriptRunner documentBuil
         // the builder opens portal files only; the third-party half is always empty
         if (typeof(T) != typeof(int))
         {
+            return;
+        }
+
+        if (data.FormId is { } formId)
+        {
+            await documentBuilderFormFiller.ValidateAsync(formId, data.Argument, data.Submit);
             return;
         }
 

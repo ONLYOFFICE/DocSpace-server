@@ -33,13 +33,14 @@
 
 namespace ASC.Files.Core.ApiModels.WebhookDto;
 
-// A copy of the room-shaped half of FolderDto. Agent rooms use this payload too: an agent is an AI room and has the
-// same shape today, so agent.* sends it as well. Not carried: logo, watermark, lifetime, tags and chatSettings. Each
+// A copy of the room-shaped half of FolderDto. The AI rooms use this payload too: an agent, a skill set and a knowledge
+// base have the same shape as a room, so agent.*, skillSet.* and knowledgeBase.* send it as well. Not carried: logo, watermark, lifetime, tags and chatSettings. Each
 // needs per-request URL building or an extra query that a delivery should not pay for. Nor pinned, which is the
 // reading user's own pin and means nothing to a subscriber.
 
 /// <summary>
-/// The room carried by a room.* webhook, and the AI agent carried by every agent.* webhook.
+/// The room carried by a room.* webhook, the AI agent carried by every agent.* webhook, the skill set carried by every
+/// skillSet.* webhook and the knowledge base carried by every knowledgeBase.* webhook.
 /// </summary>
 /// <remarks>
 /// Carries no logo, watermark, file lifetime, tags or chat settings; read them from `GET api/2.0/files/rooms/{id}`.
@@ -102,8 +103,8 @@ public class RoomWebhookDto<T> : FileEntryWebhookDto<T>
     public long? QuotaLimit { get; set; }
 
     /// <summary>
-    /// The space used by the room in bytes. Absent for an AI project when the subscription's creator may not edit it,
-    /// as the REST API hides it from them: the files of a project belong to the members who added them.
+    /// The space used by the room in bytes. Absent for an AI agent when the subscription's creator may not edit it,
+    /// as the REST API hides it from them: the files of an agent belong to the members who added them.
     /// </summary>
     /// <example>12345</example>
     public long? UsedSpace { get; set; }

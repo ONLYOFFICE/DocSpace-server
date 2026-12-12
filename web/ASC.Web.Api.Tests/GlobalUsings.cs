@@ -41,10 +41,12 @@ global using System.Globalization;
 global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Json;
+global using System.Net.Sockets;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Nodes;
+global using System.Web;
 
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
@@ -88,6 +90,7 @@ global using CoreWebhookTrigger = ASC.Webhooks.Core.WebhookTrigger;
 global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;
 // Not the whole System.Data namespace: the ONLYOFFICE backup fixture needs only these two, and the rest would crowd the SDK model names.
 global using DataTable = System.Data.DataTable;
+global using DbTenantForbiden = ASC.Core.Common.EF.Model.DbTenantForbiden;
 global using DbWebhooksConfig = ASC.Webhooks.Core.EF.Model.DbWebhooksConfig;
 global using DbWebhooksLog = ASC.Webhooks.Core.EF.Model.DbWebhooksLog;
 global using FilesApi = DocSpace.API.SDK.Api.Files.FilesApi;

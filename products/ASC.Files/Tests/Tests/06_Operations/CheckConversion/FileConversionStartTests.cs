@@ -148,6 +148,27 @@ public class FileConversionStartTests(
         (await FileTitles(dir.Id)).Should().Equal(before);
     }
 
+    [Fact]
+    public async Task StartFileConversion_OutputTypePdf_YieldsAPdfResult()
+    {
+        // Arrange - a first conversion makes sure the converter is up before the one that is asserted
+        var myDocsFolderId = await GetUserFolderIdAsync(Owner);
+        var control = await Put(myDocsFolderId, "Autotest Convert PdfControl.rtf", Rtf("Control"));
+        await Start(control, new CheckConversionRequestDto(startConvert: true, outputType: "docx"));
+        (await WaitForFinishedEntry(control))!.Error.Should().BeNullOrEmpty();
+
+        var id = await Put(myDocsFolderId, "Autotest Convert Pdf.rtf", Rtf("To pdf"));
+
+        // Act
+        await Start(id, new CheckConversionRequestDto(startConvert: true, outputType: "pdf"));
+        var done = await WaitForFinishedEntry(id);
+
+        // Assert - outputType used to be ignored and a pdf request produced a .docx
+        done!.Progress.Should().Be(100);
+        done.Result.Should().NotBeNull();
+        Newtonsoft.Json.Linq.JObject.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(done.Result))["fileExst"]!.ToString().Should().Be(".pdf");
+    }
+
     /// <summary>
     /// Polls until the entry reaches 100 (that read hands it out) and returns it, or the last observed
     /// state when the deadline passes, so the assertion shows what the job was doing.

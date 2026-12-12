@@ -50,44 +50,45 @@ public class ReassignController(
 {
     /// <remarks>
     /// Returns the progress of the job that moves the data of a user to another user.
-    /// To start the job, use `POST api/2.0/people/reassign/start`. Requires a DocSpace admin. Other callers get 403.
-    /// Only the portal owner can read the job of a source user who is a DocSpace admin.
-    /// Other DocSpace admins get 403 for it. The call is read-only. This is the call to poll.
+    /// To start the job, use `POST api/2.0/people/reassign/start`.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
+    /// Only the portal owner can read the job of a DocSpace admin or People administrator.
+    /// Other callers get 403 for it, also after a job with `deleteProfile` deleted the profile.
+    /// The call is read-only. This is the call to poll.
     /// Repeat it until `isCompleted` is true. If no job exists for the user, the response has no progress object.
     /// If the job fails, `error` holds the reason.
+    /// A private room that nobody with an encryption key could take stays with the source and is in `keptPrivateRoomIds`.
+    /// A DocSpace admin who is a member of such a room can give it a new owner with `POST api/2.0/files/owner`.
     /// To cancel a running job, use `PUT api/2.0/people/reassign/terminate`.
     /// </remarks>
     /// <summary>Get the reassignment progress</summary>
     /// <path>api/2.0/people/reassign/progress/{userId}</path>
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the queued reassignment, or an empty body when nothing is queued for the user", typeof(TaskProgressResponseDto))]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the source user is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpGet("progress/{userId:guid}")]
     public async Task<TaskProgressResponseDto> GetReassignProgress(UserIdRequestDto inDto)
     {
         await permissionContext.DemandPermissionsAsync(Constants.Action_EditUser);
 
         var tenant = tenantManager.GetCurrentTenant();
-        var userType = await userManager.GetUserTypeAsync(inDto.UserId);
-
-        if (userType is EmployeeType.DocSpaceAdmin && !securityContext.CurrentAccount.ID.Equals(tenant.OwnerId))
-        {
-            throw new SecurityException(Resource.ErrorAccessDenied);
-        }
+        await UserJobAccess.DemandOwnerForAdministratorAsync(userManager, webItemSecurity, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
         var progressItem = await queueWorkerReassign.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     /// <remarks>
     /// Starts a job that moves the data of a disabled user to another user.
     /// The job moves the rooms, third-party storage accounts, and files of the source.
+    /// A private room moves only to a recipient or, failing that, the portal owner who holds an encryption key.
+    /// Otherwise it stays with the source, and `keptPrivateRoomIds` of the progress names it.
     /// Files and folders that the source shared from the personal section move to a new folder of the recipient.
     /// First, disable the source account through `PUT api/2.0/people/status/{status}`.
     /// To check whether any data needs to move, use `GET api/2.0/people/reassign/necessary`.
-    /// Requires a DocSpace admin. Other callers get 403.
-    /// Only the portal owner can move the data of a DocSpace admin or an admin of the People section.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
+    /// Only the portal owner can move the data of a DocSpace admin or People administrator.
     /// Other callers get 400 for such a source. The call queues work.
     /// Repeat `GET api/2.0/people/reassign/progress/{userId}` with the source ID until `isCompleted` is true.
     /// While a job for the source runs, a repeated call returns that job and starts nothing new. After the job ends, a
@@ -108,7 +109,7 @@ public class ReassignController(
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the queued reassignment", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `fromUserId` or `toUserId`, the destination user does not exist or is not an active room or DocSpace admin, or the source user does not exist, is a system account, the portal owner, the caller, is not disabled, or is a DocSpace or People administrator while the caller is not the portal owner")]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator")]
     [HttpPost("start")]
     public async Task<TaskProgressResponseDto> StartReassign(StartReassignRequestDto inDto)
     {
@@ -141,14 +142,15 @@ public class ReassignController(
 
         var progressItem = await queueWorkerReassign.StartAsync(tenant.Id, fromUser.Id, toUser.Id, securityContext.CurrentAccount.ID, true, inDto.DeleteProfile);
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     /// <remarks>
     /// Cancels the job that moves the data of a user to another user.
-    /// Requires a DocSpace admin. Other callers get 403.
-    /// Only the portal owner can cancel the job of a source user who is a DocSpace admin.
-    /// Other DocSpace admins get 403 for it. The call changes data. It removes the job from the queue.
+    /// Requires a DocSpace admin or a People administrator. Other callers get 403.
+    /// Only the portal owner can cancel the job of a DocSpace admin or People administrator.
+    /// Other callers get 403 for it, also after a job with `deleteProfile` deleted the profile.
+    /// The call changes data. It removes the job from the queue.
     /// It does not undo the moves that the job already made. You cannot resume the job.
     /// To start again, use `POST api/2.0/people/reassign/start`.
     /// The returned progress has `status` `Canceled` and `isCompleted` true, even for a job that already finished.
@@ -160,19 +162,14 @@ public class ReassignController(
     [Tags("People / User data")]
     [SwaggerResponse(200, "The state of the cancelled reassignment, or an empty body when nothing was queued for the user", typeof(TaskProgressResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `userId`")]
-    [SwaggerResponse(403, "No permissions to perform this action")]
+    [SwaggerResponse(403, "The caller is neither a DocSpace admin nor a People administrator, or the source user is a DocSpace admin or a People administrator and the caller is not the portal owner")]
     [HttpPut("terminate")]
     public async Task<TaskProgressResponseDto> TerminateReassign(TerminateRequestDto inDto)
     {
         await permissionContext.DemandPermissionsAsync(Constants.Action_EditUser);
 
         var tenant = tenantManager.GetCurrentTenant();
-        var userType = await userManager.GetUserTypeAsync(inDto.UserId);
-
-        if (userType is EmployeeType.DocSpaceAdmin && !securityContext.CurrentAccount.ID.Equals(tenant.OwnerId))
-        {
-            throw new SecurityException(Resource.ErrorAccessDenied);
-        }
+        await UserJobAccess.DemandOwnerForAdministratorAsync(userManager, webItemSecurity, tenant, securityContext.CurrentAccount.ID, inDto.UserId);
 
         var progressItem = await queueWorkerReassign.GetProgressItemStatus(tenant.Id, inDto.UserId);
 
@@ -184,7 +181,7 @@ public class ReassignController(
             progressItem.IsCompleted = true;
         }
 
-        return TaskProgressResponseDto.Get(progressItem);
+        return progressItem.MapToDto();
     }
 
     /// <remarks>

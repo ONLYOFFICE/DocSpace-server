@@ -47,6 +47,7 @@ public class PromoCodeAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingAcceptsTheCode_WritesOneAuditEventWithoutTheCode(string status)
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             $$"""{"Status":"{{status}}","Amount":25,"Currency":"usd","ExpiresAt":null}""");
 
@@ -70,6 +71,7 @@ public class PromoCodeAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
         // Arrange
         await _peopleClient.Authenticate(Owner);
         await _profilesApi.UpdateMemberCultureAsync(Owner.Id.ToString(), new UpdateMemberCultureRequest(culture), TestContext.Current.CancellationToken);
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute,
             $$"""{"Status":"completed","Amount":{{amount}},"Currency":"usd","ExpiresAt":null}""");
 
@@ -85,6 +87,7 @@ public class PromoCodeAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     public async Task ApplyPromoCode_BillingRefusesTheCode_WritesNoAuditEvent()
     {
         // Arrange
+        Payments.Customer(Owner.Email);
         Payments.On(PaymentService.Billing, "POST", ApplyPromoCodeRoute, """{"Message":"error: promo_not_found"}""");
 
         // Act

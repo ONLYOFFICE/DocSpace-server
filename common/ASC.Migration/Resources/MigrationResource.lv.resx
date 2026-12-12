@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Lietotāja migrācija {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Izlaists {0}: ieraksti, kuru tips ir {1}, netiek izpakoti</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Izlaists {0} foto: {1}x{2} pikseļi ir vairāk, nekā var būt profila fotoattēlam</value>
+  </data>
 </root>

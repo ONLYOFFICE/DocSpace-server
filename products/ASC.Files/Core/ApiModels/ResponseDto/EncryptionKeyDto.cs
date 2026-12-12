@@ -59,7 +59,8 @@ public class EncryptionKeyDto
     /// <summary>
     /// When this key material was written. Rotating the pair refreshes it, so it dates the material that is being
     /// reported rather than the first appearance of the identifier. A pair stored before key sets existed (the one with
-    /// the all-zero identifier) has no recorded date and reports <c>0001-01-01T00:00:00</c> until it is rotated.
+    /// the all-zero identifier) has no recorded date and reports <c>0001-01-01T00:00:00</c> until it is rotated. The entry
+    /// of a link (<c>isLink</c> true) has no date of its own and reports the time of the answer.
     /// </summary>
     /// <example>2025-01-01T00:00:00</example>
     public DateTime Date { get; set; } = DateTime.Now;
@@ -86,10 +87,46 @@ public class EncryptionKeyDto
     /// <example>{DC522726-5E0E-43E5-AA02-8EA156BECBC5}</example>
     public string CryptoEngineId { get; set; } = DefaultCryptoEngineId;
     //public string CryptoEngineId => DefaultCryptoEngineId;
+
+    /// <summary>
+    /// True when the entry is an external link of a private room or of an item in it, not a member's key. Then
+    /// `id` and `userId` are the link's id, `publicKey` is its public key, and there is never a private half. A client
+    /// wraps the key of a file for each link that covers the file. The field is absent for a member's key.
+    /// </summary>
+    /// <example>true</example>
+    public bool? IsLink { get; set; }
+
+    /// <summary>
+    /// The key of the file, wrapped for the link by the member who issued it. It is present only on the link entry that
+    /// a visitor of a link gets for a file. Null means that no member has wrapped the key for the link yet, so the file
+    /// cannot be opened through the link for now.
+    /// </summary>
+    /// <example>BHkq3mT9yVb2pX8cN1rQ6wZ0sLfJ4uEaG7dKoP5iHn3MvY2tRxC8gWj1eS6zUa9b</example>
+    public string FileKeyEnc { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]
 public static partial class EncryptionKeyMapper
 {
     public static partial EncryptionKeyDto Map(this EncryptionKeyRequestDto source);
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class ShareLinkInRoomKeyMapper
+{
+    /// <summary>
+    /// The entry of a link among the keys of a room: the link is the recipient, under its own id. A link has no private
+    /// key and no date of its own; the file key is filled per file by the caller.
+    /// </summary>
+    [MapProperty(nameof(ShareLinkInRoom.LinkId), nameof(EncryptionKeyDto.Id))]
+    [MapProperty(nameof(ShareLinkInRoom.LinkId), nameof(EncryptionKeyDto.UserId))]
+    [MapValue(nameof(EncryptionKeyDto.IsLink), true)]
+    [MapperIgnoreTarget(nameof(EncryptionKeyDto.PrivateKeyEnc))]
+    [MapperIgnoreTarget(nameof(EncryptionKeyDto.Date))]
+    [MapperIgnoreTarget(nameof(EncryptionKeyDto.CryptoEngineId))]
+    [MapperIgnoreTarget(nameof(EncryptionKeyDto.FileKeyEnc))]
+    [MapperIgnoreSource(nameof(ShareLinkInRoom.EntryId))]
+    [MapperIgnoreSource(nameof(ShareLinkInRoom.EntryType))]
+    [MapperIgnoreSource(nameof(ShareLinkInRoom.Options))]
+    public static partial EncryptionKeyDto ToLinkKey(this ShareLinkInRoom source);
 }

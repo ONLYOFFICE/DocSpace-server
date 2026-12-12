@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>Server byl již přidán do agenta</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Vybraný model není u tohoto poskytovatele dostupný. Vyberte jiný model nebo poskytovatele</value>
+  </data>
 </root>

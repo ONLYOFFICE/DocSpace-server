@@ -188,7 +188,7 @@ public class ProductEntryPoint : Product
 
             switch (e.Action)
             {
-                case (int)MessageAction.RoomCreated or (int)MessageAction.AgentCreated when !docSpaceAdmin:
+                case (int)MessageAction.RoomCreated or (int)MessageAction.AgentCreated or (int)MessageAction.SkillSetCreated or (int)MessageAction.KnowledgeBaseCreated when !docSpaceAdmin:
                     continue;
                 case (int)MessageAction.FileCreated or (int)MessageAction.FileUpdatedRevisionComment or (int)MessageAction.FileUploaded or (int)MessageAction.UserFileUpdated:
                     fileId = e.Target.GetItems().FirstOrDefault();
@@ -247,12 +247,14 @@ public class ProductEntryPoint : Product
                 continue;
             }
 
-            if (roomId > 0 && !DocSpaceHelper.ReportsActivityInDigest(await GetRoomTypeAsync(roomId, (FolderType?)additionalInfo.Type)))
+            var roomType = roomId > 0 ? await GetRoomTypeAsync(roomId, (FolderType?)additionalInfo.Type) : null;
+
+            if (roomId > 0 && !DocSpaceHelper.ReportsActivityInDigest(roomType))
             {
                 continue;
             }
 
-            if (e.Action != (int)MessageAction.RoomCreated && e.Action != (int)MessageAction.AgentCreated)
+            if (e.Action is not ((int)MessageAction.RoomCreated or (int)MessageAction.AgentCreated or (int)MessageAction.SkillSetCreated or (int)MessageAction.KnowledgeBaseCreated))
             {
                 var uniqRoomId = $"folder_{roomId}";
                 if (roomId <= 0 || !userSecurityWithRoleForSend.TryGetValue(uniqRoomId, out var isRoomAdmin))
@@ -268,7 +270,9 @@ public class ProductEntryPoint : Product
 
             activityInfo.RoomUri = activityInfo.IsAgent
                 ? _pathProvider.GetAgentUrl(roomId.ToString())
-                : _pathProvider.GetRoomsUrl(roomId.ToString(), false);
+                : roomType?.IsAiHubRoom() == true
+                    ? _pathProvider.GetAiRoomUrl(roomId.ToString())
+                    : _pathProvider.GetRoomsUrl(roomId.ToString(), false);
 
             activityInfo.RoomTitle = additionalInfo.RoomTitle;
             activityInfo.RoomOldTitle = additionalInfo.RoomOldTitle;
@@ -409,7 +413,9 @@ public class ProductEntryPoint : Product
                 MessageAction.RoomCreateUser or
                 MessageAction.RoomChangeOwner or
                 MessageAction.RoomRemoveUser or
-                MessageAction.AgentRenamed)
+                MessageAction.AgentRenamed or
+                MessageAction.SkillSetRenamed or
+                MessageAction.KnowledgeBaseRenamed)
             {
                 return true;
             }

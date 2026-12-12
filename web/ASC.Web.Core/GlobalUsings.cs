@@ -60,6 +60,7 @@ global using ASC.Common.Security;
 global using ASC.Common.Security.Authorizing;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
+global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Utils;
 global using ASC.Common.Web;
 global using ASC.Core;
@@ -142,4 +143,5 @@ global using Twilio.Types;
 
 global using ZiggyCreatures.Caching.Fusion;
 
+global using ACL = ASC.Data.Storage.Configuration.ACL;
 global using SecurityContext = ASC.Core.SecurityContext;

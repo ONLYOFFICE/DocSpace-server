@@ -117,7 +117,7 @@ public class AccountingClientServiceLimitRequestTests
         var serviceLimit = await client.GetTotalServiceLimitAsync("portal-1", "ai-services", includeUsage: true);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer/portal-1/by-group/ai-services/total");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer-name/portal-1/by-group-name/ai-services/total");
         ParseQuery(handler.LastUri)["includeUsage"].Should().Be("true");
 
         serviceLimit.Scope.Should().Be(ServiceLimitScope.Total);
@@ -151,7 +151,7 @@ public class AccountingClientServiceLimitRequestTests
         var serviceLimit = await client.GetGlobalServiceLimitAsync("portal-1", "ai-services");
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer/portal-1/by-group/ai-services/global");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer-name/portal-1/by-group-name/ai-services/global");
         serviceLimit.Scope.Should().Be(ServiceLimitScope.Global);
     }
 
@@ -180,7 +180,7 @@ public class AccountingClientServiceLimitRequestTests
         var report = await client.GetParticipantServiceLimitsAsync("portal-1", "ai-services", filter);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer/portal-1/by-group/ai-services/participants");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer-name/portal-1/by-group-name/ai-services/participants");
 
         var query = ParseQuery(handler.LastUri);
         query["offset"].Should().Be("10");
@@ -249,18 +249,18 @@ public class AccountingClientServiceLimitRequestTests
     }
 
     [Fact]
-    public async Task UpdateServiceLimit_PutsBodyWithIdAndOnlyTheChangedFields()
+    public async Task UpdateServiceLimit_PutsOnlyTheChangedFieldsToThePathOfTheLimit()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, ServiceLimitJson));
 
         await client.UpdateServiceLimitAsync(42, null, 2000, false);
 
         handler.LastMethod.Should().Be(HttpMethod.Put);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/42");
 
         using var body = JsonDocument.Parse(handler.LastRequestBody!);
         var root = body.RootElement;
-        root.GetProperty("id").GetInt32().Should().Be(42);
+        root.TryGetProperty("id", out _).Should().BeFalse();
         root.GetProperty("quantityValue").GetInt32().Should().Be(2000);
         root.GetProperty("enabled").GetBoolean().Should().BeFalse();
         root.TryGetProperty("amountValue", out _).Should().BeFalse();
@@ -291,14 +291,14 @@ public class AccountingClientServiceLimitRequestTests
     }
 
     [Fact]
-    public async Task DisableParticipantServiceLimits_PutsToDisablePathAndReturnsCount()
+    public async Task DisableParticipantServiceLimits_PostsToDisablePathAndReturnsCount()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, "5"));
 
         var count = await client.DisableParticipantServiceLimitsAsync("portal-1", "ai-services");
 
-        handler.LastMethod.Should().Be(HttpMethod.Put);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer/portal-1/by-group/ai-services/participants/disable");
+        handler.LastMethod.Should().Be(HttpMethod.Post);
+        handler.LastUri!.AbsolutePath.Should().Be("/api/serviceLimit/by-customer-name/portal-1/by-group-name/ai-services/participants/disable");
         count.Should().Be(5);
     }
 

@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Векторизация</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Возврат средств</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Пополнение баланса</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID клиента приложения</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID клиента мобильного приложения (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Входите в рабочее пространство с помощью учетной записи Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Подключите это приложение, чтобы подключить свой аккаунт Dropbox к модулю "Документы". Вы сможете управлять документами из Dropbox, редактировать их и предоставлять к ним доступ для пользователей {LogoText}. {0}Войдите в свою учетную запись на сайте для разработчиков Dropbox Developers и создайте новое приложение для интеграции {LogoText}. Вставьте полученные данные ниже:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>Dropbox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ключ приложения</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Ключ Dropbox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Секрет приложения</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Неправильный архив плагина</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Значение cspDomains содержит недопустимый адрес или слишком длинное</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Плагин уже существует</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Изменения в системных плагинах запрещены</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Плагин с таким же именем или pluginName уже установлен для всего портала</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Количество плагинов превышает лимит</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Количество ИИ-агентов не должно превышать {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Общее количество ИИ-агентов, баз знаний и наборов навыков не должно превышать {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>ИИ-поиск</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Пользователи</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Целевой объект вебхука не является существующим пользователем или группой</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

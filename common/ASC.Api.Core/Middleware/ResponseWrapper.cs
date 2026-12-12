@@ -37,6 +37,10 @@ namespace ASC.Api.Core.Middleware;
 
 public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IExceptionHandler
 {
+    // Retry-After of a 503 for a lock held by another request. An estimate, not a measured wait: no lock provider
+    // tells how long the holder keeps the lock
+    private const string LockRetryAfterSeconds = "10";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
         var status = (HttpStatusCode)context.Response.StatusCode;
@@ -99,6 +103,13 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 message = e.Message;
                 withStackTrace = false;
                 break;
+            // A paid service the accounting service does not sell now (a draft or a rejected one) cannot be charged
+            // either. No payment of the caller changes that, so the reason is passed on, without a stack trace.
+            case AccountingServiceNotFoundException e:
+                status = HttpStatusCode.PaymentRequired;
+                message = e.Message;
+                withStackTrace = false;
+                break;
             // Asking for the configuration, quota or usage of a DocsCloud tenant the portal never activated is a
             // client error, not a server fault: the caller is told what is missing, without a stack trace.
             // The other DocsCloud failures (service not configured, authorization rejected) are ours to fix,
@@ -130,13 +141,45 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 message = e.Message;
                 withStackTrace = false;
                 break;
+            // DocsCloud, the accounting service or the AI gateway gave no answer or answered with a server error: the
+            // failure is on their side, so 502, as for a Document Server that does not answer; they came back as 500.
+            // Only the status changes: they are still logged as critical, as before. Their other failures (not
+            // configured, an authorization they reject, a 4xx no case above maps) are ours to fix and stay 500.
+            case DocsCloudException { ServiceFailed: true }:
+            case AccountingException { ServiceFailed: true }:
+            case ASC.Core.Common.AI.AiGatewayUnavailableException:
+                status = HttpStatusCode.BadGateway;
+                criticalException = true;
+                break;
+            // An address a user of the portal chose (a photo URL, a connected storage) did not answer or failed: 502 as
+            // for a service behind the portal, but not ours to look into, and any caller can repeat it, so it is not
+            // logged as critical.
+            case UserAddressFailedException:
+                status = HttpStatusCode.BadGateway;
+                withStackTrace = false;
+                break;
+            // A failure of a service behind the portal (502) is ours to look into, as the 502 cases above are, so it is
+            // logged as critical; a refusal of the caller (4xx) is not.
             case CustomHttpException httpException:
                 status = (HttpStatusCode)httpException.StatusCode;
                 withStackTrace = false;
+                criticalException = httpException.StatusCode >= 500;
                 break;
             case NotSupportedException:
                 status = HttpStatusCode.UnsupportedMediaType;
                 withStackTrace = false;
+                break;
+            // A distributed lock was not acquired in time: another request holds the same resource. Every provider
+            // throws it while acquiring, before the work the lock guards, so that step was not done - 503 with
+            // Retry-After rather than a 500. Steps of the same request before the lock stay done: most actions take
+            // their lock first, but some take it in the middle (deleting a user, marking files new), so the answer does
+            // not promise that nothing changed. The exception text names the internal lock key, so the body gets a
+            // fixed one.
+            case DistributedLockException:
+                status = HttpStatusCode.ServiceUnavailable;
+                message = "The server is busy with another request for the same data, and the step that needs it was not done. Repeat the request later.";
+                withStackTrace = false;
+                context.Response.Headers.RetryAfter = LockRetryAfterSeconds;
                 break;
             // The request itself is malformed or over a limit ([RequestSizeLimit] gives 413): the exception
             // already carries the status the client must see, it is not a server fault.

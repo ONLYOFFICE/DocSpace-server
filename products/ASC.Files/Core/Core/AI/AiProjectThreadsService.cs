@@ -142,8 +142,17 @@ public class AiProjectThreadsService(
 
         await attachmentsStorage.MarkUnboundForDeletionAsync(tenantId, attachmentIds);
 
+        var files = await DeleteMarkedChatDraftFilesAsync(attachmentIds, null);
+
+        var drafts = await attachmentsStorage.DeleteUnboundAsync(tenantId, attachmentIds);
+
+        return (drafts, files);
+    }
+
+    public async Task<int> DeleteMarkedChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
+    {
         var fileDao = daoFactory.GetFileDao<int>();
-        var files = await fileDao.GetChatDraftFilesAsync(attachmentIds).ToListAsync();
+        var files = await fileDao.GetChatDraftFilesAsync(attachmentIds, createdBy).ToListAsync();
 
         var deleted = (await fileDao.DeleteFilesAsync(files.Select(f => KeyValuePair.Create(f.FileId, ASC.Core.Configuration.Constants.CoreSystem.ID)))).ToHashSet();
 
@@ -153,9 +162,7 @@ public class AiProjectThreadsService(
             await folderDao.ChangeTreeFolderSizeAsync(project.Key, -project.Sum(f => f.Size));
         }
 
-        var drafts = await attachmentsStorage.DeleteUnboundAsync(tenantId, attachmentIds);
-
-        return (drafts, deleted.Count);
+        return deleted.Count;
     }
 
     private async Task<Folder<int>> GetForWriteAsync(AiThread thread)

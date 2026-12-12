@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Перенесення користувача {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Пропущено {0}: записи типу {1} не розпаковуються</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Пропущено фото {0}: {1}x{2} пікселів більше, ніж може мати фото профілю</value>
+  </data>
 </root>

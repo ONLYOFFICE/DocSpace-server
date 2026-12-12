@@ -79,6 +79,7 @@ global using ASC.Common.Security.Authentication;
 global using ASC.Common.Security.Authorizing;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
+global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Threading.DistributedLock.RedisLock;
 global using ASC.Common.Threading.DistributedLock.ZooKeeperLock;
 global using ASC.Common.Threading.DistributedLock.ZooKeeperLock.Configuration;
@@ -162,6 +163,7 @@ global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Diagnostics.HealthChecks;
 global using Microsoft.Extensions.Hosting;
+global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 global using Microsoft.Extensions.Primitives;
@@ -173,6 +175,8 @@ global using NLog;
 global using NLog.AWS.Logger;
 global using NLog.Config;
 global using NLog.Web;
+
+global using Polly;
 
 global using RedisRateLimiting;
 global using RedisRateLimiting.AspNetCore;

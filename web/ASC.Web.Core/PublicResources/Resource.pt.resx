@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vetorização</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Reembolso</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Recarga de saldo</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID do Cliente da Aplicação</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID do cliente da aplicação móvel (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Iniciar sessão no seu espaço de trabalho com uma conta Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Ative esta app para ligar a sua conta do Dropbox ao módulo Documentos. Poderá gerenciar, editar e compartilhar arquivos do Dropbox com utilizadores do {LogoText}. {0}Inicie sessão na sua conta no site Dropbox Developers e crie uma nova aplicação para integração com o {LogoText}. Insira os dados que recebeu abaixo:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>ID DropBox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Chave da aplicação</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Chave DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Segredo da aplicação</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Arquivo de plugin errado</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>O valor de cspDomains contém um endereço inválido ou é demasiado longo</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>O plug-in já existe</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>São proibidas alterações nos plugins do sistema</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Já existe um plugin com o mesmo nome ou pluginName instalado para todo o portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>O número de plug-ins excede o limite</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>O número de agentes de IA não deve exceder {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>O número total de agentes de IA, bases de conhecimento e conjuntos de competências não deve exceder {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Pesquisa com IA</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Utilizadores</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>O destino do webhook não é um utilizador ou grupo existente</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

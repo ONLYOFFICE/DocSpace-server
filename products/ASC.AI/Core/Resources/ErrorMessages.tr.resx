@@ -189,4 +189,7 @@
   <data name="ModelDisabled" xml:space="preserve">
     <value>Model, sağlayıcınızın ayarları tarafından devre dışı bırakıldı.</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Seçilen model bu sağlayıcıda kullanılamıyor. Başka bir model veya sağlayıcı seçin</value>
+  </data>
 </root>

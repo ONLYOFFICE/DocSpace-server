@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vectorizare</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Rambursare</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Alimentare cont</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID de Client Aplicației</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID client al aplicației mobile (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Conectați-vă la spațiul de lucru cu un cont Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Permiteți aplicației conectarea contului dvs Dropbox la modulul Documente. Veți putea gestiona, edita și partaja fișiere din contul Dropbox cu utilizatorii {LogoText}. {0}Vă conectați la contul dvs. pe site-ul de dezvoltatori Dropbox și creați o aplicație nouă pentru integrarea cu {LogoText}. Mai jos, inserați datele pe care l-ați primit:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>ID Dropbox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Cheia aplicației</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Cheie Dropbox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Secretul aplicației</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Arhiva plugin-urilor este greșită</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Valoarea cspDomains conține o adresă nevalidă sau este prea lungă</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Plugin-ul deja existent</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Modificarea plugin-urilor de sistem este interzisă</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Un plugin cu același nume sau pluginName este deja instalat pentru întregul portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Numărul de plugin-uri depășește limita permisă</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Numărul de agenți de IA nu trebuie să depășească {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Numărul total de agenți de IA, baze de cunoștințe și seturi de abilități nu trebuie să depășească {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Căutare IA</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Utilizatori</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Ținta webhook-ului nu este un utilizator sau un grup existent</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

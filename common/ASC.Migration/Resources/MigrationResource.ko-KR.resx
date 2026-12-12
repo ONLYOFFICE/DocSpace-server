@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>사용자 마이그레이션 {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0}을(를) 건너뛰었습니다: 유형이 {1}인 항목은 압축 해제되지 않습니다</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>{0}의 사진을 건너뛰었습니다: {1}x{2}픽셀은 프로필 사진에 허용되는 크기를 초과합니다</value>
+  </data>
 </root>

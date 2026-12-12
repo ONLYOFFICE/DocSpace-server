@@ -45,7 +45,14 @@ public class GenericDocumentProcessingStrategy(DocumentTextExtractor documentTex
     {
         var text = await documentTextExtractor.ExtractAsync(content, contentLength, fileExtension);
 
-        if (string.IsNullOrEmpty(text))
+        // No text at all is a file the extractor could not parse, a damaged one; an empty text is a file it parsed
+        // and found nothing in, such as a blank document, which has nothing to index and is not an error.
+        if (text == null)
+        {
+            throw new InvalidDataException("The text of the file could not be extracted");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
         {
             yield break;
         }

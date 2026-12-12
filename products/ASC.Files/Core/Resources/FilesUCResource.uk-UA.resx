@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>Форми</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Приватні</value>
+  </data>
 </root>

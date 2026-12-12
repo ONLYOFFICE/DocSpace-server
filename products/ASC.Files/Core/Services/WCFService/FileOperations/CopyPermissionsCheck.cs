@@ -381,7 +381,7 @@ public class PermissionCheckStarter<T, TTo>(
             toFolderRoom is { ProviderEntry: false } &&
             !string.Equals(parentRoomId, toFolderRoom.Id.ToString()))
         {
-            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType is FolderType.AiRoom
+            TenantEntityQuotaSettings quotaSettings = toFolderRoom.FolderType.IsAiHubRoom()
                ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
             if (quotaSettings.EnableQuota)
@@ -521,7 +521,7 @@ public class PermissionCheckStarter<T, TTo>(
 
         if (!canUseRoomQuota)
         {
-            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiRoom).Message;
+            errorMsg = FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, toFolderRoom.FolderType is FolderType.AiProjectRoom).Message;
             if (check)
             {
                 throw new InvalidOperationException(errorMsg);
@@ -705,13 +705,12 @@ public class PermissionCheckStarter<T, TTo>(
         }
 
         var toKnowledgeBase = toFolder.FolderType is FolderType.Knowledge || parentFolders.Exists(f => f.FolderType == FolderType.KnowledgeRoom);
-        switch (toKnowledgeBase)
+        switch (toKnowledgeBase ? vectorizationSettings.GetKnowledgeRefusal(file.Title, file.ContentLength) : KnowledgeBaseSkipReason.None)
         {
-            case true when !vectorizationSettings.IsSupportedContentExtraction(file.Title):
+            case KnowledgeBaseSkipReason.UnsupportedFormat:
                 errorMsg = FilesCommonResource.ErrorMessage_NotSupportedFormat;
                 return check ? throw new NotSupportedException(errorMsg) : errorMsg;
-            case true when
-                file.ContentLength > vectorizationSettings.MaxContentLength:
+            case KnowledgeBaseSkipReason.TooLarge:
                 errorMsg = FileSizeComment.GetFileSizeExceptionString(vectorizationSettings.MaxContentLength);
                 return check ? throw new InvalidOperationException(errorMsg) : errorMsg;
         }

@@ -177,4 +177,7 @@
   <data name="Forms" xml:space="preserve">
     <value>النماذج</value>
   </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>خاصة</value>
+  </data>
 </root>

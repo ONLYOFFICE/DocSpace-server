@@ -36,20 +36,22 @@ using EnumMappingStrategy = Riok.Mapperly.Abstractions.EnumMappingStrategy;
 namespace ASC.Web.Api.ApiModels.ResponseDto;
 
 /// <summary>
-/// One web plugin available to the portal: its manifest, where to load it from, and the state the portal keeps.
+/// The fields every web plugin answer shares: the manifest, where to load the plugin from, and its state.
 /// </summary>
-public class WebPluginDto
+public class WebPluginBaseDto
 {
     /// <summary>
-    /// The plugin's manifest name, which is what every other operation of this group addresses it by and what
-    /// makes it unique within the portal - an installation-wide plugin wins the name over a portal one.
+    /// The plugin's manifest name, which is what the other operations of this group address it by; the operations
+    /// on a member's plugin take the member's `createBy.id` with it. A name is unique among the installation-wide
+    /// and portal plugins and among the personal plugins of one member: an installation-wide plugin wins the name
+    /// over a portal one, and a portal plugin over a member's personal one.
     /// </summary>
-    /// <example>Example Plugin</example>
+    /// <example>example-plugin</example>
     public required string Name { get; set; }
 
     /// <summary>
-    /// The plugin's own version from its manifest. The portal does not compare it against anything; it is there
-    /// for a person to read.
+    /// The plugin's own version from its manifest. It is part of the `hash` of `url`, and
+    /// `PUT api/2.0/settings/webplugins/{name}/refresh` compares it to find a plugin replaced in storage.
     /// </summary>
     /// <example>1.0.0</example>
     public required string Version { get; set; }
@@ -83,7 +85,8 @@ public class WebPluginDto
     public required string Author { get; set; }
 
     /// <summary>
-    /// The plugin's own page, for a person to read more about it. It is empty when the manifest names none.
+    /// The plugin's own page, for a person to read more about it. It is an http or https address, left out when the
+    /// manifest names none or an address of another kind.
     /// </summary>
     /// <example>https://example.com</example>
     public required string HomePage { get; set; }
@@ -102,15 +105,16 @@ public class WebPluginDto
     public required string Scopes { get; set; }
 
     /// <summary>
-    /// The plugin's icon exactly as its manifest declares it, which is normally a file name inside the plugin's
-    /// own package rather than an absolute address - resolve it against the directory `url` points into.
+    /// The plugin's icon, as a path inside the `assets` folder of the package. Resolve it against `assets/` in the
+    /// directory `url` points into. It is left out when the manifest names none or anything but a plain path inside
+    /// the package.
     /// </summary>
     /// <example>icon.svg</example>
     public required string Image { get; set; }
 
     /// <summary>
-    /// The portal member who uploaded the plugin. For a plugin that ships with the installation it is an empty
-    /// profile, since no member put it there.
+    /// The portal member who uploaded the plugin, and for a personal plugin the member who owns it. For a plugin that
+    /// ships with the installation it is an empty profile, since no member put it there.
     /// </summary>
     /// <example>{"displayName": "John Doe", "email": "john.doe@example.com"}</example>
     public required EmployeeDto CreateBy { get; set; }
@@ -122,38 +126,49 @@ public class WebPluginDto
     public required DateTime CreateOn { get; set; }
 
     /// <summary>
-    /// Whether the portal loads the plugin. It is the state this portal stored, so an installation-wide plugin
-    /// can be on for one portal and off for another.
+    /// Whether the plugin is switched on. It is the state this portal stored, so an installation-wide plugin can be on
+    /// for one portal and off for another; for a personal plugin it is the state stored for its owner, by the owner or
+    /// by an administrator.
     /// </summary>
     /// <example>true</example>
     public required bool Enabled { get; set; }
 
     /// <summary>
-    /// Whether the plugin ships with the installation rather than having been uploaded here. A system plugin
-    /// cannot be deleted through `DELETE api/2.0/settings/webplugins/{name}`, only switched off.
+    /// Whether the plugin is installation-wide and serves every portal of the installation, whether it ships with
+    /// the installation or a self-hosted installation uploaded it with `system`.
     /// </summary>
     /// <example>false</example>
     public required bool System { get; set; }
 
     /// <summary>
-    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query taken from
-    /// `version`, so the address changes whenever the plugin is updated and an old one may be cached.
+    /// Whether the plugin is a member's personal plugin rather than a portal or installation-wide one. Its owner
+    /// addresses it with `personal=true`.
     /// </summary>
-    /// <example>https://example.com/plugin.js</example>
+    /// <example>false</example>
+    public required bool Personal { get; set; }
+
+    /// <summary>
+    /// The address of the plugin's script, which a client loads to run it. It ends in a `hash` query built from the
+    /// upload time and `version`, so it changes with every upload and every new version, and a browser never runs a
+    /// copy cached from an earlier one; a plugin whose manifest carries no upload time takes it from `version` alone,
+    /// and one with neither has no `hash`.
+    /// The files of a personal plugin are served to its owner only.
+    /// </summary>
+    /// <example>https://portal.example.com/storage/webplugins/example-plugin/plugin.js?hash=638685601234567890-1.0.0</example>
     public required string Url { get; set; }
 
     /// <summary>
     /// The absolute address of the plugin's stylesheet, empty for a plugin that ships none.
     /// </summary>
-    /// <example>https://example.com/plugin.css</example>
+    /// <example>https://portal.example.com/storage/webplugins/example-plugin/plugin.css?hash=638685601234567890-1.0.0</example>
     public required string CssUrl { get; set; }
 
     /// <summary>
-    /// The settings string the portal keeps for the plugin, stored and returned verbatim - only the plugin knows
-    /// its shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one.
+    /// The domains the plugin's manifest declares for the Content Security Policy, comma-separated as the manifest
+    /// lists them, and an empty string for a plugin that declares none.
     /// </summary>
-    /// <example>{"theme":"dark"}</example>
-    public required string Settings { get; set; }
+    /// <example>https://api.example.com,https://cdn.example.com</example>
+    public required string CspDomains { get; set; }
 
     /// <summary>
     /// The plugin's name translated, keyed by culture name. A culture that is missing falls back to `name`, and
@@ -177,21 +192,71 @@ public class WebPluginDto
     public string Runtime { get; set; }
 }
 
+/// <summary>
+/// One web plugin available to the caller: its manifest, where to load it from, and the state kept for it.
+/// </summary>
+public class WebPluginDto : WebPluginBaseDto
+{
+    /// <summary>
+    /// The settings string saved for the plugin, by the portal or, for a personal plugin, by its owner. Only the
+    /// plugin knows its shape. It is empty until `PUT api/2.0/settings/webplugins/{name}` saves one, and the settings
+    /// of a personal plugin are returned to its owner only.
+    /// </summary>
+    /// <example>{"theme":"dark"}</example>
+    public required string Settings { get; set; }
+}
+
+/// <summary>
+/// A member's personal web plugin as an administrator sees it, with the type of the member who installed it. It
+/// carries no `settings`: those belong to the member.
+/// </summary>
+public class MemberWebPluginDto : WebPluginBaseDto
+{
+    /// <summary>
+    /// The type of the member in `createBy`, as of the request, and guest for a member who has been deleted. The
+    /// portal owner is a DocSpace admin here; `createByIsOwner` tells the owner apart.
+    /// </summary>
+    /// <example>User</example>
+    public required EmployeeType CreateByType { get; set; }
+
+    /// <summary>
+    /// Whether the member in `createBy` is the portal owner: true for the owner's own personal plugins, false for
+    /// every other member's, DocSpace admins included.
+    /// </summary>
+    /// <example>false</example>
+    public required bool CreateByIsOwner { get; set; }
+}
+
 [Scope]
-[Mapper(EnumMappingStrategy = EnumMappingStrategy.ByName, EnumMappingIgnoreCase = true)]
+[Mapper(EnumMappingStrategy = EnumMappingStrategy.ByName, EnumMappingIgnoreCase = true, RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class WebPluginMapper(EmployeeDtoHelper employeeDtoHelper)
 {
-    [MapperIgnoreSource(nameof(WebPlugin.CspDomains))]
     [MapProperty(nameof(WebPluginDto.CreateBy), nameof(WebPlugin.CreateBy), Use = nameof(MapCreateBy))]
+    [MapProperty(nameof(WebPlugin.CspDomains), nameof(WebPluginDto.CspDomains), Use = nameof(MapCspDomains))]
     private partial WebPluginDto ToDto(WebPlugin webPlugin);
+
+    [MapProperty(nameof(WebPluginDto.CreateBy), nameof(WebPlugin.CreateBy), Use = nameof(MapCreateBy))]
+    [MapProperty(nameof(WebPlugin.CspDomains), nameof(WebPluginDto.CspDomains), Use = nameof(MapCspDomains))]
+    private partial MemberWebPluginDto ToMemberDto(WebPlugin webPlugin, EmployeeType createByType, bool createByIsOwner);
 
     [UserMapping(Default = false)]
     private static EmployeeDto MapCreateBy(Guid _) => new();
+
+    [UserMapping(Default = false)]
+    private static string MapCspDomains(string cspDomains) => cspDomains ?? string.Empty;
 
     public async Task<WebPluginDto> ToDtoManual(WebPlugin source)
     {
         var dto = ToDto(source);
         dto.CreateBy = await employeeDtoHelper.GetAsync(source.CreateBy);
+
+        return dto;
+    }
+
+    public async Task<MemberWebPluginDto> ToMemberDtoManual(WebPlugin source, UserInfo createBy, EmployeeType createByType, bool createByIsOwner)
+    {
+        var dto = ToMemberDto(source, createByType, createByIsOwner);
+        dto.CreateBy = await employeeDtoHelper.GetAsync(createBy);
 
         return dto;
     }

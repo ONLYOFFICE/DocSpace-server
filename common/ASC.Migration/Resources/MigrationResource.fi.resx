@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Käyttäjien siirto {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Ohitettu {0}: tyypin {1} kohteita ei pureta</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Henkilön {0} valokuva ohitettu: {1}x{2} pikseliä on enemmän kuin profiilikuvassa saa olla</value>
+  </data>
 </root>

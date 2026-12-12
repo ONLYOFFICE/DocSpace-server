@@ -311,4 +311,10 @@ $Message</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>إشعار ${LetterLogoText}. تم حذف وكيل الذكاء الاصطناعي</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>مجلد خاص</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة مشفرة</value>
+  </data>
 </root>

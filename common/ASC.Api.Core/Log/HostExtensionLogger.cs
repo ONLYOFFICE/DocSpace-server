@@ -44,6 +44,12 @@ internal static partial class HostExtensionLogger
     [LoggerMessage(LogLevel.Information, "All startup tasks completed in {ElapsedMs:F1} ms")]
     public static partial void InfoAllStartupTasksCompleted(this ILogger logger, double elapsedMs);
 
+    [LoggerMessage(LogLevel.Critical, "The host stopped because background services failed: {services}")]
+    public static partial void CriticalBackgroundServiceStoppedHost(this ILogger logger, string services);
+
+    [LoggerMessage(LogLevel.Error, "Flushing the telemetry before the exit failed")]
+    public static partial void ErrorTelemetryFlushBeforeExitFailed(this ILogger logger, Exception error);
+
     [LoggerMessage(LogLevel.Warning, "{VariableName} is set: running in OpenAPI document generation mode - " +
         "background services, startup tasks and Redis are disabled. Never set this variable for a real service")]
     public static partial void WarnDocumentGenerationForced(this ILogger logger, string variableName);

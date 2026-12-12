@@ -279,6 +279,12 @@ no letter.
 - **WHEN** the portal's tariff is not paid
 - **THEN** no daily digest is sent
 
+#### Scenario: Skill set or knowledge base created or renamed
+
+- **WHEN** another member created an Instructions room or a Knowledge room yesterday and the recipient is a DocSpace admin, or renamed one that the recipient manages
+- **THEN** the digest lists it as "created a new skill set" or "created a new knowledge base", or as "renamed the skill set" or "renamed the knowledge base", with a link to `/ai-rooms/<id>/filter?folder=<id>`
+- **AND** a recipient who is not a DocSpace admin gets no line for the creation, and a member who may only read the room or is not in it none for the rename
+
 ### Requirement: Hourly room activity digest
 
 Every hour the system SHALL send every active member subscribed to room activity the letter
@@ -312,15 +318,20 @@ entry inside it, for every recipient, the project's owner and DocSpace admins in
 
 `getSmtpSettings`, `saveSmtpSettings` and `resetSmtpSettings` SHALL require the portal-settings
 right: owner and DocSpace admin 200, Room admin, User and Guest 403 "Access denied", anonymous
-401, hidden SMTP section 402. `credentialsUserPassword` SHALL always come back empty. Saving
-SHALL persist without connecting, default `port` to 25 and keep credentials only with
-`enableAuth`. Reset SHALL answer `isDefaultSettings: true` with the installation's values
+401, hidden section 402. `credentialsUserPassword` SHALL come back empty. Saving
+SHALL persist without connecting, default `port` to 25 and keep credentials and `useNtlm` only
+with `enableAuth`. Reset SHALL answer `isDefaultSettings: true` with the installation's values
 (standalone) or empty ones (hosted).
 
 #### Scenario: Admin saves and reads the settings
 
 - **WHEN** the owner or a DocSpace admin calls `saveSmtpSettings` with host, port, sender address, display name, credentials, `enableSSL` and `enableAuth`, then `getSmtpSettings`
 - **THEN** both answer 200 echoing `host`, `port`, `senderAddress`, `senderDisplayName`, `enableAuth` and `enableSSL`
+
+#### Scenario: NTLM sign-in is stored with the credentials
+
+- **WHEN** the owner calls `saveSmtpSettings` with `enableAuth` and `useNtlm` true or false, then `getSmtpSettings`
+- **THEN** both answer 200 with `useNtlm` as it was sent; with `enableAuth` false and `useNtlm` true both answer `useNtlm: false`
 
 #### Scenario: Field too long
 

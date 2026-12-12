@@ -45,7 +45,7 @@ public class BillingClientPromoCodeTests
         var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Status":"completed","Amount":10.0000,"Currency":"USD","ExpiresAt":"2027-02-07T12:00:00Z"}"""));
 
-        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         result.Status.Should().Be(PromoCodeStatus.Completed);
         result.Amount.Should().Be(10m);
@@ -58,7 +58,7 @@ public class BillingClientPromoCodeTests
         var body = JsonDocument.Parse(handler.LastRequestBody!).RootElement;
         body.GetProperty("PortalId").EnumerateArray().Select(e => e.GetString()).Should().Equal("portal-1");
         body.GetProperty("Code").EnumerateArray().Select(e => e.GetString()).Should().Equal("K7QX-M42P-9TRB");
-        body.GetProperty("Initiator").EnumerateArray().Select(e => e.GetString()).Should().Equal("owner@example.com");
+        body.GetProperty("Initiator").EnumerateArray().Select(e => e.GetString()).Should().Equal("6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Status":"pending","Amount":5,"Currency":"EUR","ExpiresAt":null}"""));
 
-        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         result.Status.Should().Be(PromoCodeStatus.Pending);
         result.ExpiresAt.Should().BeNull();
@@ -92,7 +92,7 @@ public class BillingClientPromoCodeTests
     {
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, answer));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         (await act.Should().ThrowExactlyAsync<BillingPromoCodeException>()).Which.Code.Should().Be(code);
     }
@@ -105,7 +105,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Message":"error: promo_failed","Code":"promo_failed"}"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         await act.Should().ThrowExactlyAsync<BillingException>();
     }
@@ -116,7 +116,7 @@ public class BillingClientPromoCodeTests
         // A body cut short may have named promo_failed: what it would have said is unknown, so it is no refusal.
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, """{"Message":"error: promo_f"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         (await act.Should().ThrowAsync<BillingException>()).Which.Should().NotBeOfType<BillingPromoCodeException>();
     }
@@ -128,7 +128,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.BadGateway,
             """{"Message":"error: promo_not_found","Code":"promo_not_found"}"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         (await act.Should().ThrowAsync<BillingException>()).Which.Should().NotBeOfType<BillingPromoCodeException>();
     }
@@ -140,7 +140,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Amount":10,"Currency":"USD","ExpiresAt":null}"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         await act.Should().ThrowAsync<PaymentServiceContractException>();
     }
@@ -151,7 +151,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Message":"error: the parameter 'Code' is missed"}"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         (await act.Should().ThrowExactlyAsync<BillingException>()).Which.Message.Should().Contain("is missed");
     }
@@ -162,7 +162,7 @@ public class BillingClientPromoCodeTests
         var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Message":"error: cannot find customer"}"""));
 
-        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "owner@example.com");
+        var act = async () => await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
 
         await act.Should().ThrowExactlyAsync<BillingNotFoundException>();
     }

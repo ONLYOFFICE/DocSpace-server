@@ -66,6 +66,18 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesSecurity> LinkSharesAsync(int tenantId, IEnumerable<Guid> linkIds, IEnumerable<SubjectType> linkTypes)
+    {
+        return SecurityQueries.LinkSharesAsync(this, tenantId, linkIds, linkTypes);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<Guid> LinkIdsAsync(int tenantId, IEnumerable<Guid> ids, IEnumerable<SubjectType> linkTypes)
+    {
+        return SecurityQueries.LinkIdsAsync(this, tenantId, ids, linkTypes);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbFilesSecurity> PureShareRecordsDbAsync(int tenantId, IEnumerable<string> files, IEnumerable<string> folders)
     {
         return SecurityQueries.PureShareRecordsDbAsync(this, tenantId, files, folders);
@@ -139,6 +151,20 @@ static file class SecurityQueries
             (FilesDbContext ctx, int tenantId, IEnumerable<Guid> subjects, Guid ownerId) =>
                 ctx.Security
                     .Where(r => r.TenantId == tenantId && subjects.Contains(r.Subject) && (ownerId == Guid.Empty || ownerId == r.Owner)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IEnumerable<SubjectType>, IAsyncEnumerable<DbFilesSecurity>> LinkSharesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> linkIds, IEnumerable<SubjectType> linkTypes) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId && linkIds.Contains(r.Subject) && linkTypes.Contains(r.SubjectType)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IEnumerable<SubjectType>, IAsyncEnumerable<Guid>> LinkIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> ids, IEnumerable<SubjectType> linkTypes) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId && ids.Contains(r.Subject) && linkTypes.Contains(r.SubjectType))
+                    .Select(r => r.Subject)
+                    .Distinct());
 
     public static readonly
         Func<FilesDbContext, int, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<DbFilesSecurity>> PureShareRecordsDbAsync =

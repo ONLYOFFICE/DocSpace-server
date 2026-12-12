@@ -110,7 +110,8 @@ public class DownloadRequestItemDto
     public required JsonElement Key { get; init; }
 
     /// <summary>
-    /// The format the file is converted to before it is packed, as a file extension without a leading dot.
+    /// The format the file is converted to before it is packed, as a file extension of Latin letters and digits,
+    /// such as `pdf`; a leading dot is allowed.
     /// </summary>
     /// <example>pdf</example>
     public required string Value { get; init; }

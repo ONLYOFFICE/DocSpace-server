@@ -62,9 +62,13 @@ public sealed class PortalClients : PortalClientsBase
     public RoomsApi RoomsApi { get; }
     public PrivacyRoomApi PrivacyRoomApi { get; }
     public SharingApi SharingApi { get; }
+
+    // Web.Studio serves the stored files through the storage handlers, a personal plugin's plugin.js among them
+    public HttpClient WebStudioHttpClient { get; }
     public FilesApi FilesApi { get; }
     public FoldersApi FoldersApi { get; }
     public OperationsApi OperationsApi { get; }
+    public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
 
     // WebApi service
     public AuthenticationApi AuthenticationApi { get; }
@@ -127,17 +131,11 @@ public sealed class PortalClients : PortalClientsBase
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
         FoldersApi = new FoldersApi(FilesHttpClient, filesConfig);
         OperationsApi = new OperationsApi(FilesHttpClient, filesConfig);
+        RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
 
-        IdentityHttpClient = CreateClient(ResourceNames.IdentityRegistration);
+        WebStudioHttpClient = CreateClient(ResourceNames.WebStudio);
 
-        // The identity (Spring) side closes idle keep-alive connections aggressively; reusing them
-        // from the shared pool races with that and dies with "response ended prematurely" under
-        // parallel load. One connection per request costs little here and removes the race.
-        IdentityHttpClient.DefaultRequestHeaders.ConnectionClose = true;
-
-        // Identity's audit path (HttpUtils.getClientBrowser) NPEs into a 500 on a request without
-        // a User-Agent — every real client sends one, so these tests do too.
-        IdentityHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");
+        IdentityHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.Web.Api.Tests/1.0");
 
         var identityConfig = new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) };
         ClientManagementApi = new ClientManagementApi(IdentityHttpClient, identityConfig);

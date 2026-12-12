@@ -76,4 +76,31 @@ public class CopyFileAsTests(
         (destContent.Files ?? []).OfType<FileDto>().Should().ContainSingle(f => f.Id == copiedFile.Id)
             .Which.Title.Should().Be("Autotest Copied File.docx");
     }
+
+    /// <remarks>
+    /// Bug 80745: a destination title with an extension outside the standard set (<c>.md</c>) is copied when
+    /// <c>enableExternalExt</c> is set; that goes through the converter, not the template-based copy.
+    /// </remarks>
+    [Fact]
+    [Trait("Bug", "80745")]
+    public async Task CopyFileAs_NonStandardExtensionWithEnableExternalExt_CopiesUnderTheGivenTitle()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var sourceFile = await CreateFileInMy("Autotest Source File For Ext.docx", Owner);
+        var destRoom = await CreateCustomRoom("Autotest Room For External Ext");
+
+        var copyRequest = new CopyAsRequest(
+            destTitle: "Autotest Copied File.md",
+            destFolderId: new CopyAsRequestDestFolderId(destRoom.Id),
+            enableExternalExt: true);
+
+        // Act
+        var copied = (await _filesApi.CopyFileAsAsync(sourceFile.Id, copyRequest, TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        var copiedFile = copied.Should().BeOfType<FileDto>().Subject;
+        copiedFile.Title.Should().Be("Autotest Copied File.md");
+        copiedFile.FolderId.Should().Be(destRoom.Id);
+    }
 }

@@ -1,0 +1,31 @@
+{{! A receiver of the page's trigger on the router of the Swift webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, awaits the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one. The on<Trigger> methods are generated into WebhookTriggers.swift. The frame is the }}
+{{! one of the REST Swift tab: the import of the module, then top-level code with try and await, as in main.swift. }}
+{{! The initializer throws on an empty secret and handle is async, hence try and await. body, signature and }}
+{{! eventId come from the reader's HTTP handler, as in the Java and Kotlin tabs. The properties of the models }}
+{{! are optional, so the field is read with optional chaining and printed with ?? "", not as Optional(...). }}
+{{! Two comments are split, as in the Kotlin tab. }}
+{{! field FileDelivery: delivery.payload?.title }}
+{{! field FolderDelivery: delivery.payload?.title }}
+{{! field RoomDelivery: delivery.payload?.title }}
+{{! field UserDelivery: delivery.payload?.email }}
+{{! field GroupDelivery: delivery.payload?.name }}
+{{! field FormSubmitDelivery: delivery.payload?.submittedForm?.title }}
+```swift
+import DocSpaceWebhooksSDK
+
+// DocSpace retries a delivery with the same event.id;
+// keep these ids in a database in production (WebhookEventStore)
+let router = try WebhookRouter(secret: "YOUR_WEBHOOK_SECRET", store: InMemoryWebhookEventStore())
+
+router.on{{method}} { (delivery: {{delivery}}) in
+    print("{{trigger}}: \({{field}} ?? "")")
+}
+
+// In your HTTP handler: the raw body and the x-docspace-signature-256
+// and x-docspace-event-id headers of the request
+let result = await router.handle(body: body, signature: signature, eventIdHeader: eventId)
+// Answer DocSpace with result.statusCode
+```

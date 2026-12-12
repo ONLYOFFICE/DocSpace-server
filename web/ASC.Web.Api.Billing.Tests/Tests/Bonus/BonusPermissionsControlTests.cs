@@ -35,7 +35,7 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Bonus;
 
 /// <summary>
 /// The other side of <see cref="BonusPermissionsTests"/>: the owner and a DocSpace administrator who is not the owner
-/// are let through the bonus balance and the promo codes - so the refusals come from the role, and the guard sits at
+/// are let through the bonus balance - so the refusals come from the role, and the guard sits at
 /// the administrator, not at the owner.
 /// </summary>
 public class BonusPermissionsControlTests(AspireAppFixture fixture) : PaymentPermissionsTestBase(fixture)

@@ -358,6 +358,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Refund.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_refund {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_refund", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Web search.
         /// </summary>
         public static string AccountingCustomerOperationServiceDesc_search {
@@ -844,6 +853,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Mobile app Client ID (Bundle ID).
+        /// </summary>
+        public static string ConsumersappleIdClientIdMobile {
+            get {
+                return ResourceManager.GetString("ConsumersappleIdClientIdMobile", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Sign in to your workspace with an Apple ID account.
         /// </summary>
         public static string ConsumersAppleIdDescription {
@@ -1159,6 +1177,24 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to App key.
+        /// </summary>
+        public static string ConsumersdropboxClientId {
+            get {
+                return ResourceManager.GetString("ConsumersdropboxClientId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to App secret.
+        /// </summary>
+        public static string ConsumersdropboxClientSecret {
+            get {
+                return ResourceManager.GetString("ConsumersdropboxClientSecret", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Manage Dropbox files and folders.
         /// </summary>
         public static string ConsumersDropBoxDescription {
@@ -1173,24 +1209,6 @@ namespace ASC.Web.Core.PublicResources {
         public static string ConsumersDropBoxInstruction {
             get {
                 return ResourceManager.GetString("ConsumersDropBoxInstruction", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to DropBox ID.
-        /// </summary>
-        public static string ConsumersDropBoxKey {
-            get {
-                return ResourceManager.GetString("ConsumersDropBoxKey", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to DropBox Key.
-        /// </summary>
-        public static string ConsumersDropBoxSecret {
-            get {
-                return ResourceManager.GetString("ConsumersDropBoxSecret", resourceCulture);
             }
         }
         
@@ -3112,6 +3130,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The cspDomains value lists an invalid address or is too long.
+        /// </summary>
+        public static string ErrorWebPluginCspDomains {
+            get {
+                return ResourceManager.GetString("ErrorWebPluginCspDomains", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Plugin already exist.
         /// </summary>
         public static string ErrorWebPluginExist {
@@ -3144,6 +3171,15 @@ namespace ASC.Web.Core.PublicResources {
         public static string ErrorWebPluginForbiddenSystem {
             get {
                 return ResourceManager.GetString("ErrorWebPluginForbiddenSystem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A plugin with the same name or pluginName is already installed for the whole portal.
+        /// </summary>
+        public static string ErrorWebPluginInstalledForPortal {
+            get {
+                return ResourceManager.GetString("ErrorWebPluginInstalledForPortal", resourceCulture);
             }
         }
         
@@ -3978,6 +4014,15 @@ namespace ASC.Web.Core.PublicResources {
         /// <summary>
         ///   Looks up a localized string similar to Business.
         /// </summary>
+        public static string Tariffs_adminwalletyear {
+            get {
+                return ResourceManager.GetString("Tariffs_adminwalletyear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Business.
+        /// </summary>
         public static string Tariffs_adminyear {
             get {
                 return ResourceManager.GetString("Tariffs_adminyear", resourceCulture);
@@ -4008,6 +4053,15 @@ namespace ASC.Web.Core.PublicResources {
         public static string TariffsFeature_aiagent_exception {
             get {
                 return ResourceManager.GetString("TariffsFeature_aiagent_exception", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The total number of AI agents, knowledge bases and skill sets should not exceed {0}.
+        /// </summary>
+        public static string TariffsFeature_aihub_exception {
+            get {
+                return ResourceManager.GetString("TariffsFeature_aihub_exception", resourceCulture);
             }
         }
         

@@ -247,23 +247,35 @@ public class AttachmentsStorageService(
 
         foreach (var file in uploaded)
         {
-            await fileDao.MoveThreadFileAsync(file.Id, folderId, thread.Id);
+            await fileDao.MoveThreadFileAsync(file.Id, folderId, thread.Id, file.Title);
             await projectThreadsService.NotifyFileCreatedAsync(projectId, thread, ThreadFolderKind.Attachments, file.Id);
         }
     }
 
     public async Task DeleteAsync(Guid id)
     {
-        await AssertUserHasAccessAsync(_allowedTypes);
-
-        await storage.MarkForDeletionAsync(tenantManager.GetCurrentTenantId(), CurrentUserId, [id]);
+        await DeleteDraftsAsync([id]);
     }
 
     public async Task DeleteManyAsync(HashSet<Guid> ids)
     {
+        await DeleteDraftsAsync(ids);
+    }
+
+    private async Task DeleteDraftsAsync(IReadOnlyCollection<Guid> ids)
+    {
         await AssertUserHasAccessAsync(_allowedTypes);
 
         await storage.MarkForDeletionAsync(tenantManager.GetCurrentTenantId(), CurrentUserId, ids);
+
+        try
+        {
+            await projectThreadsService.DeleteMarkedChatDraftFilesAsync(ids, CurrentUserId);
+        }
+        catch (Exception e)
+        {
+            logger.WarnDraftFilesLeftToCleanup(e, ids.Count);
+        }
     }
 
     /// <summary>
@@ -464,6 +476,11 @@ public class AttachmentsStorageService(
             files.Add(file);
         }
 
+        if (files.Count < entryIds.Count)
+        {
+            throw new ItemNotFoundException();
+        }
+
         return files;
     }
 
@@ -604,4 +621,7 @@ internal static partial class AttachmentsStorageServiceLogger
 
     [LoggerMessage(LogLevel.Warning, "Form starter-questions failed for attachment {attachmentId}")]
     public static partial void WarnFormQuestionsFailed(this ILogger<AttachmentsStorageService> logger, Exception exception, Guid attachmentId);
+
+    [LoggerMessage(LogLevel.Warning, "The files of {count} deleted drafts are left to the background cleanup")]
+    public static partial void WarnDraftFilesLeftToCleanup(this ILogger<AttachmentsStorageService> logger, Exception exception, int count);
 }

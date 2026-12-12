@@ -34,7 +34,8 @@
 namespace ASC.Site.Core.Controllers;
 
 /// <summary>
-/// Subscription and unsubscription by the link of a letter, called by the site in place of its own SQL.
+/// Subscription and unsubscription by the link of a letter, and the subscription status of an address, called by the
+/// site in place of its own SQL.
 /// </summary>
 /// <remarks>
 /// An error of a database is not caught here: <see cref="CustomExceptionHandler"/> logs it and the caller gets 500.
@@ -142,5 +143,39 @@ public class SubscriptionController(
         logger.InformationSubscribeDone(result, type.Value);
 
         return new SubscribeResponseDto(subscriptionId.Email, type.Value, result);
+    }
+
+    /// <summary>Tells whether an address confirmed a subscription to a list and whether it unsubscribed from the marketing letters.</summary>
+    /// <remarks>
+    /// Reads only. <c>subscribed</c> is whether <c>template_subscribe</c> has a row for the address and the list,
+    /// that is, whether the address confirmed that list. <c>unsubscribed</c> is
+    /// whether the address is in <c>template_unsubscribe</c>: it asked for no marketing letters, whatever the list. The
+    /// two are read apart, and both can be <see langword="true"/>.
+    /// The address is trimmed and lowercased as the address of a link id is. <c>type</c> is accepted by name or by
+    /// number and answered by name, as in <c>/subscription/subscribe</c>.
+    /// Answers 400 when the address is missing or is not a valid address, or <c>type</c> is missing or is not a known
+    /// list, and 500 when the database was not read.
+    /// </remarks>
+    [HttpPost("status")]
+    [Authorize(AuthenticationSchemes = "auth:allowskip:default")]
+    public async Task<ActionResult<SubscriptionStatusResponseDto>> Status(SubscriptionStatusRequestDto inDto)
+    {
+        var email = SubscriptionRules.NormalizeEmail(inDto?.Email);
+        var typeKnown = SubscriptionRules.IsKnownType(inDto?.Type);
+
+        if (email is null || !typeKnown)
+        {
+            logger.WarningSubscriptionStatusRefused(email is not null, typeKnown);
+
+            return BadRequest();
+        }
+
+        var type = inDto.Type.Value;
+
+        var (subscribed, unsubscribed) = await workspaceSubscriptionStore.GetStatusAsync(email, (sbyte)type);
+
+        logger.InformationSubscriptionStatus(type, subscribed, unsubscribed);
+
+        return new SubscriptionStatusResponseDto(email, type, subscribed, unsubscribed);
     }
 }

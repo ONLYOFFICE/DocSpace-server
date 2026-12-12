@@ -414,6 +414,9 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Ֆայլի խմբագրման մեկնարկի սխալ</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Ձևանմուշների գալերեան ժամանակավորապես անհասանելի է։ Ավելի ուշ նորից փորձեք։</value>
+  </data>
   <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
     <value>Միացված երրորդ կողմի պահոցում բավարար ազատ տեղ չկա։ Ազատեք տեղ դրանում և նորից փորձեք։</value>
   </data>
@@ -611,7 +614,7 @@
     <value>Ձևը փոփոխվել է: Այս սևագիրն հնացած է և չի կարող ներկայացվել:</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Այս գործողությունը հասանելի է միայն մասնավոր սենյակում</value>
+    <value>Այս գործողությունը հասանելի է միայն կոդավորված սենյակում</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Չատի արդյունքներ</value>
@@ -648,5 +651,11 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Հմտության անունը պետք է լինի 1-ից 64 նիշ, պարունակի միայն փոքրատառեր, թվանշաններ և առանձին գծիկներ և չսկսվի կամ չավարտվի գծիկով</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Այս պորտալին միացված փաստաթղթերի սերվերը չի կարող աշխատել գաղտնագրված ֆայլերի հետ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Կոդավորված սենյակը չի կարող ստեղծվել երրորդ կողմի պահոցում</value>
   </data>
 </root>

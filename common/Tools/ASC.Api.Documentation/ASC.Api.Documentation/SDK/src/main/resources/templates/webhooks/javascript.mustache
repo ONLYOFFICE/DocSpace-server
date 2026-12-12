@@ -1,0 +1,66 @@
+{{! A receiver of the page's trigger on plain Node, without the SDK, that answers DocSpace as the SDK routers do: }}
+{{! 401 for a wrong signature, 400 for a body that is not a delivery, 200 without handling for an event already }}
+{{! processed, and 200 once the delivery is handled, or acknowledged unhandled when it carries another trigger. }}
+{{! Like the routers, it neither looks up nor stores a delivery whose body has no event.id. Unlike them, it does not }}
+{{! read the x-docspace-event-id header, which a router looks up before the signature: a router answers 200 to an id }}
+{{! processed before whatever the signature, this receiver checks the signature and the body. It answers 400 }}
+{{! for a body without payload whatever its trigger, where the routers answer 200 unhandled for * or a trigger }}
+{{! they do not know. Like the routers, it answers 500 when the handler throws and does not mark the event as }}
+{{! processed, so DocSpace retries it. The field is read with optional chaining and printed with ?? "", not as }}
+{{! undefined, as in the TypeScript tab. }}
+{{! DocSpace signs in uppercase hex and Node digests in lowercase, so the header is compared in lower case. }}
+{{! field FileDelivery: payload.title ?? "" }}
+{{! field FolderDelivery: payload.title ?? "" }}
+{{! field RoomDelivery: payload.title ?? "" }}
+{{! field UserDelivery: payload.email ?? "" }}
+{{! field GroupDelivery: payload.name ?? "" }}
+{{! field FormSubmitDelivery: payload.submittedForm?.title ?? "" }}
+```javascript
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const secret = "YOUR_WEBHOOK_SECRET";
+// DocSpace retries a delivery with the same event.id; keep these ids in a database in production
+const processed = new Set();
+
+function handleWebhook(body, signature) {
+  const digest = createHmac("sha256", secret).update(body).digest("hex");
+  const expected = Buffer.from(`sha256=${digest}`);
+  const received = Buffer.from(String(signature ?? "").toLowerCase());
+  if (
+    received.length !== expected.length ||
+    !timingSafeEqual(received, expected)
+  ) {
+    return 401;
+  }
+
+  let event, payload;
+  try {
+    ({ event, payload } = JSON.parse(body));
+  } catch {
+    return 400;
+  }
+  if (!event?.trigger || !payload) {
+    return 400;
+  }
+  const id = event.id;
+  if (id != null && processed.has(id)) {
+    return 200;
+  }
+
+  if (event.trigger === "{{trigger}}") {
+    try {
+      console.log("{{trigger}}:", {{field}});
+    } catch {
+      return 500;
+    }
+  }
+  if (id != null) {
+    processed.add(id);
+  }
+  return 200;
+}
+
+// In your HTTP handler: the raw body and the x-docspace-signature-256 header of the request
+const status = handleWebhook(body, signature);
+// Answer DocSpace with this status
+```

@@ -114,6 +114,22 @@ public class WorkspaceSubscriptionStore(IServiceProvider serviceProvider)
         return false;
     }
 
+    /// <summary>
+    /// Reads whether the address has a row in <c>template_subscribe</c> for the list and whether it is in
+    /// <c>template_unsubscribe</c>. Writes nothing.
+    /// </summary>
+    /// <param name="email">The address, trimmed and lowercased.</param>
+    /// <param name="type">The list.</param>
+    public async Task<(bool Subscribed, bool Unsubscribed)> GetStatusAsync(string email, sbyte type)
+    {
+        await using var context = await CreateContextAsync();
+
+        var subscribed = await context.SubscribeExistsAsync(email, type);
+        var unsubscribed = await context.UnsubscribeExistsAsync(email);
+
+        return (subscribed, unsubscribed);
+    }
+
     private Task<WorkspaceDbContext> CreateContextAsync()
     {
         var factory = serviceProvider.GetService<IDbContextFactory<WorkspaceDbContext>>()

@@ -62,7 +62,10 @@ export function reasoningFor(
     return "off";
   }
   if (picked === "off") {
-    return support?.canDisable === false ? clamp(support.defaultDepth ?? "medium", support) : "off";
+    // A model that cannot stop thinking runs at its lowest depth, as the
+    // chat's `effectiveReasoningLevel` resolves a stored off; with no depth
+    // knob there is nothing to send, so it stays off.
+    return (support?.canDisable === false && support.depths[0]) || "off";
   }
   const wanted = picked === "default" ? (support?.defaultDepth ?? "medium") : picked;
   return clamp(wanted, support);

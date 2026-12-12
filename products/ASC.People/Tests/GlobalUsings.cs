@@ -56,6 +56,7 @@ global using Microsoft.EntityFrameworkCore;
 
 global using Xunit;
 
+global using ActiveConnectionsApi = DocSpace.API.SDK.Api.Security.ActiveConnectionsApi;
 global using CoreConstants = ASC.Core.Users.Constants;
 global using CoreEmployeeActivationStatus = ASC.Core.Users.EmployeeActivationStatus;
 global using CoreFileShare = ASC.Files.Core.Security.FileShare;

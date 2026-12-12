@@ -151,12 +151,13 @@ internal static class PaymentStubs
         IServiceProvider? serviceProvider = null,
         IDistributedLockProvider? distributedLockProvider = null,
         DocsCloudClient? docsCloudClient = null,
-        ResiliencePipelineProvider<string>? resiliencePipelineProvider = null)
+        ResiliencePipelineProvider<string>? resiliencePipelineProvider = null,
+        CoreBaseSettings? coreBaseSettings = null)
     {
         return new TariffService(
             quotaService: null!,
             tenantService: null!,
-            coreBaseSettings: null!,
+            coreBaseSettings: coreBaseSettings!,
             coreSettings: coreSettings!,
             configuration: configuration!,
             coreDbContextManager: null!,
@@ -189,6 +190,17 @@ internal static class PaymentStubs
     public static StubResponse Reply(HttpStatusCode status, string json)
     {
         return StubResponse.Json(status, json);
+    }
+
+    /// <summary>
+    /// What the accounting service answers on the routes with the customer name in them (<c>customer/by-name/{name}/...</c>,
+    /// <c>serviceLimit/by-customer-name/{name}/...</c>) for a portal it has no customer for: 404 with the customer named
+    /// in <c>detail</c>.
+    /// </summary>
+    public static StubResponse CustomerNotFound(string portalId = "portal-1")
+    {
+        return Reply(HttpStatusCode.NotFound,
+            $$"""{"title":"Resource not found","status":404,"detail":"Customer '{{portalId}}' not found","code":"not_found"}""");
     }
 
     public static StubResponse TransportFault()

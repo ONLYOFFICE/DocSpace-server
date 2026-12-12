@@ -34,16 +34,16 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 
 /// <summary>
-/// A file put directly into an AI project is visible to its creator only, so the free title the server picks for it
-/// takes only the caller's own files there into account: a member who uploads or copies "salary.txt" next to another
-/// member's "salary.txt" keeps the name instead of learning about the other file from a "salary (1).txt".
+/// A file put directly into an AI project keeps its own title, whoever already holds a file of that title there: the
+/// caller's repeated "salary.txt" stays "salary.txt", and a member never learns about another member's file from a
+/// "salary (1).txt".
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
 public class AiProjectDraftTitleTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
     [Fact]
-    public async Task Upload_SameTitleAsAnotherMembersFile_KeepsTheTitle()
+    public async Task Upload_SameTitleAsAnOwnOrAnotherMembersFile_KeepsTheTitle()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -64,12 +64,12 @@ public class AiProjectDraftTitleTests(AspireAppFixture fixture) : AiHubTestBase(
 
         // Assert
         firstOwn.Should().Be("salary.txt");
-        firstRepeat.Should().Be("salary (1).txt");
+        firstRepeat.Should().Be("salary.txt");
         secondTitle.Should().Be("salary.txt");
     }
 
     [Fact]
-    public async Task Copy_SameTitleAsAnotherMembersFile_KeepsTheTitle()
+    public async Task Copy_SameTitleAsAnOwnOrAnotherMembersFile_KeepsTheTitle()
     {
         // Arrange
         await _filesClient.Authenticate(Owner);
@@ -89,7 +89,7 @@ public class AiProjectDraftTitleTests(AspireAppFixture fixture) : AiHubTestBase(
 
         // Assert
         ownerDraft.Should().Be(title);
-        ownerCopy.Should().Be(title.Replace(".docx", " (1).docx"));
+        ownerCopy.Should().Be(title);
         memberCopy.Should().Be(title);
     }
 

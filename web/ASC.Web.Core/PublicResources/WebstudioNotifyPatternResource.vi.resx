@@ -2024,8 +2024,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; đã tải lên tài liệu mới: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; trong: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; đã tạo một cơ sở kiến thức mới: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; đã đổi tên cơ sở kiến thức: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>&lt;b&gt;{0}&lt;/b&gt; đã thêm bình luận mới vào phiên bản tài liệu: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; trong: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; đã tạo một bộ kỹ năng mới: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; đã đổi tên bộ kỹ năng: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>Đăng nhập đáng ngờ vào tài khoản ${LetterLogoText} của bạn</value>
@@ -2061,5 +2073,8 @@ $TrulyYours</value>
   </data>
   <data name="subject_wallet_auto_top_up_unavailable" xml:space="preserve">
     <value>Yêu cầu hành động: Nạp tiền tự động không khả dụng cho ${LetterLogoText} Wallet của bạn</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Phòng mã hóa</value>
   </data>
 </root>

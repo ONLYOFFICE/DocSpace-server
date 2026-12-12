@@ -108,9 +108,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<ChatDraftFile> ChatDraftFilesAsync(int tenantId, IEnumerable<Guid> attachmentIds)
+    public IAsyncEnumerable<ChatDraftFile> ChatDraftFilesAsync(int tenantId, IEnumerable<Guid> attachmentIds, Guid? createdBy)
     {
-        return AiIntegrationQueries.ChatDraftFilesAsync(this, tenantId, attachmentIds);
+        return AiIntegrationQueries.ChatDraftFilesAsync(this, tenantId, attachmentIds, createdBy);
     }
 }
 
@@ -207,10 +207,11 @@ static file class AiIntegrationQueries
                     s => new { s.TenantId, s.RoomId },
                     (f, s) => new AiAgentChatBinding(s.RoomId, s.ChatProviderId, s.ChatParameters == null ? null : s.ChatParameters.ModelId)));
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IAsyncEnumerable<ChatDraftFile>> ChatDraftFilesAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<Guid> attachmentIds) =>
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, Guid?, IAsyncEnumerable<ChatDraftFile>> ChatDraftFilesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<Guid> attachmentIds, Guid? createdBy) =>
             ctx.Attachments
-                .Where(a => a.TenantId == tenantId && attachmentIds.Contains(a.Id) && a.MessageId == null && a.DeletedOn != null && a.EntryId != null)
+                .Where(a => a.TenantId == tenantId && attachmentIds.Contains(a.Id) && a.MessageId == null && a.DeletedOn != null && a.EntryId != null &&
+                            (createdBy == null || a.CreatedBy == createdBy))
                 .Join(ctx.Files,
                     a => new { a.TenantId, Id = a.EntryId!.Value, CreateBy = a.CreatedBy },
                     f => new { f.TenantId, f.Id, f.CreateBy },

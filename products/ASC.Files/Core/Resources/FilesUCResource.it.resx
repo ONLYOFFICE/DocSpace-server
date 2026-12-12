@@ -148,7 +148,7 @@
     <value>Personali</value>
   </data>
   <data name="PrivacyRoom" xml:space="preserve">
-    <value>Stanza Privata</value>
+    <value>Stanza privata</value>
   </data>
   <data name="ProjectFiles" xml:space="preserve">
     <value>Documenti del progetto</value>
@@ -176,5 +176,8 @@
   </data>
   <data name="Forms" xml:space="preserve">
     <value>Moduli</value>
+  </data>
+  <data name="PrivateRooms" xml:space="preserve">
+    <value>Private</value>
   </data>
 </root>

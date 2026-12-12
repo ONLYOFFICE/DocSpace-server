@@ -23,6 +23,8 @@
         <ProjectReference Include="..\..\ASC.Common\ASC.Common.csproj" />
         <!-- the EF contexts and InstallerOptionsAction, for CreateDbContextAsync: the services' own model on either database -->
         <ProjectReference Include="..\..\ASC.Core.Common\ASC.Core.Common.csproj" />
+        <!-- AiIntegrationContext, for PlantAiProfileAsync -->
+        <ProjectReference Include="..\..\ASC.AI.Integration\ASC.AI.Integration.csproj" />
     </ItemGroup>
 
 </Project>

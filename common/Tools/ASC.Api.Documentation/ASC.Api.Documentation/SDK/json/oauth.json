@@ -2276,7 +2276,10 @@
             "example": 50
           },
           "last_modified_on": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "The cursor to send back as last_modified_on to ask for the next page. It is null when the page is empty.",
             "example": "2024-04-04T12:00:00Z"
@@ -2297,12 +2300,18 @@
             "example": 50
           },
           "last_client_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The cursor to send back as last_client_id to ask for the next page, together with last_created_on. It is null when the page is empty.",
             "example": "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
           },
           "last_created_on": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "The cursor to send back as last_created_on to ask for the next page, together with last_client_id. It is null when the page is empty.",
             "example": "2024-04-04T12:00:00Z"
@@ -2487,12 +2496,18 @@
             "example": 50
           },
           "last_client_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The cursor to send back as last_client_id to ask for the next page, together with last_created_on. It is null when the page is empty.",
             "example": "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
           },
           "last_created_on": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "The cursor to send back as last_created_on to ask for the next page, together with last_client_id. It is null when the page is empty.",
             "example": "2024-04-04T12:00:00Z"
@@ -2517,12 +2532,18 @@
             "example": 50
           },
           "last_client_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The cursor to send back as last_client_id to ask for the next page, together with last_created_on. It is null when the page is empty.",
             "example": "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
           },
           "last_created_on": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time",
             "description": "The cursor to send back as last_created_on to ask for the next page, together with last_client_id. It is null when the page is empty.",
             "example": "2024-04-04T12:00:00Z"

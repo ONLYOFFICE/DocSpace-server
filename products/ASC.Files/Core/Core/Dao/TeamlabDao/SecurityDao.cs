@@ -253,6 +253,28 @@ internal abstract class SecurityBaseDao<T>(
         }
     }
 
+    public async IAsyncEnumerable<FileShareRecord<T>> GetShareKeyLinksAsync(IEnumerable<Guid> linkIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.LinkSharesAsync(tenantId, linkIds, ShareKeyLink.Types))
+        {
+            yield return await ToFileShareRecordAsync(e);
+        }
+    }
+
+    public async IAsyncEnumerable<Guid> GetShareKeyLinkIdsAsync(IEnumerable<Guid> ids)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var id in filesDbContext.LinkIdsAsync(tenantId, ids, ShareKeyLink.Types))
+        {
+            yield return id;
+        }
+    }
+
     public IAsyncEnumerable<FileShareRecord<T>> GetPureShareRecordsAsync(IEnumerable<FileEntry<T>> entries)
     {
         if (entries == null)
@@ -344,7 +366,7 @@ internal abstract class SecurityBaseDao<T>(
             q = q.Take(count);
         }
 
-        await foreach (var record in q.ToAsyncEnumerable())
+        await foreach (var record in q.AsAsyncEnumerable())
         {
             yield return record;
         }
@@ -834,7 +856,7 @@ internal abstract class SecurityBaseDao<T>(
             q1 = q1.Take(count);
         }
 
-        await foreach (var r in q1.ToAsyncEnumerable())
+        await foreach (var r in q1.AsAsyncEnumerable())
         {
             yield return new UserInfoWithShared { UserInfo = r.User.Map(), Shared = r.Shared };
         }
@@ -1505,7 +1527,7 @@ internal class SecurityDao(
             q = q.Where(r => subjects.Contains(r.Subject));
         }
 
-        var records = q.ToAsyncEnumerable()
+        var records = q.AsAsyncEnumerable()
             .Select(ToFileShareRecord)
             .OrderBy(r => r.Level)
             .ThenByDescending(r => r.Share, new FileShareRecord<int>.ShareComparer(entry.RootFolderType));

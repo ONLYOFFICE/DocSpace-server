@@ -142,6 +142,26 @@ public class StartFillingFilePermissionsTests(
         exception.ErrorCode.Should().Be(403);
     }
 
+    /// <summary>
+    /// The personal section of the owner is not visible to portal admins, so a <see cref="EmployeeType.DocSpaceAdmin"/>
+    /// has no access to a file there either (BUG 81400 covered the user and the guest).
+    /// </summary>
+    [Fact]
+    public async Task StartFillingFile_DocSpaceAdminWithoutFileAccess_ReturnsForbidden()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy("Autotest Foreign Form For Admin.docx", Owner);
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(admin);
+
+        // Act & Assert
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _filesApi.StartFillingFileAsync(file.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+    }
+
     [Fact]
     public async Task StartFillingFile_ReaderOfFileOutsideFillingFormsRoom_ReturnsFile()
     {

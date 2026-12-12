@@ -78,7 +78,12 @@ public class PortalController(
     #region API methods
 
     /// <remarks>
-    /// Registers a new portal with the parameters specified in the request.
+    /// Creates a portal with its owner account from the request body. The answer has a sign-in link for the owner in
+    /// `reference` and the new portal in `tenant`. The call changes data. Do not repeat it. A repeated call with the
+    /// same `portalName` returns 400. The call returns 400 if a field is invalid or too long. A password that breaks
+    /// the password policy also returns 400. It also returns 400 for a taken portal name or a wrong reCAPTCHA
+    /// response. Too many registrations from one network address also return 400. If the server fails while saving
+    /// the portal or after it, the call returns 500. A portal saved before that failure stays registered.
     /// </remarks>
     /// <summary>
     /// Register a portal
@@ -86,8 +91,8 @@ public class PortalController(
     /// <path>apisystem/portal/register</path>
     [Tags("Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
-    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, the password does not meet the password policy, the first and last name are both empty or not a valid user name, no free portal address could be generated, too many registrations came from this network address, or the reCAPTCHA response is invalid")]
-    [SwaggerResponse(500, "The portal could not be registered, as when `email` is empty or the `portalName` requested on a server installation is already taken")]
+    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty, the password does not meet the password policy, the first name is empty or the first and last names do not form a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, or the reCAPTCHA response is invalid")]
+    [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("register")]
     //[AllowCrossSiteJson]
     [Authorize(AuthenticationSchemes = "auth:allowskip:registerportal,auth:portal,auth:portalbasic")]
@@ -122,8 +127,8 @@ public class PortalController(
     /// <path>apisystem/portal/registerbyemail</path>
     [Tags("Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
-    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty and no third-party profile supplied one, `password` does not meet the password policy, no free portal address could be generated, or too many registrations came from this network address")]
-    [SwaggerResponse(500, "The portal could not be registered")]
+    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty and no third-party profile supplied one, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
+    [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("registerbyemail")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default")]
     public async ValueTask<IActionResult> RegisterByEmailAsync(TenantModel model)
@@ -157,8 +162,8 @@ public class PortalController(
     /// <path>apisystem/portal/registerbyoauth</path>
     [Tags("Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
-    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provider` is empty, `accessToken` and `codeOAuth` are both empty, the provider returned no profile or no email address, `password` does not meet the password policy, no free portal address could be generated, or too many registrations came from this network address")]
-    [SwaggerResponse(500, "The portal could not be registered")]
+    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provider` is empty, `accessToken` and `codeOAuth` are both empty, the provider returned no profile or no email address, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
+    [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("registerbyoauth")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:registerportal")]
     public async ValueTask<IActionResult> RegisterByOAuthAsync(TenantModel model)
@@ -217,8 +222,8 @@ public class PortalController(
     /// <path>apisystem/portal/provision</path>
     [Tags("Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
-    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provisionProvider` or its `name`, `clientId` or `clientSecret` is missing, `email` is empty, the provider is not a known sign-in provider, no free portal address could be generated, too many registrations came from this network address, the reCAPTCHA response is invalid, or `password` does not meet the password policy")]
-    [SwaggerResponse(500, "The portal could not be registered")]
+    [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provisionProvider` or its `name`, `clientId` or `clientSecret` is missing, `email` is empty, the provider is not a known sign-in provider, the first or last name is not a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, the reCAPTCHA response is invalid, or `password` does not meet the password policy")]
+    [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("provision")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:registerportal")]
     [Obsolete("Candidate for deletion. Used in integrations.")]
@@ -445,7 +450,7 @@ public class PortalController(
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "A query value is longer than its limit or `email` is malformed")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
-    [SwaggerResponse(500, "The portals or their statistics could not be read")]
+    [SwaggerResponse(500, "A server failure while reading the portals or their statistics")]
     [HttpGet("get")]
     [AllowCrossSiteJson]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -512,7 +517,13 @@ public class PortalController(
     }
 
     /// <remarks>
-    /// Signs in to the portal with the parameters specified in the request.
+    /// Returns the portals of the installation where an account has the email address and password hash of the body.
+    /// Each item has a sign-in link for that portal. With a third-party profile in the body, the call lists the portals
+    /// of that profile instead. Anyone can call it without signing in. The call changes no data and does not sign the
+    /// caller in. It counts each call as an attempt of the network address. After too many attempts, the call needs a
+    /// reCAPTCHA response. Without
+    /// one, the call returns 403. With a wrong one, it returns 401. If no portal has an account with these
+    /// credentials, the call returns 401. If `email` or `passwordHash` is empty, the call returns 400.
     /// </remarks>
     /// <summary>
     /// Sign in to the portal
@@ -521,9 +532,9 @@ public class PortalController(
     [Tags("Portal")]
     [SwaggerResponse(200, "Ok", typeof(IActionResult))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, or no third-party profile was resolved and `email` or `passwordHash` is empty")]
-    [SwaggerResponse(401, "Too many attempts came from this network address and the reCAPTCHA response is invalid")]
+    [SwaggerResponse(401, "No portal has an account with this email address and password hash, or too many attempts came from this network address and the reCAPTCHA response is invalid")]
     [SwaggerResponse(403, "Too many attempts came from this network address and no reCAPTCHA response was sent")]
-    [SwaggerResponse(500, "No portal has an account with this email address and password hash, or the lookup failed")]
+    [SwaggerResponse(500, "A server failure while looking up the portals")]
     [HttpPost("signin")]
     [AllowCrossSiteJson]
     [AllowAnonymous]
@@ -587,6 +598,16 @@ public class PortalController(
             return Ok(new
             {
                 tenants = tenantWrappers
+            });
+        }
+        catch (AuthenticationException ex)
+        {
+            // No portal has an account with these credentials. This was a 500; it is the caller's input, so 401,
+            // as a wrong password at the portal's own sign-in. The text is the one the 500 carried.
+            return StatusCode(StatusCodes.Status401Unauthorized, new ErrorDto
+            {
+                Error = "error",
+                Message = ex.Message
             });
         }
         catch (Exception ex)

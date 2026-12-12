@@ -34,21 +34,21 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Request to get the files of a thread in an AI project.
+/// Request to get the files of a thread of an AI agent.
 /// </summary>
 public class GetAiThreadFilesRequestDto
 {
     /// <summary>
-    /// ID of the AI project the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`
-    /// set to `AiHub`, which lists the AI projects together with the other AI rooms.
+    /// ID of the AI agent the thread was started in. Take it from `GET api/2.0/files/rooms` with `searchArea`
+    /// set to `AiHub`, which lists the AI agents together with the other AI rooms.
     /// </summary>
     /// <example>18432</example>
     [FromRoute(Name = "id")]
     public required int Id { get; set; }
 
     /// <summary>
-    /// ID of a thread the caller started in the project. Take it from `GET api/2.0/ai/threads/list` with `entityId`
-    /// set to the project ID.
+    /// ID of a thread the caller started with the agent. Take it from `GET api/2.0/ai/threads/list` with `entityId`
+    /// set to the agent ID.
     /// </summary>
     /// <example>0198c3f4-6a2e-7c41-9b8d-2f5e7a1c3d90</example>
     [FromRoute(Name = "threadId")]

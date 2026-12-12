@@ -35,7 +35,9 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 
 /// <summary>
 /// The audit trail entries of the plugin operations, read through GET /api/2.0/security/audit/events/filter.
-/// Audit events are written after the request returns, so the read is polled.
+/// Audit events are written after the request returns, so the read is polled. The calls on the plugins of members
+/// and the read of their entries are raw HTTP: the pinned SDK package has none of the <c>personalwebplugins</c>
+/// operations, and its <c>MessageAction</c> does not know the actions 6130 and 6131 yet.
 /// </summary>
 [Trait("Category", "Settings")]
 public class WebPluginAuditTests(
@@ -80,7 +82,7 @@ public class WebPluginAuditTests(
         }
 
         await UpdatePluginAsync("audit-plugin", false);
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("audit-plugin", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("audit-plugin", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         var events = await PollPluginEventsAsync(3);
@@ -90,5 +92,76 @@ public class WebPluginAuditTests(
         events.Select(e => e.ActionId!.Value).Should().BeEquivalentTo(_pluginActions);
         events.Should().OnlyContain(e => e.Target != null && e.Target.Contains(target));
         events.Should().OnlyContain(e => e.UserId == Owner.Id);
+    }
+
+    [Fact]
+    public async Task SetMemberWebPlugin_SameStateTwice_WritesOneEntryPerChange()
+    {
+        // Arrange
+        const string pluginName = "audit-member-same-state";
+        var member = await InviteMember(EmployeeType.User);
+        await UploadPersonalAsync(member, pluginName);
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        foreach (var enabled in new[] { false, false, true })
+        {
+            using var response = await _webApiClient.PutAsJsonAsync(
+                $"api/2.0/settings/personalwebplugins/plugins/{member.Id}/{pluginName}", new { enabled }, TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+        }
+
+        using (var delete = await _webApiClient.DeleteAsync(
+            $"api/2.0/settings/personalwebplugins/plugins/{member.Id}/{pluginName}", TestContext.Current.CancellationToken))
+        {
+            delete.EnsureSuccessStatusCode();
+        }
+
+        var actions = await PollMemberPluginActionsAsync(member.Id);
+
+        // Assert
+        actions.Should().BeEquivalentTo([PersonalWebPluginUpdated, PersonalWebPluginUpdated, PersonalWebPluginDeleted]);
+    }
+
+    private const int PersonalWebPluginUpdated = 6130;
+
+    private const int PersonalWebPluginDeleted = 6131;
+
+    private static int ActionOf(JsonElement actionId)
+    {
+        return actionId.ValueKind == JsonValueKind.Number
+            ? actionId.GetInt32()
+            : actionId.GetString() switch
+            {
+                "PersonalWebPluginUpdated" => PersonalWebPluginUpdated,
+                "PersonalWebPluginDeleted" => PersonalWebPluginDeleted,
+                _ => 0
+            };
+    }
+
+    private async Task<List<int>> PollMemberPluginActionsAsync(Guid memberId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+
+        while (true)
+        {
+            using var response = await _webApiClient.GetAsync("api/2.0/security/audit/events/filter?count=100", TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+            var events = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.GetProperty("response");
+
+            var actions = events.EnumerateArray()
+                .Where(e => e.TryGetProperty("target", out var target) && target.ValueKind == JsonValueKind.Array &&
+                    target.EnumerateArray().Any(item => item.ToString().Contains(memberId.ToString(), StringComparison.OrdinalIgnoreCase)))
+                .Select(e => ActionOf(e.GetProperty("actionId")))
+                .Where(action => action is PersonalWebPluginUpdated or PersonalWebPluginDeleted)
+                .ToList();
+
+            if (actions.Contains(PersonalWebPluginDeleted) || DateTime.UtcNow >= deadline)
+            {
+                return actions;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
     }
 }

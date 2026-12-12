@@ -76,6 +76,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     // listen on 127.0.0.1 only, so every new connection waited ~2 s for the refusal before falling back.
     private readonly SocketsHttpHandler _sharedHandler = new() { UseCookies = false, ConnectCallback = ConnectAsync };
 
+    // The same, for a test that reads a redirect itself: the answer comes back with its Location instead of being followed.
+    private readonly SocketsHttpHandler _noRedirectHandler = new() { UseCookies = false, AllowAutoRedirect = false, ConnectCallback = ConnectAsync };
+
     /// <summary>The base domain of the test portals: each one is <c>&lt;alias&gt;.docspace.localhost</c>.</summary>
     public const string BaseDomain = "docspace.localhost";
 
@@ -531,7 +534,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         };
 
         return CreateClients(new PortalContext(
-            portalName, registration.Tenant.TenantId, owner, _baseAddresses, CreateRawClient));
+            portalName, registration.Tenant.TenantId, owner, _baseAddresses, CreateRawClient,
+            (baseAddress, origin) => CreateRawClient(baseAddress, origin, _noRedirectHandler)));
     }
 
     /// <summary>
@@ -599,6 +603,16 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     public async Task<EventBusProbe> ListenToEventBusAsync(string eventName, CancellationToken cancellationToken = default)
     {
         return await EventBusProbe.StartAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), eventName, cancellationToken);
+    }
+
+    /// <summary>
+    /// Publishes an event on the stack's event bus as a service would, for a test of what a handler does with an event
+    /// whose publisher the stack cannot reach (an LDAP synchronization). Everything else is tested through the API call
+    /// that publishes the event.
+    /// </summary>
+    public async Task PublishToEventBusAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        await EventBusProbe.PublishAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), @event, cancellationToken);
     }
 
     /// <summary>
@@ -680,6 +694,55 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c> and returns its id: the
+    /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI project.
+    /// Call it before anything asks whether the portal has a profile, since that answer is cached.
+    /// </summary>
+    public async Task<Guid> PlantAiProfileAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+
+        await using var db = await CreateDbContextAsync<ASC.AI.Integration.Database.AiIntegrationContext>(cancellationToken);
+
+        db.Profiles.Add(new ASC.AI.Integration.Database.Models.DbProfile
+        {
+            Id = id,
+            TenantId = tenantId,
+            Name = "test",
+            ProviderType = "openai",
+            BaseUrl = "http://localhost",
+            ModelId = "test-model",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return id;
+    }
+
+    /// <summary>
+    /// Writes the embedding provider settings of the portal straight into <c>webstudio_settings</c>: the
+    /// integration-test stack has no AI service to save them through, and without them the portal refuses to create
+    /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
+    /// settings of the portal, since that answer is cached.
+    /// </summary>
+    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var db = await CreateDbContextAsync<ASC.Core.Common.EF.Context.WebstudioDbContext>(cancellationToken);
+
+        db.WebstudioSettings.Add(new ASC.Core.Common.EF.Model.DbWebstudioSettings
+        {
+            TenantId = tenantId,
+            Id = new Guid("b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83"),
+            UserId = Guid.Empty,
+            Data = """{"ProviderType":1,"Key":"test","IsConfigured":true}""",
+            LastModified = DateTime.UtcNow
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Whether the suite's launch profile starts the resource at all - the environment signal for a feature whose
     /// container only some profiles include (<see cref="ResourceNames.DocSpaceMcp"/>).
     /// </summary>
@@ -710,6 +773,28 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     protected HttpClient CreateHttpClient(string resourceName, string endpointName)
     {
         return _app.CreateHttpClient(resourceName, endpointName);
+    }
+
+    /// <summary>The router (OpenResty) of this run, the address a browser of the stand opens.</summary>
+    public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
+
+    /// <summary>
+    /// A client of the router that asks for the given portal as a browser opening one of its pages does: by the
+    /// <c>Host</c> <c>&lt;alias&gt;.docspace.localhost</c>, with no <c>Origin</c>. It follows no redirect: what the
+    /// router itself answers is what a test of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// Server installations only: no SaaS profile starts a router.
+    /// </summary>
+    public HttpClient CreateRouterClient(string portalName)
+    {
+        if (!Standalone)
+        {
+            throw new InvalidOperationException("No SaaS profile starts a router.");
+        }
+
+        var client = new HttpClient(_noRedirectHandler, disposeHandler: false) { BaseAddress = RouterAddress };
+        client.DefaultRequestHeaders.Host = $"{portalName}.{BaseDomain}";
+
+        return client;
     }
 
     /// <summary>
@@ -830,7 +915,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
-        var probe = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/api/2.0/people/@self");
+        var probe = new Uri(RouterAddress, "api/2.0/people/@self");
 
         try
         {
@@ -867,7 +952,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         // The router port the services reach the document server through.
-        var healthCheck = new Uri($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/ds-vpath/healthcheck");
+        var healthCheck = new Uri(RouterAddress, "ds-vpath/healthcheck");
 
         try
         {
@@ -920,11 +1005,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return baseClient.BaseAddress!;
     }
 
-    private HttpClient CreateRawClient(Uri baseAddress, string? origin)
+    private HttpClient CreateRawClient(Uri baseAddress, string? origin) => CreateRawClient(baseAddress, origin, _sharedHandler);
+
+    private HttpClient CreateRawClient(Uri baseAddress, string? origin, SocketsHttpHandler handler)
     {
         // disposeHandler: false — the shared connection pool outlives individual clients and is
         // disposed once with the fixture. Disposing a per-test client must NOT tear down the pool.
-        var client = new HttpClient(_sharedHandler, disposeHandler: false) { BaseAddress = baseAddress };
+        var client = new HttpClient(handler, disposeHandler: false) { BaseAddress = baseAddress };
 
         if (!string.IsNullOrEmpty(origin))
         {
@@ -985,6 +1072,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
 
         _sharedHandler.Dispose();
+        _noRedirectHandler.Dispose();
 
         // Only after the services are gone: while they run they hold handles inside the folder.
         // For the AppHost itself Aspire generates ProjectPath as the project *directory*.
@@ -1001,8 +1089,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
-    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks at the very end of its
-    /// run, from a test in a collection with <c>DisableParallelization</c>, which xUnit runs after the parallel ones.
+    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
+    /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
+    /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
     public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()

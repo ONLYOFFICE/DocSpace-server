@@ -106,7 +106,7 @@ public class WebPluginUploadTests(
         plugin.GetProperty("name").GetString().Should().Be("upload-body");
         plugin.GetProperty("enabled").GetBoolean().Should().BeTrue();
         plugin.GetProperty("system").GetBoolean().Should().BeFalse();
-        plugin.GetProperty("url").GetString().Should().EndWith("/upload-body/plugin.js?hash=1.0.0");
+        plugin.GetProperty("url").GetString().Should().MatchRegex(@"/upload-body/plugin\.js\?hash=\d+-\d+\.\d+\.\d+$");
     }
 
     [Fact]

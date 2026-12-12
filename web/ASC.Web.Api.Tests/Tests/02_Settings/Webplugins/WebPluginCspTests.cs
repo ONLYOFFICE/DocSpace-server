@@ -73,7 +73,7 @@ public class WebPluginCspTests(
         (await CspDomainsAsync()).Should().Contain([FirstDomain, SecondDomain]);
 
         // delete removes them
-        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("csp-cycle", TestContext.Current.CancellationToken);
+        await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync("csp-cycle", cancellationToken: TestContext.Current.CancellationToken);
         (await CspDomainsAsync()).Should().NotContain(FirstDomain).And.NotContain(SecondDomain);
     }
 
@@ -95,16 +95,16 @@ public class WebPluginCspTests(
     [Fact]
     public async Task Upload_DomainsOverTheHeaderLimit_ReturnsForbidden()
     {
-        // Arrange: 600 domains of ~40 bytes are well over the 15 KB csp:default.maxSize
+        // Arrange: 600 domains of ~40 bytes are well over the 15 KB csp:default:maxSize
         var domains = string.Join(',', Enumerable.Range(0, 600).Select(i => $"https://d{i:000}.plugin-csp-limit.example.com"));
 
         // Act + Assert
-        await AssertUploadRefusedAsync(WebPluginsTestData.CreatePluginZip(ManifestWithDomains("csp-limit", domains)), 403, "CSP header size exceeds");
+        await AssertUploadRefusedAsync(WebPluginsTestData.CreatePluginZip(ManifestWithDomains("csp-limit", domains)), 403, "CSP header size exceeds maximum allowed size of 15360 bytes.");
     }
 
-    // P2 of the plugins spec: the plugin is stored and switched on before the policy is saved, so a refused
-    // policy leaves the plugin installed although the caller was told 403.
-    [Trait("Category", "Bug")]
+    // P2 of the plugins spec: the plugin was stored and switched on before the policy was saved, so a refused
+    // policy left the plugin installed although the caller was told 403. The policy is now checked first.
+    [Trait("Bug", "85956")]
     [Fact]
     public async Task Upload_DomainsOverTheHeaderLimit_LeavesNoPluginInstalled()
     {
@@ -117,5 +117,51 @@ public class WebPluginCspTests(
 
         // Assert
         plugins.Select(p => p.Name).Should().NotContain("csp-atomic");
+    }
+
+    // P2 of the plugins spec on PUT: the plugin was switched on before the policy was saved, so a refused policy
+    // left it on although the caller was told 403. The policy is now checked first.
+    [Trait("Bug", "85956")]
+    [Fact]
+    public async Task Enable_DomainsOverTheHeaderLimit_KeepsThePluginOff()
+    {
+        // Arrange: each domain goes into 8 directives, frame-ancestors included, so 32 domains of ~40 bytes take
+        // ~10.5 KB of the 15 KB csp:default:maxSize: one such plugin fits, two do not
+        await UploadAsOwnerAsync(ManifestWithDomains("csp-enable-first", string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.csp-enable-first.example.com"))));
+        await UpdatePluginAsync("csp-enable-first", false);
+        await UploadAsOwnerAsync(ManifestWithDomains("csp-enable-second", string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.csp-enable-second.example.com"))));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _webpluginsApi.UpdateWebPluginWithHttpInfoAsync("csp-enable-first", new WebPluginRequest(true, ""), cancellationToken: TestContext.Current.CancellationToken));
+        var plugin = await GetPluginAsync("csp-enable-first");
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("CSP header size exceeds maximum allowed size of 15360 bytes.");
+        plugin.Enabled.Should().BeFalse();
+    }
+
+    // P2 of the plugins spec on a re-upload: the new version was stored before the policy was saved, so a refused
+    // policy left it in place of the installed one although the caller was told 403. The policy is now checked first.
+    [Trait("Bug", "85956")]
+    [Fact]
+    public async Task Reupload_DomainsOverTheHeaderLimit_KeepsTheInstalledVersion()
+    {
+        // Arrange: the installed version's 32 domains take ~10.5 KB of the 15 KB csp:default:maxSize and stay in the
+        // policy, so the new version's 32 other domains on top of them do not fit
+        const string pluginName = "csp-reupload";
+        var oldDomains = string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.csp-reupload-old.example.com"));
+        await UploadAsOwnerAsync(ManifestWithDomains(pluginName, oldDomains));
+        var newManifest = ManifestWithDomains(pluginName, string.Join(',', Enumerable.Range(0, 32).Select(i => $"https://d{i:00}.csp-reupload-new.example.com")));
+        newManifest["version"] = "2.0.0";
+
+        // Act
+        await AssertUploadRefusedAsync(WebPluginsTestData.CreatePluginZip(newManifest), 403, "CSP header size exceeds maximum allowed size of 15360 bytes.");
+        var plugin = await GetPluginAsync(pluginName);
+
+        // Assert
+        plugin.Version.Should().Be("1.0.0");
+        plugin.CspDomains.Should().Be(oldDomains);
     }
 }

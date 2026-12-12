@@ -66,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.AI.EditorToolsApi AiEditorToolsApi { get; }
     public DocSpace.API.SDK.Api.AI.VectorizationApi AiVectorizationApi { get; }
     public DocSpace.API.SDK.Api.AI.WebSearchApi AiWebSearchApi { get; }
+    public DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi AiOpenAiPassthroughApi { get; }
 
     // Files service
     public FilesApi FilesApi { get; }
@@ -88,12 +89,25 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi { get; }
     public DocSpace.API.SDK.Api.Group.GroupApi GroupApi { get; }
 
+    /// <summary>The API keys of a member (<c>/api/2.0/keys</c>), on the People service: the scope suites sign in with one.</summary>
+    public DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi { get; }
+
+    // Identity (OAuth2): the registration service keeps the applications (/api/2.0/clients), the authorization
+    // service issues their tokens (/oauth2/token); the signature both ask for comes from Web.Api
+    public HttpClient IdentityRegistrationHttpClient { get; }
+    public HttpClient IdentityAuthorizationHttpClient { get; }
+    public DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi { get; }
+    public DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api { get; }
+
     // Web.Api: the portal-wide AI switch (settings/ai-access)
     public CommonSettingsApi CommonSettingsApi { get; }
     public SettingsQuotaApi SettingsQuotaApi { get; }
 
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
+
+    // Web.Api: whether the developer tools are limited to admins
+    public DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -120,6 +134,7 @@ public sealed class PortalClients : PortalClientsBase
         AiEditorToolsApi = new DocSpace.API.SDK.Api.AI.EditorToolsApi(AiChatHttpClient, aiChatConfig);
         AiVectorizationApi = new DocSpace.API.SDK.Api.AI.VectorizationApi(AiChatHttpClient, aiChatConfig);
         AiWebSearchApi = new DocSpace.API.SDK.Api.AI.WebSearchApi(AiChatHttpClient, aiChatConfig);
+        AiOpenAiPassthroughApi = new DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi(AiChatHttpClient, aiChatConfig);
 
         var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
@@ -139,10 +154,19 @@ public sealed class PortalClients : PortalClientsBase
         UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
         PeopleQuotaApi = new DocSpace.API.SDK.Api.People.QuotaApi(PeopleHttpClient, peopleConfig);
         GroupApi = new DocSpace.API.SDK.Api.Group.GroupApi(PeopleHttpClient, peopleConfig);
+        ApiKeysApi = new DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi(PeopleHttpClient, peopleConfig);
+
+        IdentityRegistrationHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.AI.Tests/1.0");
+        IdentityAuthorizationHttpClient = CreateIdentityClient(ResourceNames.IdentityAuthorization, "ASC.AI.Tests/1.0");
+        ClientManagementApi = new DocSpace.API.SDK.Api.OAuth20.ClientManagementApi(
+            IdentityRegistrationHttpClient,
+            new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
+        OAuth2Api = new DocSpace.API.SDK.Api.Security.OAuth2Api(WebApiHttpClient, webApiConfig);
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
+        AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }
 }

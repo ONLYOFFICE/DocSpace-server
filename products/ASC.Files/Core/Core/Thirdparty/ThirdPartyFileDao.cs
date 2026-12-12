@@ -496,17 +496,22 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return moved.Id;
     }
 
+    public Task<List<File<string>>> GetTreeFilesPageAsync(string folderId, string afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes)
+    {
+        throw new NotSupportedException();
+    }
+
     public Task<File<string>> SaveThreadFileAsync(File<string> file, Stream fileStream, Guid threadId)
     {
         throw new NotSupportedException();
     }
 
-    public IAsyncEnumerable<(string FileId, string ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds)
+    public IAsyncEnumerable<(string FileId, string ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy)
     {
         throw new NotSupportedException();
     }
 
-    public Task<string> MoveThreadFileAsync(string fileId, string toFolderId, Guid threadId)
+    public Task<string> MoveThreadFileAsync(string fileId, string toFolderId, Guid threadId, string title)
     {
         throw new NotSupportedException();
     }
@@ -855,10 +860,10 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
     {
         return AsyncEnumerable.Empty<FormRole>();
     }
-    public Task<FormRole> ChangeUserFormRoleAsync(string formId, FormRole formRole)
-    {
-        return Task.FromResult<FormRole>(null);
-    }
+    public Task MarkFormRoleOpenedAsync(string formId, FormRole role) => Task.CompletedTask;
+
+    public Task SubmitFormRoleAsync(string formId, FormRole role) => Task.CompletedTask;
+
     public Task DeleteFormRolesAsync(string formId)
     {
         return Task.CompletedTask;
@@ -893,9 +898,9 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult<List<FileKeys>>([]);
     }
 
-    public Task DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
+    public Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<string> fileIds, IEnumerable<Guid> userIds)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(new List<Guid>());
     }
 
     public Task DeleteFileKeysAsync(Guid userId)

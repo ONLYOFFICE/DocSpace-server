@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>التحويل المتجهي (Vectorization)</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>استرداد الأموال</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>تعبئة الرصيد</value>
   </data>
@@ -258,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>معرف طلب العميل</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>معرّف العميل لتطبيق الجوال (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>سجّل الدخول إلى مساحة العمل الخاصة بك باستخدام حساب Apple ID</value>
   </data>
@@ -348,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>قم بالسماح لهذا التطبيق بربط حساب DropBox الخاص بك بوحدة المستندات. ستتمكن نم إدارة الملفات وتحريرها ومشاركتها من DropBox مع مستخدمين {LogoText}. {0} سجل الدخول إلى حسابك على موقع Dropbox Developers وأنشئ تطبيقاً جديداً لتكامل {LogoText}. أدخل البيانات التي تلقيتها أدناه:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>عرف DropBox</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>مفتاح التطبيق</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>مفتاح DropBox</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>سر التطبيق</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -900,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>أرشيف الاضافة خاطئ</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>تحتوي قيمة cspDomains على عنوان غير صالح أو أنها طويلة جدًا</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>الاضافة موجودة بالفعل</value>
   </data>
@@ -911,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>يحظر استخدام المكونات الإضافية للنظام</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>توجد بالفعل إضافة بنفس الاسم أو pluginName مثبتة للبوابة بأكملها</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>عدد الإضافات يتجاوز الحد المسموح به</value>
@@ -1185,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>يجب ألا يتجاوز عدد وكلاء الذكاء الاصطناعي {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>يجب ألا يتجاوز العدد الإجمالي لوكلاء الذكاء الاصطناعي وقواعد المعرفة ومجموعات المهارات {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>بحث الذكاء الاصطناعي</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>تجاري</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>تجاري</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">
     <value>مستخدمين</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>هدف الخطاف التلقائي (Webhook) ليس مستخدمًا أو مجموعة موجودة</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

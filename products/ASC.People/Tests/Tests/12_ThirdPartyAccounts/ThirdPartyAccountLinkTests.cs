@@ -65,4 +65,80 @@ public class ThirdPartyAccountLinkTests(AspireAppFixture fixture) : BaseTest(fix
         var providers = await _thirdPartyAccountsApi.GetThirdPartyAuthProvidersAsync(cancellationToken: TestContext.Current.CancellationToken);
         providers.Response.Should().NotContain(p => p.Linked);
     }
+
+    [Fact]
+    public async Task UnlinkThirdPartyAccount_RepeatedForNeverLinkedProvider_SucceedsEachTime()
+    {
+        await _thirdPartyAccountsApi.UnlinkThirdPartyAccountAsync("google", TestContext.Current.CancellationToken);
+        await _thirdPartyAccountsApi.UnlinkThirdPartyAccountAsync("google", TestContext.Current.CancellationToken);
+
+        var providers = await _thirdPartyAccountsApi.GetThirdPartyAuthProvidersAsync(cancellationToken: TestContext.Current.CancellationToken);
+        providers.Response.Should().NotContain(p => p.Linked);
+    }
+
+    [Fact]
+    public async Task UnlinkThirdPartyAccount_Anonymous_ReturnsUnauthorized()
+    {
+        await _peopleClient.Authenticate(null);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.UnlinkThirdPartyAccountAsync("google", TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(401);
+    }
+
+    [Fact]
+    public async Task LinkThirdPartyAccount_Anonymous_ReturnsUnauthorized()
+    {
+        await _peopleClient.Authenticate(null);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.LinkThirdPartyAccountAsync(new LinkAccountRequestDto("x"), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(401);
+    }
+
+    [Fact]
+    public async Task LinkThirdPartyAccount_MissingSerializedProfile_ReturnsBadRequest()
+    {
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.LinkThirdPartyAccountAsync(new LinkAccountRequestDto(), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task SignupThirdPartyAccount_EmptyKeyAndProfile_ReturnsBadRequest()
+    {
+        await _peopleClient.Authenticate(null);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.SignupThirdPartyAccountAsync(
+                new SignupAccountRequestDto(key: string.Empty, serializedProfile: string.Empty), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+    }
+
+    [Fact]
+    [Trait("Bug", "85084")]
+    public async Task LinkThirdPartyAccount_SerializedProfileNotBase64_ReturnsBadRequest()
+    {
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.LinkThirdPartyAccountAsync(new LinkAccountRequestDto("not-a-real-profile"), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+    }
+
+    [Fact]
+    [Trait("Bug", "85085")]
+    public async Task SignupThirdPartyAccount_SerializedProfileNotBase64_ReturnsBadRequest()
+    {
+        await _peopleClient.Authenticate(null);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.SignupThirdPartyAccountAsync(
+                new SignupAccountRequestDto(key: "any-key-invalid-or-not", serializedProfile: "not-a-real-profile"), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+    }
 }

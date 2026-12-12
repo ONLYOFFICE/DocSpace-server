@@ -224,6 +224,48 @@ public class FileUtility(
         return "ooxml";
     }
 
+    /// <summary>
+    /// Whether the value is a bare file extension: ASCII letters and digits, with at most one leading dot. A value from a
+    /// request that becomes part of a file name is checked with it, so that no path separator or ".." gets in.
+    /// </summary>
+    public static bool IsBareExtension(string extension)
+    {
+        if (string.IsNullOrEmpty(extension))
+        {
+            return false;
+        }
+
+        var span = extension.AsSpan();
+        if (span[0] == '.')
+        {
+            span = span[1..];
+        }
+
+        if (span.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var c in span)
+        {
+            if (!char.IsAsciiLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a requested target format may go into a file name: no format at all (the file is not converted), or
+    /// a bare extension (<see cref="IsBareExtension"/>).
+    /// </summary>
+    public static bool IsAllowedTargetFormat(string extension)
+    {
+        return string.IsNullOrEmpty(extension) || IsBareExtension(extension);
+    }
+
     public static string ReplaceFileExtension(string fileName, string newExtension)
     {
         newExtension = string.IsNullOrEmpty(newExtension) ? string.Empty : newExtension;

@@ -36,7 +36,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.CheckConversion;
 /// <summary>
 /// <c>PUT /api/2.0/files/file/{fileId}/checkconversion</c> — <c>outputType</c>. The TypeScript suite marks
 /// these <c>BUG-PENDING</c> (no bug number): the method documentation says that what the portal cannot produce
-/// is answered without work or rejected, but an unknown value used to be queued and silently converted to the
+/// is rejected, but an unknown value used to be queued and silently converted to the
 /// internal format. It is now refused with 400; a value without the dot (<c>pdf</c>) is also matched now, where it
 /// used to fall back to the internal format as well.
 /// </summary>
@@ -55,23 +55,11 @@ public class FileConversionOutputTypeBugTests(
         var before = await FileTitles(dir.Id);
 
         // Act
-        var queued = new List<ConversationResultDto>();
-        var rejected = false;
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await Start(id, new CheckConversionRequestDto(startConvert: true, outputType: "zzz")));
 
-        try
-        {
-            queued = await Start(id, new CheckConversionRequestDto(startConvert: true, outputType: "zzz"));
-        }
-        catch (ApiException)
-        {
-            rejected = true;
-        }
-
-        // Assert - answered without work, or rejected; and nothing was made
-        if (!rejected)
-        {
-            queued.Should().BeEmpty("outputType zzz is something the portal cannot produce");
-        }
+        // Assert - rejected, and nothing was made
+        exception.ErrorCode.Should().Be(400, "outputType zzz is something the portal cannot produce");
 
         (await FileTitles(dir.Id)).Should().Equal(before);
     }

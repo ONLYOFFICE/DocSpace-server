@@ -118,7 +118,7 @@ public class BackupWorker(
         }
     }
 
-    public async Task<BackupProgress> StartBackupAsync(StartBackupRequest request, bool enqueueTask = true, string taskId = null, int billingSessionId = 0, DateTime billingSessionExpire = default)
+    public async Task<BackupProgress> StartBackupAsync(StartBackupRequest request, bool enqueueTask = true, string taskId = null, long billingSessionId = 0, DateTime billingSessionExpire = default)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
@@ -162,7 +162,7 @@ public class BackupWorker(
         }
     }
 
-    public async Task StartScheduledBackupAsync(BackupSchedule schedule, int billingSessionId, DateTime billingSessionExpire)
+    public async Task StartScheduledBackupAsync(BackupSchedule schedule, long billingSessionId, DateTime billingSessionExpire)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {

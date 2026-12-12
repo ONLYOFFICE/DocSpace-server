@@ -116,16 +116,19 @@ public class ProfileAccessReadTests(AspireAppFixture fixture) : ProfileTestBase(
     }
 
     /// <summary>
-    /// Open, no bug number: the Node service asks the AI service for the list with <c>forClient=true</c> so that it
-    /// strips <c>key</c> and <c>headers</c> for everyone but an administrator, but ASC.AI's ProfileStorageController
-    /// does not implement that flag - the provider secret reaches every member through the public list.
+    /// No bug number: the Node service asked the AI service for the list with <c>forClient=true</c>, a flag
+    /// ASC.AI's ProfileStorageController did not implement, so the provider secret reached every member through the
+    /// public list. The flag is now <c>secureMode=true</c>, on which the AI service keeps the key for a DocSpace
+    /// admin only.
     /// </summary>
-    [Fact]
+    [Theory]
+    [InlineData(EmployeeType.User)]
+    [InlineData(EmployeeType.RoomAdmin)]
     [Trait("Category", "Bug")]
-    public async Task List_MemberDoesNotSeeTheKey()
+    public async Task List_MemberDoesNotSeeTheKey(EmployeeType role)
     {
         await CreateProfileAsync();
-        await ActAsAsync(EmployeeType.User);
+        await ActAsAsync(role);
 
         var listed = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
 

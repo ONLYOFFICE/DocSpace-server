@@ -154,7 +154,7 @@ public class ValidationKeyProvider(
 
         if (!text.StartsWith('{'))
         {
-            var plainEmail = NormalizeEmail(text);
+            var plainEmail = SubscriptionRules.NormalizeEmail(text);
 
             return plainEmail == null ? null : new SubscriptionId(plainEmail, null, null);
         }
@@ -171,7 +171,7 @@ public class ValidationKeyProvider(
             return null;
         }
 
-        var email = NormalizeEmail(payload?.Email);
+        var email = SubscriptionRules.NormalizeEmail(payload?.Email);
 
         if (email == null)
         {
@@ -181,24 +181,6 @@ public class ValidationKeyProvider(
         var typeIsKnown = TryReadSubscribeType(payload.Type, out var type);
 
         return new SubscriptionId(email, payload.FirstName?.Trim(), type, IsSubscriptionRequest: true, HasUnknownType: !typeIsKnown);
-    }
-
-    /// <summary>
-    /// Trims and lowercases an address, and refuses one that the <c>email</c> column cannot hold: longer than
-    /// <see cref="DbTemplateUnsubscribe.EmailMaxLength"/>, with a character outside the Basic Multilingual Plane
-    /// (the Workspace tables are <c>utf8mb3_general_ci</c> by their DDL) or a control character, or not an address at all.
-    /// </summary>
-    private static string NormalizeEmail(string email)
-    {
-        email = email?.Trim().ToLowerInvariant();
-
-        if (email is not { Length: <= DbTemplateUnsubscribe.EmailMaxLength }
-            || email.Any(c => char.IsSurrogate(c) || char.IsControl(c)))
-        {
-            return null;
-        }
-
-        return email.TestEmailRegex() ? email : null;
     }
 
     private static bool TryReadSubscribeType(JsonElement? element, out SubscribeType? type)

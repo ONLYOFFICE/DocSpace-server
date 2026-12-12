@@ -29,6 +29,10 @@ document filter, a separate task; mixing them in buries the batch's own diff:
 - 401 for an anonymous caller of an action that requires authentication (an authentication exception deep in a
   service on that path is the same 401);
 - tenant resolution failing before any action code runs;
+- 503 from the exception handler for a distributed lock that is not acquired in time: any action whose services
+  take a lock can get it, and the document filter (`ErrorResponseFilter` in
+  `common/ASC.Common/Utils/SwaggerCustomDocumentFilter.cs`) gives every operation a generic 503 whose text names
+  this case;
 - a callee that repeats, for the same caller in the same request, a check the authentication handler or a filter
   has already passed — it cannot fail where the first one did not;
 - generic binding failures that any action with such a parameter has: a value of the wrong type in the route or
@@ -44,9 +48,10 @@ nothing), while inside `ASC.Monolith` the table of `ASC.Api.Core` applies — `A
 
 - document only the codes the action sets explicitly — `BadRequest(…)`, `StatusCode(…)`, a status returned by a
   service and passed on, a `catch` that answers with a code: they are the same in both hosts;
-- an exception that reaches the handler is documented only after checking what it becomes in **both** tables; if
-  they differ, name both, with the host each one belongs to ("500 on the standalone ApiSystem, 403 in the
-  monolith"), rather than picking one;
+- an exception that reaches the handler is documented only after checking what it becomes in **both** tables (the
+  scanner appends the other host's code to each line where it differs: `[in ASC.Monolith: 403]`); if
+  they differ, name both, with the host each one belongs to, rather than picking one. If either table gives 500,
+  it is not documented at all: report it with both codes (SKILL.md, "500 is the exception");
 - the other host's global filters are pipeline responses there, as in the list above.
 
 Binding is split on purpose: what the DTO **declares** for this endpoint (validation attributes, `required`
@@ -101,7 +106,7 @@ relying on this list.
   belongs to this endpoint alone ("longer than 170 characters") is still written out.
 - A check with several conditions (for example a plan option and a visibility setting) names each condition that
   leads to the code.
-- A bare `Exception` → 500 is documented, with what triggers it.
+- No 500 text is written or rewritten: a 500 is reported, not documented (SKILL.md, "500 is the exception").
 - An existing attribute whose code disagrees with what the host's table gives for the exception behind it is
   corrected to the table's code; a code the action sets explicitly (`CustomHttpException`, `StatusCode(…)`) is
   genuine as it is.
@@ -117,16 +122,20 @@ relying on this list.
 | Finding | Why it may not be a response | How to tell |
 |---|---|---|
 | a `Demand` on an object the caller owns (their own profile, their own id) | a default ACE may grant the action to the owner role unconditionally | read the ACE defaults for that action and object; on another user's object it is usually a real 403 |
-| a branch switched off by a literal argument | the call site passes a constant that skips the check | read the call site's arguments |
+| a branch switched off by a literal argument | the call site passes a constant that skips the check | the scanner drops `if (flag)` / `if (!flag)` blocks a literal `true`/`false` switches off; any other shape (`flag && …`, an enum, a constant field) — read the call site's arguments |
 | a branch for a system account that never authenticates | no request can carry that identity | read how the account is created and whether authentication accepts it |
 | `default:` / `_ =>` throw behind a route enum | binding already answered 400 | not for a query or body enum: an undefined number reaches the arm |
 | an argument guard on an internal value | its input never comes from the request | trace the argument back to the request |
-| an exception caught by a caller outside the class chain, or converted by a `catch` | the scanner checks `try/catch` only in the method that throws or calls | read the callers on the `via` path |
+| an exception caught by a caller outside the class chain, or converted by a `catch` | the scanner checks `try/catch` at every call it followed (with a CodeGraph index, also the calls through a local or a lambda the index links), not in callers it did not follow | read the callers on the `via` path |
 | `catch (...) when (...)` | the scanner treats a filtered catch as not catching | read the filter |
 | a check that an earlier step of the same request already enforced | the earlier step answers first, with its own code | follow the action from its first line and see which check fails first |
+| a `[service hop N]` finding | the declared type was followed, not the object that runs, and the arguments of each hop were not | confirm every hop of `via`: the implementation registered for the interface, the overload the arguments pick, and that the value checked comes from the request |
+| `[hint: a null guard / the fallback arm of a switch / a framework exception N service calls deep]` | an internal consistency check whose input the server builds itself | trace the checked value back: a value from the request (a body enum with an undefined number, a raw id) makes it a real response |
+| `[hint: only some of the N bodies … resolves to]` | which implementation or overload runs decides, and the scanner cannot tell | find the one that runs here (the registration, the argument types); if it is among those that produce the code, the code is real |
+| `[hint: a call only CodeGraph links]` | the graph links calls by name, also overloads and namesakes never called here | confirm the call in the code before treating it as a path |
 
 A code that is reachable but exists by accident (a library failing on an edge input, a missing null check, an
-exception type nobody chose on purpose) is still a response: document it as it is.
+exception type nobody chose on purpose) is still a response: document it as it is. A 500 is not: report it.
 
 ## 5. Checking behaviour
 
@@ -159,8 +168,8 @@ existing `[SwaggerResponse]` whose code no request to this endpoint can get is *
 like a missing one is added.
 
 The burden of proof is the other way round from a gap code. The scanner's `=` lines show what backs a declared
-code in the action's own code, and `-` marks a declared code with no evidence there — but the scanner does not
-follow services, so `-` is a lead, never a verdict. Remove only when you have traced every path that could
+code in the action and the services it follows, and `-` marks a declared code with no evidence there — but the
+scanner stops at the depth the `Calls followed:` line names and at calls it cannot resolve, so `-` is a lead, never a verdict. Remove only when you have traced every path that could
 produce the code and can name the check that rules it out, as for a rejection:
 
 - the exception behind it maps to another code in the host's table (`InvalidOperationException` is 403, not 409),
@@ -179,6 +188,6 @@ Not removed:
 - a code the remarks of the action name: the remarks are not this skill's to change (`openapi-desc-opt`), and
   the rule requires every code named in the prose to be declared. Keep the attribute and report the contradiction.
 
-When the removed code's triggers do happen under another code, make sure that code's text names them (the DNS
-checks that once claimed 402 belong in the 500 text). Each removal goes into the report with the deciding check
+When the removed code's triggers do happen under another code, make sure that code's text names them; when that
+other code is 500, they go into the report instead. A declared 500 is never removed here — it is reported. Each removal goes into the report with the deciding check
 and its `file:line`, so the user can undo it with one revert of that line.

@@ -133,7 +133,7 @@ client's way into and out of filling mode.
 #### Scenario: Resume of a form that was never started
 
 - **WHEN** `Resume` is sent for a PDF in a room that has no filling properties yet
-- **THEN** the server fails with 500, because there is no record to clear
+- **THEN** the request is refused with 403 "The form filling has not been set up for this form"
 
 #### Scenario: Edit through the editor
 
@@ -170,16 +170,27 @@ room; a member holding only the form-filling right SHALL be refused (403).
 
 ### Requirement: Filling state follows a move or copy
 
-A PDF moved or copied from outside into a Form filling room SHALL arrive with filling started. A PDF moved out
-of a Form filling room or a Virtual Data Room to another room or section SHALL lose its filling properties. A
-copy or move with `toFillOut` SHALL mark the new PDF as copied to fill out, the flag the client reads to offer
-the role assignment. Only PDFs enter a Form filling room; the file-type rule and the deviation for ordinary
-PDFs are in `form-filling-room-roles`.
+A PDF that a move or copy brings into a Form filling room from outside it SHALL arrive with filling not
+started. A move within the same room SHALL keep the form's `startFilling` value. An `Overwrite` onto an
+existing form and the forms inside a moved folder are outside this requirement. A PDF moved out of a Form
+filling room or a Virtual Data Room SHALL lose its filling properties. A copy or move with `toFillOut`
+SHALL mark the new PDF as copied to fill out.
 
-#### Scenario: Form moved from My documents into a Form filling room
+#### Scenario: Form moved or copied from My documents into a Form filling room
 
-- **WHEN** a PDF is moved from My documents into a Form filling room through `fileops/move`
-- **THEN** the file is started for filling on arrival (`startFilling` true, the new file being its own original form) and visible to the members with the form-filling right
+- **WHEN** a PDF is moved or copied from My documents into a Form filling room
+- **THEN** the destination form has `startFilling` false and is hidden from Form Fillers
+- **AND** when the owner calls `manageFormFilling` with `Start` on the destination file, it becomes visible to Form Fillers
+
+#### Scenario: Started form moved within its room
+
+- **WHEN** a started form is moved to another folder of the same Form filling room
+- **THEN** filling stays active and Form Fillers can still open the form
+
+#### Scenario: Stopped form moved within its room
+
+- **WHEN** a form whose filling was stopped is moved to another folder of the same Form filling room
+- **THEN** it stays stopped (`startFilling` false) and Form Fillers are refused (403)
 
 #### Scenario: Form moved out of the room
 
@@ -274,7 +285,7 @@ their files SHALL be protected as the scenarios state.
 
 #### Scenario: Files inside the per-form folders
 
-- **WHEN** any member acts on a file inside a per-form subfolder
+- **WHEN** any member, the portal owner and the DocSpace admins included, acts on a file inside a per-form subfolder
 - **THEN** the file cannot be renamed, locked, moved, duplicated, have its history edited, be submitted to the form gallery or embedded
 - **AND** a draft is fillable only by its creator, and a submitted copy is neither filled nor edited by anyone
 
@@ -596,8 +607,8 @@ copy of one (403 otherwise) and readable by the caller.
 When a participant submits their step the server SHALL mark their role submitted with the time and SHALL
 either notify the accounts of the next step ("your turn") or, when no step is left, mark the form completed.
 `Stop` on a VDR form SHALL record the interruption and refuse further step submissions until `Resume` clears
-the record. Removing a room member who still holds an unfinished role SHALL be refused unless the request is
-forced.
+the record; a submission out of turn SHALL change no role. Removing a room member who still holds an
+unfinished role SHALL be refused unless the request is forced.
 
 #### Scenario: Last step completes the form
 
@@ -608,6 +619,11 @@ forced.
 
 - **WHEN** `Stop` is applied to a VDR form
 - **THEN** the stop time and the interrupting account and role are recorded, the other participants are notified and further step submissions are refused until `Resume` clears the record
+
+#### Scenario: Submission out of turn or of a completed form
+
+- **WHEN** a participant whose role belongs to a later step, or any participant of a form whose roles are all submitted, submits the form
+- **THEN** no role changes, the form is not completed, and no `form.filled.out` webhook, step history entry or step notification is sent
 
 #### Scenario: Member with an unfinished role removed
 
@@ -668,15 +684,22 @@ Form Filler or Content creator access) are in `invitations`.
 ### Requirement: Webhook events of the workflow
 
 The server SHALL offer three webhook triggers for forms (release notes v3.7), available to DocSpace admins, Room
-admins and Users: `form.submit`, emitted when the editors deliver a user-submit forced save of a file that has
-an original form behind it; `form.filled.out`, emitted when the last step of a Virtual Data Room form is
-submitted and the form becomes complete; `form.stopped`, emitted on the `Stop` action and on the `Edit` action
-of a started form in a Form filling room.
+admins and Users: `form.submit`, emitted on a user-submit forced save from the editors and on a `docs/fillForm` submission;
+`form.filled.out`, emitted when the submitted
+last step of a Virtual Data Room form completes it; `form.stopped`, emitted on the `Stop` action and on the
+`Edit` action of a started form in a Form filling room.
 
 #### Scenario: Submit payload
 
 - **WHEN** a `form.submit` webhook is published
-- **THEN** its submitted-form payload is addressed by the original form
+- **THEN** its submitted-form payload is addressed by the original form, or by the submitted file when it has no
+  original form. When the original form is no longer stored, no `form.submit` webhook is published.
+  A form in the trash is still stored.
+
+#### Scenario: Submission through fillForm emits form.submit
+
+- **WHEN** a fill queued by `POST /api/2.0/docs/fillForm` with `submit` saves the submission, of a draft of a Form filling room or of a step of a Virtual Data Room form
+- **THEN** a `form.submit` webhook is published for the submitted file
 
 #### Scenario: Stop emits form.stopped
 

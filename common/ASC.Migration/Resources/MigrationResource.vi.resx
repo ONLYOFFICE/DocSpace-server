@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Di chuyển người dùng {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>Đã bỏ qua {0}: các mục thuộc loại {1} không được giải nén</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Đã bỏ qua ảnh của {0}: {1}x{2} pixel nhiều hơn mức ảnh hồ sơ được phép</value>
+  </data>
 </root>

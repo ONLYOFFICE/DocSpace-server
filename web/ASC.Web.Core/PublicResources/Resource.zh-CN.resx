@@ -165,6 +165,9 @@
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>向量化</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>退款</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>余额充值</value>
   </data>
@@ -251,6 +254,9 @@
   </data>
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>应用程序客户端 ID</value>
+  </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>移动应用客户端 ID (Bundle ID)</value>
   </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>使用 Apple ID 账户登录工作区</value>
@@ -342,11 +348,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>启用此应用以将您的 Dropbox 账户连接至文档模块。您将可在 Dropbox 中管理和编辑文件并同 {LogoText} 用户进行分享。{0}在 Dropbox 开发者网站中登录账户并为 {LogoText} 集成创建新应用。请在下方填写获得的信息：</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>应用密钥</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox秘钥</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>应用密码</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -894,6 +900,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>插件存档错误</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains 值包含无效地址或过长</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>插件已存在</value>
   </data>
@@ -905,6 +914,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>禁止更改系统插件</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>已为整个门户安装了具有相同名称或 pluginName 的插件</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>插件数量超出限制</value>
@@ -1179,6 +1191,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>AI 智能体数量不应超过{0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>AI 智能体、知识库和技能集的总数不应超过{0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI 搜索</value>
   </data>
@@ -1443,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>专业</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>专业</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">
     <value>用户</value>
   </data>
@@ -1580,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook 目标不是现有的用户或群组</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

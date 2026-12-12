@@ -312,4 +312,10 @@ $Message</value>
   <data name="subject_YourTurnFormFilling" xml:space="preserve">
     <value>Notificação do ${LetterLogoText}.</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Pasta privada</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Sala encriptada</value>
+  </data>
 </root>

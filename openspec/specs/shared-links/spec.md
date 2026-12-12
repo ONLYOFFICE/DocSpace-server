@@ -120,7 +120,8 @@ file link SHALL open only that file with its own right. Changing one link SHALL 
 The system SHALL offer link settings according to the section or room type that contains the entity:
 access rights, the "who has access" choice ("Anyone with the link" or "DocSpace users only"), a password,
 the deny-download flag and a lifetime (expiration). Where a setting is not offered its value is fixed, as
-the matrix scenario and the fixed-value scenarios state.
+the scenarios state. A link of a private item follows its room type's matrix except as `private-rooms`
+states: read only, `passwordRequired` instead of a password, no deny-download.
 
 #### Scenario: Link settings matrix by location
 
@@ -135,6 +136,7 @@ the matrix scenario and the fixed-value scenarios state.
 | Collaboration room  | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Virtual Data Room   | ✔ | ✗ | ✔ | ✔ | ✔ |
 | Custom room         | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Private Collaboration, VDR or Custom room | read only | as its room type | `passwordRequired` only | ✗ | ✔ |
 
 #### Scenario: Fixed audience of Public room and VDR links
 
@@ -163,8 +165,13 @@ the matrix scenario and the fixed-value scenarios state.
 
 #### Scenario: Password and download restriction everywhere
 
-- **WHEN** a password or the deny-download flag is set on a link in any section or room type
+- **WHEN** a password or the deny-download flag is set on a link in any section or room type, an item of a private room excepted
 - **THEN** the setting is saved
+
+#### Scenario: Password and download restriction on a private item
+
+- **WHEN** `password` or `denyDownload:true` is sent for a link of a private item
+- **THEN** the request is refused (400 for the password, 403 for the flag) and nothing is stored
 
 ### Requirement: A fixed "who has access" value silently skips the update
 
@@ -195,10 +202,10 @@ one, SHALL be applied.
 
 ### Requirement: Deny-download on links combines with the VDR room setting
 
-The deny-download flag of a link SHALL be stored as requested in every room type. The effective rule for a
-link visitor in a Virtual Data Room SHALL be the stricter of the room-wide restriction on downloading and
-copying content and the link's own flag. The room's owner, Room managers, Content creators and Editors are
-not restricted.
+The deny-download flag of a link SHALL be stored as requested in every room type except on a private item. The effective
+rule for a link visitor in a Virtual Data Room SHALL be the stricter of the room-wide restriction on downloading and copying
+content and the link's own flag. In a private Virtual Data Room the restriction instead stops its links, as `private-rooms`
+states. The room's owner, Room managers, Content creators and Editors are not restricted.
 
 #### Scenario: Room-wide restriction is on
 
@@ -209,6 +216,11 @@ not restricted.
 
 - **WHEN** a VDR has the room-wide restriction turned off, one file link has deny-download on and another has it off
 - **THEN** the download through the first link is refused and through the second succeeds
+
+#### Scenario: Private VDR with the restriction on
+
+- **WHEN** a private VDR has the room-wide restriction turned on and holds a link
+- **THEN** a new link is refused (403) and the existing one is served as an invalid link
 
 ### Requirement: Roles that manage links
 
