@@ -135,11 +135,11 @@ are unchanged (verdicts below).
 | DocSpace admin cannot grant or revoke the DocSpace admin type | `02_Settings/Security/ProductAdministratorTests.cs:172-211` (bug 80586); `UserTest.cs:128-147` | TEST-CONFIRMED [run: PASS] |
 | DocSpace admin changes an ordinary setting | `WebItemSecurityWriteTests.cs:64-79`; `ProductAdministratorTests.cs:64-80` (the greeting save cases of `GreetingSaveTests.cs:45-90` are commented out: 500 on the `localhost` alias) | TEST-CONFIRMED [run: PASS] |
 | **Sharing files from My documents** | | |
-| User shares own file with DocSpace admin / Room admin / User | `04_Security/FileShareTests.cs:1260-1285` | TEST-CONFIRMED [run: PASS] |
+| User shares own file with DocSpace admin / Room admin / User | `04_Security/FileShareTests.cs::FileShare_UserSharesFileFromMy_WithNonGuestTypes_Success` | TEST-CONFIRMED [run: PASS] |
 | Guest cannot share (403); User cannot share the owner's file | `04_Security/Sharing/SetSecurityInfoTests.cs:72-124, 146-187` (bug 83263) | TEST-CONFIRMED [run: PASS] |
-| Room admin shares with own guest | `FileShareTests.cs:1225-1258` (bug 79420) | TEST-CONFIRMED [run: PASS] |
-| Room admin sharing with a foreign guest, even a member of the Room admin's room: 200, guest absent | `FileShareTests.cs:1228-1244`; `SetSecurityInfoTests.cs:189-207`; `deviations.md` matrix row "A Room admin shares files with own guests and guests of own rooms / Only guests the Room admin invited" | TEST-CONFIRMED [run: PASS] |
-| User sharing with a guest: 200, guest absent | `FileShareTests.cs:1287-1309` | TEST-CONFIRMED [run: PASS] |
+| Room admin shares with own guest | `FileShareTests.cs::FileShare_GuestWhoDoesNotBelongToMe_ReturnEmpty` (bug 79420) | TEST-CONFIRMED [run: PASS] |
+| Room admin sharing with a foreign guest, even a member of the Room admin's room: 200, guest absent | `FileShareTests.cs::FileShare_GuestWhoDoesNotBelongToMe_ReturnEmpty`; `SetSecurityInfoTests.cs:189-207`; `deviations.md` matrix row "A Room admin shares files with own guests and guests of own rooms / Only guests the Room admin invited" | TEST-CONFIRMED [run: PASS] |
+| User sharing with a guest: 200, guest absent | `FileShareTests.cs::FileShare_UserSharesFileFromMy_WithGuestNotBelongingToUser_ReturnEmpty` | TEST-CONFIRMED [run: PASS] |
 | Skipped guest cannot open the file | `04_Security/Sharing/MyDocumentsSharingByTypeTests.cs:69-100` (User, and Room admin with a foreign guest: guest skipped, `getFileInfo` as the guest 403) | TEST-CONFIRMED [run: PASS] |
 | Quick share for forms (filling link) in My documents by a User | `04_Security/Sharing/MyDocumentsSharingByTypeTests.cs:48-67` (DocSpace admin, Room admin, User create a primary Fill forms link on a PDF form in own My documents); `FileSecurity.cs::_availableRoomFileAccesses` | TEST-CONFIRMED [run: PASS] |
 | Filling link refused on a form in a Custom / Public / Collaboration room → 403 "The role is not available for this user type" | `FileSharing.cs::SetAceObjectAsync`; `deviations.md` matrix row "Forms in rooms other than FFR/VDR are shared 'for editing only' / Editing, comment and read links are offered; filling is refused" | LIVE-CONFIRMED |

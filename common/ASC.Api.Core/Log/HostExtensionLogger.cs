@@ -59,4 +59,16 @@ internal static partial class HostExtensionLogger
 
     [LoggerMessage(LogLevel.Error, "The collection after the warm-up failed")]
     public static partial void ErrorWarmupMemoryTrimFailed(this ILogger logger, Exception error);
+
+    [LoggerMessage(LogLevel.Information, "{ConfigurationKey} is off: the whole host is built on Autofac, not on the built-in container")]
+    public static partial void InfoAutofacContainer(this ILogger logger, string configurationKey);
+
+    [LoggerMessage(LogLevel.Information, "{ConfigurationKey} is off: the memory of an idle process is not collected")]
+    public static partial void InfoIdleMemoryTrimOff(this ILogger logger, string configurationKey);
+
+    [LoggerMessage(LogLevel.Information, "The collection of the idle process took {ElapsedMs:F1} ms: {AllocatedMb:F1} MiB allocated since the previous one, {CommittedBeforeMb:F1} MiB committed before it, {CommittedAfterMb:F1} MiB after")]
+    public static partial void InfoIdleMemoryTrimmed(this ILogger logger, double allocatedMb, double committedBeforeMb, double committedAfterMb, double elapsedMs);
+
+    [LoggerMessage(LogLevel.Error, "The collection of the idle process failed")]
+    public static partial void ErrorIdleMemoryTrimFailed(this ILogger logger, Exception error);
 }

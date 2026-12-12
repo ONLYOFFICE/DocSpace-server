@@ -441,6 +441,8 @@ public partial class FilesDbContext
 
 static file class FolderQueries
 {
+    // The settings of a room are joined by their primary key (tenant, room). Selected as a subquery with FirstOrDefault
+    // they become a derived table of the settings of every room of the tenant, built again for each statement.
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, Guid, int, IAsyncEnumerable<DbFolderQuery>> AiHubRootProjectsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count) =>
@@ -482,14 +484,18 @@ static file class FolderQueries
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.Id == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { folder = r, settings = rs })
                     .Select(r =>
                         new DbFolderQuery
                         {
-                            Folder = r,
+                            Folder = r.folder,
                             Root = (from f in ctx.Folders
                                     where f.Id ==
                                           (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
+                                           where t.FolderId == r.folder.ParentId
                                            orderby t.Level descending
                                            select t.ParentId
                                           ).FirstOrDefault()
@@ -502,16 +508,14 @@ static file class FolderQueries
                                     from rs in ctx.RoomSettings
                                     where rs.TenantId == tenantId && rs.RoomId ==
                                         (from t in ctx.Tree
-                                         where t.FolderId == r.ParentId
+                                         where t.FolderId == r.folder.ParentId
                                          orderby t.Level descending
                                          select t.ParentId
                                         ).Skip(1).FirstOrDefault()
-                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault(),
-                            Settings = (from f in ctx.RoomSettings
-                                        where f.TenantId == tenantId && f.RoomId == r.Id
-                                        select f).FirstOrDefault()
+                            Settings = r.settings
                         }
                     ).SingleOrDefault());
 
@@ -521,14 +525,18 @@ static file class FolderQueries
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.Id == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { folder = r, settings = rs })
                     .Select(r =>
                         new DbFolderQuery
                         {
-                            Folder = r,
+                            Folder = r.folder,
                             Root = (from f in ctx.Folders
                                     where f.Id ==
                                           (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
+                                           where t.FolderId == r.folder.ParentId
                                            orderby t.Level descending
                                            select t.ParentId
                                           ).FirstOrDefault()
@@ -537,25 +545,25 @@ static file class FolderQueries
                                 ).FirstOrDefault(),
                             UserShared = ctx.Security.Where(x =>
                                     x.TenantId == tenantId &&
-                                    x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder)
+                                    x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
                                 .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                             ParentShared = ctx.Security.Any(x =>
                                 x.TenantId == tenantId &&
                                 (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
                                  x.EntryType == FileEntryType.Folder &&
-                                ctx.Tree.Any(t => t.FolderId == r.ParentId && t.ParentId == x.InternalEntryId)),
-                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.Id).Distinct().FirstOrDefault(),
+                                ctx.Tree.Any(t => t.FolderId == r.folder.ParentId && t.ParentId == x.InternalEntryId)),
+                            Settings = r.settings,
                             Order = (
                                 from f in ctx.FileOrder
                                 where (
                                     from rs in ctx.RoomSettings
                                     where rs.TenantId == tenantId && rs.RoomId ==
                                         (from t in ctx.Tree
-                                         where t.FolderId == r.ParentId
+                                         where t.FolderId == r.folder.ParentId
                                          orderby t.Level descending
                                          select t.ParentId
                                         ).Skip(1).FirstOrDefault()
-                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault()
                         }
@@ -591,6 +599,10 @@ static file class FolderQueries
                     .Where(r => r.TenantId == tenantId)
                     .Join(ctx.Tree, r => r.Id, a => a.ParentId, (folder, tree) => new { folder, tree })
                     .Where(r => r.tree.FolderId == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.folder, r.tree, settings = rs })
                     .OrderByDescending(r => r.tree.Level)
                     .Select(r =>
                         new DbFolderQuery
@@ -619,7 +631,7 @@ static file class FolderQueries
                                     select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault(),
-                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.folder.Id).Distinct().FirstOrDefault()
+                            Settings = r.settings
                         }
                     ));
 
@@ -632,6 +644,10 @@ static file class FolderQueries
                     .Where(r => r.TenantId == tenantId)
                     .Join(ctx.Tree, r => r.Id, a => a.ParentId, (folder, tree) => new { folder, tree })
                     .Where(r => folderIds.Contains(r.tree.FolderId))
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.folder, r.tree, settings = rs })
                     .OrderBy(r => r.tree.FolderId)
                     .ThenByDescending(r => r.tree.Level)
                     .Select(r =>
@@ -662,7 +678,7 @@ static file class FolderQueries
                                     select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault(),
-                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.folder.Id).Distinct().FirstOrDefault()
+                            Settings = r.settings
                         }
                     ));
 
@@ -1168,11 +1184,15 @@ static file class FolderQueries
                 ctx.Tree
                     .Join(ctx.Folders, r => r.ParentId, s => s.Id, (t, f) => new { Tree = t, Folders = f })
                     .Where(r => r.Tree.FolderId == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { r.Folders.TenantId, RoomId = r.Folders.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.Tree, r.Folders, Settings = rs })
                     .OrderByDescending(r => r.Tree.Level)
                     .Select(r => new DbFolderQuery
                     {
                         Folder = r.Folders,
-                        Settings = ctx.RoomSettings.Where(x => x.TenantId == r.Folders.TenantId && x.RoomId == r.Folders.Id).Distinct().FirstOrDefault()
+                        Settings = r.Settings
                     })
                     .Skip(1)
                     .FirstOrDefault());

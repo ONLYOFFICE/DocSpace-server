@@ -139,7 +139,7 @@ through its link" is removed.
 
 | Claim | Source | Status |
 |---|---|---|
-| Everyone group accepted as share subject (file, read-write); link viewer still read-only, bug 78985 | FT/04_Security/FileShareTests.cs:1192-1223; `common/ASC.Core.Common/Users/Constants.cs:45-49`; `common/ASC.Common/Security/Authorizing/AuthConstants.cs:41` | TEST-CONFIRMED [run: PASS] (file) — rooms: release notes v3.5 only, no test |
+| Everyone group accepted as share subject (file, read-write); link viewer still read-only, bug 78985 | FT/04_Security/FileShareTests.cs:1214-1245; `common/ASC.Core.Common/Users/Constants.cs:45-49`; `common/ASC.Common/Security/Authorizing/AuthConstants.cs:41` | TEST-CONFIRMED [run: PASS] (file) — rooms: release notes v3.5 only, no test |
 
 ## Room invitation by email
 

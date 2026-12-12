@@ -36,6 +36,7 @@ namespace ASC.Web.Studio.IntegrationEvents.EventHandling;
 [Scope]
 public class SuspiciousLoginIntegrationEventHandler(
     SuspiciousLoginNotifier suspiciousLoginNotifier,
+    CommonLinkUtility commonLinkUtility,
     TenantManager tenantManager,
     ILogger<SuspiciousLoginIntegrationEventHandler> logger)
     : IIntegrationEventHandler<SuspiciousLoginIntegrationEvent>
@@ -47,6 +48,11 @@ public class SuspiciousLoginIntegrationEventHandler(
         using (logger.BeginScope(new[] { new KeyValuePair<string, object>("integrationEventContext", $"{@event.Id}-{Program.AppName}") }))
         {
             logger.InformationHandlingIntegrationEvent(@event.Id, Program.AppName, @event);
+
+            if (!string.IsNullOrEmpty(@event.BaseUri))
+            {
+                commonLinkUtility.ServerUri = @event.BaseUri;
+            }
 
             var tenant = await tenantManager.SetCurrentTenantAsync(@event.TenantId);
             if (tenant is null)

@@ -67,6 +67,7 @@ internal class FileDao(
         StorageFactory storageFactory,
         TenantQuotaController tenantQuotaController,
         IDistributedLockProvider distributedLockProvider,
+        FileIdAllocator fileIdAllocator,
         SocketManager socketManager,
         SecurityContext securityContext,
         TempStream tempStream,
@@ -92,7 +93,9 @@ internal class FileDao(
             distributedLockProvider), IFileDao<int>
 {
 
-    private const string LockKey = "file";
+    // Saves that count the skills of a room hold it, in step with earlier versions of the server, which hold it for
+    // every save. An id of a new file is reserved under the same key (FileIdAllocator).
+    private const string LockKey = FileIdAllocator.LockKey;
     private const string FilePathPart = "file_";
     private const string FolderPathPart = "folder_";
     private const string FileIdGroupName = "id";
@@ -646,8 +649,11 @@ internal class FileDao(
 
                 // A copy takes its title here and keeps the lock of the choice until its row is written: no other copy
                 // finds the title free in between. The lock is released with the block, before the content is stored.
+                // Taken before the locks below: a reservation of ids takes the lock a save with a skill holds.
+                var newFileId = file.Id == 0 ? await fileIdAllocator.NextAsync() : 0;
+
                 await using (freeTitle ? await TakeFreeTitleAsync(file) : null)
-                await using (await _distributedLockProvider.TryAcquireFairLockAsync(LockKey))
+                await using (await TakeSaveLockAsync(tenantId, file.Id, skill != null))
                 {
                     var strategy = filesDbContext.Database.CreateExecutionStrategy();
                     await strategy.ExecuteAsync(async () =>
@@ -662,7 +668,7 @@ internal class FileDao(
 
                         if (file.Id == 0)
                         {
-                            file.Id = await filesDbContext.FileMaxIdAsync() + 1;
+                            file.Id = newFileId;
                             file.Version = 1;
                             file.VersionGroup = 1;
                             isNew = true;
@@ -1027,7 +1033,7 @@ internal class FileDao(
         var (tenantQuotaLock, graceForThisSave) = await EnforceTenantQuotaAsync(file, allowQuotaGrace, tenantId);
         await using var quotaLockScope = tenantQuotaLock;
 
-        await using (await _distributedLockProvider.TryAcquireFairLockAsync(LockKey))
+        await using (await TakeSaveLockAsync(tenantId, file.Id, skill != null))
         {
             await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
             var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -3751,6 +3757,26 @@ internal class FileDao(
         };
     }
 
+    /// <summary>
+    /// The lock a save of a file works under. A save that counts the skills of a room takes the lock of all such saves.
+    /// A save of an existing file takes the lock of that file, so two saves of one file still go one after the other.
+    /// A new file takes none: its id was given to this save alone.
+    /// </summary>
+    private async Task<IDistributedLockHandle> TakeSaveLockAsync(int tenantId, int fileId, bool withSkill)
+    {
+        if (withSkill)
+        {
+            return await _distributedLockProvider.TryAcquireFairLockAsync(LockKey);
+        }
+
+        return fileId == 0 ? null : await _distributedLockProvider.TryAcquireFairLockAsync(GetFileLockKey(tenantId, fileId));
+    }
+
+    internal static string GetFileLockKey(int tenantId, int fileId)
+    {
+        return $"file_{tenantId}_{fileId}";
+    }
+
     private static async Task EnsureSkillsLimitAsync(FilesDbContext filesDbContext, int tenantId, int roomId)
     {
         if (await filesDbContext.SkillsCountAsync(tenantId, roomId) >= Skill.MaxPerRoom)
@@ -3843,6 +3869,7 @@ internal class CacheFileDao(ILogger<FileDao> logger,
         StorageFactory storageFactory,
         TenantQuotaController tenantQuotaController,
         IDistributedLockProvider distributedLockProvider,
+        FileIdAllocator fileIdAllocator,
         SocketManager socketManager,
         SecurityContext securityContext,
         TempStream tempStream,
@@ -3888,6 +3915,7 @@ internal class CacheFileDao(ILogger<FileDao> logger,
         storageFactory,
         tenantQuotaController,
         distributedLockProvider,
+        fileIdAllocator,
         socketManager,
         securityContext,
         tempStream,

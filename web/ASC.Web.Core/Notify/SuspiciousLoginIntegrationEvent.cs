@@ -41,11 +41,19 @@ public record SuspiciousLoginIntegrationEvent : IntegrationEvent
 
     }
 
-    public SuspiciousLoginIntegrationEvent(Guid createBy, int tenantId, int loginEventId) : base(createBy, tenantId)
+    public SuspiciousLoginIntegrationEvent(Guid createBy, int tenantId, int loginEventId, string baseUri = null) : base(createBy, tenantId)
     {
         LoginEventId = loginEventId;
+        BaseUri = baseUri;
     }
 
     [ProtoMember(1)]
     public int LoginEventId { get; private init; }
+
+    /// <summary>
+    /// Scheme, host and port of the sign-in request, for the links of the letter; null when the event was published
+    /// outside a request or by a version that did not send it.
+    /// </summary>
+    [ProtoMember(2)]
+    public string BaseUri { get; private init; }
 }

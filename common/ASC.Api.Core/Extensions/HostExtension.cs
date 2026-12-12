@@ -136,6 +136,7 @@ public static class HostExtension
             webHost.Services.GetService<WarmupState>()?.MarkReady();
 
             _ = WarmupMemoryTrim.StartAsync(webHost.Services.GetRequiredService<IConfiguration>(), backgroundWarmups, logger);
+            _ = IdleMemoryTrim.StartAsync(webHost.Services.GetRequiredService<IConfiguration>(), logger, webHost.Lifetime.ApplicationStopping);
         }
     }
 }

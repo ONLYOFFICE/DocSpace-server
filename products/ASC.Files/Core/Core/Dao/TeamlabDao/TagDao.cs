@@ -778,18 +778,17 @@ internal abstract class BaseTagDao<T>(
         return result;
     }
 
-    private async ValueTask<TagInfo> ToTagAsyncInfo(FilesDbContext filesDbContext, int tenantId, TagLinkData r)
+    private async ValueTask<TagInfo> ToTagAsyncInfo(FilesDbContext filesDbContext, int tenantId, TagFirstLinkData r)
     {
         var result = r.Tag.MapToTagInfo();
-        TagInfoMapper.ApplyUpdate(r.Link, result);
 
-        if (r.Link == null)
+        if (r.EntryId == null)
         {
             return result;
         }
 
-        result.EntryId = await MappingIdAsync(filesDbContext, tenantId, r.Link.EntryId);
-        result.EntryType = r.Link.EntryType;
+        result.EntryId = await MappingIdAsync(filesDbContext, tenantId, r.EntryId);
+        result.EntryType = r.EntryType.GetValueOrDefault();
 
         return result;
     }
@@ -1035,6 +1034,17 @@ internal class ThirdPartyTagDao(
     {
         return thirdPartyTagDao.GetNewTagsAsync(subject, parentFolder, deepSearch);
     }
+}
+
+/// <summary>
+/// A tag with the entry of its first link, the first by entry id and then entry type; both are null for a tag
+/// that has no link.
+/// </summary>
+public class TagFirstLinkData
+{
+    public DbFilesTag Tag { get; init; }
+    public string EntryId { get; init; }
+    public FileEntryType? EntryType { get; init; }
 }
 
 public class TagLinkData

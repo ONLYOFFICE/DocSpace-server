@@ -30,10 +30,10 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | **Who may share and with whom** | | |
 | Account with a Read share cannot re-share → 403 | `04_Security/Sharing/SetSecurityInfoTests.cs:73-87, 147-156` | TEST-CONFIRMED [run: PASS] |
 | Guest cannot re-share → 403, own share kept, nothing added | `04_Security/Sharing/SetSecurityInfoTests.cs:97-123, 165-186` (bug 83263); `products/ASC.Files/Core/Utils/FileSharing.cs::CanSetAccessAsync` (`CanSetAccessAsync` returns false for a guest) | TEST-CONFIRMED [run: PASS] |
-| Guest of another member silently dropped (Room admin, User) | `04_Security/FileShareTests.cs:1227-1258, 1288-1309`; `SetSecurityInfoTests.cs:190-206`; yaml `setFileSecurityInfo` | TEST-CONFIRMED [run: PASS] |
-| Own guest / DocSpace admin / Room admin / User accepted as recipients of a User's or Room admin's file | `04_Security/FileShareTests.cs:1246-1258, 1261-1285` | TEST-CONFIRMED [run: PASS] |
+| Guest of another member silently dropped (Room admin, User) | `04_Security/FileShareTests.cs::FileShare_GuestWhoDoesNotBelongToMe_ReturnEmpty, FileShare_UserSharesFileFromMy_WithGuestNotBelongingToUser_ReturnEmpty`; `SetSecurityInfoTests.cs:190-206`; yaml `setFileSecurityInfo` | TEST-CONFIRMED [run: PASS] |
+| Own guest / DocSpace admin / Room admin / User accepted as recipients of a User's or Room admin's file | `04_Security/FileShareTests.cs::FileShare_GuestWhoDoesNotBelongToMe_ReturnEmpty, FileShare_UserSharesFileFromMy_WithNonGuestTypes_Success` | TEST-CONFIRMED [run: PASS] |
 | **Sharing state of an entry** | | |
-| `sharedForUser` / `shared` / `sharedExternal` for user share, public link, internal link | `04_Security/FileShareTests.cs:1312-1377`; `FolderShareTests.cs:799-864` | TEST-CONFIRMED [run: PASS] |
+| `sharedForUser` / `shared` / `sharedExternal` for user share, public link, internal link | `04_Security/FileShareTests.cs::SharedProperties_FileWithPublicExternalLink_ReturnsSharedTrue, SharedProperties_FileSharedWithUser_ReturnsSharedForUserTrue, SharedProperties_FileWithInternalExternalLink_ReturnsSharedExternalFalse`; `FolderShareTests.cs:799-864` | TEST-CONFIRMED [run: PASS] |
 | `parentShared` on a file inside a folder with a link | `04_Security/FolderShareTests.cs:79-113` | TEST-CONFIRMED [run: PASS] |
 | **Reading the sharing rights of an entry** | | |
 | Owner record: isOwner true, canEditAccess false, canRevoke false, subject type User; single record when unshared | `04_Security/Sharing/FileSecurityInfoReadTests.cs:60-107`; `GetSecurityInfoTests.cs:130-137, 252-261` | TEST-CONFIRMED [run: PASS] |
@@ -49,22 +49,22 @@ Revision 2026-11-18 (c8bb15c779, no product change): line citations that no long
 | Personal Editing beats a Read link | `04_Security/FileShareTests.cs:656-697` | TEST-CONFIRMED [run: PASS] |
 | Group Comment applies; personal Read then beats group Comment and an Editing link | `04_Security/FileShareTests.cs:700-786` | TEST-CONFIRMED [run: PASS] |
 | Anonymous visitor gets the link's rights | `04_Security/FileShareTests.cs:773-786`; `ShareInheritanceTests.cs:193-218` | TEST-CONFIRMED [run: PASS] |
-| Everyone share does not reach an anonymous visitor (Read link → Read) | `04_Security/FileShareTests.cs:1191-1224` (bug 78985); `FileSecurity.cs::GetUserOrderedSubjectsAsync` (Everyone added only for a real account) | TEST-CONFIRMED [run: PASS] |
-| Share on the file beats the share on its folder | `04_Security/FileShareTests.cs:1118-1151` (bug 78782) | TEST-CONFIRMED [run: PASS] |
-| Sub-folder share beats parent share, for the folder and for files inside; rights read by the account show ReadWrite | `FileShareTests.cs:1154-1188` (bug 78968); `FolderShareTests.cs:764-796`; `ShareInheritanceTests.cs:885-909` (bug 78848) | TEST-CONFIRMED [run: PASS] |
-| Folder share beats a link on a file / folder inside | `FileShareTests.cs:1042-1077` (bug 78426), `1080-1115` (bug 78852) | TEST-CONFIRMED [run: PASS] |
-| Share given on a file created inside a shared folder is recorded at the file level | `FileShareTests.cs:1007-1039` (bug 78660) | TEST-CONFIRMED [run: PASS] |
+| Everyone share does not reach an anonymous visitor (Read link → Read) | `04_Security/FileShareTests.cs::EveryoneShare_FileWithLink_AnonymousAccess_FileUsesParentPermissions` (bug 78985); `FileSecurity.cs::GetUserOrderedSubjectsAsync` (Everyone added only for a real account) | TEST-CONFIRMED [run: PASS] |
+| Share on the file beats the share on its folder | `04_Security/FileShareTests.cs::FolderWithShare_FileWithShare_UsesOwnPermissions` (bug 78782) | TEST-CONFIRMED [run: PASS] |
+| Sub-folder share beats parent share, for the folder and for files inside; rights read by the account show ReadWrite | `FileShareTests.cs::FolderWithShare_SubFolderWithShare_FileUsesParentPermissions` (bug 78968); `FolderShareTests.cs:764-796`; `ShareInheritanceTests.cs:885-909` (bug 78848) | TEST-CONFIRMED [run: PASS] |
+| Folder share beats a link on a file / folder inside | `FileShareTests.cs::FolderWithShare_FileWithLink_UsesOwnPermissions` (bug 78426), `FileShareTests.cs::FolderWithShare_FolderWithLink_UsesOwnPermissions` (bug 78852) | TEST-CONFIRMED [run: PASS] |
+| Share given on a file created inside a shared folder is recorded at the file level | `FileShareTests.cs::SetFileSecurityInfo_InSharedFolder_OverridesParentFolderPermissions` (bug 78660) | TEST-CONFIRMED [run: PASS] |
 | In rooms a personal right beats link rights | `04_Security/RoomShareTests.cs:1147-1178` (Viewer of a custom room opening an Editing file link keeps Read); `FileSecurity.cs::GetUserOrderedSubjectsAsync` | TEST-CONFIRMED [run: PASS] |
 | **The last opened link is remembered** | | |
 | Opening via link + recent records a `RecentByLink` tag; earlier link tags for the entry are removed (only the last link counts) | `products/ASC.Files/Core/Utils/EntryManager.cs::MarkAsRecent`, `products/ASC.Files/Core/Utils/FileMarker.cs::MarkAsRecentByLink`; `FileSecurity.cs::GetUserOrderedSubjectsAsync` (remembered links join the subject list) | CODE-ONLY |
-| Three links in turn → access by id equals the last link | `04_Security/FileShareTests.cs:894-948` | TEST-CONFIRMED [run: PASS] |
-| Unused link deleted → file stays in Shared with me | `04_Security/FileShareTests.cs:951-1003` (bug 77819) | TEST-CONFIRMED [run: PASS] |
+| Three links in turn → access by id equals the last link | `04_Security/FileShareTests.cs::SharedFolder_MultipleExternalLinks_ChecksAccessViaLastLink` | TEST-CONFIRMED [run: PASS] |
+| Unused link deleted → file stays in Shared with me | `04_Security/FileShareTests.cs::FileAccessViaLink_DeletingUnusedLink_FileRemainsInSharedWithMe` (bug 77819) | TEST-CONFIRMED [run: PASS] |
 | **The Shared with me section** | | |
-| Shared file / folder listed with its access | `FileShareTests.cs:566-582, 851-891`; `FolderShareTests.cs:428-442` | TEST-CONFIRMED [run: PASS] |
+| Shared file / folder listed with its access | `FileShareTests.cs::GetFileSecurityInfo_SharedFile_ReturnsSecurityInformation, SharedFolder_ExternalLinkRead_ChecksReadAccessInSharedFolder`; `FolderShareTests.cs:428-442` | TEST-CONFIRMED [run: PASS] |
 | Folder reached through a link appears after `getExternalShareData` | `04_Security/FolderShareTests.cs:729-762` (bug 77613) | TEST-CONFIRMED [run: PASS] |
 | `sharedBy` and `ownedBy` on entries read through a share; `sharedBy` filter on the listing | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:128-154` (two sharers, `sharedBy`/`ownedBy` on each entry, `sharedBy` filter); yaml `getFolderByFolderId` `sharedBy` | TEST-CONFIRMED [run: PASS] |
 | Sub-folder of another member's My documents → 403 | `02_Folders/Read/FolderReadTests.cs:44-55` (bug 78077) | TEST-CONFIRMED [run: PASS] |
-| New-item count 1 then 2 after sharing files; folders too | `FileShareTests.cs:789-848`; `FolderShareTests.cs:582-662` | TEST-CONFIRMED [run: PASS] |
+| New-item count 1 then 2 after sharing files; folders too | `FileShareTests.cs::SharedFolder_NewItemsCount_IncreasesAfterSharingFiles`; `FolderShareTests.cs:582-662` | TEST-CONFIRMED [run: PASS] |
 | PDF / PDF form filter in Shared with me | `01_Files/Forms/SharedWithMePdfFilterTests.cs:47-100` | TEST-CONFIRMED [run: PASS] |
 | File whose parent the caller cannot open reports Shared with me as its folder | `04_Security/Sharing/MyDocumentsAccessLevelsTests.cs:156-172` (file in an unshared sub-folder: `folderId` = Shared with me, the folder itself refused) | TEST-CONFIRMED [run: PASS] |
 | **Removing a share / Remove from list** | | |

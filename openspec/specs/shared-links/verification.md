@@ -156,7 +156,7 @@ beyond the audience field itself.
   (`04_Security/ExternalShareAccessTests.cs:59-237`, bugs 81840, 82051): portal settings (`file-sharing`).
 - **Password of a room link does not propagate to entry links** (`ShareInheritanceTests.cs:365-468`); **a link
   never beats a member's personal rights; last visited link wins for non-members; expired room link falls back
-  to the folder link** (`RoomShareTests.cs:605-834`; `FileShareTests.cs:700-786, 894-947`;
+  to the folder link** (`RoomShareTests.cs:605-834`; `FileShareTests.cs::MixingAccessRights_ExternalLinkEditing_GroupSecurityComment_UserSecurityRead_ChecksAccess, SharedFolder_MultipleExternalLinks_ChecksAccessViaLastLink`;
   `ShareInheritanceTests.cs:44-120, 550-640`): access resolution, `file-sharing`.
 - **Invitation links** (singleton, use count, race; `RoomLinkCreateTests.cs:82-104`;
   `RoomLinkUpdateTests.cs:239-262, 414-443`; `RoomLinkValidationTests.cs:321-355`): `invitations`.

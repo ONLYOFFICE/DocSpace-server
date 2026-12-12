@@ -127,7 +127,7 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> TagsInfoAsync(int tenantId, IEnumerable<string> names, TagType type)
+    public IAsyncEnumerable<TagFirstLinkData> TagsInfoAsync(int tenantId, IEnumerable<string> names, TagType type)
     {
         return TagQueries.TagsInfoAsync(this, tenantId, names, type);
     }
@@ -481,14 +481,28 @@ static file class TagQueries
                     .OrderByDescending(r => r.Link.CreateOn)
                     .AsQueryable());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<string>, TagType, IAsyncEnumerable<TagLinkData>> TagsInfoAsync =
+    // The first link of a tag is read as two scalar subqueries, each a lookup by the primary key of the links
+    // (tenant, tag, entry, entry type). Selecting the link row itself made MySQL number every row of the link
+    // table, of every tenant, for each call.
+    public static readonly Func<FilesDbContext, int, IEnumerable<string>, TagType, IAsyncEnumerable<TagFirstLinkData>> TagsInfoAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<string> names, TagType type) =>
                 ctx.Tag.Where(r => r.TenantId == tenantId && r.Type == type && names.Contains(r.Name))
-                .Select(r => new TagLinkData
+                .Select(r => new TagFirstLinkData
                 {
                     Tag = r,
-                    Link = (from f in ctx.TagLink where f.TagId == r.Id select f).FirstOrDefault()
+                    EntryId = ctx.TagLink
+                        .Where(l => l.TenantId == tenantId && l.TagId == r.Id)
+                        .OrderBy(l => l.EntryId)
+                        .ThenBy(l => l.EntryType)
+                        .Select(l => l.EntryId)
+                        .FirstOrDefault(),
+                    EntryType = ctx.TagLink
+                        .Where(l => l.TenantId == tenantId && l.TagId == r.Id)
+                        .OrderBy(l => l.EntryId)
+                        .ThenBy(l => l.EntryType)
+                        .Select(l => (FileEntryType?)l.EntryType)
+                        .FirstOrDefault()
                 }));
 
     public static readonly Func<FilesDbContext, int, DateTime, Task<int>> MustBeDeletedFilesAsync =

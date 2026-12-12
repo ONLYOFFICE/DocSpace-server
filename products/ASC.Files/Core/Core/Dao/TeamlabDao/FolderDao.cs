@@ -2650,14 +2650,20 @@ internal class FolderDao(
     private IQueryable<DbFolderQuery> FromQuery(FilesDbContext filesDbContext, IQueryable<DbFolder> dbFiles)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
+        // joined by the primary key: as a subquery with FirstOrDefault the settings of every room of the tenant
+        // become a derived table, built again for each statement
         return dbFiles
+            .LeftJoin(filesDbContext.RoomSettings,
+                r => new { TenantId = tenantId, RoomId = r.Id },
+                rs => new { rs.TenantId, rs.RoomId },
+                (r, rs) => new { folder = r, settings = rs })
             .Select(r => new DbFolderQuery
             {
-                Folder = r,
+                Folder = r.folder,
                 Root = (from f in filesDbContext.Folders
                         where f.Id ==
                               (from t in filesDbContext.Tree
-                               where t.FolderId == r.ParentId
+                               where t.FolderId == r.folder.ParentId
                                orderby t.Level descending
                                select t.ParentId
                               ).FirstOrDefault()
@@ -2666,27 +2672,27 @@ internal class FolderDao(
                     ).FirstOrDefault(),
                 UserShared = filesDbContext.Security.Where(x =>
                         x.TenantId == tenantId &&
-                        x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder)
+                        x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
                     .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                 ParentShared = filesDbContext.Security.Any(x =>
                     x.TenantId == tenantId &&
                     (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
                     x.EntryType == FileEntryType.Folder &&
-                    filesDbContext.Tree.Any(t => t.FolderId == r.ParentId && t.ParentId == x.InternalEntryId)),
+                    filesDbContext.Tree.Any(t => t.FolderId == r.folder.ParentId && t.ParentId == x.InternalEntryId)),
                 Order = (
                     from f in filesDbContext.FileOrder
                     where (
                         from rs in filesDbContext.RoomSettings
                         where rs.TenantId == tenantId && rs.RoomId ==
                             (from t in filesDbContext.Tree
-                             where t.FolderId == r.ParentId
+                             where t.FolderId == r.folder.ParentId
                              orderby t.Level descending
                              select t.ParentId
                             ).Skip(1).FirstOrDefault()
-                        select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                        select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                     select f.Order
                 ).FirstOrDefault(),
-                Settings = filesDbContext.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.Id).Distinct().FirstOrDefault()
+                Settings = r.settings
             });
     }
 
@@ -2694,6 +2700,10 @@ internal class FolderDao(
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         return dbFoldersByTag
+            .LeftJoin(filesDbContext.RoomSettings,
+                r => new { TenantId = tenantId, RoomId = r.Entry.Id },
+                rs => new { rs.TenantId, rs.RoomId },
+                (r, rs) => new { r.Entry, r.Security, r.LastOpened, r.OriginRoom, r.Origin, Settings = rs })
             .Select(r => new DbFolderQuery
             {
                 Folder = r.Entry,
@@ -2712,7 +2722,7 @@ internal class FolderDao(
                 OriginRoom = r.OriginRoom,
                 Origin = r.Origin,
                 // a room listed by its tag (Favorites, Recent) keeps its settings, the private flag among them
-                Settings = filesDbContext.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.Entry.Id).Distinct().FirstOrDefault()
+                Settings = r.Settings
             });
     }
 
