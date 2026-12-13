@@ -60,6 +60,16 @@ public partial class IdentityDbContext
     {
         return AuthorizationQueries.DeleteSubjectAuthorizationsAsync(this, tenantId, subject);
     }
+
+    /// <summary>
+    /// Deletes the consents unchanged since <paramref name="cutoff"/> that no token valid since then, or without an end,
+    /// keeps alive; their remaining tokens go by cascade.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteUnusedConsentsAsync(DateTime cutoff)
+    {
+        return AuthorizationQueries.DeleteUnusedConsentsAsync(this, cutoff);
+    }
 }
 
 static file class AuthorizationQueries
@@ -94,5 +104,14 @@ static file class AuthorizationQueries
             (IdentityDbContext ctx, int tenantId, string subject) =>
                 ctx.Authorizations
                     .Where(r => r.TenantId == tenantId && r.Subject == subject)
+                    .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, DateTime, Task<int>> DeleteUnusedConsentsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, DateTime cutoff) =>
+                ctx.Authorizations
+                    .Where(r => r.Type == Permanent
+                        && r.ModifiedOn < cutoff
+                        && !r.Tokens.Any(t => t.ExpirationDate == null || t.ExpirationDate >= cutoff))
                     .ExecuteDelete());
 }

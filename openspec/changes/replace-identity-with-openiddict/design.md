@@ -17,7 +17,8 @@ Today (read in `common/ASC.Identity`, the portal API and `../client`):
 - Clients are in `identity_clients` (and child tables), in SaaS in a DynamoDB table with no region attribute.
   Secrets and token values are encrypted with AES-128-GCM (PBKDF2-HmacSHA256, 1200 iterations, layout
   `iv(12) | salt(16) | ciphertext`, Base64) under a secret of the Java service's own.
-- MySQL events delete authorizations and consents not modified for 30 days, daily.
+- A MySQL event (`identity_purge_stale_grants`, V1_17, hourly; daily events before it) deletes authorizations
+  and consents not used for 30 days.
 - Nothing in the portal API reads `identity_*` at run time; backup and the migration model know the tables.
 
 Constraints set for this change: .NET with OpenIddict; open-source libraries only; the installation's single
@@ -132,12 +133,29 @@ revokes the authorization with its tokens.
 ### 8. Several nodes per region
 
 All state is in the region's database; nothing is kept in memory between requests. Signing keys are read from
-the database (stored encrypted); the first key set is created under a distributed lock. The pruning job
-(`PruneAsync`, authorizations and tokens not used for 30 days and orphaned ones) runs under the same kind of
-lock. `PruneAsync` removes an old authorization only when it is ad-hoc without tokens or no longer valid; a
-consent is a valid permanent one and stays
-(`EfStoreCharacterizationTests.cs::Prune_RemovesOldAdHocAndRevokedAuthorizations_AndKeepsAValidPermanentOne`),
-so the job also deletes the consents unchanged for 30 days itself.
+the database (stored encrypted); the first key set is created under a distributed lock.
+
+The pruning job (`GrantPruningService`, task 2.7) runs a pass at start and then every `identity:prune:period`
+(an hour by default, as the Java event; 1 minute to 1 day), under the distributed lock `identity:oauth:prune`.
+A node that does not get the lock within its timeout skips the pass; a failed pass is logged and the next one
+tries again (`GrantPrunerTests.cs::Pass_WhoseLockAnotherNodeHolds_IsSkipped_AndAFailedPass_DoesNotStopTheService`).
+The cutoff is `identity:lifetime:unusedGrant` (30 days) before now. A pass deletes, in this order
+(`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`):
+
+- tokens created before the cutoff that are redeemed, revoked or expired. A compiled query of the service, not
+  the token manager's `PruneAsync`: its batched delete fails on MySQL
+  (`GrantPrunerTests.cs::OpenIddictTokenPruning_FailsOnMySql`, which turns red once OpenIddict's works);
+- the authorization manager's `PruneAsync`: an old authorization that is ad-hoc without tokens or no longer
+  valid, with its tokens. A consent is a valid permanent one and stays
+  (`EfStoreCharacterizationTests.cs::Prune_RemovesOldAdHocAndRevokedAuthorizations_AndKeepsAValidPermanentOne`);
+- consents unchanged since the cutoff that no token valid since then, or without an end, keeps alive, with their
+  tokens. Only permanent authorizations: the service creates no other kind (decision 17), so a test cannot tell
+  the filter from its absence, CODE-ONLY. A consent whose refresh token is used keeps it, as the Java event's
+  `GREATEST(modified_at, … expires_at)` did.
+
+Not as the Java event: it works in chunks of 1000 rows, the pass deletes in one statement each; and the grants
+of invalidated clients it removed do not exist here, a client is deleted with its authorizations. The period is
+CODE-ONLY: no test waits for a second pass.
 
 The stores get their context from the scope with tracking switched on. DocSpace contexts do not track by
 default, and a store then inserts the application of a new authorization a second time

@@ -47,6 +47,7 @@ global using ASC.Api.Core;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
+global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Utils;
 global using ASC.Core.Common.EF;
 global using ASC.Identity;

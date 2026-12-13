@@ -23,6 +23,7 @@ public class IdentitySettingsTests
         settings.RefreshTokenLifetime.Should().Be(TimeSpan.FromDays(60));
         settings.UnusedGrantLifetime.Should().Be(TimeSpan.FromDays(30));
         settings.ConsentRequestLifetime.Should().Be(TimeSpan.FromHours(1));
+        settings.PrunePeriod.Should().Be(TimeSpan.FromHours(1));
         settings.Peers.Should().BeEmpty();
         warnings.Should().BeEmpty();
     }
@@ -116,6 +117,19 @@ public class IdentitySettingsTests
         var (settings, warnings) = Read(new() { ["identity:limits:clientsPerUser"] = value });
 
         settings.ClientsPerUser.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("0.02:00:00", 120, false)]
+    [InlineData("0.00:00:59", 1, true)]
+    [InlineData("1.00:00:01", 1440, true)]
+    [InlineData("hourly", 60, true)]
+    public void PrunePeriod_IsBroughtInto1MinuteTo1Day_AndAnUnreadableOneIsAnHour_WithAWarning(string value, int expectedMinutes, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:prune:period"] = value });
+
+        settings.PrunePeriod.Should().Be(TimeSpan.FromMinutes(expectedMinutes));
         warnings.Count.Should().Be(warned ? 1 : 0);
     }
 

@@ -56,6 +56,9 @@ public sealed class IdentitySettings
     /// <summary>An authorization or a consent not used for this long is removed.</summary>
     public TimeSpan UnusedGrantLifetime { get; private init; }
 
+    /// <summary>How often a node tries to remove the unused authorizations, tokens and consents.</summary>
+    public TimeSpan PrunePeriod { get; private init; }
+
     /// <summary>The user has this long on the consent page; a later decision is refused.</summary>
     public TimeSpan ConsentRequestLifetime { get; private init; }
 
@@ -89,6 +92,10 @@ public sealed class IdentitySettings
         var unusedGrant = configuration.ReadInterval("identity:lifetime:unusedGrant",
             TimeSpan.FromDays(30), TimeSpan.FromDays(1), TimeSpan.FromDays(365), logger);
 
+        // identity:prune:period, d.hh:mm:ss, 1 minute to 1 day, e.g. "0.01:00:00" for an hour, as the Java service's job
+        var prunePeriod = configuration.ReadInterval("identity:prune:period",
+            TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
+
         // identity:lifetime:consentRequest, d.hh:mm:ss, 1 minute to 1 day, e.g. "0.01:00:00" for an hour
         var consentRequest = configuration.ReadInterval("identity:lifetime:consentRequest",
             TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
@@ -109,6 +116,7 @@ public sealed class IdentitySettings
             AuthorizationCodeLifetime = authorizationCode,
             RefreshTokenLifetime = refreshToken,
             UnusedGrantLifetime = unusedGrant,
+            PrunePeriod = prunePeriod,
             ConsentRequestLifetime = consentRequest,
             Peers = ReadPeers(configuration, region, logger)
         };

@@ -35,6 +35,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       nine rows `identity_scopes` holds after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
       with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
       `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
+      The keys table of 2.4 is `MigrationContext_Upgrade117`, generated and applied to the local stand's MySQL
+      on 2026-12-12.
 - [x] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
       `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
@@ -66,6 +68,15 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       `Warmup_RunsEveryCompiledQuery_WithoutAWarning`, which runs the warm-up task of the host over the context;
       a query that does not translate turns it red. Seven one-step mutations of the queries turn the tests red.
       Not checked in the `identity.log` of a running service.
+- [x] 2.7 Pruning job of design decision 8, which no task carried and the service did not have: under a
+      distributed lock, on a schedule, `PruneAsync` of authorizations and tokens, and the consents unchanged
+      for 30 days, as the Java service's hourly cleanup; the proposal relies on it at the switch-over
+      ("older consents were already deleted"). Period and age read with both bounds.
+      Done as `GrantPruningService` and `GrantPruner` (decision 8): a pass at start and every
+      `identity:prune:period` (an hour, 1 minute to 1 day), the age `identity:lifetime:unusedGrant` (30 days).
+      Tokens go by a compiled query of the service, OpenIddict's token pruning fails on MySQL. Tests:
+      `GrantPrunerTests.cs`, `IdentitySettingsTests.cs::PrunePeriod_IsBroughtInto1MinuteTo1Day_AndAnUnreadableOneIsAnHour_WithAWarning`.
+      Not run on the real host nor with a Redis or ZooKeeper lock; the period itself is CODE-ONLY.
 
 ## 3. Application API (`/api/2.0/oauth2/clients|scopes`)
 
@@ -145,6 +156,11 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       `ASC.Identity.Tests/Clients/ClientsApiTests.Audit.cs` (need `IDENTITY_TESTS_MYSQL`, behind a recording
       `IClientAudit`) and `ClientAuditTests.cs`. That a row reaches `login_events` and `audit_events` is not
       tested.
+4.6–4.10 are tests of the AppHost suite in `web/ASC.Web.Api.Tests`, next to `08_OAuth2`, run first against the
+Java service and then against the new one, as 3.7: the service itself already has in-process tests of these
+scenarios (`ASC.Identity.Tests/Clients/ClientsApiTests.Token.cs`, `.Authorize.cs`, `.Endpoints.cs`); these tasks
+are the comparison with the Java service through the router.
+
 - [ ] 4.6 Integration tests for "Refreshing an access token": valid refresh, unknown refresh token
 - [ ] 4.7 Integration tests for "Developer token": owner of a client, wrong secret
 - [ ] 4.8 Integration tests for "Contents of an access token": token from a code exchange, token after a
@@ -195,7 +211,10 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 ## 9. Specs
 
 - [ ] 9.1 Sync the delta into `openspec/specs/oauth2-applications/spec.md` and add the `verification.md` rows,
-      each citing its test as `File.cs::Method`
+      each citing its test as `File.cs::Method`. The delta also takes: the requirement "Deleting all of a
+      caller's clients" modified by 3.8 (the caller's consents are revoked too), and the decision on the
+      requirements that say 400 for a wrong authorization request and a wrong consent form, where the Java
+      service and the new one redirect (4.1, 4.2)
 - [ ] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;

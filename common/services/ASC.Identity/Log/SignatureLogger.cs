@@ -52,4 +52,13 @@ public static partial class SignatureLogger
 
     [LoggerMessage(LogLevel.Error, "Client {clientId} of an authorization request could not be read")]
     public static partial void ErrorAuthorizeClient(this ILogger logger, string clientId, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Removed {tokens} tokens, {authorizations} authorizations and {consents} consents unused since {cutoff}")]
+    public static partial void InformationGrantsPruned(this ILogger logger, int tokens, long authorizations, int consents, DateTime cutoff);
+
+    [LoggerMessage(LogLevel.Debug, "Another node holds the pruning lock; this pass is skipped")]
+    public static partial void DebugPruneSkipped(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Removing the unused authorizations failed; the next pass tries again")]
+    public static partial void ErrorPrune(this ILogger logger, Exception exception);
 }

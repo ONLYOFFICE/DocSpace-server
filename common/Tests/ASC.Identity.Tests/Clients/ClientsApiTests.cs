@@ -41,6 +41,7 @@ using ASC.Common.Threading.DistributedLock.Abstractions;
 using ASC.Common.Threading.DistributedLock.InMemoryLock;
 using ASC.Identity.Api;
 using ASC.Identity.ApiModels.RequestDto;
+using ASC.Identity.Authorization;
 using ASC.Identity.Clients;
 using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
@@ -539,6 +540,8 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddSingleton<IClientAudit>(_audit);
         builder.Services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
         builder.Services.AddIdentityServices(builder.Configuration);
+        // A pass would remove the dated rows other tests of the collection keep.
+        builder.Services.Remove(builder.Services.Single(s => s.ImplementationType == typeof(GrantPruningService)));
         builder.Services
             .AddMvcCore(options => options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())))
             .AddApplicationPart(typeof(ClientsController).Assembly);

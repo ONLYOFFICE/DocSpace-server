@@ -46,6 +46,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ServerKeys>();
         services.AddSingleton<IConfigureOptions<OpenIddictServerOptions>, ServerKeysSetup>();
         services.AddHostedService<ServerKeysLoader>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<GrantPruner>();
+        services.AddHostedService<GrantPruningService>();
 
         services.AddSignatureAuthentication();
 
