@@ -443,6 +443,16 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     public async Task DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal()
     {
         IdentityDatabase.SkipWithoutDatabase();
+        await using (var scope = _apps[0].Services.CreateAsyncScope())
+        await using (var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            // The portal is the first one of the database; on a stand it holds clients people made by hand.
+            var users = _users.ToList();
+            Assert.SkipWhen(
+                await context.Applications.AnyAsync(a => a.TenantId == _tenantId && !users.Contains(a.CreatedBy), TestContext.Current.CancellationToken),
+                "the portal has clients this test did not create");
+        }
+
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
 

@@ -51,7 +51,7 @@ public sealed partial class ClientsApiTests
     private static readonly DateTime _consentedOn = new(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once()
+    public async Task Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once_AndUsedAgainEndsItsTokensButNotTheConsent()
     {
         IdentityDatabase.SkipWithoutDatabase();
         var user = NewUser();
@@ -70,6 +70,9 @@ public sealed partial class ClientsApiTests
         tokens.TryGetProperty("scope", out var scope).Should().BeTrue();
         scope.GetString().Should().Be(_scope);
         await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
+        using var renew = await Token(RefreshGrant(id, secret, tokens.GetProperty("refresh_token").GetString()!));
+        await ShouldBeError(renew, HttpStatusCode.BadRequest, "invalid_grant");
+        (await ConsentStandsAsync(id, user)).Should().BeTrue();
     }
 
     [Fact]
@@ -222,7 +225,7 @@ public sealed partial class ClientsApiTests
     /// second has passed. OpenIddict then takes a second use for a theft and revokes the tokens it was renewed into.
     /// </summary>
     [Fact]
-    public async Task RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking()
+    public async Task RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent()
     {
         IdentityDatabase.SkipWithoutDatabase();
         var user = NewUser();
@@ -239,6 +242,27 @@ public sealed partial class ClientsApiTests
         renewed.StatusCode.Should().Be(HttpStatusCode.OK);
         await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
         await ShouldBeError(withTheNext, HttpStatusCode.BadRequest, "invalid_grant");
+        (await ConsentStandsAsync(id, user)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        using var exchanged = await Token(CodeGrant(id, secret, await CodeAsync(id, user)));
+        var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
+        using var renewed = await Token(RefreshGrant(id, secret, refreshToken));
+        var next = (await Json(renewed)).GetProperty("refresh_token").GetString()!;
+        await Task.Delay(TimeSpan.FromSeconds(1.6), TestContext.Current.CancellationToken);
+
+        using var introspected = await Form("oauth2/introspect", new() { ["token"] = refreshToken, ["client_id"] = id, ["client_secret"] = secret });
+        using var revoked = await Form("oauth2/revoke", new() { ["token"] = refreshToken, ["client_id"] = id, ["client_secret"] = secret });
+        using var withTheNext = await Token(RefreshGrant(id, secret, next));
+
+        (await Json(introspected)).GetProperty("active").GetBoolean().Should().BeFalse();
+        withTheNext.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -355,6 +379,15 @@ public sealed partial class ClientsApiTests
         using var response = await Authorize($"response_type=code&client_id={clientId}&redirect_uri={RedirectUri}&scope={_scope}{extraQuery}", user);
 
         return QueryHelpers.ParseQuery(new Uri(Location(response)).Query)["code"].ToString();
+    }
+
+    /// <summary>Whether the user's consent still lets the client get a code without the consent page.</summary>
+    private async Task<bool> ConsentStandsAsync(string clientId, Guid user)
+    {
+        using var response = await Authorize($"response_type=code&client_id={clientId}&redirect_uri={RedirectUri}&scope={_scope}", user);
+
+        return Location(response).StartsWith(RedirectUri, StringComparison.Ordinal)
+            && QueryHelpers.ParseQuery(new Uri(Location(response)).Query).ContainsKey("code");
     }
 
     private static Dictionary<string, string> CodeGrant(string clientId, string secret, string code)

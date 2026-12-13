@@ -140,6 +140,7 @@ public static class ServiceCollectionExtensions
         options.AddEventHandler(CodeAuditHandler.Descriptor);
         options.AddEventHandler(DeveloperTokenAuditHandler.Descriptor);
         options.AddEventHandler(AccessTokenIssuerHandler.Descriptor);
+        options.AddEventHandler(TokenReplayHandler.Descriptor);
         options.AddEventHandler(IntrospectionHandler.Descriptor);
         options.AddEventHandler(DiscoveryHandler.Descriptor);
 

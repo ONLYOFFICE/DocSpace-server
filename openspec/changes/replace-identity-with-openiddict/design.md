@@ -547,14 +547,20 @@ the secret is accepted only for tokens with the mark
 authentication method on the authorization.
 
 **The code and the refresh token.** A code works once, for the client and the redirect address that
-obtained it (`Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once`,
+obtained it (`Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once_AndUsedAgainEndsItsTokensButNotTheConsent`,
 `Code_WithAnotherRedirectAddress_OfAnotherClient_OrNotACode_IsInvalidGrant`). A refresh gives a new pair with
 the same `iss`, `aud`, `sub`, `tid`, `cid` and `scope` (`RefreshToken_GivesANewPairForTheSameUserPortalAndClient`).
 The reuse leeway of OpenIddict is set to zero. The store keeps the moment a token was used in whole seconds
-and MySQL rounds it, so a used refresh token is still accepted until that second has passed and refused
-after it; OpenIddict then revokes the tokens it was renewed into
-(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking`). A revoked
-consent ends its refresh tokens (`RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant`).
+and MySQL rounds it, so a used refresh token is still accepted until that second has passed (CODE-ONLY: no test
+hits that second) and refused after it. A code or a refresh token used again is refused by `TokenReplayHandler`
+before OpenIddict sees it: OpenIddict would revoke its authorization, which for a code is the user's consent, as
+the Java service never did. The handler revokes the tokens of that authorization and keeps the authorization
+(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent`);
+it revokes them only at the token endpoint, so a used refresh token asked at introspection or revocation is
+inactive and nothing else changes
+(`UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking`). A
+revoked consent ends its refresh tokens (`RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant`).
+Found on the stand by a manual pass on 2026-12-13.
 
 **The access token** (`AccessToken_IsAnEs256Jwt_InTheNameOfTheUsersPortal_WithTheScopesAsAnArray`): ES256,
 `iss` the user's portal plus `/oauth2` and `aud` the portal on whatever host the request arrived, `tid` a
