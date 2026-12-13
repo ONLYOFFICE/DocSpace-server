@@ -127,6 +127,49 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return (await FilesSettingsJson()).TryGetProperty("recoveryKey", out var key) ? key : null;
     }
 
+    /// <summary>One answer of <c>getRoomRecoveryKeyMissingFiles</c>: the status, and the page when it is 200.</summary>
+    protected sealed record MissingPage(int Status, List<int> FileIds, bool HasMore);
+
+    /// <summary><c>getRoomRecoveryKeyMissingFiles</c> as the current caller, with the query as sent.</summary>
+    protected async Task<MissingPage> Missing(int roomId, string query = "")
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync($"api/2.0/privacyroom/{roomId}/recoveryKey/missing{query}", TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return new MissingPage((int)response.StatusCode, [], false);
+        }
+
+        var page = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return new MissingPage(200, [.. page.GetProperty("fileIds").EnumerateArray().Select(e => e.GetInt32())], page.GetProperty("hasMore").GetBoolean());
+    }
+
+    /// <summary>
+    /// A private room of the owner with a content creator who holds a key for each of <paramref name="files"/> new
+    /// encrypted files, and the portal's recovery key; the client is the creator afterwards.
+    /// </summary>
+    protected async Task<(int RoomId, List<int> FileIds, Guid KeyId, User Creator)> RoomWithKeyedFiles(int files, bool withRecoveryKey = true)
+    {
+        var creator = await KeyedMember(EmployeeType.User);
+        var roomId = await OwnerRoom();
+        await InviteToRoom(roomId, creator, FileShare.ContentCreator);
+        var fileIds = new List<int>();
+        for (var i = 0; i < files; i++)
+        {
+            fileIds.Add(await UploadEncryptedFile(roomId, $"file-{i}.docx"));
+        }
+
+        var keyId = withRecoveryKey ? (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid() : Guid.Empty;
+        await _filesClient.Authenticate(creator);
+        foreach (var fileId in fileIds)
+        {
+            (await WriteFileKeys(fileId, (creator.Id, "creator-key"))).Status.Should().Be(200);
+        }
+
+        return (roomId, fileIds, keyId, creator);
+    }
+
     /// <summary>The audit records of this portal with the action, of the user when one is named.</summary>
     protected async Task<long> AuditRecordsOf(int action, Guid? userId = null)
     {

@@ -73,7 +73,9 @@ public class EncryptionKeyPairDtoHelper(
     FileSharing fileSharing,
     IDaoFactory daoFactory,
     ShareLinkKeyDao shareLinkKeyDao,
-    ExternalShare externalShare)
+    ExternalShare externalShare,
+    RecoveryKeyManager recoveryKeyManager,
+    CoreBaseSettings coreBaseSettings)
 {
 
     public async Task<List<EncryptionKeyDto>> CreateKeyPairAsync(EncryptionKeyDto keyPair)
@@ -450,6 +452,50 @@ public class EncryptionKeyPairDtoHelper(
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// One page of the encrypted files of a private room, at any depth, that the caller holds a key for and that have no
+    /// wrap for the recovery key in state active, after <paramref name="afterFileId"/>, ascending. The caller is admitted
+    /// as the file key write admits it: who may add content to the room.
+    /// </summary>
+    public async Task<(List<int> FileIds, bool HasMore)> GetRecoveryKeyMissingFilesAsync(int roomId, int afterFileId, int count)
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+        if (room == null)
+        {
+            throw new FileNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
+        }
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        if (!room.IsRoom || !DocSpaceHelper.LocatedInPrivateRoom(room))
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomOnly);
+        }
+
+        if (!await fileSecurity.CanCreateAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        if (await recoveryKeyManager.ReadAsync() is not { State: RecoveryKeyState.Active } key)
+        {
+            return ([], false);
+        }
+
+        // One more than asked tells whether a next page exists.
+        var fileIds = await daoFactory.GetFileDao<int>().GetFilesWithoutKeyOfAsync(roomId, authContext.CurrentAccount.ID, key.Id, afterFileId, count + 1);
+
+        return fileIds.Count > count ? (fileIds[..count], true) : (fileIds, false);
     }
 
     /// <summary>Finds a private room and checks that the current user may change who has access to it.</summary>

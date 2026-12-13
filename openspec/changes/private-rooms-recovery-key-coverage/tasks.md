@@ -124,22 +124,22 @@ target behaviour only.
 
 ## 4. The report of a room
 
-- [ ] 4.1 `GET privacyroom/{roomId}/recoveryKey/missing`: the checks of decision 12 in their order, then one
+- [x] 4.1 `GET privacyroom/{roomId}/recoveryKey/missing`: the checks of decision 12 in their order, then one
   precompiled query (`.claude/rules/ef-compiled-queries.md`) for the encrypted current files of the room at any depth
   that have a row of the caller and none under the current `id`, greater than `afterFileId`, ascending, one row more
   than `count`. Verify: the tests of 4.2 and 4.3, and the query plan on the test database uses the key of the file
-  keys table for both lookups
-- [ ] 4.2 Integration tests for "Files of a room without a wrap for the recovery key" and "Who may ask for the files
+  keys table for both lookups. Done, except the query plan: not read yet, it moves to the load measurement (7.3)
+- [x] 4.2 Integration tests for "Files of a room without a wrap for the recovery key" and "Who may ask for the files
   without a wrap": `RecoveryKeyMissingFilesTests.cs` (two files, one in a subfolder, then one covered; a file the
   caller holds no key for; an unencrypted file; a portal without a key: empty and `hasMore` false) and
   `RecoveryKeyMissingFilesAccessTests.cs` (Content creator 200; Read member, non-member, DocSpace admin outside the
   room and the owner on an archived room 403; a room that is not private and a folder inside a room 400; an unknown
   room 404; anonymous 401). Verify: green and proven red
-- [ ] 4.3 Integration tests for "The report of files without a wrap is read in pages":
+- [x] 4.3 Integration tests for "The report of files without a wrap is read in pages":
   `RecoveryKeyMissingFilesPagingTests.cs` (two pages of three files; the files of the first page covered before the
   second is asked; `count` 1000 and 1001; `count` 0 and -1, `afterFileId` -1, a value that is not a number; no
   parameters). Verify: green and proven red; the limit test is red under `--mutate` one step on each side
-- [ ] 4.4 Check that `getRoomMissingFileKeys` answers as before on a portal with a recovery key and files without a
+- [x] 4.4 Check that `getRoomMissingFileKeys` answers as before on a portal with a recovery key and files without a
   wrap: `RecoveryKeyListsTests.cs::TheMissingKeysOfARoom_DoNotNameTheRecoveryKey_EvenWhenAsked` stays green unchanged.
   Verify: green
 - [ ] 4.5 Record on the coordination page that the report holds logic, with the commit

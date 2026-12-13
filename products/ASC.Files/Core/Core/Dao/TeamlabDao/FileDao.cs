@@ -2812,6 +2812,14 @@ internal class FileDao(
         }
     }
 
+    public async Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FilesWithoutKeyOfAsync(tenantId, roomId, holderId, recipientId, afterFileId, count).ToListAsync();
+    }
+
     public async Task<bool> AnyFileKeyOfUserAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

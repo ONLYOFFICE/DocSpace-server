@@ -557,6 +557,13 @@ public interface IFileDao<T>
     /// <summary>Stores <paramref name="key"/> unless the file already holds a key for its recipient; false when it does.</summary>
     Task<bool> AddFileKeyIfAbsentAsync(T fileId, FileKeyData key);
 
+    /// <summary>
+    /// The encrypted current files of the room, at any depth, that hold a key for <paramref name="holderId"/> and none
+    /// for <paramref name="recipientId"/>, with an id greater than <paramref name="afterFileId"/>, ascending, at most
+    /// <paramref name="count"/>.
+    /// </summary>
+    Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

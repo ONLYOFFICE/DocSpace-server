@@ -118,13 +118,11 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller cannot create content in the room, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The room is not found")]
     [HttpGet("{roomId:int}/recoveryKey/missing")]
-    public RecoveryKeyMissingFilesDto GetRoomRecoveryKeyMissingFiles(GetRoomRecoveryKeyMissingFilesRequestDto inDto)
+    public async Task<RecoveryKeyMissingFilesDto> GetRoomRecoveryKeyMissingFiles(GetRoomRecoveryKeyMissingFilesRequestDto inDto)
     {
-        DemandStandalone();
-        ArgumentNullException.ThrowIfNull(inDto);
+        var (fileIds, hasMore) = await encryptionKeyPairHelper.GetRecoveryKeyMissingFilesAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count);
 
-        // shortcut: shape only, an empty page; the report lands with group 4 of the stage.
-        return new RecoveryKeyMissingFilesDto { FileIds = [], HasMore = false };
+        return new RecoveryKeyMissingFilesDto { FileIds = fileIds, HasMore = hasMore };
     }
 
     /// <remarks>

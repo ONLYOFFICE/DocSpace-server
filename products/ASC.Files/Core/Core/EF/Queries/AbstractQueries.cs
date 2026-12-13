@@ -169,6 +169,16 @@ public partial class FilesDbContext
     {
         return AbstractQueries.DeleteFileKeysByUsersAsync(this, tenantId, fileId, userIds);
     }
+
+    /// <summary>
+    /// The encrypted current files of a room, at any depth, that hold a key for the holder and none for the recipient,
+    /// after a file id, ascending.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> FilesWithoutKeyOfAsync(int tenantId, int roomId, Guid holderId, Guid recipientId, int afterFileId, int count)
+    {
+        return AbstractQueries.FilesWithoutKeyOfAsync(this, tenantId, roomId, holderId, recipientId, afterFileId, count);
+    }
 }
 
 static file class AbstractQueries
@@ -208,6 +218,18 @@ static file class AbstractQueries
                 .Where(x => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == x.FileId &&
                                                ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
                 .ExecuteDelete());
+
+    public static readonly Func<FilesDbContext, int, int, Guid, Guid, int, int, IAsyncEnumerable<int>> FilesWithoutKeyOfAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, Guid holderId, Guid recipientId, int afterFileId, int count) =>
+                ctx.Files
+                    .Where(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted && f.Id > afterFileId)
+                    .Where(f => ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId))
+                    .Where(f => ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == holderId))
+                    .Where(f => !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recipientId))
+                    .OrderBy(f => f.Id)
+                    .Select(f => f.Id)
+                    .Take(count));
 
     public static readonly Func<FilesDbContext, int, Guid, Task> DeleteAllFileKeysOfUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId) =>
