@@ -79,6 +79,16 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         actions.Should().Contain(["RecoveryKeyCreated", "RecoveryKeyWrapsStored"]);
     }
 
+    [Fact]
+    public async Task TheReplacement_IsAnAuditTrailMapper()
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain("RecoveryKeyReplaced");
+    }
+
     private async Task<List<string>> WrapsStoredDescriptions()
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

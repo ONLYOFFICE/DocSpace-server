@@ -321,6 +321,9 @@
   <data name="RecoveryKeyWrapsStored" xml:space="preserve">
     <value>File keys for the recovery key {0} stored, files: {1}</value>
   </data>
+  <data name="RecoveryKeyReplaced" xml:space="preserve">
+    <value>Recovery key {0} replaced by {1}</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link "{1}" of "{0}" opened</value>
   </data>

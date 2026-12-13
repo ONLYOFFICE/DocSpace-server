@@ -699,6 +699,9 @@ public enum MessageAction
     [Description("File keys for the recovery key stored")]
     RecoveryKeyWrapsStored = 5176,
 
+    [Description("Recovery key replaced")]
+    RecoveryKeyReplaced = 5177,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

@@ -328,7 +328,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
             },
             {
                 ActionType.Update, [
-                    MessageAction.PrivacyRoomKeyUpdated
+                    MessageAction.PrivacyRoomKeyUpdated,
+                    MessageAction.RecoveryKeyReplaced
                 ]
             },
             {

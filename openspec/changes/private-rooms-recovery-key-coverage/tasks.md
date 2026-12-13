@@ -84,7 +84,7 @@ target behaviour only.
   is not self-hosted and an empty result of its shape otherwise. Verify: the build of `ASC.Files` passes, and on the
   running stack each route is reached under its address while `POST privacyroom/recoveryKey`,
   `GET privacyroom/{roomId}/access/missing` and `GET privacyroom/keys` still answer as before
-- [ ] 2.2 Add the audit action `RecoveryKeyReplaced` with its text and its mapping in the audit trail (product,
+- [x] 2.2 Add the audit action `RecoveryKeyReplaced` with its text and its mapping in the audit trail (product,
   module, action type), outside the tracked actions of the file history, not recorded yet. Verify: the action appears
   in `getAuditTrailMappers`
 - [ ] 2.3 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
