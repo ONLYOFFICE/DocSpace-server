@@ -37,4 +37,7 @@ internal static partial class FilesControllerHelperLogger
 {
     [LoggerMessage(LogLevel.Error, "CheckConversion")]
     public static partial void ErrorCheckConversion(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "The keys of file {fileId} could not be stored in a batch write")]
+    public static partial void ErrorFileKeysBatchItem(this ILogger logger, int fileId, Exception exception);
 }

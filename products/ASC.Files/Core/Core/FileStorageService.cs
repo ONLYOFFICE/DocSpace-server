@@ -5806,7 +5806,7 @@ public class FileStorageService //: IFileStorageService
 
         if (accepted.Count != 0)
         {
-            await fileDao.SetFileKey(fileId, accepted);
+            await StoreFileKeysAsync(() => fileDao.SetFileKey(fileId, accepted));
 
             await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", accepted.Select(k => k.UserId).Distinct()));
         }
@@ -5817,9 +5817,35 @@ public class FileStorageService //: IFileStorageService
         }
 
         // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them.
-        return await fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry)
+        return await StoreFileKeysAsync(() => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry))
             ? new FileKeysWriteResult(skipped, [], recoveryKey.Id)
             : new FileKeysWriteResult(skipped, [recoveryKey.Id], null);
+    }
+
+    /// <summary>
+    /// Runs a write of file keys and turns its failure into <see cref="FileKeysStoreException"/>: some failures of the
+    /// store are of types that otherwise read as a refusal of the caller (a retry limit is an InvalidOperationException).
+    /// </summary>
+    private static async Task StoreFileKeysAsync(Func<Task> write)
+    {
+        await StoreFileKeysAsync(async () =>
+        {
+            await write();
+
+            return true;
+        });
+    }
+
+    private static async Task<bool> StoreFileKeysAsync(Func<Task<bool>> write)
+    {
+        try
+        {
+            return await write();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            throw new FileKeysStoreException(e);
+        }
     }
 
     /// <summary>

@@ -77,6 +77,11 @@ public class FileKeys
     public DateTime CreateOn { get; set; }
 }
 
+/// <summary>
+/// The store failed while the keys of a file were written. Not a refusal of the caller: the write can be repeated.
+/// </summary>
+public class FileKeysStoreException(Exception innerException) : Exception("The file keys could not be stored.", innerException);
+
 public class FileKeyData
 {
     public Guid UserId { get; set; }

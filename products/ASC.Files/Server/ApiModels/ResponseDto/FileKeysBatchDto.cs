@@ -35,18 +35,19 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// The refusal of one file in a call that handles several files.
+/// The refusal of one file in a call that handles several files, or the failure to store its keys.
 /// </summary>
 public class FileKeysBatchErrorDto
 {
     /// <summary>
-    /// The HTTP status code of the refusal, as the call for this file alone answers it.
+    /// The HTTP status code of the refusal, as the call for this file alone answers it. 500 when storing the keys of
+    /// this file failed.
     /// </summary>
     /// <example>403</example>
     public required int StatusCode { get; set; }
 
     /// <summary>
-    /// The text of the refusal, as the call for this file alone answers it.
+    /// The text of the refusal, as the call for this file alone answers it. For 500, a fixed text without detail.
     /// </summary>
     /// <example>Access denied</example>
     public required string Message { get; set; }
@@ -77,7 +78,8 @@ public class FileKeysBatchWrittenDto
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
 
     /// <summary>
-    /// Set only when the file was refused. The checks that refuse a file come before anything is stored for it.
+    /// Set only when the file was refused or storing its keys failed. A refusal comes before anything is stored for the
+    /// file; after a failure, some of its keys may be stored.
     /// </summary>
     public FileKeysBatchErrorDto Error { get; set; }
 }

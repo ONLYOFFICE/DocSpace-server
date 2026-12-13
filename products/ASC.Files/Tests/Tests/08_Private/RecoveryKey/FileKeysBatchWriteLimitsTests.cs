@@ -36,7 +36,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>PUT files/access</c>: from 0 to 200 items, each with a numeric file id named once; anything else is 400 for the
-/// whole call, before any file is touched. Malformed bodies go raw: a typed model cannot carry them.
+/// whole call, before any file is touched. An item holds from 0 to 500 keys; more refuses that item alone. Malformed
+/// bodies go raw: a typed model cannot carry them.
 /// </summary>
 [Trait("Category", "Validation")]
 [Trait("Feature", "PrivacyRoom")]
@@ -94,6 +95,44 @@ public class FileKeysBatchWriteLimitsTests(AspireAppFixture fixture) : RecoveryK
 
         status.Should().Be(400);
         (await FileKeyValues(fileId)).Should().BeEmpty();
+    }
+
+    /// <summary>The owner's own key and recipients nobody is, to fill <c>keys</c> of one item to <paramref name="count"/>.</summary>
+    private (Guid, string)[] OwnKeyAndStrangers(int count, string ownKey) =>
+        [(Owner.Id, ownKey), .. Enumerable.Range(1, count - 1).Select(_ => (Guid.NewGuid(), "stranger"))];
+
+    [Fact]
+    public async Task FiveHundredKeysInAnItem_AreAnswered_AndFiveHundredAndOne_RefuseTheItemAlone()
+    {
+        var (atLimit, _) = await FileAndFiller(0);
+        var overLimit = await UploadEncryptedFile(await OwnerRoom(), "over.docx");
+
+        var (status, items) = await WriteBatch(new[] { Item(atLimit, OwnKeyAndStrangers(500, "kept")), Item(overLimit, OwnKeyAndStrangers(501, "never")) });
+
+        status.Should().Be(200);
+        ErrorStatus(items[0]).Should().BeNull();
+        Ids(items[0], "skippedUserIds").Should().HaveCount(499);
+        (await FileKeyValues(atLimit)).Should().Equal("kept");
+        ErrorStatus(items[1]).Should().Be(400);
+        (await FileKeyValues(overLimit)).Should().BeEmpty();
+    }
+
+    /// <summary>An empty <c>keys</c> and no <c>keys</c> at all; raw JSON, since a typed item always carries the field.</summary>
+    [Fact]
+    public async Task AnItemWithoutKeys_IsAnsweredWithEmptyLists()
+    {
+        var (empty, _) = await FileAndFiller(0);
+        var missing = await UploadEncryptedFile(await OwnerRoom(), "missing.docx");
+
+        var (status, items) = await SendBatch(HttpMethod.Put, "api/2.0/files/access", $$"""[{"fileId":{{empty}},"keys":[]},{"fileId":{{missing}}}]""");
+
+        status.Should().Be(200);
+        foreach (var item in items.EnumerateArray())
+        {
+            ErrorStatus(item).Should().BeNull();
+            Ids(item, "skippedUserIds").Should().BeEmpty();
+            Ids(item, "alreadyWrittenUserIds").Should().BeEmpty();
+        }
     }
 
     [Theory]

@@ -96,6 +96,58 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
         (await FileKeyValues(readOnly)).Should().BeEmpty();
     }
 
+    /// <summary>
+    /// The store fails for the second file only: a trigger of the test refuses every new file key row of that file. No
+    /// route can make the store fail, and the trigger names one file, so parallel tests are not touched.
+    /// </summary>
+    [Fact]
+    public async Task AStoreFailureForOneFile_Is500ForItsItem_AndTheOthersAreStored()
+    {
+        var member = await KeyedMember(EmployeeType.User);
+        var (roomId, first) = await RoomWithFile(member, FileShare.ContentCreator);
+        var failing = await UploadEncryptedFile(roomId, "failing.docx");
+        var third = await UploadEncryptedFile(roomId, "third.docx");
+        var trigger = $"test_fail_file_keys_{failing}";
+
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF NEW.file_id = {failing} THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await _filesClient.Authenticate(member);
+            var (status, items) = await WriteBatch(new[] { Item(first, (member.Id, "key-1")), Item(failing, (member.Id, "key-2")), Item(third, (member.Id, "key-3")) });
+
+            status.Should().Be(200);
+            ErrorStatus(items[0]).Should().BeNull();
+            ErrorStatus(items[1]).Should().Be(500);
+            ErrorStatus(items[2]).Should().BeNull();
+            (await FileKeyValues(first)).Should().Equal("key-1");
+            (await FileKeyValues(third)).Should().Equal("key-3");
+
+            using var single = await new RawApiClient(_filesClient).PutAsync(
+                $"api/2.0/files/{failing}/access", new[] { new { userId = member.Id, publicKeyId = member.Id, privateKeyEnc = "key-2" } }, TestContext.Current.CancellationToken);
+            ((int)single.StatusCode).Should().Be(500);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
+    private async Task ExecuteSql(string sql)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task AFileOfAnArchivedRoom_IsRefused_AndNothingIsStoredForIt()
     {

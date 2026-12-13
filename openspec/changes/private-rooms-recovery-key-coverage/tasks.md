@@ -44,7 +44,7 @@ target behaviour only.
   empty id, no field) and `FileKeysBatchWriteTests.cs::AnotherPublicKeyIdInABatch_RefusesItsItemAlone`. The tests of
   `08_Private/RecoveryKey` that write a wrap send the key's `id` there; change the helper they share, not each test.
   Verify: green and proven red
-- [ ] 1.7 Limit `keys` of one item of `PUT files/access` to 500 entries, and catch a failure of the data access of an
+- [x] 1.7 Limit `keys` of one item of `PUT files/access` to 500 entries, and catch a failure of the data access of an
   item into `error` 500 with a fixed message, logged, the loop going on; the single-file route answers 500 for it.
   Integration tests for "An item of the batch write holds at most 500 keys":
   `FileKeysBatchWriteLimitsTests.cs::FiveHundredKeysInAnItem_AreAnswered_AndFiveHundredAndOne_RefuseTheItemAlone` and
@@ -52,7 +52,10 @@ target behaviour only.
   its checks carries error 500": `FileKeysBatchWriteTests.cs::AStoreFailureForOneFile_Is500ForItsItem_AndTheOthersAreStored`.
   Say in this task how the test makes the store fail for one item; if the integration stack cannot, the row of
   `verification.md` is CODE-ONLY for that scenario and the task says so. Verify: green and proven red; the limit test is
-  red under `--mutate` one step on each side
+  red under `--mutate` one step on each side. Done: the test creates a trigger on `files_file_keys` in the test database
+  that refuses each new row of the second file, and drops it after the test; the stack can make the store fail, so no
+  row is CODE-ONLY. A store failure of a type that reads as a refusal (an InvalidOperationException) is wrapped by the
+  write; no test reaches that type
 - [ ] 1.8 Add the ids of the files to the description of `RecoveryKeyWrapsStored`, for the single write and for the
   batch. "The recovery key leaves a record in the audit trail" (modified): update
   `RecoveryKeyAuditTests.cs::OneWrapStored_IsRecordedOnce_NamingTheMemberTheKeyAndOneFile` and

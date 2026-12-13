@@ -1381,17 +1381,23 @@ public class FilesControllerCommon(
         FolderDtoHelper folderDtoHelper,
         FileDtoHelper fileDtoHelper,
         CoreBaseSettings coreBaseSettings,
-        RecoveryKeyManager recoveryKeyManager)
+        RecoveryKeyManager recoveryKeyManager,
+        ILogger<FilesControllerCommon> logger)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
     /// <summary>The most files one call of the batch routes takes.</summary>
     public const int BatchLimit = 200;
 
+    /// <summary>The most entries of <c>keys</c> one item of the batch write takes.</summary>
+    public const int BatchItemKeysLimit = 500;
+
     /// <remarks>
     /// Stores the file keys of several files of private rooms in one call. Each item handles one file as
     /// `PUT api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in
     /// the order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored
-    /// for that file, and the other files are not affected. Any signed-in user can call it. Each file requires read
+    /// for that file, and the other files are not affected. An item with more than 500 keys gets `error` with 400. If
+    /// storing fails for a file, its item gets `error` with 500, and the other files go on. Some keys of that file
+    /// may be stored, so repeat the item. Any signed-in user can call it. Each file requires read
     /// access and the right to create content in its room. The call exists on a self-hosted installation only. On
     /// other installations, every caller gets 403. The call changes data, and you can repeat it with the same body.
     /// The call returns 400 if the list has more than 200 items or names a file twice. A file id that is not a number
@@ -1404,9 +1410,10 @@ public class FilesControllerCommon(
     /// <path>api/2.0/files/access</path>
     /// <collection>list</collection>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped or already written, or the refusal of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
+    [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped or already written, or the refusal or failure of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
+    [SwaggerResponse(500, "The recovery key of the portal could not be read before the first file; a failure while a file is stored is its item's `error`")]
     [HttpPut("access")]
     public async Task<List<FileKeysBatchWrittenDto>> SetEncryptionInfoBatch([FromBody] List<SetEncryptionInfoBatchItemRequest> inDto)
     {
@@ -1433,6 +1440,11 @@ public class FilesControllerCommon(
             {
                 try
                 {
+                    if (item.Keys?.Count() > BatchItemKeysLimit)
+                    {
+                        throw new ArgumentException(null, "keys");
+                    }
+
                     var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project(), recoveryKey);
                     if (written.StoredRecoveryKeyId is { } keyId)
                     {
@@ -1445,6 +1457,12 @@ public class FilesControllerCommon(
                 catch (Exception e) when (ApiRefusal.Of(e) is { } refusal)
                 {
                     result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(refusal) });
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // A failure of the store is no refusal: the item says so without detail, and the other files go on.
+                    logger.ErrorFileKeysBatchItem(item.FileId, e);
+                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
                 }
             }
         }
@@ -1499,6 +1517,8 @@ public class FilesControllerCommon(
                 : new OwnFileKeysBatchDto { FileId = f.FileId, Error = new FileKeysBatchErrorDto { StatusCode = (int)HttpStatusCode.Forbidden, Message = f.Refusal } })
         ];
     }
+
+    private const string ItemFailedMessage = "The file keys could not be stored. Try again later.";
 
     private static FileKeysBatchErrorDto Error((int Status, string Message) refusal) =>
         new() { StatusCode = refusal.Status, Message = refusal.Message };
