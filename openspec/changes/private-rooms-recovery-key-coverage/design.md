@@ -226,23 +226,24 @@ stay in the settings store unread.
 
 ## Open Questions
 
-Proposed answers of the server team, to be agreed with the client team on the contract page in task 1.2. Each answer
-is then recorded here with its date.
+Answers of the server team, agreed with the client team on the contract page on 2026-12-13 (task 1.2); the plan owner
+decided 1, 5 and 7.
 
 1. Titles of rooms in the coverage summary: each room of the summary carries its `title` (decision 13). Decided by
    the plan owner on 2026-12-12.
 2. Names: `recoveryKey/missing`, `recoveryKey/coverage`, `recoveryKey/pin`, `RecoveryKeyReplaced`, `fileIds`, `hasMore`,
-   `uncoveredFiles` as drafted.
+   `uncoveredFiles` as drafted. Agreed on 2026-12-13.
 3. The report of a room on a portal without a key: 200 with an empty list (decision 12). The coverage summary answers
-   404 there (decision 13).
+   404 there (decision 13). Agreed on 2026-12-13.
 4. The limit of `keys` in a batch item: 500 until the measurement (decision 8). The file ids of
-   `RecoveryKeyWrapsStored`: the third value of the description (decision 10).
+   `RecoveryKeyWrapsStored`: the third value of the description (decision 10). Agreed on 2026-12-13.
 5. Asking the owner for the password again on creation and replacement: not in this stage; with the settings page
    in stage 4. Decided by the plan owner on 2026-12-12.
-6. The pin record while the `e2e-rooms` app is off: stays open (decision 14).
+6. The pin record while the `e2e-rooms` app is off: the routes stay open, the record is the caller's own (decision 14).
+   Agreed on 2026-12-13.
 7. A change of the portal owner does not hand the secret over: the product only shows a reminder about the words, in
    stage 4. Decided by the plan owner on 2026-12-12.
 8. An archived room in the report of a room: 403, not an empty list (decision 12). The client skips archived rooms
-   without a request.
+   without a request. Agreed on 2026-12-13.
 9. A caller who is not signed in on the pin routes: 401, as on every route of `privacyroom`. A guest is signed in and
-   is served.
+   is served. Agreed on 2026-12-13.

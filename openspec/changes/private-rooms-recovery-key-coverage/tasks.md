@@ -18,7 +18,7 @@ target behaviour only.
   `codegraph sync`, and check every statement of the section "Found with CodeGraph" of design.md against the merged
   code. Verify: the build of `ASC.Files` passes, the suites of `08_Private` are as green as before the merge, and
   design.md names the date of the check
-- [ ] 1.2 Agree the open questions of design.md with the client team on the contract page and write the answers into
+- [x] 1.2 Agree the open questions of design.md with the client team on the contract page and write the answers into
   design.md and the delta before task 2.1. Verify: every open question has an answer or the word "default" with a date
 - [x] 1.3 Read the recovery key record from the store in the file key write, in the link id check and under the lock
   of the link id; the batch write reads it once per call. `getFilesSettings` keeps the cached read. "Another instance
