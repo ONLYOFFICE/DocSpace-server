@@ -93,5 +93,7 @@ global using Riok.Mapperly.Abstractions;
 
 global using Swashbuckle.AspNetCore.Annotations;
 
+global using Yarp.ReverseProxy.Forwarder;
+
 global using static OpenIddict.Abstractions.OpenIddictConstants;
 global using static OpenIddict.Server.OpenIddictServerEvents;

@@ -82,6 +82,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     private readonly string _secondScope = $"t{Guid.NewGuid():N}"[..12] + ":write";
     private HttpClient _client = null!;
     private int _tenantId;
+    private List<string>? _keysBefore;
 
     public async ValueTask InitializeAsync()
     {
@@ -124,6 +125,11 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
                 {
                     await scopes.DeleteAsync(entity);
                 }
+            }
+
+            if (_keysBefore is not null)
+            {
+                await context.Keys.Where(k => !_keysBefore.Contains(k.Id)).ExecuteDeleteAsync();
             }
         }
 

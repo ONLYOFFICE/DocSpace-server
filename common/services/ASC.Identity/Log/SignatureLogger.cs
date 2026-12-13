@@ -59,6 +59,9 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Debug, "Another node holds the pruning lock; this pass is skipped")]
     public static partial void DebugPruneSkipped(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "Forwarding {path} to region {region} failed: {error}; answered 502")]
+    public static partial void WarningForwardFailed(this ILogger logger, string path, string region, string error);
+
     [LoggerMessage(LogLevel.Error, "Removing the unused authorizations failed; the next pass tries again")]
     public static partial void ErrorPrune(this ILogger logger, Exception exception);
 }

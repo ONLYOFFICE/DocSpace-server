@@ -121,6 +121,33 @@ signature and the authenticated client and grants no `offline_access`
   the other regions over the internal address and cached (FusionCache, per the caching rule). Disabling or
   deleting a client reaches the other region when that cache entry expires.
 
+As built (5.1, 5.2, 5.4): `TokenRegionPrefixHandler` adds the node's `identity:region` to every code and
+refresh token, `TokenRegionStripHandler` removes a prefix before the token, introspection and revocation
+endpoints read the value; the access token carries `region` from the principal. Every installation prefixes,
+a standalone one with the default region `local`; the Java service left the prefix out without a region.
+`RegionForwardingMiddleware`, put in front of the host's pipeline by a startup filter, forwards a POST to
+`oauth2/token`, `oauth2/introspect` or `oauth2/revoke` whose `code`, `refresh_token` or `token` names another
+region by its prefix, or for an access token by its unvalidated `region` claim, to `identity:peers:<region>`
+through YARP's `IHttpForwarder`, with the handler of the standard `customHttpClientNoCookie` client and a
+30-second activity timeout (CODE-ONLY). A region without a peer entry answers itself, and cannot read the
+token. The forwarded request carries `X-Identity-Forwarded-From` and a request with it is never forwarded
+again. A failed forward and a 5xx of the home region are answered 502 without a body. Tests:
+`ClientsApiTests.Regions.cs`, on two in-process hosts over one database, the second with another instance key
+and so with keys of its own. CODE-ONLY: that a timeout gives 502 and not YARP's 504, and that the marker is
+sent (only a request that comes back to a region that forwarded it shows it).
+
+A client of another region is not supported (product owner's decision of 2026-12-13, task 5.3): `authorizeOAuth`
+and the public client information answer it as an unknown client, as they answer any client the region does not
+hold (`ClientsApiTests.Authorize.cs::Authorize_ForAnUnknownOrDisabledClient_GoesToTheLoginPageWithClientNotFound`,
+`ClientsApiTests.Lists.cs::PublicInfo_NeedsNoSignature_AndShowsNoSecret`). Reading the client from its region,
+over RPC as the Java service did or over HTTP, is not enough: a consent is a row of the user's region with a
+foreign key to the application, and the application one to the tenant, neither of which that region holds; and
+the code it issues is exchanged there, where the client's secret is not, while secrets no longer cross regions.
+Supporting it would take a copy of the client in the user's region without its secret, a secret check asked of
+the client's region, and an answer for the tenant key, in the service and in the migrator alike. That is done
+only if production shows consents of users of one region to clients of another; counting them before the
+switch-over is part of the migration plan. Refusing now leaves no data to undo.
+
 Alternative rejected: repeating the Java scheme (remote stores over RabbitMQ RPC). It needs custom OpenIddict
 stores for authorizations and tokens and moves private keys between regions.
 
@@ -645,8 +672,9 @@ restore of a real portal.
 - **Regions must reach each other over HTTP.** If they cannot, forwarding has to go over the shared RabbitMQ
   and decision 6 grows.
 - **Tokens in force are lost at the switch-over.** Accepted; mitigated by carrying consents over.
-- **The region tests run on stand-ins.** The region prefix and forwarding of the characterization tests are
-  the spike's handlers in `TestIdentityNode`, not the service's, until 5.1-5.4.
+- **The region tests run on two hosts over one database.** The service's prefix and forwarding are tested in
+  `ClientsApiTests.Regions.cs`; regions with databases of their own and a real network between them are not.
+  The characterization tests keep the spike's handlers in `TestIdentityNode`.
 - **Manual key rotation** is the removal of the key's row and a restart of every node (decision 22); the
   tokens and codes of the removed key stop working.
 - **A cached foreign client** stays usable in another region until its cache entry expires.
@@ -655,6 +683,8 @@ restore of a real portal.
 ## Known limitations
 
 - Identity data of a backup made before the switch-over is not restored after it.
+- A client registered in one region cannot be authorized by a user of a portal in another; the Java service
+  read it over RabbitMQ RPC (decision 6).
 - The Java per-method rate limits are not kept.
 
 ## Migration Plan
@@ -675,3 +705,5 @@ restore of a real portal.
 4. Is token validation switched on in SaaS (`core:oidc:disableValidateToken`)? If so introspection runs on
    every API request and its latency matters.
 5. Does moving a portal to another region carry its applications today?
+6. How many consents in production link a user of one region to a client of another? A client of another
+   region is refused for now (decision 6); a copy of the client is built only if that number calls for it.

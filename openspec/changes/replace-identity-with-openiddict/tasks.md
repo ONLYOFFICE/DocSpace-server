@@ -177,14 +177,23 @@ are the comparison with the Java service through the router.
 
 ## 5. Regions
 
-- [ ] 5.1 Region prefix on codes and refresh tokens, `region` claim, inherited through refresh
-- [ ] 5.2 Forwarding of token, introspection and revocation requests to the home region; no second hop;
+- [x] 5.1 Region prefix on codes and refresh tokens, `region` claim, inherited through refresh
+      `TokenRegionPrefixHandler` and `TokenRegionStripHandler`; also a standalone installation, as `local:`.
+- [x] 5.2 Forwarding of token, introspection and revocation requests to the home region; no second hop;
       unknown answer of the home region is 502
-- [ ] 5.3 Reading a client of another region for `authorizeOAuth` and the public client information, cached
+      `RegionForwardingMiddleware` over YARP's `IHttpForwarder` (decision 6). Not run between real regions.
+- [x] 5.3 Reading a client of another region for `authorizeOAuth` and the public client information, cached
       through FusionCache
-- [ ] 5.4 Tests for "Token request that reaches another region": code exchanged in another region, wrong
+      Closed by decision, not built: a client of another region is not supported and is answered as an
+      unknown one (decision 6, product owner, 2026-12-13). Reading it is not enough: the consent and the
+      application need rows the user's region does not hold, and the code is exchanged without the client's
+      secret. Before the switch-over, count the production consents of users of one region to clients of
+      another (Open Question 6); a copy of the client is built only if that number calls for it.
+- [x] 5.4 Tests for "Token request that reaches another region": code exchanged in another region, wrong
       secret in another region, issuing region cannot be reached. A two-region stand does not exist in the
       AppHost; until it does these run as unit tests on two in-process hosts, as `CrossRegionTests.cs` does
+      `ClientsApiTests.Regions.cs`: the three scenarios, plus a region without a peer and an already
+      forwarded request that cannot read the code, and introspection and revocation through forwarding.
 
 ## 6. Data migration
 
@@ -214,7 +223,8 @@ are the comparison with the Java service through the router.
       each citing its test as `File.cs::Method`. The delta also takes: the requirement "Deleting all of a
       caller's clients" modified by 3.8 (the caller's consents are revoked too), and the decision on the
       requirements that say 400 for a wrong authorization request and a wrong consent form, where the Java
-      service and the new one redirect (4.1, 4.2)
+      service and the new one redirect (4.1, 4.2); and that a client of another region is answered as an
+      unknown one (5.3), where the Java service served it
 - [ ] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
