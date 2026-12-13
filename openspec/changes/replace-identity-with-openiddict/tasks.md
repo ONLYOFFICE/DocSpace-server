@@ -102,6 +102,26 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       baseline run of the Java service exists. Prepared: with `IDENTITY_DOTNET=true` the AppHost starts
       `ASC.Identity` under the resource name of the Java registration container and points the router at it
       (design decision 16); the AppHost builds, the switch itself has never run.
+- [x] 3.8 Deleting a member's clients (`DELETE clients`, which People calls when a member is deleted or
+      reassigned) also deletes the authorizations and tokens that member granted to other clients of the
+      portal, as the Java service does (`AuthorizationMessagingCleanupService.onUserRemoved`: grants by the
+      user and grants to the user's clients, `AuthorizationServiceIT`
+      `givenUserWithManyGrants_whenRemoveUserGrants_thenGrantsByAndToUserAreRemoved`).
+      `ClientService.DeleteUserClientsAsync` runs the new compiled query `DeleteSubjectAuthorizationsAsync`
+      after deleting the clients. Tests: `ClientsApiTests.cs::DeleteUserClients_AlsoDeletesTheConsentsTheCallerGave_AndNoOtherMembers`
+      (red before the fix) and `IdentityQueriesTests.cs::DeleteSubjectAuthorizationsAsync_DeletesEveryAuthorizationTheUserHolds_AndNoOtherOne`;
+      of three mutations two are red, the portal filter of the query survives (one portal in the tests):
+      CODE-ONLY. The Java cutoff for a cleanup that arrives late does not apply: the delete runs inside the
+      request. The two deletes are not one transaction; a failure between them answers 500 and the call can be
+      repeated. Not done: the same test in `08_OAuth2`, which needs a consent made through the flow (4.10).
+      The consents the users of a portal gave clients of another portal are not deleted with the portal's
+      clients, as Java's `onTenantRemoved` does; they go with the portal row (foreign key cascade).
+- [ ] 3.9 Port to `08_OAuth2` the scenarios of the Java `AbstractRegistrationServiceIT` that suite does
+      not drive, so the baseline run of 3.7 compares them too: the signature in the header alone and in
+      the cookie alone (the suite sends both), a signature that is not valid (403), a client id that is not
+      a UUID (404), an empty redirect URI list (400). The new service has unit or HTTP tests for each of
+      them (`SignatureAuthenticationTests`, `ClientAccessTests`, `ClientValidatorTests`); the Java service
+      has no run of them through the router.
 
 ## 4. OAuth flow
 
@@ -133,7 +153,9 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       shared host, refresh on the shared host
 - [ ] 4.10 Integration tests for the existing flow requirements no .NET test drives today ("Authorization
       request", "Submitting a consent", "Exchanging an authorization code"), from the scenarios of the Java
-      `AuthorizationServiceIT`
+      `AuthorizationServiceIT`, and the two consent scenarios of `AbstractRegistrationServiceIT` that need
+      a consent made through the flow: the consent list with an entry and a revoke that removes it
+      (`08_OAuth2` drives both only without a consent)
 - [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
       accepted, limited by its scope, refused after revocation, CORS allows a registered origin
 

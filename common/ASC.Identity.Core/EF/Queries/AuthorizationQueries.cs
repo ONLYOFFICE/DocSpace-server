@@ -53,6 +53,13 @@ public partial class IdentityDbContext
     {
         return AuthorizationQueries.DeleteAuthorizationsAsync(this, tenantId, subject, clientId);
     }
+
+    /// <summary>Deletes every authorization a user holds in their portal, consents included; their tokens go by cascade.</summary>
+    [PreCompileQuery]
+    public Task<int> DeleteSubjectAuthorizationsAsync(int tenantId, string subject)
+    {
+        return AuthorizationQueries.DeleteSubjectAuthorizationsAsync(this, tenantId, subject);
+    }
 }
 
 static file class AuthorizationQueries
@@ -80,5 +87,12 @@ static file class AuthorizationQueries
             (IdentityDbContext ctx, int tenantId, string subject, string clientId) =>
                 ctx.Authorizations
                     .Where(r => r.TenantId == tenantId && r.Subject == subject && r.Application.ClientId == clientId)
+                    .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, int, string, Task<int>> DeleteSubjectAuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId, string subject) =>
+                ctx.Authorizations
+                    .Where(r => r.TenantId == tenantId && r.Subject == subject)
                     .ExecuteDelete());
 }

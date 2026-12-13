@@ -410,6 +410,29 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeleteUserClients_AlsoDeletesTheConsentsTheCallerGave_AndNoOtherMembers()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var owner = NewUser();
+        var member = NewUser();
+        var other = NewUser();
+        var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var (ownersClient, _) = await CreateAsync(owner);
+        await ConsentAsync(member, ownersClient, moment, _scope);
+        await ConsentAsync(other, ownersClient, moment, _scope);
+
+        using var deleted = await Send(HttpMethod.Delete, Clients, member);
+        using var mine = await Send(HttpMethod.Get, $"{Clients}/consents?limit=50", member);
+        using var theirs = await Send(HttpMethod.Get, $"{Clients}/consents?limit=50", other);
+        using var client = await Send(HttpMethod.Get, $"{Clients}/{ownersClient}", owner);
+
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(mine)).GetProperty("data").EnumerateArray().Should().BeEmpty();
+        (await Json(theirs)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(ownersClient);
+        client.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal()
     {
         IdentityDatabase.SkipWithoutDatabase();

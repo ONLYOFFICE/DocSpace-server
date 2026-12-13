@@ -127,7 +127,7 @@ public partial class IdentityDbContextModelTests
     {
         QueryMethods().Select(m => m.Name).Should().BeEquivalentTo(
             "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "DeleteApplicationsAsync", "ConsentsAsync",
-            "DeleteAuthorizationsAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
+            "DeleteAuthorizationsAsync", "DeleteSubjectAuthorizationsAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
     }
 
     /// <summary>

@@ -234,12 +234,16 @@ public sealed class ClientService(
         await audit.SendAsync(caller, MessageAction.DeleteClient, application.ClientId);
     }
 
-    /// <summary>Deletes the clients the caller created, whatever the caller's role, with their authorizations and tokens.</summary>
+    /// <summary>
+    /// Deletes the clients the caller created, whatever the caller's role, with their authorizations and tokens, and what
+    /// the caller granted other clients: People calls it when a member is deleted.
+    /// </summary>
     public async Task DeleteUserClientsAsync(SignatureCaller caller)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
         await context.DeleteApplicationsAsync(caller.TenantId, caller.UserId);
+        await context.DeleteSubjectAuthorizationsAsync(caller.TenantId, ConsentService.Subject(caller));
     }
 
     /// <summary>Deletes every client of the caller's portal with their authorizations and tokens.</summary>

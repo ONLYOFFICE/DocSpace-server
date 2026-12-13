@@ -215,8 +215,9 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Delete the caller's clients</summary>
     /// <remarks>
-    /// Deletes every client the caller registered in the portal, with their authorizations and tokens. An
-    /// administrator also loses only their own clients this way. The call answers 200 when there is nothing to delete.
+    /// Deletes every client the caller registered in the portal, with their authorizations and tokens. It also revokes
+    /// the consents the caller gave other clients, with their tokens. An administrator also loses only their own
+    /// clients this way. The call answers 200 when there is nothing to delete.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpDelete]

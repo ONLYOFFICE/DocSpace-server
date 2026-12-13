@@ -226,6 +226,27 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DeleteSubjectAuthorizationsAsync_DeletesEveryAuthorizationTheUserHolds_AndNoOtherOne()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var application = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var another = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var otherUser = Guid.NewGuid().ToString();
+        await CreateAuthorizationAsync(application, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        await CreateAuthorizationAsync(application, user, AuthorizationTypes.AdHoc, Statuses.Valid, _second);
+        await CreateAuthorizationAsync(another, user, AuthorizationTypes.Permanent, Statuses.Revoked, _second);
+        var ofAnotherUser = await CreateAuthorizationAsync(application, otherUser, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        await using var context = await ContextAsync();
+
+        var count = await context.DeleteSubjectAuthorizationsAsync(_tenantId, user);
+
+        count.Should().Be(3);
+        (await context.Authorizations.Where(a => a.Subject == user || a.Subject == otherUser).Select(a => a.Id).ToListAsync(Ct))
+            .Should().Equal(ofAnotherUser);
+    }
+
+    [Fact]
     public async Task ScopeQueries_ReadTheSeededCatalogue()
     {
         IdentityDatabase.SkipWithoutDatabase();
