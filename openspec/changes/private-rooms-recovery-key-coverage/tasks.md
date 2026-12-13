@@ -142,7 +142,7 @@ target behaviour only.
 - [x] 4.4 Check that `getRoomMissingFileKeys` answers as before on a portal with a recovery key and files without a
   wrap: `RecoveryKeyListsTests.cs::TheMissingKeysOfARoom_DoNotNameTheRecoveryKey_EvenWhenAsked` stays green unchanged.
   Verify: green
-- [ ] 4.5 Record on the coordination page that the report holds logic, with the commit
+- [x] 4.5 Record on the coordination page that the report holds logic, with the commit
 
 ## 5. The coverage summary
 
