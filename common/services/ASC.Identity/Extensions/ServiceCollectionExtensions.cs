@@ -66,7 +66,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ConsentState>();
         services.AddScoped<AuthorizeService>();
 
-        services.PostConfigure<MvcOptions>(RemovePortalFilters);
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IActionDescriptorProvider, PortalFilterRemover>());
+        services.Configure<SwaggerGenOptions>(options => options.DocumentFilter<IdentityDocumentFilter>());
 
         return services;
     }
@@ -145,30 +146,6 @@ public static class ServiceCollectionExtensions
         options.AddEventHandler(AuthorizeResponseHandler.Descriptor);
     }
 
-    /// <summary>
-    /// Takes the portal API's global filters off this service. They decide by the portal of the request host and
-    /// by the portal session, and the service has neither: its caller and portal come from the signature, which
-    /// only the portal API issues, behind those filters. The filter that requires an authenticated caller stays.
-    /// </summary>
-    internal static void RemovePortalFilters(MvcOptions options)
-    {
-        foreach (var filter in options.Filters.OfType<TypeFilterAttribute>().Where(f => _portalFilters.Contains(f.ImplementationType)).ToList())
-        {
-            options.Filters.Remove(filter);
-        }
-    }
-
-    private static readonly Type[] _portalFilters =
-    [
-        typeof(TenantStatusFilter),
-        typeof(PaymentFilter),
-        typeof(AiFeatureFilter),
-        typeof(IpSecurityFilter),
-        typeof(ProductSecurityFilter),
-        typeof(ApiKeyScopesFilter)
-    ];
-
-    /// <summary>Registers the scheme that authenticates a request by its <c>x-signature</c>; see <see cref="SignatureAuthorizeAttribute"/>.</summary>
     /// <summary>The context and the OpenIddict EF stores, without the server: the characterization tests take them too.</summary>
     public static OpenIddictBuilder AddIdentityStores(this IServiceCollection services)
     {
@@ -192,6 +169,7 @@ public static class ServiceCollectionExtensions
                 .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>());
     }
 
+    /// <summary>Registers the scheme that authenticates a request by its <c>x-signature</c>; see <see cref="SignatureAuthorizeAttribute"/>.</summary>
     public static IServiceCollection AddSignatureAuthentication(this IServiceCollection services)
     {
         services.TryAddSingleton<MachinePseudoKeys>();

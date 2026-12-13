@@ -1,0 +1,3990 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "ONLYOFFICE DocSpace API",
+    "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
+    "contact": {
+      "name": "API Support",
+      "url": "https://helpdesk.onlyoffice.com/hc/en-us",
+      "email": "support@onlyoffice.com"
+    },
+    "license": {
+      "name": "AGPL-3.0-only",
+      "url": "https://www.gnu.org/licenses/agpl-3.0.html"
+    },
+    "version": "4.1.0",
+    "x-scalar-sdk-installation": [
+      {
+        "lang": "Node",
+        "description": "Install our **ONLYOFFICE SDK** for Node.js from npm:",
+        "source": "npm install @onlyoffice/docspace-api-sdk"
+      },
+      {
+        "lang": "Python",
+        "description": "Install our **ONLYOFFICE SDK** for Python app from pip:",
+        "source": "pip install docspace-api-sdk"
+      },
+      {
+        "lang": "CSharp",
+        "description": "Install our **ONLYOFFICE SDK** for .Net from nuget:",
+        "source": "dotnet add package DocSpace.API.SDK"
+      }
+    ]
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "The production DocSpace portal, at the customer's own domain.",
+      "variables": {
+        "baseUrl": {
+          "default": "",
+          "description": "Default URL"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/oauth2/authorize": {
+      "get": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Start an authorization",
+        "description": "Starts the authorization code flow for a registered client. The user's browser calls it, not the client's\r\nserver. A user without a signature goes to the portal's login page. A signed user without a consent to the\r\nscopes goes to the consent page. A user who consented goes to the client's redirect address with a code.\r\nA request without a scope asks for every scope of the client. Send the `X-Disable-Redirect` header when\r\nthe caller cannot follow redirects. The answer is then a 200 with the target in `X-Redirect-URI`.",
+        "operationId": "authorizeOAuth",
+        "responses": {
+          "200": {
+            "description": "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "302": {
+            "description": "To the client's redirect address with `code` and `state`, or with `error`; to the login page for the sign-in, for the consent, or with an `error` key"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Submit the consent decision",
+        "description": "Answers the consent page of an authorization request. The portal's consent page posts it, not the client.\r\nSend the `client_state` cookie value as `state` and one `scope` field per agreed scope. A form without a\r\nscope refuses the request. The client then gets `access_denied` on its redirect address. An agreement is\r\nstored per user and client. Later requests for the same scopes skip the consent page. A `state` is accepted\r\nonly from the user it was issued to. With the `X-Disable-Redirect` header the target comes in `X-Redirect-URI`.",
+        "operationId": "submitConsent",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "examples": [
+                      "5b1f3c2a-7d4e-4f0a-9c1b-2e6d8a9f0b13"
+                    ],
+                    "type": "string",
+                    "description": "The client the user decides about, as the consent page got it in the `client_id` query parameter."
+                  },
+                  "state": {
+                    "examples": [
+                      "Zm9vYmFy-c3RhdGU_"
+                    ],
+                    "type": "string",
+                    "description": "The value of the `client_state` cookie the authorization request left."
+                  },
+                  "scope": {
+                    "examples": [
+                      [
+                        "files:read"
+                      ]
+                    ],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The scopes the user agrees to, one field per scope. None refuses the request."
+                  }
+                }
+              },
+              "encoding": {
+                "client_id": {
+                  "style": "form"
+                },
+                "state": {
+                  "style": "form"
+                },
+                "scope": {
+                  "style": "form"
+                }
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "examples": [
+                      "5b1f3c2a-7d4e-4f0a-9c1b-2e6d8a9f0b13"
+                    ],
+                    "type": "string",
+                    "description": "The client the user decides about, as the consent page got it in the `client_id` query parameter."
+                  },
+                  "state": {
+                    "examples": [
+                      "Zm9vYmFy-c3RhdGU_"
+                    ],
+                    "type": "string",
+                    "description": "The value of the `client_state` cookie the authorization request left."
+                  },
+                  "scope": {
+                    "examples": [
+                      [
+                        "files:read"
+                      ]
+                    ],
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The scopes the user agrees to, one field per scope. None refuses the request."
+                  }
+                }
+              },
+              "encoding": {
+                "client_id": {
+                  "style": "form"
+                },
+                "state": {
+                  "style": "form"
+                },
+                "scope": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "302": {
+            "description": "To the client's redirect address with `code` and `state`, or with `error`; to the login page with an `error` key"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      }
+    },
+    "/oauth2/token": {
+      "post": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Exchange a grant for tokens",
+        "description": "Issues an access token for one of three grants. With `authorization_code` send the code and the redirect\r\naddress that obtained it. With `refresh_token` send the refresh token; the answer carries a new one and the\r\nold one stops working. With `personal_access_token` send the scopes and the portal's signature of a member.\r\nThat grant returns a token for the member and no refresh token. Send the client's secret with every grant.\r\nA client registered with PKCE may send the code verifier instead of the secret.",
+        "operationId": "exchangeToken",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "examples": [
+                      "authorization_code"
+                    ],
+                    "type": "string",
+                    "description": "The grant: `authorization_code`, `refresh_token` or `personal_access_token`."
+                  },
+                  "client_id": {
+                    "examples": [
+                      "5b1f3c2a-7d4e-4f0a-9c1b-2e6d8a9f0b13"
+                    ],
+                    "type": "string",
+                    "description": "The client's id."
+                  },
+                  "client_secret": {
+                    "examples": [
+                      "0d3f9a52-6c1e-4b7a-8f2d-91c4e7a05b36"
+                    ],
+                    "type": "string",
+                    "description": "The client's secret. A client registered with PKCE may leave it out and send `code_verifier`."
+                  },
+                  "code": {
+                    "examples": [
+                      "a7zt3HxCjIi_qlwlNVnbcVT1KnoOjBFj71t4YC4Dylg"
+                    ],
+                    "type": "string",
+                    "description": "With `authorization_code`: the code the authorization request returned. It works once."
+                  },
+                  "redirect_uri": {
+                    "examples": [
+                      "https://app.example.com/callback"
+                    ],
+                    "type": "string",
+                    "description": "With `authorization_code`: the redirect address of the authorization request, when it named one."
+                  },
+                  "code_verifier": {
+                    "examples": [
+                      "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+                    ],
+                    "type": "string",
+                    "description": "With `authorization_code`: the PKCE verifier of the `code_challenge` the authorization request sent."
+                  },
+                  "refresh_token": {
+                    "examples": [
+                      "Zk3pQvX1m0c8sT5uYw2aB7dE9fG4hJ6kL0nM1oP3qRs"
+                    ],
+                    "type": "string",
+                    "description": "With `refresh_token`: the refresh token of the last token response."
+                  },
+                  "scope": {
+                    "examples": [
+                      "files:read rooms:read"
+                    ],
+                    "type": "string",
+                    "description": "With `personal_access_token`: the scopes of the token, separated by spaces, from the client's own."
+                  }
+                }
+              },
+              "encoding": {
+                "grant_type": {
+                  "style": "form"
+                },
+                "client_id": {
+                  "style": "form"
+                },
+                "client_secret": {
+                  "style": "form"
+                },
+                "code": {
+                  "style": "form"
+                },
+                "redirect_uri": {
+                  "style": "form"
+                },
+                "code_verifier": {
+                  "style": "form"
+                },
+                "refresh_token": {
+                  "style": "form"
+                },
+                "scope": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tokens",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponseWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The grant is not valid: `invalid_grant` for a code or refresh token that is unknown, expired or used; `invalid_request`, `invalid_scope`, `unauthorized_client`, `access_denied` otherwise"
+          },
+          "401": {
+            "description": "`invalid_client`: the client is unknown or disabled, or its secret does not match"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      }
+    },
+    "/oauth2/userinfo": {
+      "get": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Read the user of a token",
+        "description": "Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer\r\nnames the user, the portal and the client the token was issued for. It also lists the granted scopes.\r\nA token that is expired, revoked or not issued here is refused.",
+        "operationId": "getUserInfo",
+        "responses": {
+          "200": {
+            "description": "The claims of the token",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfoWrapper"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or not valid"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Authorization"
+        ],
+        "summary": "Read the user of a token",
+        "description": "Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer\r\nnames the user, the portal and the client the token was issued for. It also lists the granted scopes.\r\nA token that is expired, revoked or not issued here is refused.",
+        "operationId": "postUserInfo",
+        "responses": {
+          "200": {
+            "description": "The claims of the token",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfoWrapper"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing or not valid"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients": {
+      "post": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Register a client",
+        "description": "Registers an OAuth 2.0 client in the caller's portal. An administrator or a user may call it; a guest gets 403.\r\nThe answer carries the generated client id and secret. A portal and a member each hold a limited number of\r\nclients, and a request over a limit gets 400. Each call registers another client.",
+        "operationId": "createClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The settings of a new OAuth 2.0 client.",
+                "$ref": "#/components/schemas/CreateClientRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The stored client with its generated id and secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is invalid, a scope is unknown, or the portal or the member has reached its number of clients",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "List clients",
+        "description": "Returns one page of whole client records, newest first. Each record carries its secret. An administrator\r\ngets the clients of the portal. A user gets only their own. For the next page, pass the last id and moment\r\nof this one.",
+        "operationId": "getClients",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The page size, 1 to 50; 30 when not sent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last_client_id",
+            "in": "query",
+            "description": "The `last_client_id` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last_created_on",
+            "in": "query",
+            "description": "The `last_created_on` of the previous page, an ISO 8601 date-time.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page; its data is empty when the caller may see no client",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPageClientWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The limit is outside 1 to 50, or the moment is not a date-time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Delete the caller's clients",
+        "description": "Deletes every client the caller registered in the portal, with their authorizations and tokens. It also revokes\r\nthe consents the caller gave other clients, with their tokens. An administrator also loses only their own\r\nclients this way. The call answers 200 when there is nothing to delete.",
+        "operationId": "deleteUserClients",
+        "responses": {
+          "200": {
+            "description": "The caller has no clients left; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/info": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "List client information",
+        "description": "Returns one page of what a consent page shows of each client, newest first, without secrets. An\r\nadministrator gets the clients of the portal, a user only their own. The page size has to be sent.",
+        "operationId": "getClientsInfo",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The page size, 1 to 50.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last_client_id",
+            "in": "query",
+            "description": "The `last_client_id` of the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last_created_on",
+            "in": "query",
+            "description": "The `last_created_on` of the previous page, an ISO 8601 date-time.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page; its data is empty when the caller may see no client",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPageClientInfoWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The limit is missing or outside 1 to 50, or the moment is not a date-time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Get a client",
+        "description": "Returns the whole stored record of a client, its secret included. An administrator reads any client of the\r\nportal. A user reads only the clients they registered, and gets 404 for any other.",
+        "operationId": "getClient",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientWrapper"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Update a client",
+        "description": "Replaces the name, description, logo, PKCE setting, redirect addresses, origins and scopes of a client. The\r\nid and the secret stay as they are. So do the website, terms, policy and logout addresses. An administrator\r\nchanges any client of the portal. A user changes only their own. The call can be repeated with the same\r\nresult.",
+        "operationId": "updateClient",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The settings of a client that can be changed after it was registered.",
+                "$ref": "#/components/schemas/UpdateClientRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The client was changed; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "A field is invalid, a scope is unknown, or another request changed the client at the same time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Delete a client",
+        "description": "Deletes a client for good, with the authorizations and tokens issued for it. An administrator deletes any\r\nclient of the portal, a user only their own. A second call for the same client gets 404.",
+        "operationId": "deleteClient",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The client was deleted; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "Another request changed the client at the same time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}/info": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Get client information",
+        "description": "Returns what a consent page shows of a client. It carries no secret, redirect addresses or origins. An\r\nadministrator reads any client of the portal. A user reads only the clients they registered, and gets 404\r\nfor any other.",
+        "operationId": "getClientInfo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The consent-facing part of the client",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientInfoWrapper"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}/regenerate": {
+      "patch": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Regenerate a client secret",
+        "description": "Issues a new secret for a client and returns it. The previous secret stops working at once. An administrator\r\ndoes this for any client of the portal, a user only for their own. Each call issues another secret.",
+        "operationId": "regenerateSecret",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new secret",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSecretWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Another request changed the client at the same time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}/activation": {
+      "patch": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Enable or disable a client",
+        "description": "Sets whether a client is enabled. A disabled client keeps its registration. An administrator does this for\r\nany client of the portal, a user only for their own. The call can be repeated with the same result.",
+        "operationId": "changeActivation",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The state to put a client in.",
+                "$ref": "#/components/schemas/ChangeClientActivationRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The state was set; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "The body has no status, or another request changed the client at the same time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is a guest's"
+          },
+          "404": {
+            "description": "No client with this id is among the clients the caller may reach",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/tenant": {
+      "delete": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Delete the portal's clients",
+        "description": "Deletes every client of the caller's portal, whoever registered it, with their authorizations and tokens.\r\nOnly an administrator may call it; a user gets 403. The call answers 200 when there is nothing to delete.",
+        "operationId": "deleteTenantClients",
+        "responses": {
+          "200": {
+            "description": "The portal has no clients left; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature, or the signature is not an administrator's"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/consents": {
+      "get": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "List the caller's consents",
+        "description": "Returns one page of the consents the caller gave, last changed first. Each consent carries its client. Any\r\nmember with a signature may call it, a guest included. The caller sees only their own consents. The page\r\nsize has to be sent.",
+        "operationId": "getConsents",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The page size, 1 to 50.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last_modified_on",
+            "in": "query",
+            "description": "The `last_modified_on` of the previous page, an ISO 8601 date-time.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page; its data is empty when the caller has given no consent",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentPageWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The limit is missing or outside 1 to 50, or the moment is not a date-time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}/revoke": {
+      "delete": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Revoke a consent",
+        "description": "Deletes what the caller granted a client, with the tokens issued on it. The client and other members'\r\nconsents stay. The call answers 200 also when the caller gave no consent or no such client exists.",
+        "operationId": "revokeUserClient",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller has no consent for the client; the body is empty",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/clients/{clientId}/public/info": {
+      "get": {
+        "tags": [
+          "PublicClients"
+        ],
+        "summary": "Get public client information",
+        "description": "Returns what a consent page shows of a client: no secret, redirect addresses or origins. It needs no\r\nsignature and checks neither the portal nor the creator. A disabled client is returned too.",
+        "operationId": "getPublicClientInfo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The consent-facing part of the client",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientInfoWrapper"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No client has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The body of a refused request.",
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          },
+          { }
+        ]
+      }
+    },
+    "/api/2.0/oauth2/scopes": {
+      "get": {
+        "tags": [
+          "Scopes"
+        ],
+        "summary": "List scopes",
+        "description": "Returns every scope a client may ask for. The order is alphabetical, with openid last. Any member with a\r\nsignature may call it, a guest included. The list does not depend on the caller or on the clients.",
+        "operationId": "getScopes",
+        "responses": {
+          "200": {
+            "description": "The scopes",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeArrayWrapper"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no valid signature"
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChangeClientActivationRequestDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "examples": [
+              false
+            ],
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "True to enable the client, false to disable it. Required."
+          }
+        },
+        "description": "The state to put a client in."
+      },
+      "ClientDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "examples": [
+              "My application"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client name."
+          },
+          "client_id": {
+            "examples": [
+              "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The identifier the client presents."
+          },
+          "client_secret": {
+            "examples": [
+              "vK3dQm8sT1xZ0aB7cD9eF2gH4iJ6kL8mN0pR"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The secret the client authenticates with."
+          },
+          "description": {
+            "examples": [
+              "Synchronizes documents with the CRM"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client description."
+          },
+          "website_url": {
+            "examples": [
+              "https://app.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's website."
+          },
+          "terms_url": {
+            "examples": [
+              "https://app.example.com/terms"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's terms of service."
+          },
+          "policy_url": {
+            "examples": [
+              "https://app.example.com/privacy"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's privacy policy."
+          },
+          "logo": {
+            "examples": [
+              "data:image/png;base64,iVBORw0KGgo="
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The logo as a data URL."
+          },
+          "authentication_methods": {
+            "examples": [
+              [
+                "client_secret_post"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`client_secret_post`, and `none` when the client may use PKCE without its secret."
+          },
+          "tenant": {
+            "examples": [
+              1
+            ],
+            "type": "integer",
+            "description": "The id of the portal the client belongs to.",
+            "format": "int32"
+          },
+          "redirect_uris": {
+            "examples": [
+              [
+                "https://app.example.com/callback"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses an authorization code may be sent to."
+          },
+          "allowed_origins": {
+            "examples": [
+              [
+                "https://app.example.com"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins the client's pages call the API from."
+          },
+          "logout_redirect_uris": {
+            "examples": [
+              [
+                "https://app.example.com/logout"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses the user may be sent to after signing out."
+          },
+          "scopes": {
+            "examples": [
+              [
+                "files:read",
+                "rooms:write"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the client may ask for."
+          },
+          "created_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": "string",
+            "description": "The moment the client was registered, UTC.",
+            "format": "date-time"
+          },
+          "created_by": {
+            "examples": [
+              "66faa6e4-f133-11ea-b126-00ffeec8b4ef"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the member who registered the client."
+          },
+          "modified_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": "string",
+            "description": "The moment of the last change; the moment of creation for a client never changed.",
+            "format": "date-time"
+          },
+          "modified_by": {
+            "examples": [
+              "66faa6e4-f133-11ea-b126-00ffeec8b4ef"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the member who changed the client last; its creator for a client never changed."
+          },
+          "is_public": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Always true: every client is stored as public."
+          },
+          "enabled": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the client may obtain new tokens."
+          }
+        },
+        "description": "The whole stored record of an OAuth 2.0 client."
+      },
+      "ClientInfoDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "examples": [
+              "My application"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client name."
+          },
+          "client_id": {
+            "examples": [
+              "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The identifier the client presents."
+          },
+          "description": {
+            "examples": [
+              "Synchronizes documents with the CRM"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client description."
+          },
+          "website_url": {
+            "examples": [
+              "https://app.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's website."
+          },
+          "terms_url": {
+            "examples": [
+              "https://app.example.com/terms"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's terms of service."
+          },
+          "policy_url": {
+            "examples": [
+              "https://app.example.com/privacy"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's privacy policy."
+          },
+          "logo": {
+            "examples": [
+              "data:image/png;base64,iVBORw0KGgo="
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The logo as a data URL."
+          },
+          "authentication_methods": {
+            "examples": [
+              [
+                "client_secret_post"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`client_secret_post`, and `none` when the client may use PKCE without its secret."
+          },
+          "scopes": {
+            "examples": [
+              [
+                "files:read",
+                "rooms:write"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the client may ask for."
+          },
+          "is_public": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Always true: every client is stored as public."
+          },
+          "created_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": "string",
+            "description": "The moment the client was registered, UTC.",
+            "format": "date-time"
+          },
+          "created_by": {
+            "examples": [
+              "66faa6e4-f133-11ea-b126-00ffeec8b4ef"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the member who registered the client."
+          },
+          "modified_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": "string",
+            "description": "The moment of the last change; the moment of creation for a client never changed.",
+            "format": "date-time"
+          },
+          "modified_by": {
+            "examples": [
+              "66faa6e4-f133-11ea-b126-00ffeec8b4ef"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the member who changed the client last; its creator for a client never changed."
+          }
+        },
+        "description": "What a consent page shows of a client: no secret, no redirect addresses, no origins."
+      },
+      "ClientInfoWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ClientInfoDto object returned by the operation.",
+            "$ref": "#/components/schemas/ClientInfoDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ClientInfoDto object."
+      },
+      "ClientPageClientInfoWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ClientPageDtoClientInfoDto object returned by the operation.",
+            "$ref": "#/components/schemas/ClientPageDtoClientInfoDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ClientPageDtoClientInfoDto object."
+      },
+      "ClientPageClientWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ClientPageDtoClientDto object returned by the operation.",
+            "$ref": "#/components/schemas/ClientPageDtoClientDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ClientPageDtoClientDto object."
+      },
+      "ClientPageDtoClientDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "The whole stored record of an OAuth 2.0 client.",
+              "$ref": "#/components/schemas/ClientDto"
+            },
+            "description": "The clients of the page; empty when the caller may see none."
+          },
+          "last_client_id": {
+            "examples": [
+              "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the last client of the page, to pass as `last_client_id`; null on the last page."
+          },
+          "last_created_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The registration moment of the last client of the page, to pass as `last_created_on`; null on the last page.",
+            "format": "date-time"
+          },
+          "limit": {
+            "examples": [
+              30
+            ],
+            "type": "integer",
+            "description": "The page size the request asked for.",
+            "format": "int32"
+          }
+        },
+        "description": "One page of a client list, newest first."
+      },
+      "ClientPageDtoClientInfoDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "What a consent page shows of a client: no secret, no redirect addresses, no origins.",
+              "$ref": "#/components/schemas/ClientInfoDto"
+            },
+            "description": "The clients of the page; empty when the caller may see none."
+          },
+          "last_client_id": {
+            "examples": [
+              "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the last client of the page, to pass as `last_client_id`; null on the last page."
+          },
+          "last_created_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The registration moment of the last client of the page, to pass as `last_created_on`; null on the last page.",
+            "format": "date-time"
+          },
+          "limit": {
+            "examples": [
+              30
+            ],
+            "type": "integer",
+            "description": "The page size the request asked for.",
+            "format": "int32"
+          }
+        },
+        "description": "One page of a client list, newest first."
+      },
+      "ClientSecretDto": {
+        "type": "object",
+        "properties": {
+          "client_secret": {
+            "examples": [
+              "vK3dQm8sT1xZ0aB7cD9eF2gH4iJ6kL8mN0pR"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The secret the client authenticates with."
+          }
+        },
+        "description": "A newly issued client secret."
+      },
+      "ClientSecretWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ClientSecretDto object returned by the operation.",
+            "$ref": "#/components/schemas/ClientSecretDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ClientSecretDto object."
+      },
+      "ClientWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ClientDto object returned by the operation.",
+            "$ref": "#/components/schemas/ClientDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ClientDto object."
+      },
+      "ConsentDto": {
+        "type": "object",
+        "properties": {
+          "registered_client_id": {
+            "examples": [
+              "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id of the client the consent is for."
+          },
+          "scopes": {
+            "examples": [
+              "files:read rooms:write"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The granted scopes, separated by spaces."
+          },
+          "modified_at": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The moment the consent was given or changed last, UTC.",
+            "format": "date-time"
+          },
+          "client": {
+            "description": "What a consent page shows of the client.",
+            "$ref": "#/components/schemas/ClientInfoDto"
+          }
+        },
+        "description": "A consent of the caller: the client and the scopes the caller let it use."
+      },
+      "ConsentPageDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A consent of the caller: the client and the scopes the caller let it use.",
+              "$ref": "#/components/schemas/ConsentDto"
+            },
+            "description": "The consents of the page; empty when the caller has given none."
+          },
+          "last_modified_on": {
+            "examples": [
+              "2026-12-11T14:30:00Z"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The change moment of the last consent of the page, to pass as `last_modified_on`; null on the last page.",
+            "format": "date-time"
+          },
+          "limit": {
+            "examples": [
+              50
+            ],
+            "type": "integer",
+            "description": "The page size the request asked for.",
+            "format": "int32"
+          }
+        },
+        "description": "One page of the caller's consents, last changed first."
+      },
+      "ConsentPageWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The ConsentPageDto object returned by the operation.",
+            "$ref": "#/components/schemas/ConsentPageDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the ConsentPageDto object."
+      },
+      "CreateClientRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "examples": [
+              "My application"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client name, 3 to 256 characters."
+          },
+          "description": {
+            "examples": [
+              "Synchronizes documents with the CRM"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client description, up to 255 characters."
+          },
+          "logo": {
+            "examples": [
+              "data:image/png;base64,iVBORw0KGgo="
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The logo as a data URL: `data:image/png;base64,...` (png, jpeg, jpg or svg+xml), up to 25600 bytes decoded."
+          },
+          "allow_pkce": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the client may use PKCE without its secret."
+          },
+          "is_public": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Ignored: every client is stored as public."
+          },
+          "website_url": {
+            "examples": [
+              "https://app.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's website."
+          },
+          "terms_url": {
+            "examples": [
+              "https://app.example.com/terms"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's terms of service."
+          },
+          "policy_url": {
+            "examples": [
+              "https://app.example.com/privacy"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the client's privacy policy."
+          },
+          "redirect_uris": {
+            "examples": [
+              [
+                "https://app.example.com/callback"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses an authorization code may be sent to, 1 to 12."
+          },
+          "allowed_origins": {
+            "examples": [
+              [
+                "https://app.example.com"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins the client's pages call the API from, 1 to 12."
+          },
+          "logout_redirect_uri": {
+            "examples": [
+              "https://app.example.com/logout"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address the user is sent to after signing out."
+          },
+          "scopes": {
+            "examples": [
+              [
+                "files:read",
+                "rooms:write"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the client may ask for, each a name of the scope catalogue."
+          }
+        },
+        "description": "The settings of a new OAuth 2.0 client."
+      },
+      "ErrorApiResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "The response status flag. Always 1 on an error, as opposed to 0 on success.",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "The HTTP status code of the response, repeated in the body.",
+            "format": "int32"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The human-readable error message."
+              },
+              "type": {
+                "type": "string",
+                "description": "The .NET type of the underlying exception. Only sent when stack traces are enabled."
+              },
+              "stack": {
+                "type": "string",
+                "description": "The stack trace of the underlying exception. Only sent when stack traces are enabled."
+              },
+              "hresult": {
+                "type": "integer",
+                "description": "The HRESULT of the underlying exception. Only sent when stack traces are enabled.",
+                "format": "int32"
+              }
+            },
+            "description": "What went wrong."
+          }
+        },
+        "description": "The error body returned with every failed request."
+      },
+      "FieldErrorDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "examples": [
+              "redirect_uris"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The field as the body names it, e.g. `redirect_uris`."
+          },
+          "code": {
+            "examples": [
+              "ErrorWrongURL"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`EmptyFieldError`, `ErrorName`, `ErrorPattern`, `ErrorWrongURL` or `ErrorInvalidScope`."
+          },
+          "message": {
+            "examples": [
+              "url collection has invalid entries"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The reason, in English."
+          }
+        },
+        "description": "One invalid field of a request body."
+      },
+      "ProblemDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "examples": [
+              "https://api.onlyoffice.com/docspace/api-backend/get-started/basic-concepts"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A link to the description of the API's errors."
+          },
+          "title": {
+            "examples": [
+              "Bad Request"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The reason phrase of the status."
+          },
+          "status": {
+            "examples": [
+              400
+            ],
+            "type": "integer",
+            "description": "The HTTP status of the answer.",
+            "format": "int32"
+          },
+          "detail": {
+            "examples": [
+              "Validation failed"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What was refused."
+          },
+          "instance": {
+            "examples": [
+              "/api/2.0/oauth2/clients"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The path of the request."
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "One invalid field of a request body.",
+              "$ref": "#/components/schemas/FieldErrorDto"
+            },
+            "description": "The invalid fields of the body; absent when the refusal is not about a field."
+          }
+        },
+        "description": "The body of a refused request."
+      },
+      "ScopeArrayWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeDto"
+            },
+            "description": "The list of ScopeDto objects returned by the operation."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the list of ScopeDto objects."
+      },
+      "ScopeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "examples": [
+              "files:read"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The scope as a client names it."
+          },
+          "group": {
+            "examples": [
+              "files"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The part of the API the scope opens."
+          },
+          "type": {
+            "examples": [
+              "read"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the scope allows in that part: reading or writing."
+          }
+        },
+        "description": "A scope a client may ask for."
+      },
+      "TokenResponseDto": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "examples": [
+              "eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiI2NmZhYTZlNCJ9.c2lnbmF0dXJl"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The access token, a signed JWT. Send it to the portal API as `Authorization: Bearer`."
+          },
+          "token_type": {
+            "examples": [
+              "Bearer"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Always `Bearer`."
+          },
+          "expires_in": {
+            "examples": [
+              3600
+            ],
+            "type": "integer",
+            "description": "Seconds until the access token expires.",
+            "format": "int64"
+          },
+          "refresh_token": {
+            "examples": [
+              "Zk3pQvX1m0c8sT5uYw2aB7dE9fG4hJ6kL0nM1oP3qRs"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The token that obtains the next pair. Absent for `personal_access_token`."
+          },
+          "scope": {
+            "examples": [
+              "files:read rooms:read"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The granted scopes, separated by spaces."
+          }
+        },
+        "description": "The tokens of a grant."
+      },
+      "TokenResponseWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The TokenResponseDto object returned by the operation.",
+            "$ref": "#/components/schemas/TokenResponseDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the TokenResponseDto object."
+      },
+      "UpdateClientRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "examples": [
+              "My application"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client name, 3 to 256 characters."
+          },
+          "description": {
+            "examples": [
+              "Synchronizes documents with the CRM"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client description, up to 255 characters."
+          },
+          "logo": {
+            "examples": [
+              "data:image/png;base64,iVBORw0KGgo="
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The logo as a data URL: `data:image/png;base64,...` (png, jpeg, jpg or svg+xml), up to 25600 bytes decoded."
+          },
+          "allow_pkce": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the client may use PKCE without its secret."
+          },
+          "is_public": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Ignored: every client is stored as public."
+          },
+          "allowed_origins": {
+            "examples": [
+              [
+                "https://app.example.com"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins the client's pages call the API from, 1 to 12."
+          },
+          "redirect_uris": {
+            "examples": [
+              [
+                "https://app.example.com/callback"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses an authorization code may be sent to, 1 to 12."
+          },
+          "scopes": {
+            "examples": [
+              [
+                "files:read",
+                "rooms:write"
+              ]
+            ],
+            "uniqueItems": true,
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the client may ask for, each a name of the scope catalogue."
+          }
+        },
+        "description": "The settings of a client that can be changed after it was registered."
+      },
+      "UserInfoDto": {
+        "type": "object",
+        "properties": {
+          "sub": {
+            "examples": [
+              "66faa6e4-f133-11ea-b126-00ffeec8b4ef"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The user's id."
+          },
+          "iss": {
+            "examples": [
+              "https://portal.example.com/oauth2"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The issuer of the token: the address of the user's portal followed by `/oauth2`."
+          },
+          "aud": {
+            "examples": [
+              "https://portal.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the user's portal."
+          },
+          "tid": {
+            "examples": [
+              1
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The id of the user's portal.",
+            "format": "int64"
+          },
+          "cid": {
+            "examples": [
+              "5b1f3c2a-7d4e-4f0a-9c1b-2e6d8a9f0b13"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The client the token was issued for."
+          },
+          "scope": {
+            "examples": [
+              [
+                "files:read"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The granted scopes."
+          }
+        },
+        "description": "What an access token says about its user."
+      },
+      "UserInfoWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The UserInfoDto object returned by the operation.",
+            "$ref": "#/components/schemas/UserInfoDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the UserInfoDto object."
+      }
+    },
+    "headers": {
+      "X-RateLimit-Limit": {
+        "description": "Sliding window rate limit: 1500 requests per minute per user/IP.",
+        "schema": {
+          "examples": [
+            1500
+          ],
+          "maximum": 1500,
+          "minimum": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "X-RateLimit-Remaining": {
+        "description": "Number of requests remaining in the current sliding window (1500 req/min). Concurrent limits also apply: 50 parallel GET requests, 15 parallel POST/PUT requests.",
+        "schema": {
+          "examples": [
+            1
+          ],
+          "maximum": 1500,
+          "minimum": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "X-RateLimit-Reset": {
+        "description": "Unix timestamp (seconds) when the current sliding window rate limit resets.",
+        "schema": {
+          "examples": [
+            1750000000
+          ],
+          "minimum": 0,
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "Retry-After": {
+        "description": "Seconds to wait before retrying. Up to 60s for the sliding window (1500 req/min), up to 86400s for the daily POST/PUT limit (10000/day).",
+        "schema": {
+          "examples": [
+            30
+          ],
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "securitySchemes": {
+      "asc_auth_key": {
+        "type": "apiKey",
+        "description": "Use Cookie authentication",
+        "name": "asc_auth_key",
+        "in": "cookie"
+      },
+      "Basic": {
+        "type": "http",
+        "description": "Enter your username and password",
+        "scheme": "basic"
+      },
+      "Bearer": {
+        "type": "http",
+        "description": "Enter 'Bearer {JWT Token}'. Tokens are validated per RFC8725 (JSON Web Token Best Current Practices): signatures are required and checked against a server-side algorithm allow-list (ES256, RS256) rather than the token header, and issuer, audience and expiry are all verified.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "ApiKeyBearer": {
+        "type": "apiKey",
+        "description": "Authentication is determined by the 'Authorization' header",
+        "name": "ApiKeyBearer",
+        "in": "header"
+      },
+      "OAuth2": {
+        "type": "oauth2",
+        "description": "OAuth2 flow with Authorization Code. The access tokens it issues are JWTs, validated per RFC8725 exactly as the Bearer scheme describes.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "",
+            "tokenUrl": "",
+            "scopes": {
+              "read": "Read access to protected resources",
+              "write": "Write access to protected resources"
+            }
+          }
+        }
+      },
+      "OpenId": {
+        "type": "openIdConnect",
+        "description": "OpenID Connect authentication",
+        "openIdConnectUrl": ""
+      }
+    }
+  },
+  "x-tagGroups": [ ]
+}

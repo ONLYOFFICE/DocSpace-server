@@ -33,7 +33,7 @@
 
 using System.Text.Json;
 
-using ASC.Api.Core.Middleware;
+using ASC.Identity.Api;
 using ASC.Identity.ApiModels.ResponseDto;
 using ASC.Identity.Clients;
 using ASC.Identity.Core.EF.Model;
@@ -43,8 +43,16 @@ using ASC.Identity.Security;
 using FluentAssertions;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.OpenApi;
 
 namespace ASC.Identity.Tests.Clients;
 
@@ -126,24 +134,92 @@ public class ClientAccessTests
         root.GetProperty("is_public").GetBoolean().Should().BeFalse();
     }
 
+    /// <summary>The monolith hosts this service next to every other API: the portal filters leave its actions only.</summary>
     [Fact]
-    public void PortalFilters_AreRemoved_AndTheAuthenticatedCallerFilterStays()
+    public void PortalFilters_LeaveTheActionsOfThisService_AndNoOther_AndTheAuthenticatedCallerFilterStays()
     {
-        var options = new MvcOptions();
-        var authorize = new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-        var wrapper = new CustomResponseFilterAttribute();
-        options.Filters.Add(authorize);
-        options.Filters.Add(new TypeFilterAttribute(typeof(TenantStatusFilter)));
-        options.Filters.Add(new TypeFilterAttribute(typeof(PaymentFilter)));
-        options.Filters.Add(new TypeFilterAttribute(typeof(AiFeatureFilter)));
-        options.Filters.Add(new TypeFilterAttribute(typeof(IpSecurityFilter)));
-        options.Filters.Add(new TypeFilterAttribute(typeof(ProductSecurityFilter)));
-        options.Filters.Add(new TypeFilterAttribute(typeof(ApiKeyScopesFilter)));
-        options.Filters.Add(wrapper);
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Services.AddMvcCore(options =>
+            {
+                options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
+                foreach (var type in PortalFilterRemover.PortalFilters)
+                {
+                    options.Filters.Add(new TypeFilterAttribute(type));
+                }
+            })
+            .ConfigureApplicationPartManager(manager =>
+            {
+                manager.ApplicationParts.Clear();
+                manager.ApplicationParts.Add(new AssemblyPart(typeof(ClientsController).Assembly));
+                manager.ApplicationParts.Add(new AssemblyPart(typeof(PortalFilterProbeController).Assembly));
+            });
+        var registered = new ServiceCollection().AddIdentityServices(new ConfigurationBuilder().Build());
+        foreach (var descriptor in registered.Where(d => d.ServiceType == typeof(IActionDescriptorProvider)))
+        {
+            builder.Services.Add(descriptor);
+        }
 
-        ServiceCollectionExtensions.RemovePortalFilters(options);
+        using var app = builder.Build();
+        var actions = app.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors.Items.OfType<ControllerActionDescriptor>().ToList();
+        var ours = actions.Where(a => a.ControllerTypeInfo.Assembly == typeof(ClientsController).Assembly).ToList();
+        var other = actions.Single(a => a.ControllerTypeInfo.AsType() == typeof(PortalFilterProbeController));
 
-        options.Filters.Should().Equal(authorize, wrapper);
+        ours.Should().NotBeEmpty();
+        ours.Should().AllSatisfy(a =>
+        {
+            PortalFilterTypes(a).Should().BeEmpty();
+            a.FilterDescriptors.Select(f => f.Filter).OfType<AuthorizeFilter>().Should().ContainSingle();
+        });
+        PortalFilterTypes(other).Should().BeEquivalentTo(PortalFilterRemover.PortalFilters);
+    }
+
+    /// <summary>The document lists the routes clients call once, without the host's 401 the signature never answers.</summary>
+    [Fact]
+    public void Document_DropsTheShortRoutes_AndTheHostsUnauthorized_AndNamesTheTwoUserInfoOperations()
+    {
+        static OpenApiPathItem Item(params HttpMethod[] methods)
+        {
+            var item = new OpenApiPathItem { Operations = [] };
+            foreach (var method in methods)
+            {
+                item.Operations[method] = new OpenApiOperation
+                {
+                    OperationId = "getUserInfo",
+                    Responses = new OpenApiResponses { ["200"] = new OpenApiResponse(), ["401"] = new OpenApiResponse() }
+                };
+            }
+
+            return item;
+        }
+
+        var document = new OpenApiDocument
+        {
+            Paths = new OpenApiPaths
+            {
+                ["/api/2.0/clients"] = Item(HttpMethod.Get),
+                ["/api/2.0/clients/{clientId}"] = Item(HttpMethod.Get),
+                ["/api/2.0/scopes"] = Item(HttpMethod.Get),
+                ["/api/2.0/clientsettings"] = Item(HttpMethod.Get),
+                ["/api/2.0/oauth2/clients/{clientId}"] = Item(HttpMethod.Get),
+                ["/oauth2/userinfo"] = Item(HttpMethod.Get, HttpMethod.Post),
+                ["/oauth2/token"] = Item(HttpMethod.Post)
+            }
+        };
+
+        new IdentityDocumentFilter().Apply(document, null!);
+
+        document.Paths.Keys.Should().BeEquivalentTo("/api/2.0/clientsettings", "/api/2.0/oauth2/clients/{clientId}", "/oauth2/userinfo", "/oauth2/token");
+        document.Paths["/api/2.0/oauth2/clients/{clientId}"].Operations![HttpMethod.Get].Responses!.Keys.Should().Equal("200");
+        document.Paths["/oauth2/token"].Operations![HttpMethod.Post].Responses!.Keys.Should().BeEquivalentTo("200", "401");
+        var userInfo = document.Paths["/oauth2/userinfo"].Operations!;
+        userInfo[HttpMethod.Get].OperationId.Should().Be("getUserInfo");
+        userInfo[HttpMethod.Post].OperationId.Should().Be("postUserInfo");
+        userInfo[HttpMethod.Get].Responses!.Keys.Should().BeEquivalentTo("200", "401");
+    }
+
+    private static List<Type> PortalFilterTypes(ControllerActionDescriptor action)
+    {
+        return [.. action.FilterDescriptors.Select(f => f.Filter).OfType<TypeFilterAttribute>().Select(f => f.ImplementationType)];
     }
 
     private static SignatureCaller Caller(SignatureRole role, Guid userId)
@@ -154,5 +230,16 @@ public class ClientAccessTests
     private static IdentityProblemException Problem(Action action)
     {
         return action.Should().Throw<IdentityProblemException>().Which;
+    }
+}
+
+/// <summary>A controller of another assembly, as the monolith has many: the portal filters stay on it.</summary>
+[Route("identityTests/portalFilterProbe")]
+public sealed class PortalFilterProbeController : ControllerBase
+{
+    [HttpGet]
+    public IActionResult Get()
+    {
+        return Ok();
     }
 }

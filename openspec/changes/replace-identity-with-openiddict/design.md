@@ -238,8 +238,9 @@ the request host, while the application API takes the portal from the signature;
 ### 12. The client operations
 
 **No portal filters.** The service takes the host's global filters for tenant status, payment, the AI feature,
-IP restriction, product security and API key scopes off its MVC options; the filter that requires an
-authenticated caller stays (`ClientAccessTests.cs::PortalFilters_AreRemoved_AndTheAuthenticatedCallerFilterStays`).
+IP restriction, product security and API key scopes off its own actions, and off no other, since the monolith
+hosts them next to every other API; the filter that requires an authenticated caller stays
+(`ClientAccessTests.cs::PortalFilters_LeaveTheActionsOfThisService_AndNoOther_AndTheAuthenticatedCallerFilterStays`).
 The Java service runs none of these checks, and a signature is issued only by the portal API, behind them.
 Not settled: the host's tenant middleware still runs and resolves a portal from the request host; no test
 runs the operations on `BaseStartup`.
@@ -666,6 +667,34 @@ A portal's backup carries its applications and the consents of its users; the re
 
 Tests: `IdentityModuleSpecificsTests.cs`, each against one table row prepared for restore. Not run: a backup and a
 restore of a real portal.
+
+### 24. The monolith and the OpenAPI document
+
+ASC.Monolith registers the service and its controllers like any other. The portal filters leave the actions of
+this service only (decision 12). Built, not run: the host's other schemes, the OpenIddict server on `oauth2/*` and
+`.well-known/*`, the region forwarding in front of every request and the key loading at start share one process
+there for the first time. No route of the portal API collides: its `oauth2/token` is
+`api/2.0/security/oauth2/token`, a GET.
+
+The service writes `identity_2.0.json` next to the other documents (`ASC.Api.Documentation.slnx`). A document
+filter (`IdentityDocumentFilter`) keeps one operation per route a client calls: it drops the short routes of
+decision 14, which carried the same operation ids; it takes off the application routes the 401 the host adds to
+every operation that needs a caller, since the signature scheme answers 403; and it names the POST of userinfo
+`postUserInfo`, apart from the GET (`ClientAccessTests.cs::Document_DropsTheShortRoutes_AndTheHostsUnauthorized_AndNamesTheTwoUserInfoOperations`).
+
+Against the 18 Java operations of `docspace-backend.yaml` (the routes with `/oauth2`), compared on 2026-12-13 by
+method, path, operation id and status codes:
+
+- The same 18 methods, paths and operation ids. The document adds `getUserInfo` and `postUserInfo`, which the
+  Java document does not list.
+- Not in this document: `OPTIONS /.well-known/oauth-authorization-server`, the CORS preflight of the Java service.
+- Status codes the Java document lists and this one does not: 405, 406 and 415, the generic answers of Spring;
+  400 on `deleteUserClients` and `deleteTenantClients`; 503 on `getConsents` and `revokeUserClient`; 400 on
+  `authorizeOAuth`, where both services redirect (task 9.1). Every operation here lists 429, 500, 502 and 503
+  from the host's filters.
+
+The SDK spec is not regenerated from this document: the documentation tool still merges the Java operations
+from its own `SDK/json/oauth.json`. Replacing that file is part of the switch-over.
 
 ## Risks / Trade-offs
 

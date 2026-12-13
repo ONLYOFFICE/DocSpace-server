@@ -207,9 +207,10 @@ are the comparison with the Java service through the router.
 - [ ] 7.1 AppHost: the service as a project in place of the two containers; resource names of the test
       harness
 - [ ] 7.2 nginx: one upstream in place of two, the path rules kept
-- [ ] 7.3 ASC.Monolith: add the service
-- [ ] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
-      `sdk/docspace-api-spec/docspace-backend.yaml`
+- [x] 7.3 ASC.Monolith: add the service (design.md decision 24)
+- [x] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
+      `sdk/docspace-api-spec/docspace-backend.yaml`. Compared (decision 24); the SDK spec still takes the
+      Java operations from `SDK/json/oauth.json` until the switch-over
 
 ## 8. Web client
 
