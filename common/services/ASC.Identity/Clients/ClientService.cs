@@ -88,23 +88,7 @@ public sealed class ClientService(
         application.AllowedOrigins = ClientDtoHelper.WriteOrigins(request.AllowedOrigins);
         application.EncryptedSecret = instanceCrypto.Encrypt(secret);
 
-        var descriptor = new OpenIddictApplicationDescriptor
-        {
-            ClientId = Guid.NewGuid().ToString(),
-            ClientType = ClientTypes.Confidential,
-            DisplayName = request.Name,
-            Permissions =
-            {
-                Permissions.Endpoints.Authorization,
-                Permissions.Endpoints.Token,
-                Permissions.Endpoints.Introspection,
-                Permissions.Endpoints.Revocation,
-                Permissions.GrantTypes.AuthorizationCode,
-                Permissions.GrantTypes.RefreshToken,
-                Permissions.Prefixes.GrantType + PersonalAccessTokenGrant,
-                Permissions.ResponseTypes.Code
-            }
-        };
+        var descriptor = NewDescriptor(Guid.NewGuid().ToString(), request.Name);
         descriptor.PostLogoutRedirectUris.Add(new Uri(request.LogoutRedirectUri));
         SetAddressesAndScopes(descriptor, request.RedirectUris, request.Scopes);
 
@@ -316,7 +300,29 @@ public sealed class ClientService(
         }
     }
 
-    private static void SetAddressesAndScopes(OpenIddictApplicationDescriptor descriptor, HashSet<string> redirectUris, HashSet<string> scopes)
+    /// <summary>A confidential client with the endpoints and grants every client of the service has.</summary>
+    internal static OpenIddictApplicationDescriptor NewDescriptor(string clientId, string name)
+    {
+        return new OpenIddictApplicationDescriptor
+        {
+            ClientId = clientId,
+            ClientType = ClientTypes.Confidential,
+            DisplayName = name,
+            Permissions =
+            {
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.Endpoints.Introspection,
+                Permissions.Endpoints.Revocation,
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.Prefixes.GrantType + PersonalAccessTokenGrant,
+                Permissions.ResponseTypes.Code
+            }
+        };
+    }
+
+    internal static void SetAddressesAndScopes(OpenIddictApplicationDescriptor descriptor, HashSet<string> redirectUris, HashSet<string> scopes)
     {
         foreach (var uri in redirectUris)
         {

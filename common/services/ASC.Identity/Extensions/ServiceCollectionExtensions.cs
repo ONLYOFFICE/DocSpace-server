@@ -68,6 +68,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Transient<IActionDescriptorProvider, PortalFilterRemover>());
         services.Configure<SwaggerGenOptions>(options => options.DocumentFilter<IdentityDocumentFilter>());
+        services.AddScoped<IJavaDataSource, MySqlJavaDataSource>();
+        services.AddScoped<JavaDataMigrator>();
 
         return services;
     }

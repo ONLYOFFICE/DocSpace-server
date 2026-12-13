@@ -218,6 +218,31 @@ wrong secret, a damaged value, a value that is not Base64 and one shorter than t
 `CryptographicException` (`JavaCiphertextTests.cs::WrongSecret_OrADamagedValue_IsRefused`). Values the `noop` type
 stored are read as they are by the migrator (6.2); it needs the type and the secret of each environment.
 
+As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC.Identity/Migration`; tests
+`JavaDataMigratorTests.cs`, on the stand database):
+
+- A client keeps its client id, portal, creator, creation date, texts, addresses, origins, `is_public` and
+  `is_enabled`; the `none` authentication method becomes PKCE. Its secret is decrypted with `JavaEncryption`
+  (`aes` with the secret, or `noop`), checked by OpenIddict's hash and kept encrypted with the instance key
+  (`Migrate_MovesTheClientsWithTheirSecretsAndTheConsents_AndASecondRunChangesNothing`).
+- A deleted client (`is_invalidated`) is not read. A client whose creator is not an active user of its portal here,
+  or whose secret does not decrypt, is refused, logged and counted; the run goes on (same test).
+- A scope out of the catalogue is dropped from the client and from its consents, with a warning
+  (`Migrate_DropsAScopeOutOfTheCatalogue_AndWithTheNoopType_TakesTheSecretAsItIs`).
+- A consent becomes a permanent authorization of its user, in the portal of the user's row, since the Java consent
+  does not name it; its creation and change date are the Java `modified_at`, which the pruning of decision 8 reads
+  as well, so a consent unused for 30 days goes at the first pass
+  (`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`). A consent whose client was not moved, or whose
+  user is not an active user here, is refused and counted.
+- A second run creates nothing: a client whose client id is there, and a consent of the same user, portal and
+  client, count as present (same test).
+- CODE-ONLY, with one portal and no removed user on the stand: that an existing consent of the user in another
+  portal does not count as present, that a removed user is not active, and the separate refusal of a consent whose
+  user is unknown (the creation refuses it as well, with a less precise reason in the log).
+
+Not built: the DynamoDB source of SaaS, and where the migrator runs (a command, the migration runner or the start of
+a standalone service); the clients of a portal over its limits are moved anyway.
+
 The old tables stay until the release that removes the Java service. Their MySQL events are dropped at the
 switch-over.
 

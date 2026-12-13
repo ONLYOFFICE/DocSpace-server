@@ -1,0 +1,102 @@
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Identity.Core.EF;
+
+// Not precompiled on purpose: the tables of the Java service and core_user are not in this model; the migrator
+// reads them once, through SQL.
+public partial class IdentityDbContext
+{
+    public IQueryable<JavaClientRow> JavaClients()
+    {
+        return Database.SqlQueryRaw<JavaClientRow>(
+            """
+            SELECT client_id AS ClientId, tenant_id AS TenantId, client_secret AS ClientSecret, name AS Name,
+                   description AS Description, logo AS Logo, website_url AS WebsiteUrl, terms_url AS TermsUrl,
+                   policy_url AS PolicyUrl, logout_redirect_uri AS LogoutRedirectUri, is_public AS IsPublic,
+                   is_enabled AS IsEnabled, created_on AS CreatedOn, created_by AS CreatedBy,
+                   modified_on AS ModifiedOn, modified_by AS ModifiedBy
+            FROM identity_clients
+            WHERE COALESCE(is_invalidated, 0) = 0
+            """);
+    }
+
+    public IQueryable<JavaClientValueRow> JavaClientRedirectUris()
+    {
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, redirect_uri AS Value FROM identity_client_redirect_uris");
+    }
+
+    public IQueryable<JavaClientValueRow> JavaClientAllowedOrigins()
+    {
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, allowed_origin AS Value FROM identity_client_allowed_origins");
+    }
+
+    public IQueryable<JavaClientValueRow> JavaClientScopes()
+    {
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, scope_name AS Value FROM identity_client_scopes");
+    }
+
+    public IQueryable<JavaClientValueRow> JavaClientAuthenticationMethods()
+    {
+        return Database.SqlQueryRaw<JavaClientValueRow>(
+            "SELECT client_id AS ClientId, CAST(authentication_method AS CHAR) AS Value FROM identity_client_authentication_methods");
+    }
+
+    public IQueryable<JavaConsentRow> JavaConsents()
+    {
+        return Database.SqlQueryRaw<JavaConsentRow>(
+            """
+            SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, modified_at AS ModifiedAt
+            FROM identity_consents
+            WHERE COALESCE(is_invalidated, 0) = 0
+            """);
+    }
+
+    public IQueryable<JavaConsentScopeRow> JavaConsentScopes()
+    {
+        return Database.SqlQueryRaw<JavaConsentScopeRow>(
+            "SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, scopes AS Scope FROM identity_consent_scopes");
+    }
+
+    /// <summary>The portal of a user who is not removed, when that portal exists; empty otherwise.</summary>
+    public IQueryable<int> ActiveUserTenant(string userId)
+    {
+        return Database.SqlQuery<int>(
+            $"""
+            SELECT u.tenant AS Value
+            FROM core_user u
+            JOIN tenants_tenants t ON t.id = u.tenant
+            WHERE u.id = {userId} AND u.removed = 0
+            """);
+    }
+}

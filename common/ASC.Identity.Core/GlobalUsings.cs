@@ -37,6 +37,7 @@ global using System.Text;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Model;
 global using ASC.Identity.Core.EF.Model;
+global using ASC.Identity.Core.Migration;
 
 global using Microsoft.EntityFrameworkCore;
 

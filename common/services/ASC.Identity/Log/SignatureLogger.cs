@@ -64,4 +64,16 @@ public static partial class SignatureLogger
 
     [LoggerMessage(LogLevel.Error, "Removing the unused authorizations failed; the next pass tries again")]
     public static partial void ErrorPrune(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Java data migrated: {result}")]
+    public static partial void InformationJavaDataMigrated(this ILogger logger, string result);
+
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} is not migrated: {reason}")]
+    public static partial void WarningJavaClientRefused(this ILogger logger, string clientId, string reason, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId}: scopes {scopes} are not in the catalogue and are dropped")]
+    public static partial void WarningJavaClientScopesDropped(this ILogger logger, string clientId, string scopes);
+
+    [LoggerMessage(LogLevel.Warning, "Consent of {userId} to Java client {clientId} is not migrated: {reason}")]
+    public static partial void WarningJavaConsentRefused(this ILogger logger, string userId, string clientId, string reason);
 }

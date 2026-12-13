@@ -1,0 +1,311 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using ASC.Common.Logging;
+using ASC.Common.Threading.DistributedLock.Abstractions;
+using ASC.Common.Threading.DistributedLock.InMemoryLock;
+using ASC.Identity.Core.EF;
+using ASC.Identity.Core.EF.Model;
+using ASC.Identity.Extensions;
+using ASC.Identity.Migration;
+using ASC.Security.Cryptography;
+
+using FluentAssertions;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+using OpenIddict.Abstractions;
+using OpenIddict.Core;
+
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace ASC.Identity.Tests.Migration;
+
+/// <summary>
+/// The migrator on the stand database: the test fills the Java service's tables, whose rows it alone writes there,
+/// with a secret the Java service's own AesEncryptionService encrypted (see JavaCiphertextTests).
+/// </summary>
+[Collection(IdentityDatabase.Collection)]
+public sealed class JavaDataMigratorTests : IAsyncLifetime
+{
+    private const string JavaSecret = "test-encryption-secret-key";
+    private const string ClientSecret = "7c8a3f0e-5b2d-4e91-9a6c-1f2e3d4c5b6a";
+    private const string EncryptedClientSecret = "6zIv2SfqhuaHfzvHKQ4Ob6pO735yYKFYcTVmpK4snKFOClj8dqXFO0k2Geq0e7yYGEIU/sTJ1BVnsa9CVzp6kSUIaiTJdBn7tkM+fdseqAo=";
+    private const string AnotherEncryptionOfTheSecret = "Zsil5hWqN2nmV0DylqYk5wFES1RjTylE1VmBaMB8UcFDp8jCWFLZ2RwS3zbkFMv63hyIOPY2gMzNU7FR6NG5OOMokRyVQKlz1NIg+wl+HoQ=";
+    private const string EncryptedUnderAnotherSecret = "hjCv3M+XTQwB3iDpljQtrwaLs2ZclUQYB6t6EwvfcSv2wyGNweJAYcxq0weRs2HPZkukZY1AIyrhNhU/";
+
+    private readonly List<string> _clientIds = [];
+    private ServiceProvider? _provider;
+    private int _tenantId;
+    private Guid _userId;
+
+    private ServiceProvider Provider => _provider!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        if (string.IsNullOrEmpty(IdentityDatabase.ConnectionString))
+        {
+            return;
+        }
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:default:name"] = "default",
+                ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
+                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+            })
+            .Build();
+
+        _provider = new ServiceCollection()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddLogging()
+            .AddSingleton<EFLoggerFactory>()
+            .AddSingleton<IDistributedLockProvider, InMemoryLockProvider>()
+            .AddIdentityServices(configuration)
+            .BuildServiceProvider();
+
+        await using var context = await ContextAsync();
+        var user = await context.Database
+            .SqlQuery<string>($"SELECT CONCAT(u.tenant, ' ', u.id) AS Value FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = 0 ORDER BY u.tenant LIMIT 1")
+            .SingleAsync(Ct);
+        _tenantId = int.Parse(user.Split(' ')[0]);
+        _userId = Guid.Parse(user.Split(' ')[1]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_provider == null)
+        {
+            return;
+        }
+
+        await using (var context = await ContextAsync())
+        {
+            foreach (var clientId in _clientIds)
+            {
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consent_scopes WHERE registered_client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consents WHERE registered_client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_scopes WHERE client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_redirect_uris WHERE client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_allowed_origins WHERE client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_authentication_methods WHERE client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
+            }
+
+            await context.Applications.Where(a => _clientIds.Contains(a.ClientId!)).ExecuteDeleteAsync(Ct);
+        }
+
+        await _provider.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Migrate_MovesTheClientsWithTheirSecretsAndTheConsents_AndASecondRunChangesNothing()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var createdOn = new DateTime(2025, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+        var consentedOn = DateTime.UtcNow.AddDays(-10);
+        consentedOn = new DateTime(consentedOn.Ticks - consentedOn.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, createdOn, isPublic: true, isEnabled: false);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback", "https://app.example/second");
+        await InsertValuesAsync(client, "identity_client_allowed_origins", "allowed_origin", "https://app.example");
+        await InsertValuesAsync(client, "identity_client_scopes", "scope_name", "files:read", "rooms:write");
+        await InsertValuesAsync(client, "identity_client_authentication_methods", "authentication_method", "client_secret_post", "none");
+        var notAMember = await InsertClientAsync(Guid.NewGuid(), AnotherEncryptionOfTheSecret, createdOn);
+        await InsertValuesAsync(notAMember, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var unreadable = await InsertClientAsync(_userId, EncryptedUnderAnotherSecret, createdOn);
+        var deleted = await InsertClientAsync(_userId, "not-read-2", createdOn, invalidated: true);
+        await InsertConsentAsync(client, _userId.ToString(), consentedOn, false, "files:read");
+        await InsertConsentAsync(client, Guid.NewGuid().ToString(), consentedOn, false, "files:read");
+        await InsertConsentAsync(client, Guid.NewGuid().ToString(), consentedOn, true, "files:read");
+        await InsertConsentAsync(notAMember, _userId.ToString(), consentedOn, false, "files:read");
+
+        var first = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+        var second = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+
+        first.Should().Be(new JavaMigrationResult(1, 0, 2, 1, 0, 2));
+        second.Should().Be(new JavaMigrationResult(0, 1, 2, 0, 1, 2));
+
+        await using var scope = Provider.CreateAsyncScope();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
+        var crypto = scope.ServiceProvider.GetRequiredService<InstanceCrypto>();
+
+        var application = (await applications.FindByClientIdAsync(client, Ct))!;
+        (await applications.ValidateClientSecretAsync(application, ClientSecret, Ct)).Should().BeTrue();
+        crypto.Decrypt(application.EncryptedSecret).Should().Be(ClientSecret);
+        application.TenantId.Should().Be(_tenantId);
+        application.CreatedBy.Should().Be(_userId);
+        application.CreatedOn.Should().Be(createdOn);
+        application.IsPublic.Should().BeTrue();
+        application.Enabled.Should().BeFalse();
+        application.AllowPkce.Should().BeTrue();
+        application.AllowedOrigins.Should().Be("[\"https://app.example\"]");
+        application.Description.Should().Be("Migrated description");
+        (await applications.GetDisplayNameAsync(application, Ct)).Should().Be("Migrated client");
+        (await applications.GetRedirectUrisAsync(application, Ct)).Should().BeEquivalentTo("https://app.example/callback", "https://app.example/second");
+        (await applications.GetPostLogoutRedirectUrisAsync(application, Ct)).Should().Equal("https://app.example/logout");
+        (await applications.GetPermissionsAsync(application, Ct)).Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
+            .Should().BeEquivalentTo(Permissions.Prefixes.Scope + "files:read", Permissions.Prefixes.Scope + "rooms:write");
+        (await applications.FindByClientIdAsync(notAMember, Ct)).Should().BeNull();
+        (await applications.FindByClientIdAsync(unreadable, Ct)).Should().BeNull();
+        (await applications.FindByClientIdAsync(deleted, Ct)).Should().BeNull();
+
+        var consents = await ListAsync(authorizations.FindByApplicationIdAsync(application.Id!, Ct));
+        consents.Should().ContainSingle();
+        var consent = consents[0];
+        consent.Subject.Should().Be(_userId.ToString());
+        consent.TenantId.Should().Be(_tenantId);
+        consent.Type.Should().Be(AuthorizationTypes.Permanent);
+        consent.Status.Should().Be(Statuses.Valid);
+        consent.ModifiedOn.Should().Be(consentedOn);
+        (await authorizations.GetScopesAsync(consent, Ct)).Should().Equal("files:read");
+    }
+
+    [Fact]
+    public async Task Migrate_DropsAScopeOutOfTheCatalogue_AndWithTheNoopType_TakesTheSecretAsItIs()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var plainSecret = "plain-" + Guid.NewGuid().ToString("N");
+        var client = await InsertClientAsync(_userId, plainSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await InsertValuesAsync(client, "identity_client_scopes", "scope_name", "files:read");
+        await InsertConsentAsync(client, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+        await using (var context = await ContextAsync())
+        {
+            // A scope the Java catalogue renamed away; the foreign keys to identity_scopes would refuse it.
+            await context.Database.ExecuteSqlAsync(
+                $"SET FOREIGN_KEY_CHECKS = 0; INSERT INTO identity_client_scopes (client_id, scope_name) VALUES ({client}, 'contacts:read'); INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({client}, {_userId.ToString()}, 'contacts:read'); SET FOREIGN_KEY_CHECKS = 1;", Ct);
+        }
+
+        var result = await MigrateAsync(JavaEncryption.None);
+
+        result.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0));
+        await using var scope = Provider.CreateAsyncScope();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var application = (await applications.FindByClientIdAsync(client, Ct))!;
+        (await applications.ValidateClientSecretAsync(application, plainSecret, Ct)).Should().BeTrue();
+        application.AllowPkce.Should().BeFalse();
+        application.IsPublic.Should().BeFalse();
+        application.Enabled.Should().BeTrue();
+        (await applications.GetPermissionsAsync(application, Ct)).Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
+            .Should().Equal(Permissions.Prefixes.Scope + "files:read");
+        var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
+        var consent = (await ListAsync(authorizations.FindByApplicationIdAsync(application.Id!, Ct))).Single();
+        (await authorizations.GetScopesAsync(consent, Ct)).Should().Equal("files:read");
+    }
+
+    [Fact]
+    public void Aes_WithoutASecret_IsRefusedBeforeAnyWork()
+    {
+        FluentActions.Invoking(() => JavaEncryption.WithAes("")).Should().Throw<ArgumentException>();
+        JavaEncryption.None.Decrypt("as-is").Should().Be("as-is");
+        JavaEncryption.WithAes(JavaSecret).Decrypt(EncryptedClientSecret).Should().Be(ClientSecret);
+    }
+
+    private async Task<JavaMigrationResult> MigrateAsync(JavaEncryption encryption)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, Ct);
+    }
+
+    private async Task<string> InsertClientAsync(Guid createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false)
+    {
+        var clientId = Guid.NewGuid().ToString();
+        _clientIds.Add(clientId);
+        var owner = createdBy.ToString();
+
+        await using var context = await ContextAsync();
+        await context.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO identity_clients (client_id, tenant_id, client_secret, name, description, logo, website_url, terms_url,
+                policy_url, logout_redirect_uri, is_public, is_enabled, is_invalidated, created_on, created_by, version)
+            VALUES ({clientId}, {_tenantId}, {secret}, 'Migrated client', 'Migrated description', 'data:image/png;base64,AAAA',
+                'https://app.example', 'https://app.example/terms', 'https://app.example/policy', 'https://app.example/logout',
+                {isPublic}, {isEnabled}, {invalidated}, {createdOn}, {owner}, 0)
+            """, Ct);
+
+        return clientId;
+    }
+
+    private async Task InsertValuesAsync(string clientId, string table, string column, params string[] values)
+    {
+        await using var context = await ContextAsync();
+        foreach (var value in values)
+        {
+            FormattableString sql = (table, column) switch
+            {
+                ("identity_client_redirect_uris", "redirect_uri") => $"INSERT INTO identity_client_redirect_uris (client_id, redirect_uri) VALUES ({clientId}, {value})",
+                ("identity_client_allowed_origins", "allowed_origin") => $"INSERT INTO identity_client_allowed_origins (client_id, allowed_origin) VALUES ({clientId}, {value})",
+                ("identity_client_scopes", "scope_name") => $"INSERT INTO identity_client_scopes (client_id, scope_name) VALUES ({clientId}, {value})",
+                ("identity_client_authentication_methods", "authentication_method") => $"INSERT INTO identity_client_authentication_methods (client_id, authentication_method) VALUES ({clientId}, {value})",
+                _ => throw new ArgumentOutOfRangeException(nameof(table))
+            };
+            await context.Database.ExecuteSqlAsync(sql, Ct);
+        }
+    }
+
+    private async Task InsertConsentAsync(string clientId, string principalId, DateTime modifiedAt, bool invalidated, params string[] scopes)
+    {
+        await using var context = await ContextAsync();
+        await context.Database.ExecuteSqlAsync(
+            $"INSERT INTO identity_consents (registered_client_id, principal_id, modified_at, is_invalidated) VALUES ({clientId}, {principalId}, {modifiedAt}, {invalidated})", Ct);
+        foreach (var scope in scopes)
+        {
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({clientId}, {principalId}, {scope})", Ct);
+        }
+    }
+
+    private async Task<IdentityDbContext> ContextAsync()
+    {
+        return await Provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(Ct);
+    }
+
+    private static async Task<List<OAuthAuthorization>> ListAsync(IAsyncEnumerable<OAuthAuthorization> source)
+    {
+        var list = new List<OAuthAuthorization>();
+        await foreach (var item in source)
+        {
+            list.Add(item);
+        }
+
+        return list;
+    }
+}

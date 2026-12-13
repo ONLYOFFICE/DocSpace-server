@@ -55,6 +55,8 @@ global using ASC.Identity.ApiModels.RequestDto;
 global using ASC.Identity.ApiModels.ResponseDto;
 global using ASC.Identity.Authorization;
 global using ASC.Identity.Clients;
+global using ASC.Identity.Core.Migration;
+global using ASC.Identity.Migration;
 global using ASC.Identity.Core.EF;
 global using ASC.Identity.Core.EF.Model;
 global using ASC.Identity.Extensions;
