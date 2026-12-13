@@ -14,7 +14,7 @@ target behaviour only.
 
 ## 1. First: the base and the rules of stage 1
 
-- [ ] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
+- [x] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
   `codegraph sync`, and check every statement of the section "Found with CodeGraph" of design.md against the merged
   code. Verify: the build of `ASC.Files` passes, the suites of `08_Private` are as green as before the merge, and
   design.md names the date of the check

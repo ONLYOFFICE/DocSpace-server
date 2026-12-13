@@ -7,7 +7,7 @@ See proposal.md for the motivation. This is stage 2 of the recovery key plan, "c
 names the one it replaces. Both teams work from a contract draft of stage 2. Once a shape is in this branch, the code
 is the contract, and the draft only keeps the log of changes.
 
-Found with CodeGraph (index synced 2026-12-12):
+Found with CodeGraph (index synced 2026-12-12; checked again against the code after the merge of `release/v4.1.0` on 2026-12-13):
 
 - `RecoveryKeyManager.GetAsync` returns no key when the installation is not self-hosted, and otherwise loads the
   settings record through `SettingsManager.LoadAsync`, which answers from a cache. `RecoveryKeyManager.CreateAsync`
