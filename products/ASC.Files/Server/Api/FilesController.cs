@@ -1367,7 +1367,7 @@ public abstract class FilesController<T>(
 
         if (result.StoredRecoveryKeyId is { } keyId)
         {
-            recoveryKeyManager.RecordWrapsStored(keyId, 1);
+            recoveryKeyManager.RecordWrapsStored(keyId, [inDto.FileId]);
         }
 
         return result.Map();
@@ -1430,7 +1430,7 @@ public class FilesControllerCommon(
         // Read from the store once for the whole call, so every item decides on the same key.
         var recoveryKey = await recoveryKeyManager.ReadAsync();
         Guid? recoveryKeyId = null;
-        var recoveryFiles = 0;
+        var recoveryFiles = new List<int>();
 
         try
         {
@@ -1449,7 +1449,7 @@ public class FilesControllerCommon(
                     if (written.StoredRecoveryKeyId is { } keyId)
                     {
                         recoveryKeyId = keyId;
-                        recoveryFiles++;
+                        recoveryFiles.Add(item.FileId);
                     }
 
                     result.Add(written.Map(item.FileId));

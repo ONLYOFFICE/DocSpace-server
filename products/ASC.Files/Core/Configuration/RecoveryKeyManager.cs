@@ -161,13 +161,19 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Records once for a whole call that it stored wraps for the key for <paramref name="files"/> files.
+    /// Records once for a whole call that it stored wraps for the key for <paramref name="fileIds"/>: the id of the key,
+    /// the number of files and their ids.
     /// </summary>
-    public void RecordWrapsStored(Guid keyId, int files)
+    public void RecordWrapsStored<T>(Guid keyId, IReadOnlyCollection<T> fileIds)
     {
-        if (files > 0)
+        if (fileIds.Count > 0)
         {
-            messageService.Send(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(keyId), keyId.ToString(), files.ToString(CultureInfo.InvariantCulture));
+            messageService.Send(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(keyId),
+            [
+                keyId.ToString(),
+                fileIds.Count.ToString(CultureInfo.InvariantCulture),
+                string.Join(",", fileIds.Select(id => Convert.ToString(id, CultureInfo.InvariantCulture)))
+            ]);
         }
     }
 

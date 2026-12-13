@@ -56,7 +56,7 @@ target behaviour only.
   that refuses each new row of the second file, and drops it after the test; the stack can make the store fail, so no
   row is CODE-ONLY. A store failure of a type that reads as a refusal (an InvalidOperationException) is wrapped by the
   write; no test reaches that type
-- [ ] 1.8 Add the ids of the files to the description of `RecoveryKeyWrapsStored`, for the single write and for the
+- [x] 1.8 Add the ids of the files to the description of `RecoveryKeyWrapsStored`, for the single write and for the
   batch. "The recovery key leaves a record in the audit trail" (modified): update
   `RecoveryKeyAuditTests.cs::OneWrapStored_IsRecordedOnce_NamingTheMemberTheKeyAndOneFile` and
   `RecoveryKeyAuditTests.cs::ABatchOfThreeFiles_IsRecordedOnce_WithThreeFiles` to assert the ids, and add

@@ -37,7 +37,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// The recovery key leaves a record in the audit trail: its creation records <c>RecoveryKeyCreated</c> naming the
 /// caller and the key, a refused creation records nothing, and a call that stored a wrap for it records one
-/// <c>RecoveryKeyWrapsStored</c> with the number of files.
+/// <c>RecoveryKeyWrapsStored</c> with the key, the number of files and their ids.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -107,7 +107,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
 
         var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
-        descriptions.Should().ContainSingle().Which.Should().Contain(scene.KeyId.ToString()).And.Contain("\"1\"");
+        Values(descriptions.Should().ContainSingle().Which).Should().Equal(scene.KeyId.ToString(), "1", Text(scene.FileId));
         (await AuditRecordsOf(RecoveryKeyWrapsStoredAction, scene.Creator.Id)).Should().Be(1);
         await _filesClient.Authenticate(Owner);
         var history = (await _filesApi.GetFileHistoryAsync(scene.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
@@ -161,6 +161,34 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
 
         status.Should().Be(200);
         var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
-        descriptions.Should().ContainSingle().Which.Should().Contain(scene.KeyId.ToString()).And.Contain("\"3\"");
+        Values(descriptions.Should().ContainSingle().Which).Should()
+            .Equal(scene.KeyId.ToString(), "3", string.Join(",", Text(scene.FileId), Text(second), Text(third)));
     }
+
+    [Fact]
+    public async Task ABatchWithAFileAlreadyCovered_NamesTheStoredFileAlone()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var covered = await UploadEncryptedFile(scene.RoomId, "covered.docx");
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(covered, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+        await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
+
+        var (status, items) = await WriteBatch(new[]
+        {
+            Item(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id))),
+            Item(covered, (scene.KeyId, Wrap(scene.Creator.Id)))
+        });
+
+        status.Should().Be(200);
+        Ids(items[1], "alreadyWrittenUserIds").Should().Equal(scene.KeyId);
+        var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 1);
+        descriptions.Select(Values).Should().ContainEquivalentOf(new[] { scene.KeyId.ToString(), "1", Text(scene.FileId) });
+        descriptions.Should().HaveCount(2);
+    }
+
+    /// <summary>The values of a stored audit description, a JSON array of strings.</summary>
+    private static List<string> Values(string description) => JsonSerializer.Deserialize<List<string>>(description)!;
+
+    private static string Text(int fileId) => fileId.ToString(CultureInfo.InvariantCulture);
 }
