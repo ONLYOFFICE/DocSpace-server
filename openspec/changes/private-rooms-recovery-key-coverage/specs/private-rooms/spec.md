@@ -58,8 +58,9 @@ answered, no file MUST hold a wrap under the former `id`.
 
 #### Scenario: Write during the replacement
 
-- **WHEN** a member writes a wrap for the key of a file while the portal owner replaces a key that has no wrap
-- **THEN** the replacement answers 200, and after both calls the store holds no wrap under the former `id`
+- **WHEN** the key is replaced after a member's write read the key and before it stored the member's wrap for it, through
+  `setEncryptionInfo` or `PUT files/access`
+- **THEN** the member's answer names the former `id` in `skippedUserIds`, and the store holds no wrap under it
 
 ### Requirement: Replacing the recovery key is announced and recorded
 

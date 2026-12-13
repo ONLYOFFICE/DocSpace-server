@@ -92,25 +92,28 @@ target behaviour only.
 
 ## 3. Replacing a key that has no wraps
 
-- [ ] 3.1 `PUT privacyroom/recoveryKey`: portal owner only, self-hosted only, under the lock of the creation; 404
+- [x] 3.1 `PUT privacyroom/recoveryKey`: portal owner only, self-hosted only, under the lock of the creation; 404
   without a key, 400 for a public key of another shape or with an all-zero exchange, 200 with the current record and
   no other effect for a public key equal to the current one, 409 when a file key row exists under the current `id`;
   then a record with a new `id` by the rules of the creation, the rows under the former `id` deleted after the save.
   Verify: the tests of 3.3
-- [ ] 3.2 In the file key write, read the record again after a wrap for the key was inserted; when the `id` is no
+- [x] 3.2 In the file key write, read the record again after a wrap for the key was inserted; when the `id` is no
   longer the current one, delete the inserted rows and return the id in `skippedUserIds`, and leave those files out of
   `RecoveryKeyWrapsStored`. The batch write does it once, after its last item. Verify: the tests of 3.4
-- [ ] 3.3 Integration tests for "The portal owner replaces a recovery key that has no wraps" and the replacement part
+- [x] 3.3 Integration tests for "The portal owner replaces a recovery key that has no wraps" and the replacement part
   of "The public key of the recovery key gives a usable exchange": `RecoveryKeyReplaceTests.cs` (a key without wraps:
   200 with a new `id`, and the settings report it; a key with a wrap: 409 and the former key kept; no key: 404; the
   same public key: 200 with the same `id`, with and without wraps, no announcement and no audit record; 31 and 33
   bytes, not base64, empty, missing and 32 zero bytes: 400 each; DocSpace admin, user and guest: 403; anonymous: 401).
   Verify: green and proven red
-- [ ] 3.4 Integration tests for "No wrap stays under the id of a replaced key": `RecoveryKeyReplaceRaceTests.cs` (a
+- [x] 3.4 Integration tests for "No wrap stays under the id of a replaced key": `RecoveryKeyReplaceRaceTests.cs` (a
   write under the former `id` after the replacement is answered in `skippedUserIds`; writes that run while the key is
   replaced leave no row under the former `id`, read from the database after both calls, repeated enough times to meet
-  both orders). Verify: green and proven red with the second read of 3.2 removed
-- [ ] 3.5 Send `s:change-recovery-key` with the new `id` and `state` after the replacement, awaited, its failure logged
+  both orders). Verify: green and proven red with the second read of 3.2 removed. Done: the timed rounds did not meet
+  the window between the read and the insert, so they stay green without the second read;
+  `AWrapStoredWhileTheKeyIsReplaced_IsDeleted_AndAnsweredAsSkipped` puts the replacement there with a trigger of the
+  test database (single write and batch) and is proven red for each
+- [x] 3.5 Send `s:change-recovery-key` with the new `id` and `state` after the replacement, awaited, its failure logged
   and not returned, and record `RecoveryKeyReplaced` with the former and the new `id`. Integration tests for "Replacing
   the recovery key is announced and recorded": `RecoveryKeySocketTests.cs::AReplacedKey_ReachesAMembersClient_WithItsNewId`,
   `RecoveryKeySocketTests.cs::ARefusedReplacement_SendsNoEvent` and

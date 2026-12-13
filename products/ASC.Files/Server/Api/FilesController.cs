@@ -1347,7 +1347,8 @@ public abstract class FilesController<T>(
     /// and links of other items or revoked links. It returns them in `skippedUserIds`. On a self-hosted installation, a
     /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
-    /// `alreadyWrittenUserIds`. Its `publicKeyId` is that `id` too. A key of the wrong size, version, maker, or
+    /// `alreadyWrittenUserIds`. If the key is replaced during the call, its former `id` is in `skippedUserIds`. Its
+    /// `publicKeyId` is that `id` too. A key of the wrong size, version, maker, or
     /// `publicKeyId` returns 400. Then nothing is stored for any recipient. To read the keys, use
     /// `GET api/2.0/files/{fileId}/access`.
     /// </remarks>
@@ -1464,6 +1465,17 @@ public class FilesControllerCommon(
                     logger.ErrorFileKeysBatchItem(item.FileId, e);
                     result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
                 }
+            }
+
+            // Once after the last item: the key may have been replaced while the wraps were written.
+            if (recoveryKeyId is { } writtenKeyId && !await fileStorageService.KeepRecoveryWrapsIfKeyIsCurrentAsync(writtenKeyId, recoveryFiles))
+            {
+                foreach (var item in result.Where(r => recoveryFiles.Contains(r.FileId)))
+                {
+                    item.SkippedUserIds.Add(writtenKeyId);
+                }
+
+                recoveryFiles.Clear();
             }
         }
         finally

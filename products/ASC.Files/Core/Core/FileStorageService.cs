@@ -5721,12 +5721,37 @@ public class FileStorageService //: IFileStorageService
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys)
     {
-        return await SetEncryptionInfoAsync(fileId, keys, await recoveryKeyManager.ReadAsync());
+        var result = await SetEncryptionInfoAsync(fileId, keys, await recoveryKeyManager.ReadAsync());
+
+        if (result.StoredRecoveryKeyId is { } keyId && !await KeepRecoveryWrapsIfKeyIsCurrentAsync(keyId, [Convert.ToInt32(fileId, CultureInfo.InvariantCulture)]))
+        {
+            return result with { SkippedUserIds = [.. result.SkippedUserIds, keyId], StoredRecoveryKeyId = null };
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Reads the recovery key again after wraps for <paramref name="keyId"/> were stored for <paramref name="fileIds"/>.
+    /// When the key was replaced meanwhile, deletes those wraps and returns false: no wrap stays under the id of a
+    /// replaced key, whichever of the two calls came first.
+    /// </summary>
+    public async Task<bool> KeepRecoveryWrapsIfKeyIsCurrentAsync(Guid keyId, IReadOnlyCollection<int> fileIds)
+    {
+        if ((await recoveryKeyManager.ReadAsync())?.Id == keyId)
+        {
+            return true;
+        }
+
+        await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(fileIds, [keyId]);
+
+        return false;
     }
 
     /// <summary>
     /// The same with the recovery key the caller read from the store (<see cref="RecoveryKeyManager.ReadAsync"/>), so that
-    /// a call writing several files reads it once.
+    /// a call writing several files reads it once. The caller then checks the stored wraps with
+    /// <see cref="KeepRecoveryWrapsIfKeyIsCurrentAsync"/>.
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
     {
