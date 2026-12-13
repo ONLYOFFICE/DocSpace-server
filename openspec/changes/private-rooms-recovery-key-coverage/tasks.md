@@ -27,7 +27,7 @@ target behaviour only.
   settings row into the database after the instance cached the answer without a key) next to
   `RecoveryKeySettingsTests.cs::ACreatedKey_IsReportedToEverySignedInCaller`, which stays as it is, and rewrite the row
   of `verification.md` to cite both. Verify: green and proven red with `prove-red.sh`
-- [ ] 1.4 Keep the wraps of the recovery key when the key material of a link is deleted by its id. Integration tests
+- [x] 1.4 Keep the wraps of the recovery key when the key material of a link is deleted by its id. Integration tests
   for "Deleting the key material of a link keeps the wraps of the recovery key":
   `PrivateLinkIdTests.cs::RevokeLink_OfACoveredFile_KeepsTheWrapOfTheRecoveryKey` and
   `PrivateLinkIdTests.cs::RevokeLink_WhoseShareRecordHoldsTheIdOfTheRecoveryKey_KeepsItsWraps` (the test prepares the

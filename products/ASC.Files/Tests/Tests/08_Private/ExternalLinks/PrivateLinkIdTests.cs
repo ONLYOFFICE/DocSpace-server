@@ -157,6 +157,49 @@ public class PrivateLinkIdTests(AspireAppFixture fixture) : PrivateLinkTestBase(
     }
 
     [Fact]
+    public async Task RevokeLink_OfACoveredFile_KeepsTheWrapOfTheRecoveryKey()
+    {
+        var (coveredFileId, _, keyId) = await RoomWithARecoveryWrap();
+        var linkId = await StoreFileLink(coveredFileId);
+        (await WriteFileKeys(coveredFileId, (linkId, RandomBase64(96)))).Skipped.Should().BeEmpty();
+
+        await RevokeFileLink(coveredFileId, linkId);
+
+        (await FileLinkCount(coveredFileId)).Should().Be(0);
+        (await WriteFileKeys(coveredFileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(keyId);
+    }
+
+    /// <summary>
+    /// A share record of a link under the id of the recovery key cannot be made through the routes, which refuse that id;
+    /// the test moves the record of a real link onto it in the database.
+    /// </summary>
+    [Fact]
+    public async Task RevokeLink_WhoseShareRecordHoldsTheIdOfTheRecoveryKey_KeepsItsWraps()
+    {
+        var (coveredFileId, otherFileId, keyId) = await RoomWithARecoveryWrap();
+        var linkId = await StoreFileLink(otherFileId);
+        await MoveShareRecord(linkId, keyId);
+
+        await RevokeFileLink(otherFileId, keyId);
+
+        (await FileLinkCount(otherFileId)).Should().Be(0);
+        (await WriteFileKeys(coveredFileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(keyId);
+    }
+
+    private async Task MoveShareRecord(Guid fromSubject, Guid toSubject)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_security SET subject = @to WHERE tenant_id = @tenant AND subject = @from;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@from", fromSubject.ToString());
+        command.Parameters.AddWithValue("@to", toSubject.ToString());
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task NewLink_WithAUsersId_IsRefusedAndKeepsTheUsersFileKeys()
     {
         var (room, member, fileId) = await RoomWithAMemberKey();

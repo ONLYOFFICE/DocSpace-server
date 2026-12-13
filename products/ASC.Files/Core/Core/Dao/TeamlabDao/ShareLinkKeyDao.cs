@@ -37,7 +37,11 @@ namespace ASC.Files.Core.Data;
 /// The key material of external links of items in private rooms, and everything stored for a link that must go with it.
 /// </summary>
 [Scope]
-public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory, TenantManager tenantManager)
+public class ShareLinkKeyDao(
+    IDbContextFactory<FilesDbContext> dbContextFactory,
+    TenantManager tenantManager,
+    SettingsManager settingsManager,
+    CoreBaseSettings coreBaseSettings)
 {
     public async Task<DbFilesShareLinkKey> GetAsync(Guid linkId)
     {
@@ -185,11 +189,12 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
 
     /// <summary>
     /// Deletes the key material of a link, the wraps of file keys made for it and the wraps of its secret, in one
-    /// transaction.
+    /// transaction. The wraps under the id of the portal's recovery key stay: they are no link's.
     /// </summary>
     public async Task DeleteAsync(Guid linkId)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
+        var keepFileKeys = (await RecoveryKeySettings.ReadStoredAsync(settingsManager, coreBaseSettings))?.Id == linkId;
 
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -203,7 +208,10 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
             await context.DeleteShareLinkSecretWrapsAsync(tenantId, linkId);
 
             // A wrap of a file key made for a link is a file-key row with the link id in place of the user id.
-            await context.DeleteAllFileKeysOfUserAsync(tenantId, linkId);
+            if (!keepFileKeys)
+            {
+                await context.DeleteAllFileKeysOfUserAsync(tenantId, linkId);
+            }
 
             await tr.CommitAsync();
         });

@@ -82,18 +82,7 @@ public class RecoveryKeyManager(
     /// The recovery key as stored, read past the cache, or null as with <see cref="GetAsync"/>: for the decisions that
     /// must see a key another instance stored a moment ago.
     /// </summary>
-    public async Task<RecoveryKeySettings> ReadAsync()
-    {
-        if (!coreBaseSettings.Standalone)
-        {
-            return null;
-        }
-
-        // The portal's record is the row of the empty user id.
-        var key = (await settingsManager.LoadForUsersAsync<RecoveryKeySettings>([Guid.Empty]))[Guid.Empty];
-
-        return key.Id == Guid.Empty ? null : key;
-    }
+    public Task<RecoveryKeySettings> ReadAsync() => RecoveryKeySettings.ReadStoredAsync(settingsManager, coreBaseSettings);
 
     public async Task<RecoveryKeySettings> CreateAsync(string publicKey)
     {

@@ -53,5 +53,22 @@ public class RecoveryKeySettings : ISettings<RecoveryKeySettings>
 
     public RecoveryKeySettings GetDefault() => new();
 
+    /// <summary>
+    /// The recovery key of the portal as stored, read past the cache, or null when it has none or the installation is not
+    /// self-hosted. Also for the code <see cref="RecoveryKeyManager"/> depends on, which cannot take the manager itself.
+    /// </summary>
+    public static async Task<RecoveryKeySettings> ReadStoredAsync(SettingsManager settingsManager, CoreBaseSettings coreBaseSettings)
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            return null;
+        }
+
+        // The portal's record is the row of the empty user id.
+        var key = (await settingsManager.LoadForUsersAsync<RecoveryKeySettings>([Guid.Empty]))[Guid.Empty];
+
+        return key.Id == Guid.Empty ? null : key;
+    }
+
     public DateTime LastModified { get; set; }
 }
