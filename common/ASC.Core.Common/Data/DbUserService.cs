@@ -184,40 +184,18 @@ public class EFUserService(
         {
             var pwdHash = GetPasswordHash(userId, passwordHash);
 
-            var q = GetUserQuery(userDbContext, tenant)
-                .Where(r => !r.Removed)
-                .Where(r => r.Id == userId)
-                .Join(userDbContext.UserSecurity, r => r.Id, r => r.UserId, (user, security) => new DbUserSecurity
-                {
-                    User = user,
-                    UserSecurity = security
-                })
-                .Where(r => r.UserSecurity.PwdHash == pwdHash);
-
-            if (tenant != Tenant.DefaultTenant)
-            {
-                q = q.Where(r => r.UserSecurity.TenantId == tenant);
-            }
-
-            return await q.Select(r => r.User).Project().FirstOrDefaultAsync();
+            return (await userDbContext.UserByIdAndPasswordHashAsync(tenant, userId, pwdHash)).Map();
         }
         else
         {
-            var q = GetUserQuery(userDbContext, tenant)
-                .Where(r => !r.Removed)
-                .Where(r => r.Email == login);
-
-            var users = await q.Project().ToListAsync();
+            var users = await userDbContext.UsersByEmailAsync(tenant, login).ToListAsync();
             foreach (var user in users)
             {
                 var pwdHash = GetPasswordHash(user.Id, passwordHash);
 
-                var any = await userDbContext.UserSecurity
-                    .AnyAsync(r => r.UserId == user.Id && r.PwdHash == pwdHash);
-
-                if (any)
+                if (await userDbContext.AnyUserSecurityAsync(user.Id, pwdHash))
                 {
-                    return user;
+                    return user.Map();
                 }
             }
 

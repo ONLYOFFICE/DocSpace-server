@@ -98,7 +98,7 @@ public class TenantQuotaFeatureCount : TenantQuotaFeature<int>
 
     protected override bool TryParse(string s, out int result)
     {
-        return int.TryParse(s[(s.IndexOf(':') + 1)..], out result);
+        return int.TryParse(s.AsSpan(s.IndexOf(':') + 1), out result);
     }
 
     protected internal override void Multiply(int quantity)
@@ -135,7 +135,7 @@ public class TenantQuotaFeatureSize(TenantQuota tenantQuota, string name, bool p
 {
     protected override bool TryParse(string s, out long result)
     {
-        return long.TryParse(s[(s.IndexOf(':') + 1)..], out result);
+        return long.TryParse(s.AsSpan(s.IndexOf(':') + 1), out result);
     }
 
     protected internal override void Multiply(int quantity)

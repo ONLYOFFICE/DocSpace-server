@@ -78,6 +78,9 @@ public class DistributedTaskQueue<T>(
             distributedTask.LastModifiedOn = DateTime.UtcNow;
         }
 
+        // Before the task is in the channel: a worker can start the job, whose first step publishes its state, before
+        // this method goes on, and a task without the publication fails there.
+        distributedTask.Publication ??= GetPublication();
 
         await channelWriter.WriteAsync(distributedTask);
 
@@ -90,19 +93,18 @@ public class DistributedTaskQueue<T>(
 
     public async Task<List<T>> GetAllTasks(int? instanceId = null)
     {
-        List<string> keys;
+        // No lock of the queue: the key list is stored whole under one key and is not changed in place (PublishTask and
+        // the cleaner save a new list), so this read sees it as it was before or after a publish that runs next to it.
+        var keys = await LoadKeysFromCache();
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKey))
-        {
-            keys = (await LoadKeysFromCache()).ToList();
-        }
+        // The records are asked for together: a task another process runs is not in the memory of this one, and a
+        // caller that lists the queue reads the record of every task of every portal.
+        var tasks = await Task.WhenAll(keys.Select(PeekTask));
 
         List<T> result = [];
 
-        foreach (var key in keys)
+        foreach (var task in tasks)
         {
-            var task = await PeekTask(key);
-
             if (task == null)
             {
                 continue;
@@ -143,11 +145,12 @@ public class DistributedTaskQueue<T>(
 
         await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKey))
         {
-            var tasks = await LoadKeysFromCache();
+            var tasks = await LoadKeysForUpdate();
             if (!tasks.Contains(distributedTask.Id))
             {
-                tasks.Add(distributedTask.Id);
-                await SaveKeysToCache(tasks);
+                // a new list, not an Add: the list read from the cache is the instance its memory level hands to every
+                // reader of this process, and the cleaner enumerates it outside this lock
+                await SaveKeysToCache([.. tasks, distributedTask.Id]);
             }
         }
 
@@ -180,6 +183,32 @@ public class DistributedTaskQueue<T>(
     public async Task<List<string>> LoadKeysFromCache()
     {
         return await hybridCache.GetOrDefaultAsync<List<string>>(_name) ?? [];
+    }
+
+    /// <summary>
+    /// The key list for a caller that holds the lock of the queue and is about to save a changed list: read from the
+    /// distributed level when the cache has one. The copy in the memory of this process lags behind a list another
+    /// process has just saved until its notification arrives, and a list built from that copy drops the keys the
+    /// other process added.
+    /// </summary>
+    public async Task<List<string>> LoadKeysForUpdate()
+    {
+        if (!hybridCache.HasDistributedCache)
+        {
+            return await LoadKeysFromCache();
+        }
+
+        // No answer of the distributed level (no entry there, or the level could not be read) is not an empty queue:
+        // the copy in the memory of this process stands in, as it did before this read existed.
+        return await hybridCache.GetOrDefaultAsync<List<string>>(_name, setupAction: ReadDistributedLevel) ?? await LoadKeysFromCache();
+    }
+
+    /// <summary>
+    /// Entry options of <see cref="LoadKeysForUpdate"/>: the memory of the process is not asked.
+    /// </summary>
+    public static void ReadDistributedLevel(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCacheRead(true);
     }
 }
 
@@ -288,7 +317,7 @@ public class DistributedTaskQueueService<T>(
                                 }
                             }
 
-                            var queueTasksFromCache = await queue.LoadKeysFromCache();
+                            var queueTasksFromCache = await queue.LoadKeysForUpdate();
                             await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
                         }
                     }

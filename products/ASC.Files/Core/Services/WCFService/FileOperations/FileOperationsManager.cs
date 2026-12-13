@@ -65,15 +65,7 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
     {
         List<FileOperationResult> results = [];
 
-        var operations = await _tasks.GetAllTasks();
-
-        var userOperations = operations.Where(t => t.Owner == userId);
-        if (!string.IsNullOrEmpty(id))
-        {
-            userOperations = userOperations.Where(t => t.Id == id);
-        }
-
-        foreach (var o in userOperations)
+        foreach (var o in await GetUserOperations(userId, id))
         {
             if (o.Status > DistributedTaskStatus.Running)
             {
@@ -104,15 +96,29 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
 
     public async Task<List<FileOperationResult>> CancelOperations(Guid userId, string id = null)
     {
-        var operations = (await _tasks.GetAllTasks())
-            .Where(t => (string.IsNullOrEmpty(id) || t.Id == id) && t.Owner == userId);
-
-        foreach (var o in operations)
+        foreach (var o in await GetUserOperations(userId, id))
         {
             await _tasks.DequeueTask(o.Id);
         }
 
         return await GetOperationResults(userId);
+    }
+
+    /// <summary>
+    /// The operations of <paramref name="userId"/> in this queue: all of them, or the one named by <paramref name="id"/>.
+    /// A named operation is read by its own record. The listing reads the record of every task of the queue, of every
+    /// portal, under the queue's lock, and a client that waits for an operation asks for it by id on every poll.
+    /// </summary>
+    private async Task<IEnumerable<T>> GetUserOperations(Guid userId, string id)
+    {
+        if (string.IsNullOrEmpty(id))
+        {
+            return (await _tasks.GetAllTasks()).Where(t => t.Owner == userId);
+        }
+
+        var task = await _tasks.PeekTask(id);
+
+        return task != null && task.Id == id && task.Owner == userId ? [task] : [];
     }
 
     public async Task Enqueue(T task)

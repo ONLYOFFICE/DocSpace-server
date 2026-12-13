@@ -136,10 +136,13 @@ public static class ServiceCollectionExtension
             }
             else
             {
+                // For the services that take IDistributedCache themselves; the cache below does not use it.
                 services.AddDistributedMemoryCache();
             }
 
-            cacheBuilder.WithRegisteredDistributedCache(false);
+            // A distributed cache kept in the memory of this process is no level of the cache: no other process reads
+            // it, and it cost a JSON copy of every value written and a parse of every value read past the memory level.
+            cacheBuilder.TryWithRegisteredDistributedCache(ignoreMemoryDistributedCache: true);
 
             return services;
         }

@@ -121,6 +121,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<string> PinnedFolderIdsAsync(int tenantId, Guid account)
+    {
+        return TagQueries.PinnedFolderIdsAsync(this, tenantId, account);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<TagLinkData> TagsByOwnerAsync(int tenantId, Guid owner, string entryId, params IEnumerable<TagType> tagType)
     {
         return TagQueries.TagsByOwnerAsync(this, tenantId, owner, entryId, tagType);
@@ -467,6 +473,18 @@ static file class TagQueries
             .Where(r => r.Link.EntryType == entryType)
             .Where(r => r.Link.EntryId == mappedId)
             .Where(r => name == null || r.Tag.Name == name));
+
+    // The stored ids of the folders the account pinned: the links the account made (the rule EntryMarksAsync reads a
+    // pin by) to its own pin tag, which is the tag a pin is written to and removed from. No list of entries goes in.
+    public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<string>> PinnedFolderIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid account) =>
+                ctx.Tag.Where(r => r.TenantId == tenantId && r.Owner == account && r.Type == TagType.Pin)
+                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
+                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
+                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
+                    .Where(r => r.Link.EntryType == FileEntryType.Folder && r.Link.CreateBy == account)
+                    .Select(r => r.Link.EntryId));
 
     public static readonly Func<FilesDbContext, int, Guid, string, IEnumerable<TagType>, IAsyncEnumerable<TagLinkData>> TagsByOwnerAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

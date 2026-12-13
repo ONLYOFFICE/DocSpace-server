@@ -1,0 +1,221 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// The key list of a task queue: the list a reader got from the cache stays as it was when a task is published, and
+/// listing the queue does not wait for the lock a publisher holds, and a publish keeps the keys another process added.
+/// A real FusionCache with its memory level, which hands the stored instance to every reader of the process.
+/// </summary>
+public sealed class DistributedTaskQueueKeysTests : IDisposable
+{
+    private readonly FusionCache _cache = new(new FusionCacheOptions());
+
+    public void Dispose()
+    {
+        _cache.Dispose();
+    }
+
+    [Fact]
+    public async Task PublishTask_LeavesTheKeyListAReaderHoldsAsItWas()
+    {
+        var queue = CreateQueue();
+        await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+        var held = await queue.LoadKeysFromCache();
+        var before = held.ToList();
+
+        var published = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        held.Should().Equal(before);
+        (await queue.LoadKeysFromCache()).Should().Equal([.. before, published]);
+    }
+
+    [Fact]
+    public async Task PublishTask_TaskAlreadyListed_KeepsOneKey()
+    {
+        var queue = CreateQueue();
+        var task = new ASC.Common.Threading.DistributedTask();
+
+        await queue.PublishTask(task);
+        await queue.PublishTask(task);
+
+        (await queue.LoadKeysFromCache()).Should().Equal([task.Id]);
+    }
+
+    [Fact]
+    public async Task GetAllTasks_QueueLockHeldByAPublisher_AnswersWithoutWaitingForIt()
+    {
+        var locks = new InMemoryLockProvider();
+        var queue = CreateQueue(locks);
+        var first = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+        var second = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        await using (await locks.TryAcquireFairLockAsync(queue.LockKey, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            var listing = queue.GetAllTasks();
+            var finished = await Task.WhenAny(listing, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+            finished.Should().BeSameAs(listing, "listing the queue takes no lock of the queue");
+            (await listing).Select(t => t.Id).Should().Equal([first, second]);
+        }
+    }
+
+    [Fact]
+    public async Task PublishTask_KeyListSavedByAnotherProcessMeanwhile_KeepsTheKeysItAdded()
+    {
+        // two processes: each has its own memory level, both share the distributed one, and no notification passes
+        // between them, as in the time before a notification arrives
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        using var cacheOfFirst = CreateCacheOver(distributed);
+        using var cacheOfSecond = CreateCacheOver(distributed);
+        using var cacheOfReader = CreateCacheOver(distributed);
+        var first = CreateQueue(cache: cacheOfFirst);
+        var second = CreateQueue(cache: cacheOfSecond);
+
+        var a1 = await first.PublishTask(new ASC.Common.Threading.DistributedTask());
+        var b1 = await second.PublishTask(new ASC.Common.Threading.DistributedTask());
+        var a2 = await first.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        (await CreateQueue(cache: cacheOfReader).LoadKeysFromCache()).Should().Equal([a1, b1, a2]);
+    }
+
+    [Fact]
+    public async Task ReadDistributedLevel_MemoryHoldsAnOlderList_AnswersWhatTheDistributedLevelHolds()
+    {
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        using var reader = CreateCacheOver(distributed);
+        using var writer = CreateCacheOver(distributed);
+        await reader.SetAsync<List<string>>("list", ["old"], token: TestContext.Current.CancellationToken);
+        await writer.SetAsync<List<string>>("list", ["old", "new"], token: TestContext.Current.CancellationToken);
+
+        var fromMemory = await reader.GetOrDefaultAsync<List<string>>("list", token: TestContext.Current.CancellationToken);
+        var fromDistributed = await reader.GetOrDefaultAsync<List<string>>("list",
+            setupAction: ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>.ReadDistributedLevel,
+            token: TestContext.Current.CancellationToken);
+
+        fromMemory.Should().Equal(["old"]);
+        fromDistributed.Should().Equal(["old", "new"]);
+    }
+
+    [Fact]
+    public async Task PublishTask_DistributedLevelCannotBeRead_KeepsTheKeysThisProcessKnows()
+    {
+        var distributed = new SwitchableDistributedCache();
+        using var cache = CreateCacheOver(distributed);
+        var queue = CreateQueue(cache: cache);
+        var first = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        distributed.FailReads = true;
+        var second = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        (await queue.LoadKeysFromCache()).Should().Equal([first, second]);
+    }
+
+    private static FusionCache CreateCacheOver(IDistributedCache distributed)
+    {
+        var cache = new FusionCache(new FusionCacheOptions
+        {
+            DefaultEntryOptions = new FusionCacheEntryOptions
+            {
+                Duration = TimeSpan.FromMinutes(5),
+                AllowBackgroundDistributedCacheOperations = false
+            }
+        });
+        cache.SetupDistributedCache(distributed, new FusionCacheSystemTextJsonSerializer());
+
+        return cache;
+    }
+
+    private ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask> CreateQueue(InMemoryLockProvider? locks = null, FusionCache? cache = null)
+    {
+        return new ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>(
+            System.Threading.Channels.Channel.CreateUnbounded<ASC.Common.Threading.DistributedTask>().Writer,
+            new MemoryCacheNotify<DistributedTaskCancelation>(),
+            cache ?? _cache,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>>.Instance,
+            locks ?? new InMemoryLockProvider())
+        {
+            Name = "keys-test"
+        };
+    }
+
+    /// <summary>
+    /// A distributed level whose reads can be made to fail, as a Redis that stopped answering.
+    /// </summary>
+    private sealed class SwitchableDistributedCache : IDistributedCache
+    {
+        private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+
+        public bool FailReads { get; set; }
+
+        public byte[]? Get(string key)
+        {
+            return FailReads ? throw new InvalidOperationException("the distributed level does not answer") : _inner.Get(key);
+        }
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
+        {
+            return FailReads ? throw new InvalidOperationException("the distributed level does not answer") : _inner.GetAsync(key, token);
+        }
+
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
+        {
+            _inner.Set(key, value, options);
+        }
+
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
+        {
+            return _inner.SetAsync(key, value, options, token);
+        }
+
+        public void Refresh(string key)
+        {
+            _inner.Refresh(key);
+        }
+
+        public Task RefreshAsync(string key, CancellationToken token = default)
+        {
+            return _inner.RefreshAsync(key, token);
+        }
+
+        public void Remove(string key)
+        {
+            _inner.Remove(key);
+        }
+
+        public Task RemoveAsync(string key, CancellationToken token = default)
+        {
+            return _inner.RemoveAsync(key, token);
+        }
+    }
+}

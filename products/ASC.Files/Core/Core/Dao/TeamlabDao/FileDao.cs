@@ -641,11 +641,21 @@ internal class FileDao(
             var needVectorization = false;
             DbFilesSkill previousSkill = null;
 
+            // The size of the content is added to the folders in the transaction of the file, with the other
+            // writes to their rows, and taken back when the content is not stored after all. A write of its own
+            // kept the rows of the parent folders, which the saves of a section share, locked through one more commit.
+            await using var countedSize = new CountedFolderSize((folderId, size) => folderDao.ChangeTreeFolderSizeAsync(folderId, size), logger);
+
             await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
             {
                 var parentFolders = await filesDbContext.DbFolderTreesAsync(file.ParentId).ToListAsync();
 
                 var parentFoldersIds = parentFolders.Select(r => r.ParentId).ToList();
+
+                // A folder of a form filling room keeps the separate write after the content is stored: a part of
+                // its size goes to the root of the Forms section, which that write creates when it is missing.
+                var sizeInTransaction = (fileStream != null || uploadSession != null) && file.ContentLength != 0
+                    && !await filesDbContext.IsInsideFillingFormsRoomAsync(tenantId, currentFolder.Id);
 
                 // A copy takes its title here and keeps the lock of the choice until its row is written: no other copy
                 // finds the title free in between. The lock is released with the block, before the content is stored.
@@ -656,8 +666,17 @@ internal class FileDao(
                 await using (await TakeSaveLockAsync(tenantId, file.Id, skill != null))
                 {
                     var strategy = filesDbContext.Database.CreateExecutionStrategy();
+                    var attempts = 0;
                     await strategy.ExecuteAsync(async () =>
                     {
+                        // The strategy runs this block again when the database refuses the transaction for a while
+                        // (a deadlock with another save of the folder). The rows the refused attempt added are still
+                        // tracked by the context, and adding them once more would fail the save.
+                        if (attempts++ > 0)
+                        {
+                            filesDbContext.ChangeTracker.Clear();
+                        }
+
                         await using var tx = await filesDbContext.Database.BeginTransactionAsync();
 
                         // Locks the thread row until the transaction ends, so a soft delete cannot slip in between.
@@ -704,7 +723,9 @@ internal class FileDao(
 
                         var fileType = FileUtility.GetFileTypeByFileName(file.Title);
 
-                        if (fileType == FileType.Pdf && file.Category == (int)FilterType.None)
+                        // Once for a save: the check reads the stream to its end, and a second attempt of the
+                        // transaction keeps the copy the first one made.
+                        if (!streamChange && fileType == FileType.Pdf && file.Category == (int)FilterType.None)
                         {
                             var originalCopyStream = new MemoryStream();
                             await fileStream.CopyToAsync(originalCopyStream);
@@ -803,8 +824,31 @@ internal class FileDao(
                             metadataInherited = await filesDbContext.ApplyMetadataCascadeLinksAsync(tenantId, file.Id, FileEntryType.File, file.ParentId, file.CreateBy);
                         }
 
+                        // The date of the parent folders and their counter of files are written in the transaction of
+                        // the file. They are rows that the saves under these folders share, and a commit of its own for
+                        // each write made those saves wait for one another once more.
+                        if (parentFoldersIds.Count > 0)
+                        {
+                            await filesDbContext.UpdateFoldersAsync(parentFoldersIds, _tenantUtil.DateTimeToUtc(file.ModifiedOn), file.ModifiedBy, tenantId);
+                        }
+
+                        if (isNew)
+                        {
+                            await IncrementCountAsync(filesDbContext, file.ParentId, tenantId, FileEntryType.File);
+                        }
+
+                        if (sizeInTransaction)
+                        {
+                            await filesDbContext.UpdateTreeFolderCounterAsync(tenantId, currentFolder.Id, file.ContentLength);
+                        }
+
                         await tx.CommitAsync();
                     });
+
+                    if (sizeInTransaction)
+                    {
+                        countedSize.Count(currentFolder.Id, file.ContentLength);
+                    }
 
                     if (metadataInherited)
                     {
@@ -816,11 +860,6 @@ internal class FileDao(
                     file.RootCreateBy = currentFolder.RootCreateBy;
                     file.RootFolderType = currentFolder.RootFolderType;
 
-                    if (parentFoldersIds.Count > 0)
-                    {
-                        await filesDbContext.UpdateFoldersAsync(parentFoldersIds, _tenantUtil.DateTimeToUtc(file.ModifiedOn), file.ModifiedBy, tenantId);
-                    }
-
                     if (isNew)
                     {
                         file.Order = await SetCustomOrder(filesDbContext, file.Id, file.ParentId);
@@ -829,8 +868,6 @@ internal class FileDao(
 
                 if (isNew)
                 {
-                    await IncrementCountAsync(filesDbContext, file.ParentId, tenantId, FileEntryType.File);
-
                     if (roomId != -1 && checkFolder)
                     {
                         if (currentRoom is { FolderType: FolderType.FillingFormsRoom } && currentRoom.RootFolderType != FolderType.RoomTemplates)
@@ -884,7 +921,7 @@ internal class FileDao(
             {
                 try
                 {
-                    await SaveFileStreamAsync(file, streamChange ? cloneStreamForSave : fileStream, currentFolder, graceForThisSave);
+                    await SaveFileStreamAsync(file, streamChange ? cloneStreamForSave : fileStream, currentFolder, graceForThisSave, countedSize.Counted);
                 }
                 catch (Exception saveException)
                 {
@@ -921,9 +958,14 @@ internal class FileDao(
                 {
                     await chunkedUploadSessionHolder.MoveAsync(uploadSession, GetUniqFilePath(file), file.GetFileQuotaOwner());
 
-                    await folderDao.ChangeTreeFolderSizeAsync(currentFolder.Id, file.ContentLength);
+                    if (!countedSize.Counted)
+                    {
+                        await folderDao.ChangeTreeFolderSizeAsync(currentFolder.Id, file.ContentLength);
+                    }
                 }
             }
+
+            countedSize.Complete();
 
             await eventBus.PublishAsync(new FileIndexIntegrationEvent(file.CreateBy, tenantId)
             {
@@ -1176,11 +1218,16 @@ internal class FileDao(
         await store.DeleteDirectoryAsync(GetUniqFileVersionPath(file.Id, file.Version));
     }
 
-    private async Task SaveFileStreamAsync(File<int> file, Stream stream, Folder<int> currentFolder = null, bool allowQuotaGrace = false)
+    private async Task SaveFileStreamAsync(File<int> file, Stream stream, Folder<int> currentFolder = null, bool allowQuotaGrace = false, bool sizeCounted = false)
     {
         var folderDao = daoFactory.GetFolderDao<int>();
 
         await (await globalStore.GetStoreAsync()).SaveAsync(string.Empty, GetUniqFilePath(file), file.GetFileQuotaOwner(), stream, file.Title, allowQuotaGrace: allowQuotaGrace);
+
+        if (sizeCounted)
+        {
+            return;
+        }
 
         currentFolder ??= await folderDao.GetFolderAsync(file.FolderIdDisplay);
 

@@ -129,6 +129,42 @@ public class AuthenticateTests(
         exception.ErrorContent?.ToString().Should().Contain("User authentication failed");
     }
 
+    // The owners of the test portals share one email and password, so the stranger is an invited member.
+    [Fact]
+    public async Task AuthenticateMe_EmailAndPasswordOfAnotherPortalsMember_ThrowsUnauthorized()
+    {
+        // Arrange
+        using var anotherPortal = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        await anotherPortal.PeopleHttpClient.Authenticate(anotherPortal.Owner);
+        var stranger = Initializer.FakerMember.Generate();
+        await anotherPortal.ProfilesApi.AddMemberWithHttpInfoAsync(new MemberRequestDto
+        {
+            CultureName = "en-US",
+            Spam = false,
+            Email = stranger.Email,
+            Password = stranger.Password,
+            FirstName = stranger.FirstName,
+            LastName = stranger.LastName,
+            Type = EmployeeType.User
+        }, TestContext.Current.CancellationToken);
+        await anotherPortal.WebApiHttpClient.Authenticate(null);
+        await _webApiClient.Authenticate(null);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _authenticationApi.AuthenticateMeAsync(
+                new AuthRequestDto(userName: stranger.Email, password: stranger.Password),
+                TestContext.Current.CancellationToken));
+        var onItsOwnPortal = await anotherPortal.AuthenticationApi.AuthenticateMeAsync(
+            new AuthRequestDto(userName: stranger.Email, password: stranger.Password),
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        exception.ErrorCode.Should().Be(401);
+        exception.ErrorContent!.ToString().Should().Contain("User authentication failed");
+        AssertSuccessfulToken(onItsOwnPortal);
+    }
+
     // The generated client omits Content-Type together with the body, which ASP.NET refuses with
     // 415 before the controller runs — not the case the TS suite exercises. Its client still sends
     // an (empty) JSON body, so this goes raw: an all-empty payload the typed DTO cannot produce.

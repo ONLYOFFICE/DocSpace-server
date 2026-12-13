@@ -192,6 +192,35 @@ public partial class UserDbContext
         return Queries.UserByEmailAsync(this, tenantId, email);
     }
 
+    /// <summary>
+    /// The users with the email that are not removed: of the portal, or of every portal for <see cref="Tenant.DefaultTenant"/>.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<User> UsersByEmailAsync(int tenantId, string email)
+    {
+        return Queries.UsersByEmailAsync(this, tenantId, email);
+    }
+
+    /// <summary>
+    /// The user with the id that is not removed and whose stored password hash is the given one: of the portal, or of
+    /// any portal for <see cref="Tenant.DefaultTenant"/>.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<User> UserByIdAndPasswordHashAsync(int tenantId, Guid userId, string pwdHash)
+    {
+        return Queries.UserByIdAndPasswordHashAsync(this, tenantId, userId, pwdHash);
+    }
+
+    /// <summary>
+    /// Whether the stored password hash of the user is the given one. The row is found by the user id, the key of the
+    /// table; the caller has read the user for its portal.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<bool> AnyUserSecurityAsync(Guid userId, string pwdHash)
+    {
+        return Queries.AnyUserSecurityAsync(this, userId, pwdHash);
+    }
+
 
     [PreCompileQuery]
     public Task<User> UserByUserNameAsync(int tenantId, string userName)
@@ -485,6 +514,36 @@ static file class Queries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (UserDbContext ctx, int tenantId, string email) =>
                 ctx.Users.FirstOrDefault(r => r.TenantId == tenantId && r.Email == email && !r.Removed));
+
+    public static readonly Func<UserDbContext, int, string, IAsyncEnumerable<User>> UsersByEmailAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, string email) =>
+                ctx.Users
+                    .Where(r => tenantId == Tenant.DefaultTenant || r.TenantId == tenantId)
+                    .Where(r => !r.Removed)
+                    .Where(r => r.Email == email));
+
+    public static readonly Func<UserDbContext, int, Guid, string, Task<User>> UserByIdAndPasswordHashAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, Guid userId, string pwdHash) =>
+                ctx.Users
+                    .Where(r => tenantId == Tenant.DefaultTenant || r.TenantId == tenantId)
+                    .Where(r => !r.Removed)
+                    .Where(r => r.Id == userId)
+                    .Join(ctx.UserSecurity, r => r.Id, r => r.UserId, (user, security) => new DbUserSecurity
+                    {
+                        User = user,
+                        UserSecurity = security
+                    })
+                    .Where(r => r.UserSecurity.PwdHash == pwdHash)
+                    .Where(r => tenantId == Tenant.DefaultTenant || r.UserSecurity.TenantId == tenantId)
+                    .Select(r => r.User)
+                    .FirstOrDefault());
+
+    public static readonly Func<UserDbContext, Guid, string, Task<bool>> AnyUserSecurityAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, Guid userId, string pwdHash) =>
+                ctx.UserSecurity.Any(r => r.UserId == userId && r.PwdHash == pwdHash));
 
     public static readonly Func<UserDbContext, int, string, Task<User>> UserByUserNameAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

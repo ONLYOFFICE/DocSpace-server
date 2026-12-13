@@ -71,6 +71,10 @@ internal class FolderDao(
               serviceProvider,
               distributedLockProvider), IFolderDao<int>
 {
+    // the rooms of a list lie under the roots of a few sections; a list with more parents than this is read by the
+    // row query, so that no lookup runs per listed folder
+    private const int MaxParentsOfRoomRows = 8;
+
     private const string My = "my";
     private const string Common = "common";
     private const string Share = "share";
@@ -210,7 +214,7 @@ internal class FolderDao(
         int? groupId = null,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false)
     {
         if (CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != ProviderFilter.Storage))
         {
@@ -231,7 +235,7 @@ internal class FolderDao(
 
         q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
 
-        await foreach (var e in FromQuery(filesDbContext, q).AsAsyncEnumerable())
+        foreach (var e in await RoomRowsAsync(filesDbContext, q, withSubfolders, shareFlagsLater))
         {
             yield return mapper.MapDbFolderQueryToDbFolderInternal(e);
         }
@@ -254,7 +258,7 @@ internal class FolderDao(
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool excludeAiProjectContent = false)
+        bool excludeAiProjectContent = false, bool shareFlagsLater = false)
     {
         if (CheckInvalidFilters(filterTypes) || provider != ProviderFilter.None)
         {
@@ -275,7 +279,7 @@ internal class FolderDao(
 
         q = await ApplyFolderSearchAsync(q, filesDbContext, searchText, metadataFilter);
 
-        await foreach (var e in FromQuery(filesDbContext, q).AsAsyncEnumerable())
+        foreach (var e in await RoomRowsAsync(filesDbContext, q, withSubfolders, shareFlagsLater))
         {
             yield return mapper.MapDbFolderQueryToDbFolderInternal(e);
         }
@@ -2696,6 +2700,99 @@ internal class FolderDao(
             });
     }
 
+    /// <summary>
+    /// The rows of a room list. Rooms lie next to each other under a section root, so what a row takes from its
+    /// parent alone (<see cref="FolderParentParts"/>) is read once per parent and not by subqueries of every row.
+    /// A list that goes into subfolders has a parent per folder and is read by <see cref="FromQuery(FilesDbContext, IQueryable{DbFolder})"/> as before.
+    /// With <paramref name="shareFlagsLater"/> the rows come without the share records of each room, a row per member
+    /// and link of it: the caller sets the flags they give for the rooms of its page
+    /// (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>). The rows read as before carry them either way.
+    /// </summary>
+    private async Task<List<DbFolderQuery>> RoomRowsAsync(FilesDbContext filesDbContext, IQueryable<DbFolder> dbFolders, bool withSubfolders, bool shareFlagsLater)
+    {
+        if (!withSubfolders)
+        {
+            var rows = await FromQueryWithoutParentParts(filesDbContext, dbFolders, shareFlagsLater).ToListAsync();
+
+            if (await TrySetParentPartsAsync(filesDbContext, rows))
+            {
+                return rows;
+            }
+        }
+
+        return await FromQuery(filesDbContext, dbFolders).ToListAsync();
+    }
+
+    /// <summary>
+    /// Fills <see cref="DbFolderQuery.Root"/> and <see cref="DbFolderQuery.ParentShared"/> of the rows from their parents.
+    /// </summary>
+    /// <returns>False when the rows have to be read with their own subqueries: a parent cannot stand for them
+    /// (<see cref="FolderParentParts.StandsForRows"/>), or the rows have more parents than <see cref="MaxParentsOfRoomRows"/>.</returns>
+    private async Task<bool> TrySetParentPartsAsync(FilesDbContext filesDbContext, List<DbFolderQuery> rows)
+    {
+        var parentIds = rows.Select(r => r.Folder.ParentId).Distinct().ToList();
+        if (parentIds.Count > MaxParentsOfRoomRows)
+        {
+            return false;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var parts = new Dictionary<int, FolderParentParts>(parentIds.Count);
+
+        foreach (var parentId in parentIds)
+        {
+            var parentParts = await filesDbContext.FolderParentPartsAsync(tenantId, parentId);
+            if (!FolderParentParts.StandsForRows(parentParts))
+            {
+                return false;
+            }
+
+            parts[parentId] = parentParts;
+        }
+
+        foreach (var row in rows)
+        {
+            var parentParts = parts[row.Folder.ParentId];
+            row.Root = parentParts.Root;
+            row.ParentShared = parentParts.ParentShared;
+        }
+
+        return true;
+    }
+
+    // Not precompiled on purpose: composed with the room filters built per call (BuildRoomsQuery), as FromQuery is.
+    // The same row as FromQuery gives, without Root, ParentShared and Order, which TrySetParentPartsAsync fills,
+    // and with withoutShares also without UserShared (RoomRowsAsync).
+    // The settings come through the navigation, which the privacy and quota filters of BuildRoomsQuery use too:
+    // the statement then joins files_room_settings once, by the unique index on room_id, where a join written
+    // out here stood next to the one of the filter.
+    private IQueryable<DbFolderQuery> FromQueryWithoutParentParts(FilesDbContext filesDbContext, IQueryable<DbFolder> dbFolders, bool withoutShares)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        var rows = dbFolders.Select(r => new { folder = r, settings = r.Settings });
+
+        if (withoutShares)
+        {
+            return rows.Select(r => new DbFolderQuery
+            {
+                Folder = r.folder,
+                Settings = r.settings
+            });
+        }
+
+        return rows
+            .Select(r => new DbFolderQuery
+            {
+                Folder = r.folder,
+                UserShared = filesDbContext.Security.Where(x =>
+                        x.TenantId == tenantId &&
+                        x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
+                    .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                Settings = r.settings
+            });
+    }
+
     private IQueryable<DbFolderQuery> FromQuery(FilesDbContext filesDbContext, IQueryable<FolderByTagQuery> dbFoldersByTag)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
@@ -3187,6 +3284,30 @@ public class DbFolderQuery
     public DbFolder OriginRoom { get; set; }
     public DbFilesSecurity SharedRecord { get; set; }
     public DateTime? LastOpened { get; set; }
+}
+
+/// <summary>
+/// What a row of <see cref="DbFolderQuery"/> takes from its parent folder alone, the same for every folder of that parent.
+/// </summary>
+public class FolderParentParts
+{
+    /// <summary>The root folder of the parent, which is the root of its folders too.</summary>
+    public DbFolder Root { get; set; }
+
+    /// <summary>Whether the parent or a folder above it has an external link.</summary>
+    public bool ParentShared { get; set; }
+
+    /// <summary>Whether the parent is, or lies in, a room with indexing on, where each folder has an order of its own.</summary>
+    public bool Indexing { get; set; }
+
+    /// <summary>
+    /// Whether the parts of a parent can stand for the subqueries of its rows: the parent was found, and it gives
+    /// its folders no order of their own, so their order is 0 as the row query would answer.
+    /// </summary>
+    public static bool StandsForRows(FolderParentParts parts)
+    {
+        return parts is { Indexing: false };
+    }
 }
 
 public class FolderByTagQuery : IQueryResult<DbFolder>

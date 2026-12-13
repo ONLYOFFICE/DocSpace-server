@@ -158,18 +158,25 @@ public class SettingsManagerCachedLoadTests
     }
 
     [Fact]
-    public async Task LoadAsync_ValueAnotherProcessCached_ReturnsItAndBuildsNoDefault()
+    public async Task LoadAsync_ValueAnotherProcessCached_ReturnsItWithoutTheStoreAndBuildsADefaultForTheFirstLoadOnly()
     {
         var distributed = CreateDistributedLevel();
         await using var writer = CreateServices(distributed);
         await using var reader = CreateServices(distributed);
         await FillAsync(writer.GetRequiredService<IFusionCache>(), TimeSpan.FromMinutes(5));
         var store = reader.GetRequiredService<StoreThatIsDown>();
+        var manager = CreateManager(reader);
 
-        var loaded = await CreateManager(reader).LoadAsync<ProbeSettings>(TenantId, _userId);
+        // The first look of a load is at the memory of the process alone, and the reader has no copy there yet: the
+        // load builds a default for the read that then finds the entry at the distributed level
+        var first = await manager.LoadAsync<ProbeSettings>(TenantId, _userId);
+        var buildsOfTheFirstLoad = reader.GetRequiredService<DefaultBuilds>().Count;
+        var second = await manager.LoadAsync<ProbeSettings>(TenantId, _userId);
 
-        loaded.Value.Should().Be("stored");
-        reader.GetRequiredService<DefaultBuilds>().Count.Should().Be(0);
+        first.Value.Should().Be("stored");
+        second.Value.Should().Be("stored");
+        buildsOfTheFirstLoad.Should().Be(1);
+        reader.GetRequiredService<DefaultBuilds>().Count.Should().Be(1);
         store.Asked.Should().Be(0);
     }
 
@@ -236,9 +243,58 @@ public class SettingsManagerCachedLoadTests
         return services.BuildServiceProvider();
     }
 
-    private static MemoryDistributedCache CreateDistributedLevel()
+    private static SharedDistributedLevel CreateDistributedLevel()
     {
-        return new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        return new SharedDistributedLevel();
+    }
+
+    /// <summary>
+    /// A distributed level two caches share, as a Redis is. A type of its own: <c>AddHybridCache</c> gives the cache no
+    /// level for a plain <see cref="MemoryDistributedCache"/>, which only the process that holds it can read.
+    /// </summary>
+    private sealed class SharedDistributedLevel : IDistributedCache
+    {
+        private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+
+        public byte[]? Get(string key)
+        {
+            return _inner.Get(key);
+        }
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
+        {
+            return _inner.GetAsync(key, token);
+        }
+
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
+        {
+            _inner.Set(key, value, options);
+        }
+
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
+        {
+            return _inner.SetAsync(key, value, options, token);
+        }
+
+        public void Refresh(string key)
+        {
+            _inner.Refresh(key);
+        }
+
+        public Task RefreshAsync(string key, CancellationToken token = default)
+        {
+            return _inner.RefreshAsync(key, token);
+        }
+
+        public void Remove(string key)
+        {
+            _inner.Remove(key);
+        }
+
+        public Task RemoveAsync(string key, CancellationToken token = default)
+        {
+            return _inner.RemoveAsync(key, token);
+        }
     }
 
     /// <summary>Counts the defaults <c>SettingsManager.GetDefault</c> builds.</summary>

@@ -340,6 +340,12 @@ usage SHALL answer 200 with an empty list; an `id` that is not a GUID SHALL answ
 - **WHEN** the owner or a DocSpace admin calls `getSpaceUsageStatistics` with the id of the Documents module
 - **THEN** the system answers 200 with a list
 
+#### Scenario: The list belongs to the caller's portal
+
+- **WHEN** the owner of a portal whose only file is in their My documents calls `getSpaceUsageStatistics` with the id of the Documents module on a host that has the module (the single-process host)
+- **THEN** the system answers 200 with one row, named after the owner
+- **AND** the Web.Api service of a multi-service installation, which has no Documents module, answers 200 with an empty list
+
 #### Scenario: Unknown or malformed module id
 
 - **WHEN** the owner passes an id no module has, or a value that is not a GUID

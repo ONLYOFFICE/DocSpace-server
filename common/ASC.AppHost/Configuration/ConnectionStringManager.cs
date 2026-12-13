@@ -57,6 +57,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private ReferenceExpression? FormsAdminConnectionString { get; set; }
     private IResourceBuilder<RabbitMQServerResource>? RabbitMqResource { get; set; }
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
+    private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
     private IResourceBuilder<ContainerResource>? EditorResource { get; set; }
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
@@ -535,6 +536,17 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     }
 
     /// <summary>
+    /// Keeps the stack's Redis and RabbitMQ for its containers (the identity services cannot start without them) and
+    /// gives them to no .NET service: each runs as it does with <c>Redis:Enabled</c> and <c>RabbitMQ:Enabled</c> off.
+    /// </summary>
+    public ConnectionStringManager KeepBrokersFromServices()
+    {
+        BrokersForContainersOnly = true;
+
+        return this;
+    }
+
+    /// <summary>
     /// Gives every service the billing, accounting and docscloud addresses in <see cref="AddBaseConfig{T}"/>, in place
     /// of the ones in <c>buildtools/config/appsettings.json</c>, so a test run never depends on that file - a
     /// developer's copy may point at a real payment service. Without <paramref name="stubUrl"/> the services get no
@@ -882,7 +894,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("files:docservice:url:internal", $"http://{Constants.EditorsContainer}");
         }
 
-        if (RabbitMqResource != null)
+        if (RabbitMqResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("RabbitMQ:Hostname", () => RabbitMqUri != null ? isDocker ? $"{SubstituteLocalhost(RabbitMqUri.Host)}" : RabbitMqUri.Host : "")
@@ -896,7 +908,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("RabbitMQ:Enabled", "false");
         }
 
-        if (RedisResource != null)
+        if (RedisResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("Redis:Hosts:0:Host", () => (isDocker ? SubstituteLocalhost(Redis?.Host) : Redis?.Host) ?? string.Empty)

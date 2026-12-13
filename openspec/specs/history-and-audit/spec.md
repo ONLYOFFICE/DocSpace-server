@@ -728,7 +728,7 @@ installation; the default transport is UDP port 514, TCP with TLS being a config
 After every successful sign-in that set the authentication cookie, the system SHALL compare the new
 login event with the account's previous successful sign-ins (the last 30) and score three signs: a new
 device, a new country and recent failed attempts. When at least two signs hold, the system SHALL write a
-`SuspiciousLoginDetected` login event (IP, browser, platform, reasons) and send the account the
+`SuspiciousLoginDetected` audit event (IP, browser, platform, reasons) and send the account the
 "Suspicious login" e-mail (IP, device, location, browser). The thresholds are configurable.
 
 #### Scenario: The three signs

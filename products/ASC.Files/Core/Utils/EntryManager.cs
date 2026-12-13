@@ -513,6 +513,12 @@ public class EntryManager(IDaoFactory daoFactory,
         var entries = new List<FileEntry>();
         var filterType = filterTypes?.FirstOrDefault() ?? FilterType.None;
 
+        // A rooms list with a page size reads the tags and the favorite marks for the page it shows. The pins are read
+        // with the list: the sort puts them on top. A sort by tags needs the tags of every room, and a list without a
+        // page size shows every room, so both read the marks with the list.
+        var roomMarksOfThePageLater = count > 0 && orderBy.SortedBy != SortedByType.Tags;
+        var roomMarksOfThePagePending = false;
+
         // Type check instead of comparing with FolderTrashAsync: that getter creates the user's trash root when it is
         // missing, so the first listing of every new user paid for a folder insert under a distributed lock here.
         searchInContent = searchInContent && filterType != FilterType.ByExtension && parent.FolderType != FolderType.TRASH;
@@ -706,7 +712,8 @@ public class EntryManager(IDaoFactory daoFactory,
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
-                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>);
+                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>, roomMarksOfThePageLater);
+            roomMarksOfThePagePending = roomMarksOfThePageLater;
 
             CalculateTotal();
         }
@@ -953,6 +960,11 @@ public class EntryManager(IDaoFactory daoFactory,
             }
 
             data = data.ToList();
+        }
+
+        if (roomMarksOfThePagePending)
+        {
+            await fileSecurity.SetRoomMarksOfThePageAsync(data, parent as Folder<int>);
         }
 
         var internalFiles = new List<File<int>>();

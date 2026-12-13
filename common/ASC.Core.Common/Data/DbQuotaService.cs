@@ -124,6 +124,35 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         }
     }
 
+    public async Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        await using var coreDbContext = await dbContextManager.CreateDbContextAsync();
+        var strategy = coreDbContext.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            List<TenantQuotaRow> notStored = [];
+
+            // one transaction: the rows of one change (the portal's and the owner's) cost one commit, and a failure
+            // between them leaves none of them written
+            await using var tx = await coreDbContext.Database.BeginTransactionAsync();
+
+            foreach (var row in rows)
+            {
+                if (await coreDbContext.UpdateCounterAsync(row.TenantId, row.UserId, row.Path, row.Counter) == 0)
+                {
+                    notStored.Add(row);
+                }
+            }
+
+            await tx.CommitAsync();
+
+            return notStored;
+        });
+    }
+
     public async Task<IEnumerable<TenantQuotaRow>> FindTenantQuotaRowsAsync(int tenantId)
     {
         return await FindUserQuotaRowsAsync(tenantId, Guid.Empty);

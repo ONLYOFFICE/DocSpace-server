@@ -437,6 +437,15 @@ public partial class FilesDbContext
         return FolderQueries.ContainsFormsInFolder(this, tenantId, folderId);
     }
 
+    /// <summary>
+    /// What the folders of one parent take from it alone: its root, whether it or a folder above it has an external
+    /// link, and whether it is, or lies in, a room with indexing on. Null when the tenant has no such folder.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<FolderParentParts> FolderParentPartsAsync(int tenantId, int parentId)
+    {
+        return FolderQueries.FolderParentPartsAsync(this, tenantId, parentId);
+    }
 }
 
 static file class FolderQueries
@@ -1283,4 +1292,38 @@ static file class FolderQueries
                                 )
                         )
                     ));
+
+    // the three values are the expressions of FolderDao.FromQuery, with the parent itself in place of the parent of a row
+    public static readonly Func<FilesDbContext, int, int, Task<FolderParentParts>> FolderParentPartsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int parentId) =>
+                ctx.Folders
+                    .Where(p => p.TenantId == tenantId && p.Id == parentId)
+                    .Select(p => new FolderParentParts
+                    {
+                        Root = (from f in ctx.Folders
+                                where f.Id ==
+                                      (from t in ctx.Tree
+                                       where t.FolderId == p.Id
+                                       orderby t.Level descending
+                                       select t.ParentId
+                                      ).FirstOrDefault()
+                                where f.TenantId == tenantId
+                                select f
+                            ).FirstOrDefault(),
+                        ParentShared = ctx.Security.Any(x =>
+                            x.TenantId == tenantId &&
+                            (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
+                            x.EntryType == FileEntryType.Folder &&
+                            ctx.Tree.Any(t => t.FolderId == p.Id && t.ParentId == x.InternalEntryId)),
+                        Indexing = (from rs in ctx.RoomSettings
+                                    where rs.TenantId == tenantId && rs.RoomId ==
+                                        (from t in ctx.Tree
+                                         where t.FolderId == p.Id
+                                         orderby t.Level descending
+                                         select t.ParentId
+                                        ).Skip(1).FirstOrDefault()
+                                    select rs.Indexing).FirstOrDefault()
+                    })
+                    .FirstOrDefault());
 }

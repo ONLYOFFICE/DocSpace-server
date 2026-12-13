@@ -132,6 +132,45 @@ internal abstract class BaseTagDao<T>(
         }
     }
 
+    public async Task<HashSet<T>> GetPinnedAsync(Guid account, IReadOnlyCollection<Folder<T>> folders)
+    {
+        var pinned = new HashSet<T>();
+
+        if (folders.Count == 0)
+        {
+            return pinned;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        HashSet<string> pinnedIds;
+
+        await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
+        {
+            pinnedIds = await filesDbContext.PinnedFolderIdsAsync(tenantId, account).ToHashSetAsync();
+        }
+
+        if (pinnedIds.Count == 0)
+        {
+            return pinned;
+        }
+
+        // the stored id of each folder, by the mapping GetMarksAsync sends its ids through
+        var mapping = daoFactory.GetMapping<T>();
+
+        foreach (var folder in folders)
+        {
+            var (id, _) = await mapping.MappingIdAsync(folder.Id);
+
+            if (pinnedIds.Contains(id))
+            {
+                pinned.Add(folder.Id);
+            }
+        }
+
+        return pinned;
+    }
+
     public async IAsyncEnumerable<Tag> GetTagsAsync(T entryId, FileEntryType entryType, TagType? tagType, Guid? owner = null, string name = null)
     {
         var mapping = daoFactory.GetMapping<T>();

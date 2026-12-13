@@ -48,6 +48,15 @@ public interface ITagDao<T>
     /// <see cref="GetNewTagsAsync(Guid, IEnumerable{FileEntry{T}})"/>, which this read replaces for a list.
     /// </summary>
     IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries);
+
+    /// <summary>
+    /// Returns the ids of the given folders that the account pinned. The pins of the account are read once, without
+    /// the list of the folders, so the cost does not grow with the list.
+    /// </summary>
+    /// <param name="account">The account whose pins are read.</param>
+    /// <param name="folders">The folders to look up.</param>
+    /// <returns>The ids of the pinned folders among the given ones.</returns>
+    Task<HashSet<T>> GetPinnedAsync(Guid account, IReadOnlyCollection<Folder<T>> folders);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, FileEntry<T> fileEntry);

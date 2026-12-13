@@ -405,9 +405,7 @@ public partial class FolderMapper(IServiceProvider serviceProvider, TenantDateTi
 
         if (dbFolderQuery.UserShared != null)
         {
-            result.Shared = dbFolderQuery.UserShared.Any(r => r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink);
-            result.SharedForUser = dbFolderQuery.UserShared.Any(r => r.SubjectType is SubjectType.Group or SubjectType.User);
-            result.SharedExternal = dbFolderQuery.UserShared.Any(r => (r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink) && r.Internal is false);
+            result.SetShareFlags(dbFolderQuery.UserShared);
         }
 
         return result;

@@ -138,11 +138,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
             }
         }
 
-        await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, Guid.Empty);
-        if (ownerId != Core.Configuration.Constants.CoreSystem.ID)
-        {
-            await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID);
-        }
+        await AddToTenantQuotaRowsAsync(module, domain, size, dataTag, ownerId);
     }
     public async Task QuotaUsedDeleteAsync(string module, string domain, string dataTag, long size)
     {
@@ -157,11 +153,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
             AddCurrentSize(size);
         }
 
-        await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, Guid.Empty);
-        if (ownerId != Core.Configuration.Constants.CoreSystem.ID)
-        {
-            await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID);
-        }
+        await AddToTenantQuotaRowsAsync(module, domain, size, dataTag, ownerId);
     }
 
     public async Task QuotaUserUsedDeleteAsync(string module, string domain, string dataTag, long size, Guid ownerId)
@@ -253,6 +245,27 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         Ok,
         QuotaExceeded
     }
+    /// <summary>
+    /// Adds the size to the row of the portal and, unless the owner is the system account, to the row of the owner
+    /// (of the current account when no owner is given), both in one transaction.
+    /// </summary>
+    private async Task AddToTenantQuotaRowsAsync(string module, string domain, long size, string dataTag, Guid ownerId)
+    {
+        List<TenantQuotaRow> rows = [CreateRow(module, domain, size, dataTag, Guid.Empty)];
+
+        if (ownerId != Core.Configuration.Constants.CoreSystem.ID)
+        {
+            rows.Add(CreateRow(module, domain, size, dataTag, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID));
+        }
+
+        await tenantManager.AddToTenantQuotaRowsAsync(rows);
+    }
+
+    private TenantQuotaRow CreateRow(string module, string domain, long size, string dataTag, Guid userId)
+    {
+        return new TenantQuotaRow { TenantId = _tenant, Path = $"/{module}/{domain}", Counter = size, Tag = dataTag, UserId = userId, LastModified = DateTime.UtcNow };
+    }
+
     private async Task SetTenantQuotaRowAsync(string module, string domain, long size, string dataTag, bool exchange, Guid userId)
     {
         await tenantManager.SetTenantQuotaRowAsync(

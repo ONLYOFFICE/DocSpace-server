@@ -54,9 +54,10 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     {
         var cacheKey = GetCacheKey<T>();
 
-        await using (await distributedLockProvider.TryAcquireLockAsync($"lock_{cacheKey}"))
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
         {
-            var task = await PeekTask(file, cacheKey);
+            var tasks = await LoadForUpdateAsync(cacheKey);
+            var task = FindLast(tasks, file);
 
             if (task != null)
             {
@@ -65,7 +66,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                     return;
                 }
 
-                await DequeueAsync(task, cacheKey);
+                tasks.RemoveAll(x => IsSameEntry(x, task));
             }
 
             var queueResult = new FileConverterOperationResult
@@ -88,33 +89,33 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                 OutputType = outputType
             };
 
-            await EnqueueAsync(queueResult, cacheKey);
+            tasks.Add(queueResult);
+
+            await SaveToCacheAsync(tasks, cacheKey);
         }
-    }
-
-    private async Task EnqueueAsync(FileConverterOperationResult val, string cacheKey)
-    {
-        var fromCache = (await LoadFromCacheAsync(cacheKey)).ToList();
-
-        fromCache.Add(val);
-
-        await SaveToCacheAsync(fromCache, cacheKey);
     }
 
     private async Task DequeueAsync(FileConverterOperationResult val, string cacheKey)
     {
-        var fromCache = (await LoadFromCacheAsync(cacheKey)).ToList();
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        {
+            var tasks = await LoadForUpdateAsync(cacheKey);
 
-        fromCache.Remove(val);
-
-        await SaveToCacheAsync(fromCache, cacheKey);
+            if (tasks.RemoveAll(x => IsSameEntry(x, val)) > 0)
+            {
+                await SaveToCacheAsync(tasks, cacheKey);
+            }
+        }
     }
 
     private async Task<FileConverterOperationResult> PeekTask<T>(File<T> file, string cacheKey)
     {
-        var exist = await LoadFromCacheAsync(cacheKey);
+        return FindLast(await LoadFromCacheAsync(cacheKey), file);
+    }
 
-        return exist.LastOrDefault(x =>
+    private static FileConverterOperationResult FindLast<T>(List<FileConverterOperationResult> tasks, File<T> file)
+    {
+        return tasks.LastOrDefault(x =>
                 {
                     var fileId = JsonDocument.Parse(x.Source).RootElement.GetProperty("id").Deserialize<T>();
                     return string.Compare(file.Id?.ToString(), fileId.ToString(), StringComparison.OrdinalIgnoreCase) == 0;
@@ -139,10 +140,62 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
         return queueTasks;
     }
 
-    public async Task SetAllTask<T>(List<FileConverterOperationResult> queueTasks)
+    /// <summary>
+    /// Saves what a pass of the converter did. The pass takes seconds, and requests keep changing the list meanwhile,
+    /// so the pass does not save its own copy: under the lock of the queue, the list as it is stored now takes the
+    /// entries of the pass (see <see cref="Merge"/>).
+    /// </summary>
+    /// <param name="loaded">The entries the pass started with.</param>
+    /// <param name="kept">Those of them the pass keeps, in the state it left them in.</param>
+    public async Task SaveChangesAsync<T>(IReadOnlyCollection<FileConverterOperationResult> loaded, IReadOnlyCollection<FileConverterOperationResult> kept)
     {
         var cacheKey = GetCacheKey<T>();
-        await SaveToCacheAsync(queueTasks, cacheKey);
+
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        {
+            await SaveToCacheAsync(Merge(await LoadForUpdateAsync(cacheKey), loaded, kept), cacheKey);
+        }
+    }
+
+    /// <summary>
+    /// The stored list after a pass: an entry the pass started with is in the state the pass left it in, or gone when
+    /// the pass dropped it; an entry added during the pass stays as it is; an entry the pass started with that is no
+    /// longer stored (its result was handed out, or a new request for the file replaced it) is not brought back.
+    /// </summary>
+    internal static List<FileConverterOperationResult> Merge(
+        IEnumerable<FileConverterOperationResult> stored,
+        IReadOnlyCollection<FileConverterOperationResult> loaded,
+        IReadOnlyCollection<FileConverterOperationResult> kept)
+    {
+        List<FileConverterOperationResult> result = [];
+
+        foreach (var entry in stored)
+        {
+            if (!loaded.Any(x => IsSameEntry(x, entry)))
+            {
+                result.Add(entry);
+
+                continue;
+            }
+
+            var left = kept.FirstOrDefault(x => IsSameEntry(x, entry));
+
+            if (left != null)
+            {
+                result.Add(left);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// One request for a conversion: the same file and version of the same portal, asked at the same moment. A later
+    /// request for the same file is another entry.
+    /// </summary>
+    internal static bool IsSameEntry(FileConverterOperationResult x, FileConverterOperationResult y)
+    {
+        return x.TenantId == y.TenantId && x.StartDateTime == y.StartDateTime && string.Equals(x.Source, y.Source, StringComparison.Ordinal);
     }
 
 
@@ -201,16 +254,24 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                                DateTime.UtcNow - x.StopDateTime > TimeSpan.FromMinutes(10));
     }
 
-    private async Task<List<FileConverterOperationResult>> DeleteOrphanCacheItemAsync(IEnumerable<FileConverterOperationResult> queueTasks, string cacheKey)
+    private async Task<List<FileConverterOperationResult>> DeleteOrphanCacheItemAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
     {
-        var listTasks = queueTasks.ToList();
-
-        if (listTasks.RemoveAll(IsOrphanCacheItem) > 0)
+        if (!queueTasks.Exists(IsOrphanCacheItem))
         {
-            await SaveToCacheAsync(listTasks, cacheKey);
+            return queueTasks;
         }
 
-        return listTasks;
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        {
+            var tasks = await LoadForUpdateAsync(cacheKey);
+
+            if (tasks.RemoveAll(IsOrphanCacheItem) > 0)
+            {
+                await SaveToCacheAsync(tasks, cacheKey);
+            }
+
+            return tasks;
+        }
     }
 
     private async Task SaveToCacheAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
@@ -233,6 +294,32 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     private async Task<List<FileConverterOperationResult>> LoadFromCacheAsync(string cacheKey)
     {
         return await hybridCache.GetOrDefaultAsync<List<FileConverterOperationResult>>(cacheKey) ?? [];
+    }
+
+    /// <summary>
+    /// A copy of the list for a caller that holds the lock of the queue and is about to save a changed list: read from
+    /// the distributed level when the cache has one, since the copy in the memory of this process lags behind a list
+    /// another process has just saved until its notification arrives. When that level gives no answer (no entry
+    /// there, or it could not be read) the copy in memory stands in, as it did before this read existed.
+    /// </summary>
+    private async Task<List<FileConverterOperationResult>> LoadForUpdateAsync(string cacheKey)
+    {
+        if (!hybridCache.HasDistributedCache)
+        {
+            return [.. await LoadFromCacheAsync(cacheKey)];
+        }
+
+        return [.. await hybridCache.GetOrDefaultAsync<List<FileConverterOperationResult>>(cacheKey, setupAction: ReadDistributedLevel) ?? await LoadFromCacheAsync(cacheKey)];
+    }
+
+    private static void ReadDistributedLevel(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCacheRead(true);
+    }
+
+    private static string GetLockKey(string cacheKey)
+    {
+        return $"lock_{cacheKey}";
     }
 }
 
