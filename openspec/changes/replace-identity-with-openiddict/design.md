@@ -16,7 +16,9 @@ Today (read in `common/ASC.Identity`, the portal API and `../client`):
   key over RabbitMQ RPC.
 - Clients are in `identity_clients` (and child tables), in SaaS in a DynamoDB table with no region attribute.
   Secrets and token values are encrypted with AES-128-GCM (PBKDF2-HmacSHA256, 1200 iterations, layout
-  `iv(12) | salt(16) | ciphertext`, Base64) under a secret of the Java service's own.
+  `iv(12) | salt(16) | ciphertext | tag(16)`, Base64) under a secret of the Java service's own
+  (`spring.application.encryption.secret`), when `spring.application.encryption.type` is `aes`, the default; with
+  `noop` they are stored as they are.
 - A MySQL event (`identity_purge_stale_grants`, V1_17, hourly; daily events before it) deletes authorizations
   and consents not used for 30 days.
 - Nothing in the portal API reads `identity_*` at run time; backup and the migration model know the tables.
@@ -208,6 +210,13 @@ An idempotent migrator, run per region and automatically on a standalone upgrade
 3. Scopes of the catalogue.
 4. Consents (`identity_consents`, `identity_consent_scopes`) as permanent authorizations.
 5. `identity_authorizations` and `identity_certs` are not read.
+
+As built for step 2: `JavaCiphertext.Decrypt` in `ASC.Identity.Core/Migration` reads the `aes` layout above. Its
+test values were encrypted by the Java service's own compiled `AesEncryptionService`, among them a secret and a
+value outside ASCII and an empty value (`JavaCiphertextTests.cs::ValueTheJavaServiceEncrypted_IsDecrypted`); a
+wrong secret, a damaged value, a value that is not Base64 and one shorter than the layout are refused with a
+`CryptographicException` (`JavaCiphertextTests.cs::WrongSecret_OrADamagedValue_IsRefused`). Values the `noop` type
+stored are read as they are by the migrator (6.2); it needs the type and the secret of each environment.
 
 The old tables stay until the release that removes the Java service. Their MySQL events are dropped at the
 switch-over.

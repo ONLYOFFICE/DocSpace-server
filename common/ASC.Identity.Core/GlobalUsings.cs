@@ -31,6 +31,9 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Security.Cryptography;
+global using System.Text;
+
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Model;
 global using ASC.Identity.Core.EF.Model;

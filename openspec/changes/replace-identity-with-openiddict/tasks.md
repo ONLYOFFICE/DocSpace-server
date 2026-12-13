@@ -197,7 +197,7 @@ are the comparison with the Java service through the router.
 
 ## 6. Data migration
 
-- [ ] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
+- [x] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
 - [ ] 6.2 Migrator: clients and child tables, DynamoDB source in SaaS, secrets, scopes, consents; idempotent
 - [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
       second run changes nothing
