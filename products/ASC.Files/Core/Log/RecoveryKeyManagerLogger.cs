@@ -38,4 +38,7 @@ internal static partial class RecoveryKeyManagerLogger
 {
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the recovery key of the portal changed")]
     public static partial void WarningRecoveryKeySocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The wraps under the former recovery key {keyId} could not be deleted after it was replaced")]
+    public static partial void WarningRecoveryKeyFormerWrapsNotDeleted(this ILogger<RecoveryKeyManager> logger, Guid keyId, Exception exception);
 }

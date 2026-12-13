@@ -101,6 +101,73 @@ public class RecoveryKeyManager(
 
     public async Task<RecoveryKeySettings> CreateAsync(string publicKey)
     {
+        DemandOwnerAndUsableKey(publicKey);
+
+        var key = await StoreAsync(publicKey);
+
+        messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
+        await AnnounceAsync(key);
+
+        return key;
+    }
+
+    /// <summary>
+    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file has a wrap for the
+    /// current key. The same public key returns the current key and changes nothing.
+    /// </summary>
+    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey)
+    {
+        DemandOwnerAndUsableKey(publicKey);
+
+        RecoveryKeySettings former = null;
+        RecoveryKeySettings key;
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
+
+        try
+        {
+            var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+
+            // A caller whose first answer was lost repeats the call: it gets the key it made, not a refusal.
+            if (current.PublicKey == publicKey)
+            {
+                return current;
+            }
+
+            if (await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(current.Id))
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the recovery key");
+            }
+
+            key = await SaveNewAsync(publicKey);
+            former = current;
+        }
+        finally
+        {
+            if (handle != null)
+            {
+                await handle.ReleaseAsync();
+            }
+        }
+
+        // After the save: a wrap that a write stored under the former id while it was replaced goes with the others.
+        try
+        {
+            await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(former.Id);
+        }
+        catch (Exception exception)
+        {
+            // The key is replaced either way, and the answer has to say so; rows under the former id open nothing new.
+            logger.WarningRecoveryKeyFormerWrapsNotDeleted(former.Id, exception);
+        }
+
+        messageService.Send(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
+        await AnnounceAsync(key);
+
+        return key;
+    }
+
+    private void DemandOwnerAndUsableKey(string publicKey)
+    {
         if (!coreBaseSettings.Standalone || tenantManager.GetCurrentTenant().OwnerId != authContext.CurrentAccount.ID)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
@@ -110,11 +177,10 @@ public class RecoveryKeyManager(
         {
             throw new ArgumentException(null, nameof(publicKey));
         }
+    }
 
-        var key = await StoreAsync(publicKey);
-
-        messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
-
+    private async Task AnnounceAsync(RecoveryKeySettings key)
+    {
         try
         {
             await quotaSocketManager.ChangeRecoveryKeyAsync(key.Id, JsonSerializer.Serialize(key.State).Trim('"'));
@@ -123,13 +189,25 @@ public class RecoveryKeyManager(
         {
             logger.WarningRecoveryKeySocketFailed(exception);
         }
+    }
+
+    private string LockKey() => $"{tenantManager.GetCurrentTenantId()}_recovery_key";
+
+    private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey)
+    {
+        var key = new RecoveryKeySettings { Id = await IssueIdAsync(), PublicKey = publicKey, State = RecoveryKeyState.Active };
+
+        if (!await settingsManager.SaveAsync(key))
+        {
+            throw new Exception("The recovery key could not be saved.");
+        }
 
         return key;
     }
 
     private async Task<RecoveryKeySettings> StoreAsync(string publicKey)
     {
-        var handle = await distributedLockProvider.TryAcquireFairLockAsync($"{tenantManager.GetCurrentTenantId()}_recovery_key");
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
 
         try
         {
@@ -142,14 +220,7 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
             }
 
-            var key = new RecoveryKeySettings { Id = await IssueIdAsync(), PublicKey = publicKey, State = RecoveryKeyState.Active };
-
-            if (!await settingsManager.SaveAsync(key))
-            {
-                throw new Exception("The recovery key could not be saved.");
-            }
-
-            return key;
+            return await SaveNewAsync(publicKey);
         }
         finally
         {

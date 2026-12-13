@@ -80,6 +80,37 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     }
 
     [Fact]
+    public async Task KeyReplaced_IsRecordedOnce_NamingTheOwnerAndBothIds()
+    {
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+
+        var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+        var id = replaced.GetProperty("id").GetGuid();
+
+        (await PollUntil(() => AuditRecords(RecoveryKeyReplacedAction, id), count => count > 0)).Should().Be(1);
+        (await AuditRecords(RecoveryKeyReplacedAction, former)).Should().Be(1);
+        (await AuditRecordsOf(RecoveryKeyReplacedAction, Owner.Id)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ReplacementRefused_RecordsNothing()
+    {
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(admin);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(403);
+        await _filesClient.Authenticate(Owner);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(404);
+
+        var first = await CreateRecoveryKeyAsOwner();
+        (await ReplaceRecoveryKey(new { publicKey = Convert.ToBase64String(new byte[32]) })).Status.Should().Be(400);
+
+        // The creation that went through is the marker that the records of the refused calls would be in by now.
+        await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, first.GetProperty("id").GetGuid()), count => count > 0);
+        (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task TheReplacement_IsAnAuditTrailMapper()
     {
         await _webApiClient.Authenticate(Owner);

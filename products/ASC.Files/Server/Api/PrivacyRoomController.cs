@@ -93,12 +93,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The portal has no recovery key")]
     [SwaggerResponse(409, "A file has a wrap for the current recovery key")]
     [HttpPut("recoveryKey")]
-    public RecoveryKeyDto ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
+    public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        DemandStandalone();
-
-        // shortcut: shape only, nothing is replaced; the replacement lands with group 3 of the stage.
-        return new RecoveryKeyDto { Id = Guid.Empty, PublicKey = inDto?.PublicKey ?? string.Empty, State = RecoveryKeyState.Active };
+        return (await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey)).Map();
     }
 
     /// <remarks>

@@ -35,8 +35,9 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// Creating the recovery key reaches every client of the portal as <c>s:change-recovery-key</c> in the quota room,
-/// with the id and the state of the key and without its public key; a refused creation sends nothing.
+/// Creating or replacing the recovery key reaches every client of the portal as <c>s:change-recovery-key</c> in the
+/// quota room, with the id and the state of the key and without its public key; a refused call, and a replacement with
+/// the same public key, send nothing.
 /// </summary>
 [Trait("Category", "Socket")]
 [Trait("Feature", "PrivacyRoom")]
@@ -75,6 +76,48 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
         // The owner's creation is the marker: once its event is in, an event of the refused call would be too.
         var key = await CreateRecoveryKeyAsOwner();
         var id = key.GetProperty("id").GetString();
+        await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == id, cancellationToken: cancellationToken);
+
+        socket.CountOf(Event, _ => true).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AReplacedKey_ReachesAMembersClient_WithItsNewId()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var member = await InviteContact(EmployeeType.User);
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetString();
+        await using var socket = await ConnectSocket(member);
+        await socket.SubscribeAsync(false, cancellationToken, "quota");
+
+        await _filesClient.Authenticate(Owner);
+        var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+        var id = replaced.GetProperty("id").GetString();
+
+        var received = await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == id, cancellationToken: cancellationToken);
+
+        received.Payload.GetProperty("state").GetString().Should().Be("active");
+        socket.CountOf(Event, payload => payload.GetProperty("id").GetString() == former).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ARefusedReplacement_SendsNoEvent()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var current = await CreateRecoveryKeyAsOwner();
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, cancellationToken, "quota");
+
+        await _filesClient.Authenticate(admin);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(403);
+        await _filesClient.Authenticate(Owner);
+        (await ReplaceRecoveryKey(new { publicKey = current.GetProperty("publicKey").GetString() })).Status.Should().Be(200);
+
+        // The owner's replacement is the marker: once its event is in, an event of the calls before it would be too.
+        var (_, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        var id = replaced.GetProperty("id").GetString();
         await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == id, cancellationToken: cancellationToken);
 
         socket.CountOf(Event, _ => true).Should().Be(1);

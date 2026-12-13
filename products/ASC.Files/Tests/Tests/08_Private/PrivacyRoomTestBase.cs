@@ -67,6 +67,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     protected const string CreatePath = "api/2.0/privacyroom/recoveryKey";
     protected const int RecoveryKeyCreatedAction = 5175;
     protected const int RecoveryKeyWrapsStoredAction = 5176;
+    protected const int RecoveryKeyReplacedAction = 5177;
 
     /// <summary>What <c>setEncryptionInfo</c> answered: the status and both lists, empty when it refused.</summary>
     protected sealed record Written(int Status, List<Guid> Skipped, List<Guid> AlreadyWritten);
@@ -74,9 +75,14 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     protected static string NewPublicKey(int bytes = 32) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
 
     /// <summary>Sends <c>createRecoveryKey</c> as the current caller and returns the status and the response.</summary>
-    protected async Task<(int Status, JsonElement Response)> CreateRecoveryKey(object? body)
+    protected Task<(int Status, JsonElement Response)> CreateRecoveryKey(object? body) => SendRecoveryKey(HttpMethod.Post, body);
+
+    /// <summary>Sends <c>replaceRecoveryKey</c> as the current caller and returns the status and the response.</summary>
+    protected Task<(int Status, JsonElement Response)> ReplaceRecoveryKey(object? body) => SendRecoveryKey(HttpMethod.Put, body);
+
+    private async Task<(int Status, JsonElement Response)> SendRecoveryKey(HttpMethod method, object? body)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, CreatePath);
+        using var request = new HttpRequestMessage(method, CreatePath);
         if (body != null)
         {
             request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(body);
