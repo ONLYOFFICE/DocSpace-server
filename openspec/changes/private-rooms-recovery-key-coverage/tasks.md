@@ -120,7 +120,7 @@ target behaviour only.
   `RecoveryKeyAuditTests.cs::KeyReplaced_IsRecordedOnce_NamingTheOwnerAndBothIds`,
   `RecoveryKeyAuditTests.cs::ReplacementRefused_RecordsNothing`, events and audit rows polled on a deadline. Verify:
   green and proven red
-- [ ] 3.6 Record on the coordination page that the replacement holds logic, with the commit
+- [x] 3.6 Record on the coordination page that the replacement holds logic, with the commit
 
 ## 4. The report of a room
 
