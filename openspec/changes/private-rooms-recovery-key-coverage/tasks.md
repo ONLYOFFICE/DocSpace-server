@@ -77,7 +77,7 @@ target behaviour only.
 
 ## 2. Shapes without logic
 
-- [ ] 2.1 Add the five routes with their request and response models, XML docs and Swagger responses, and no logic:
+- [x] 2.1 Add the five routes with their request and response models, XML docs and Swagger responses, and no logic:
   `PUT privacyroom/recoveryKey` (`replaceRecoveryKey`), `GET privacyroom/{roomId}/recoveryKey/missing`
   (`getRoomRecoveryKeyMissingFiles`), `GET privacyroom/recoveryKey/coverage` (`getRecoveryKeyCoverage`, each room of its answer with `title`), `GET` and
   `PUT privacyroom/recoveryKey/pin` (`getRecoveryKeyPin`, `setRecoveryKeyPin`). Each answers 403 when the installation

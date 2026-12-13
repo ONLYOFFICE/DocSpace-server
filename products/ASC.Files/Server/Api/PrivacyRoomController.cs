@@ -45,7 +45,8 @@ public class PrivacyRoomControllerCommon(
     PermissionContext permissionContext,
     EncryptionKeyPairDtoHelper encryptionKeyPairHelper,
     MessageService messageService,
-    RecoveryKeyManager recoveryKeyManager)
+    RecoveryKeyManager recoveryKeyManager,
+    CoreBaseSettings coreBaseSettings)
     : ControllerBase
 {
     /// <remarks>
@@ -71,6 +72,135 @@ public class PrivacyRoomControllerCommon(
         var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey);
 
         return Created(Request.Path.Value, key.Map());
+    }
+
+    /// <remarks>
+    /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`.
+    /// Only a key that no file has a wrap for can be replaced. Only the portal owner can call it. Other callers get
+    /// 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
+    /// equals the current one, the call changes nothing and returns the current key. So you can repeat it with the same
+    /// body. If any file has a wrap for the current key, the call returns 409. A portal without a recovery key returns
+    /// 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small
+    /// order also returns 400. To create the first key, use `POST api/2.0/privacyroom/recoveryKey`.
+    /// </remarks>
+    /// <summary>
+    /// Replace the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey</path>
+    [SwaggerResponse(200, "The recovery key is replaced and has a new id, or the current key when `publicKey` is unchanged", typeof(RecoveryKeyDto))]
+    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(409, "A file has a wrap for the current recovery key")]
+    [HttpPut("recoveryKey")]
+    public RecoveryKeyDto ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, nothing is replaced; the replacement lands with group 3 of the stage.
+        return new RecoveryKeyDto { Id = Guid.Empty, PublicKey = inDto?.PublicKey ?? string.Empty, State = RecoveryKeyState.Active };
+    }
+
+    /// <remarks>
+    /// Returns one page of the encrypted files of a private room that have no wrap for the recovery key yet. It lists
+    /// only files the caller holds a file key for, in all folders of the room. Files stored without encryption are
+    /// skipped. The ids come in ascending order. While `hasMore` is true, send the last id as `afterFileId` for the
+    /// next page. Requires the right to create content in the room. Other callers get 403. A DocSpace admin who is not
+    /// a member also gets 403. It also returns 403 for an archived room. On an installation that is not self-hosted,
+    /// every caller gets 403. The call is read-only. Without a recovery key the answer is an empty list. The call
+    /// returns 400 if the room is not private or `roomId` is a folder inside a room. It also returns 400 if `count` or
+    /// `afterFileId` is out of range or not a number. If the room is unknown, the call returns 404. To write the
+    /// wraps, use `PUT api/2.0/files/access`.
+    /// </remarks>
+    /// <summary>
+    /// Get room files without a recovery wrap
+    /// </summary>
+    /// <path>api/2.0/privacyroom/{roomId}/recoveryKey/missing</path>
+    [SwaggerResponse(200, "One page of the file ids without a wrap for the recovery key, and whether more are left", typeof(RecoveryKeyMissingFilesDto))]
+    [SwaggerResponse(400, "The room is not private, `roomId` is a folder inside a room, or `count` or `afterFileId` is out of range")]
+    [SwaggerResponse(403, "The caller cannot create content in the room, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The room is not found")]
+    [HttpGet("{roomId:int}/recoveryKey/missing")]
+    public RecoveryKeyMissingFilesDto GetRoomRecoveryKeyMissingFiles(GetRoomRecoveryKeyMissingFilesRequestDto inDto)
+    {
+        DemandStandalone();
+        ArgumentNullException.ThrowIfNull(inDto);
+
+        // shortcut: shape only, an empty page; the report lands with group 4 of the stage.
+        return new RecoveryKeyMissingFilesDto { FileIds = [], HasMore = false };
+    }
+
+    /// <remarks>
+    /// Returns how many encrypted files of the private rooms of the portal have a wrap for the recovery key. It also
+    /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
+    /// rooms, archived ones included, whatever the page. Use `startIndex` and `count` to read the list in pages. The
+    /// list shows the title of a room even when the portal owner is not a member. Only the portal owner can call it.
+    /// Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only.
+    /// A portal without a recovery key returns 404. The call returns 400 if `count` or `startIndex` is out of range or
+    /// not a number.
+    /// </remarks>
+    /// <summary>
+    /// Get recovery key coverage
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/coverage</path>
+    [SwaggerResponse(200, "The totals of the portal and one page of the rooms with files without a wrap", typeof(RecoveryKeyCoverageDto))]
+    [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [HttpGet("recoveryKey/coverage")]
+    public RecoveryKeyCoverageDto GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
+    {
+        DemandStandalone();
+        ArgumentNullException.ThrowIfNull(inDto);
+
+        // shortcut: shape only, empty totals; the summary lands with group 5 of the stage.
+        return new RecoveryKeyCoverageDto { TotalFiles = 0, UncoveredFiles = 0, Rooms = [] };
+    }
+
+    /// <remarks>
+    /// Returns the pin record of the recovery key that the caller's browser stored on the server. The browser encrypted
+    /// the record for the caller, so the server cannot read it. Any signed-in user can call it, a guest included. On an
+    /// installation that is not self-hosted, every caller gets 403. It works without a recovery key and without the
+    /// private rooms app. The call is read-only. If the caller has stored no record, the answer has no `value`. To
+    /// store one, use `PUT api/2.0/privacyroom/recoveryKey/pin`.
+    /// </remarks>
+    /// <summary>
+    /// Get the recovery key pin
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/pin</path>
+    [SwaggerResponse(200, "The caller's pin record, or an object without `value` when none is stored", typeof(RecoveryKeyPinDto))]
+    [SwaggerResponse(403, "The installation is not self-hosted")]
+    [HttpGet("recoveryKey/pin")]
+    public RecoveryKeyPinDto GetRecoveryKeyPin()
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, no record; the pin lands with group 6 of the stage.
+        return new RecoveryKeyPinDto();
+    }
+
+    /// <remarks>
+    /// Stores the pin record of the recovery key for the calling user and replaces an earlier one. The browser encrypts
+    /// the record for the caller, so the server cannot read it. Any signed-in user can call it, a guest included. On an
+    /// installation that is not self-hosted, every caller gets 403. It works without a recovery key and without the
+    /// private rooms app. The call changes data. You can repeat it with the same body. It returns the stored value. The
+    /// call returns 400 if `value` is missing, empty, not canonical base64, or longer than 1024 bytes. A refused call
+    /// keeps the stored record. To read the record, use `GET api/2.0/privacyroom/recoveryKey/pin`.
+    /// </remarks>
+    /// <summary>
+    /// Set the recovery key pin
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/pin</path>
+    [SwaggerResponse(200, "The pin record is stored", typeof(RecoveryKeyPinDto))]
+    [SwaggerResponse(400, "`value` is missing, empty, not canonical base64, or longer than 1024 bytes")]
+    [SwaggerResponse(403, "The installation is not self-hosted")]
+    [HttpPut("recoveryKey/pin")]
+    public RecoveryKeyPinDto SetRecoveryKeyPin([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyPinRequestDto inDto)
+    {
+        DemandStandalone();
+
+        // shortcut: shape only, nothing is stored; the pin lands with group 6 of the stage.
+        return new RecoveryKeyPinDto { Value = inDto?.Value };
     }
 
     /// <remarks>
@@ -277,6 +407,14 @@ public class PrivacyRoomControllerCommon(
         messageService.Send(MessageAction.PrivacyRoomKeyDeleted, MessageTarget.Create(inDto.Id), inDto.Id.ToString());
 
         return NoContent();
+    }
+
+    private void DemandStandalone()
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
     }
 
     private async Task Demand()
