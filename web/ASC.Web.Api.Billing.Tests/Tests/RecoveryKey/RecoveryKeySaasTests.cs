@@ -70,6 +70,54 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         settings.TryGetProperty("recoveryKey", out _).Should().BeFalse();
     }
 
+    /// <summary>
+    /// A record of the key in the portal's settings, put into the database before anything reads them: no route of this
+    /// stack can store one, and on SaaS nothing of the key works even then.
+    /// </summary>
+    [Fact]
+    public async Task AStoredKeyRecord_ChangesNothingOnSaas()
+    {
+        await StoreRecoveryKeyRecord(Guid.NewGuid());
+        var files = await FilesAsOwner();
+        var raw = new RawApiClient(files);
+
+        using (var response = await raw.GetAsync("api/2.0/files/settings", TestContext.Current.CancellationToken))
+        {
+            var settings = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+            settings.TryGetProperty("extsDocument", out _).Should().BeTrue("the owner reads the settings");
+            settings.TryGetProperty("recoveryKey", out _).Should().BeFalse();
+        }
+
+        using (var created = await raw.PostAsync("api/2.0/privacyroom/recoveryKey", new { publicKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }, TestContext.Current.CancellationToken))
+        {
+            ((int)created.StatusCode).Should().Be(403);
+        }
+
+        foreach (var (method, path, body) in new[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") })
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            using var response = await files.SendAsync(request, TestContext.Current.CancellationToken);
+            ((int)response.StatusCode).Should().Be(403, path);
+        }
+    }
+
+    private async Task StoreRecoveryKeyRecord(Guid keyId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+            VALUES (@tenant, '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a', @user, @data, UTC_TIMESTAMP());
+            """;
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@user", Guid.Empty.ToString());
+        command.Parameters.AddWithValue("@data", JsonSerializer.Serialize(new { Id = keyId, PublicKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), State = "active" }));
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData("PUT", "api/2.0/files/access", "[]")]
     [InlineData("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}")]

@@ -66,7 +66,7 @@ target behaviour only.
   `RecoveryKeyAuditTests.cs::NothingStored_RecordsNothing`,
   `RecoveryKeyAuditTests.cs::TogetherWithAMember_RecordsBothEvents`. Update the row of `verification.md`. Verify: the
   class is green and the changed tests are proven red
-- [ ] 1.9 Close task 3.5 of stage 1 with a test on the SaaS stack: with a recovery key record already in the portal's
+- [x] 1.9 Close task 3.5 of stage 1 with a test on the SaaS stack: with a recovery key record already in the portal's
   settings (the test prepares the row in the database), `getFilesSettings` has no `recoveryKey` and the three routes of
   stage 1 answer 403: `RecoveryKeySaasTests.cs::AStoredKeyRecord_ChangesNothingOnSaas`. Rewrite the row of
   `verification.md` for "The recovery key exists only on a self-hosted installation" so that it cites the three tests
