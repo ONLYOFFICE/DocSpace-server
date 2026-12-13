@@ -5769,6 +5769,12 @@ public class FileStorageService //: IFileStorageService
                 throw new ArgumentException(null, "privateKeyEnc");
             }
 
+            // The key has no key pair of its own: the public key a wrap for it names is the key itself.
+            if (entries.Any(k => k.UserId == recoveryKey.Id && k.PublicKeyId != recoveryKey.Id))
+            {
+                throw new ArgumentException(null, "publicKeyId");
+            }
+
             entries.RemoveAll(k => k.UserId == recoveryKey.Id);
         }
 

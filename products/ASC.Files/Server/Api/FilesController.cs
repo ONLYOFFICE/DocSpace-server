@@ -1347,8 +1347,9 @@ public abstract class FilesController<T>(
     /// and links of other items or revoked links. It returns them in `skippedUserIds`. On a self-hosted installation, a
     /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
-    /// `alreadyWrittenUserIds`. A key of the wrong size, version, or maker returns 400. Then nothing is stored for any
-    /// recipient. To read the keys, use `GET api/2.0/files/{fileId}/access`.
+    /// `alreadyWrittenUserIds`. Its `publicKeyId` is that `id` too. A key of the wrong size, version, maker, or
+    /// `publicKeyId` returns 400. Then nothing is stored for any recipient. To read the keys, use
+    /// `GET api/2.0/files/{fileId}/access`.
     /// </remarks>
     /// <summary>
     /// Set file encryption information
@@ -1356,7 +1357,7 @@ public abstract class FilesController<T>(
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, and a recovery key whose key the file already holds in `alreadyWrittenUserIds`", typeof(FileKeysWrittenDto))]
-    [SwaggerResponse(400, "The key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller")]
+    [SwaggerResponse(400, "The key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
     [HttpPut("{fileId}/access")]

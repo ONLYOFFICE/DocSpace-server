@@ -119,7 +119,7 @@ checked this way.
 
 #### Scenario: Another id
 
-- **WHEN** a member sends a valid wrap for the recovery key with `publicKeyId` set to the id of their own key pair,
+- **WHEN** a member sends a valid wrap for the recovery key with `publicKeyId` set to another id or the empty id,
   together with a wrap for a member
 - **THEN** the answer is 400 and the member has no file key for the file
 

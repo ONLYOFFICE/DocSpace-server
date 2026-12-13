@@ -38,7 +38,7 @@ target behaviour only.
   `RecoveryKeyValidationTests.cs::APublicKeyWithAnAllZeroExchange_Is400_AndCreatesNothing` (one case per value of the
   set, the 32 zero bytes and the value one among them) and
   `RecoveryKeyValidationTests.cs::ThePublicKeyOfAGeneratedPair_IsAccepted`. Verify: green and proven red
-- [ ] 1.6 Demand `publicKeyId` equal to the key's `id` for an entry for the recovery key, with the format check and
+- [x] 1.6 Demand `publicKeyId` equal to the key's `id` for an entry for the recovery key, with the format check and
   before any write. Integration tests for "An entry for the recovery key names the key in publicKeyId":
   `RecoveryKeyWrapFormatTests.cs::AnotherPublicKeyId_Is400_AndTheMembersEntryOfTheRequestIsNotStored` (another id, the
   empty id, no field) and `FileKeysBatchWriteTests.cs::AnotherPublicKeyIdInABatch_RefusesItsItemAlone`. The tests of

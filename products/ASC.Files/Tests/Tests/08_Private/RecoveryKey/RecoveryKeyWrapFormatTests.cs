@@ -35,8 +35,9 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// A wrap for the recovery key is canonical base64 of 102 bytes, format version 3, with the caller's id as its maker;
-/// anything else is 400 and stores nothing for any recipient of the request. Entries for members are not checked so.
+/// A wrap for the recovery key is canonical base64 of 102 bytes, format version 3, with the caller's id as its maker, and
+/// names the key's id in <c>publicKeyId</c>; anything else is 400 and stores nothing for any recipient of the request.
+/// Entries for members are not checked so.
 /// </summary>
 [Trait("Category", "Validation")]
 [Trait("Feature", "PrivacyRoom")]
@@ -89,6 +90,43 @@ public class RecoveryKeyWrapFormatTests(AspireAppFixture fixture) : RecoveryKeyT
         var written = await WriteFileKeys(scene.FileId, (scene.KeyId, WrapOf(shape, scene.Creator.Id)), (scene.Creator.Id, "creator-key"));
 
         written.Status.Should().Be(400);
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().BeEmpty();
+        (await FileKeyValues(scene.FileId)).Should().BeEmpty();
+    }
+
+    public enum KeyIdCase
+    {
+        Another,
+        Empty,
+        Missing
+    }
+
+    /// <summary>
+    /// A valid wrap for the recovery key whose <c>publicKeyId</c> is not the key's id, next to an entry for the creator.
+    /// Raw JSON: a typed body always carries the field.
+    /// </summary>
+    [Theory]
+    [InlineData(KeyIdCase.Another)]
+    [InlineData(KeyIdCase.Empty)]
+    [InlineData(KeyIdCase.Missing)]
+    public async Task AnotherPublicKeyId_Is400_AndTheMembersEntryOfTheRequestIsNotStored(KeyIdCase keyIdCase)
+    {
+        var scene = await SceneWithRecoveryKey();
+        var keyIdField = keyIdCase switch
+        {
+            KeyIdCase.Another => $"\"publicKeyId\":\"{Guid.NewGuid()}\",",
+            KeyIdCase.Empty => $"\"publicKeyId\":\"{Guid.Empty}\",",
+            _ => ""
+        };
+        var body = $$"""
+            [{"userId":"{{scene.KeyId}}",{{keyIdField}}"privateKeyEnc":"{{Wrap(scene.Creator.Id)}}"},
+             {"userId":"{{scene.Creator.Id}}","publicKeyId":"{{scene.Creator.Id}}","privateKeyEnc":"creator-key"}]
+            """;
+
+        await _filesClient.Authenticate(scene.Creator);
+        using var response = await new RawApiClient(_filesClient).PutRawAsync($"api/2.0/files/{scene.FileId}/access", body, TestContext.Current.CancellationToken);
+
+        ((int)response.StatusCode).Should().Be(400);
         (await StoredKeys(scene.FileId, scene.KeyId)).Should().BeEmpty();
         (await FileKeyValues(scene.FileId)).Should().BeEmpty();
     }

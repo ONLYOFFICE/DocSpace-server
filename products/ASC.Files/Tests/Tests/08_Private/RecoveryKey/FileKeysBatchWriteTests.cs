@@ -132,6 +132,26 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
+    public async Task AnotherPublicKeyIdInABatch_RefusesItsItemAlone()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var second = await UploadEncryptedFile(scene.RoomId, "second.docx");
+        await _filesClient.Authenticate(scene.Creator);
+
+        var (status, items) = await WriteBatch(new object[]
+        {
+            new { fileId = scene.FileId, keys = new[] { new { userId = scene.KeyId, publicKeyId = Guid.NewGuid(), privateKeyEnc = Wrap(scene.Creator.Id) } } },
+            Item(second, (scene.KeyId, Wrap(scene.Creator.Id)))
+        });
+
+        status.Should().Be(200);
+        ErrorStatus(items[0]).Should().Be(400);
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().BeEmpty();
+        ErrorStatus(items[1]).Should().BeNull();
+        (await StoredKeys(second, scene.KeyId)).Should().HaveCount(1);
+    }
+
+    [Fact]
     public async Task Anonymous_Gets401()
     {
         await _filesClient.Authenticate(null);

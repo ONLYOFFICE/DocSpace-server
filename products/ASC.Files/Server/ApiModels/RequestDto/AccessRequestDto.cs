@@ -75,7 +75,7 @@ public class AccessRequestKeyDto
 
     /// <summary>
     /// The public key the file key was encrypted with, as reported for that account by
-    /// `GET api/2.0/files/file/{fileId}/publickeys`.
+    /// `GET api/2.0/files/file/{fileId}/publickeys`. For the recovery key of the portal, the id of the key itself.
     /// </summary>
     /// <example>00000000-0000-0000-0000-000000000000</example>
     public Guid PublicKeyId { get; set; }
