@@ -40,8 +40,8 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class CreateRecoveryKeyRequestDto
 {
     /// <summary>
-    /// The public X25519 key, exactly 32 bytes in canonical base64. The private half never leaves the browser that made
-    /// it.
+    /// The public X25519 key, exactly 32 bytes in canonical base64, not a point of small order. The private half never
+    /// leaves the browser that made it.
     /// </summary>
     /// <example>q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=</example>
     public string PublicKey { get; set; }

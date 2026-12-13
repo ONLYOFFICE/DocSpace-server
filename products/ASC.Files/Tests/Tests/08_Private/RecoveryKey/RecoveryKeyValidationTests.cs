@@ -35,8 +35,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>POST privacyroom/recoveryKey</c>: <c>publicKey</c> is canonical base64 of exactly 32 bytes; anything else is 400
-/// and creates nothing. Bodies a typed model cannot carry go raw.
+/// <c>POST privacyroom/recoveryKey</c>: <c>publicKey</c> is canonical base64 of exactly 32 bytes whose X25519 exchange
+/// can be other than all zero; anything else is 400 and creates nothing. Bodies a typed model cannot carry go raw.
 /// </summary>
 [Trait("Category", "Validation")]
 [Trait("Feature", "PrivacyRoom")]
@@ -63,6 +63,49 @@ public class RecoveryKeyValidationTests(AspireAppFixture fixture) : RecoveryKeyT
 
         status.Should().Be(400);
         (await RecoveryKeyInSettings()).Should().BeNull();
+    }
+
+    /// <summary>
+    /// The encodings of the points of small order of Curve25519 and its twist, little-endian as X25519 reads them: 0, 1,
+    /// p - 1, p and p + 1 (0 and 1 again), the two points of order 8, and two with the top bit set, which the exchange
+    /// ignores. With each of them the exchange is all zero whatever the private key.
+    /// </summary>
+    public static TheoryData<string> AllZeroExchangeKeys => new()
+    {
+        { "0000000000000000000000000000000000000000000000000000000000000000" },
+        { "0100000000000000000000000000000000000000000000000000000000000000" },
+        { "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f" },
+        { "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f" },
+        { "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f" },
+        { "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800" },
+        { "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157" },
+        { "0000000000000000000000000000000000000000000000000000000000000080" },
+        { "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b880" }
+    };
+
+    [Theory]
+    [MemberData(nameof(AllZeroExchangeKeys))]
+    public async Task APublicKeyWithAnAllZeroExchange_Is400_AndCreatesNothing(string hex)
+    {
+        await _filesClient.Authenticate(Owner);
+
+        var (status, _) = await CreateRecoveryKey(new { publicKey = Convert.ToBase64String(Convert.FromHexString(hex)) });
+
+        status.Should().Be(400);
+        (await RecoveryKeyInSettings()).Should().BeNull();
+    }
+
+    /// <summary>The public key of Alice in RFC 7748, section 6.1: the public half of a generated pair.</summary>
+    [Fact]
+    public async Task ThePublicKeyOfAGeneratedPair_IsAccepted()
+    {
+        await _filesClient.Authenticate(Owner);
+        var publicKey = Convert.ToBase64String(Convert.FromHexString("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"));
+
+        var (status, response) = await CreateRecoveryKey(new { publicKey });
+
+        status.Should().Be(201);
+        response.GetProperty("publicKey").GetString().Should().Be(publicKey);
     }
 
     [Fact]

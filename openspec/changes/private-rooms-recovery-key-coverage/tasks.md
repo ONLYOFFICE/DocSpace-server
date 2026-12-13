@@ -32,7 +32,7 @@ target behaviour only.
   `PrivateLinkIdTests.cs::RevokeLink_OfACoveredFile_KeepsTheWrapOfTheRecoveryKey` and
   `PrivateLinkIdTests.cs::RevokeLink_WhoseShareRecordHoldsTheIdOfTheRecoveryKey_KeepsItsWraps` (the test prepares the
   share record in the database). Verify: green and the second proven red
-- [ ] 1.5 Refuse a public key whose X25519 exchange gives the all-zero value in the creation, after the size check;
+- [x] 1.5 Refuse a public key whose X25519 exchange gives the all-zero value in the creation, after the size check;
   decide between the fixed set of such encodings and a library, and write the choice into design.md (decision 6).
   Integration tests for "The public key of the recovery key gives a usable exchange", creation part:
   `RecoveryKeyValidationTests.cs::APublicKeyWithAnAllZeroExchange_Is400_AndCreatesNothing` (one case per value of the

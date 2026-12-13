@@ -121,9 +121,13 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    key's. The replacement deletes the rows of the former id through `FileDao.DeleteFileKeysAsync(Guid)`, after the
    save, when that id is no longer the key's.
 6. **The public key is checked without a private half.** The exchange gives the all-zero value for every private key
-   exactly when the public key encodes a point of small order, and those encodings are a short fixed set. The task
-   decides between carrying that set and referencing a library that computes the exchange; either way the check has a
-   test vector per value of the set. It runs in the creation and in the replacement, after the size check.
+   exactly when the public key encodes a point of small order, and those encodings are a short fixed set. Decided in
+   task 1.5 (2026-12-13): the server carries the set, no library. `RecoveryKeyManager` reads the key as X25519 does
+   (little-endian, the top bit cleared, reduced modulo p) and refuses the u-coordinates 0, 1, p - 1 and the two points
+   of order 8, the list libsodium refuses; the repository references no X25519 library, and one would be added for
+   this check alone. The tests send each encoding of the set (p and p + 1, two with the top bit set among them) and
+   the public key of RFC 7748 §6.1.
+   It runs in the creation and in the replacement, after the size check.
 7. **`publicKeyId` of a recovery entry is the key's `id`.** Checked with the format, before anything is stored, with
    the same refusal: 400 for the request, `error` 400 for the item of a batch. This replaces the answer to open
    question 9 of stage 1.

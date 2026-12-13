@@ -63,6 +63,21 @@ public class RecoveryKeyManager(
     /// <summary>Where the maker's id starts in a wrap, 16 bytes in the byte order of the UUID's text form.</summary>
     public const int WrapMakerOffset = 38;
 
+    private static readonly BigInteger _fieldPrime = BigInteger.Pow(2, 255) - 19;
+
+    /// <summary>
+    /// The u-coordinates of the points of small order of Curve25519 and its twist: 0, 1, p - 1 and the two points of
+    /// order 8 (the list libsodium refuses). The X25519 exchange with any of them is all zero for every private key.
+    /// </summary>
+    private static readonly FrozenSet<BigInteger> _smallOrderPoints = new[]
+    {
+        BigInteger.Zero,
+        BigInteger.One,
+        _fieldPrime - 1,
+        BigInteger.Parse("325606250916557431795983626356110631294008115727848805560023387167927233504", CultureInfo.InvariantCulture),
+        BigInteger.Parse("39382357235489614581723060781553021112529911719440698176882885853963445705823", CultureInfo.InvariantCulture)
+    }.ToFrozenSet();
+
     /// <summary>
     /// The recovery key of the portal, or null when it has none or the installation is not self-hosted.
     /// </summary>
@@ -91,7 +106,7 @@ public class RecoveryKeyManager(
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        if (!IsCanonicalBase64Of(publicKey, PublicKeySize))
+        if (!IsCanonicalBase64Of(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {
             throw new ArgumentException(null, nameof(publicKey));
         }
@@ -178,6 +193,19 @@ public class RecoveryKeyManager(
         makerId.TryWriteBytes(maker, bigEndian: true, out _);
 
         return bytes.AsSpan(WrapMakerOffset, 16).SequenceEqual(maker);
+    }
+
+    /// <summary>
+    /// Whether the X25519 exchange with the public key of <see cref="PublicKeySize"/> bytes can give anything but the
+    /// all-zero value. The key is read as the exchange reads it (RFC 7748): little-endian, the top bit cleared, reduced
+    /// modulo p, so each point of small order is refused in every encoding.
+    /// </summary>
+    private static bool GivesUsableExchange(string publicKey)
+    {
+        var bytes = Convert.FromBase64String(publicKey);
+        bytes[^1] &= 0x7f;
+
+        return !_smallOrderPoints.Contains(new BigInteger(bytes, isUnsigned: true) % _fieldPrime);
     }
 
     private static bool TryDecodeCanonicalBase64(string value, int length, out byte[] bytes)
