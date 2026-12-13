@@ -72,7 +72,7 @@ target behaviour only.
   `verification.md` for "The recovery key exists only on a self-hosted installation" so that it cites the three tests
   by name and says what stays unverified (the file key write, for which the SaaS stack has no private room). Verify:
   green and proven red
-- [ ] 1.10 Record on the coordination page that the rules of stage 1 are completed, with the commits, and note for the
+- [x] 1.10 Record on the coordination page that the rules of stage 1 are completed, with the commits, and note for the
   client team the refusals that are new for a caller: `publicKeyId`, the limit of `keys`, `error` 500
 
 ## 2. Shapes without logic
