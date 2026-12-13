@@ -20,7 +20,7 @@ target behaviour only.
   design.md names the date of the check
 - [ ] 1.2 Agree the open questions of design.md with the client team on the contract page and write the answers into
   design.md and the delta before task 2.1. Verify: every open question has an answer or the word "default" with a date
-- [ ] 1.3 Read the recovery key record from the store in the file key write, in the link id check and under the lock
+- [x] 1.3 Read the recovery key record from the store in the file key write, in the link id check and under the lock
   of the link id; the batch write reads it once per call. `getFilesSettings` keeps the cached read. "Another instance
   learns of a new recovery key within its cache time" (modified): add
   `RecoveryKeyStoreReadTests.cs::AKeyStoredBehindACachedAnswer_IsAppliedByTheWriteAndTheLinkCheck` (the test puts the

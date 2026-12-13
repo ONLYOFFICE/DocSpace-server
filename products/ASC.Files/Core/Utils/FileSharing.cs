@@ -1013,7 +1013,7 @@ public class FileSharingAceHelper(
 
     private async Task<bool> IsRecoveryKeyAsync(Guid id)
     {
-        return (await recoveryKeyManager.GetAsync())?.Id == id;
+        return (await recoveryKeyManager.ReadAsync())?.Id == id;
     }
 
     private async Task<bool> IsUserOrGroupAsync(Guid id)

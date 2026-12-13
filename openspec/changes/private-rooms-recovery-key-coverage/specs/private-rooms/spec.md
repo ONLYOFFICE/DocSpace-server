@@ -434,7 +434,8 @@ link MUST apply the stored key on every instance at once.
 
 - **WHEN** a recovery key record is put into the store while the instance still answers `getFilesSettings` without
   `recoveryKey`
-- **THEN** a valid wrap sent under the `id` of that record is stored and not returned in `skippedUserIds`
+- **THEN** a valid wrap sent under the `id` of that record, through `setEncryptionInfo` or `PUT files/access`, is
+  stored and not returned in `skippedUserIds`
 - **AND** a new link whose `linkId` is that `id` is refused with 400
 
 ### Requirement: The recovery key leaves a record in the audit trail

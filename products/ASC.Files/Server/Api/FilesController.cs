@@ -1419,6 +1419,8 @@ public class FilesControllerCommon(
         }
 
         var result = new List<FileKeysBatchWrittenDto>(inDto.Count);
+        // Read from the store once for the whole call, so every item decides on the same key.
+        var recoveryKey = await recoveryKeyManager.ReadAsync();
         Guid? recoveryKeyId = null;
         var recoveryFiles = 0;
 
@@ -1430,7 +1432,7 @@ public class FilesControllerCommon(
             {
                 try
                 {
-                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project());
+                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project(), recoveryKey);
                     if (written.StoredRecoveryKeyId is { } keyId)
                     {
                         recoveryKeyId = keyId;

@@ -5721,6 +5721,15 @@ public class FileStorageService //: IFileStorageService
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys)
     {
+        return await SetEncryptionInfoAsync(fileId, keys, await recoveryKeyManager.ReadAsync());
+    }
+
+    /// <summary>
+    /// The same with the recovery key the caller read from the store (<see cref="RecoveryKeyManager.ReadAsync"/>), so that
+    /// a call writing several files reads it once.
+    /// </summary>
+    public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
+    {
         var fileDao = daoFactory.GetFileDao<T>();
         var file = await fileDao.GetFileAsync(fileId);
 
@@ -5749,7 +5758,6 @@ public class FileStorageService //: IFileStorageService
 
         // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
         // checked before anything is stored, for the other recipients too.
-        var recoveryKey = await recoveryKeyManager.GetAsync();
         // Only a file of the portal's own storage holds file keys; for any other the id is an unknown recipient.
         var recoveryEntry = recoveryKey is { State: RecoveryKeyState.Active } && file is File<int>
             ? entries.LastOrDefault(k => k.UserId == recoveryKey.Id)
