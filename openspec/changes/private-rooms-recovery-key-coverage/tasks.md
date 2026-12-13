@@ -87,7 +87,7 @@ target behaviour only.
 - [x] 2.2 Add the audit action `RecoveryKeyReplaced` with its text and its mapping in the audit trail (product,
   module, action type), outside the tracked actions of the file history, not recorded yet. Verify: the action appears
   in `getAuditTrailMappers`
-- [ ] 2.3 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
+- [x] 2.3 `codegraph sync`, then record the landing on the coordination page: the commit, the routes, the operationIds
   and the fields. Verify: the status rows of the server tasks of this stage read "shapes landed" with the commit
 
 ## 3. Replacing a key that has no wraps
