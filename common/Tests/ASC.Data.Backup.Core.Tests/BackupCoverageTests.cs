@@ -77,6 +77,10 @@ public class BackupCoverageTests
         ["identity_pending_messages"] = "Transient outbox of messages the broker did not confirm; no tenant column.",
         ["identity_purge_cursors"] = "Where the stale-grant purge event resumes; it starts over on its own.",
         ["identity_shedlock"] = "Distributed lock state.",
+        ["identity_oauth_tokens"] = "Codes and tokens are signed and encrypted with the keys of the installation " +
+                                    "that issued them; no tenant column.",
+        ["identity_oauth_keys"] = "Key material of the installation; no tenant column.",
+        ["identity_oauth_scopes"] = "The scope catalogue, seeded by the migrations and the same for every portal.",
         ["dbip_lookup"] = "GeoIP reference data, rebuilt from its own source.",
         ["webstudio_index"] = "Search index bookkeeping, rebuilt on demand.",
         ["files_share_link_keys"] = "Key material of external links of private rooms (sealed private key, proof hash). " +

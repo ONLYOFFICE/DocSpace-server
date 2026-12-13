@@ -40,24 +40,7 @@ public static class ServiceCollectionExtensions
         // Read once, when the settings are first asked for: the values and their warnings do not change under a running host.
         services.AddSingleton(provider => IdentitySettings.Read(configuration, provider.GetRequiredService<ILogger<IdentitySettings>>()));
 
-        services.AddBaseDbContextPool<IdentityDbContext>();
-
-        // The pool hands contexts out through its factory only; the OpenIddict stores take theirs from the scope.
-        // They also need tracking, which DocSpace contexts switch off: a store attaches the application it has just
-        // read to a new authorization, and an untracked one is inserted a second time
-        // (EfStoreCharacterizationTests). The pool resets the behaviour when the context comes back.
-        services.AddScoped(provider =>
-        {
-            var context = provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContext();
-            context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.TrackAll;
-
-            return context;
-        });
-
-        services.AddOpenIddict()
-            .AddCore(options => options.UseEntityFrameworkCore()
-                .UseDbContext<IdentityDbContext>()
-                .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>())
+        services.AddIdentityStores()
             .AddServer(options => ConfigureServer(options, IdentitySettings.Read(configuration, NullLogger.Instance)));
 
         services.AddSingleton<ServerKeys>();
@@ -174,6 +157,29 @@ public static class ServiceCollectionExtensions
     ];
 
     /// <summary>Registers the scheme that authenticates a request by its <c>x-signature</c>; see <see cref="SignatureAuthorizeAttribute"/>.</summary>
+    /// <summary>The context and the OpenIddict EF stores, without the server: the characterization tests take them too.</summary>
+    public static OpenIddictBuilder AddIdentityStores(this IServiceCollection services)
+    {
+        services.AddBaseDbContextPool<IdentityDbContext>();
+
+        // The pool hands contexts out through its factory only; the OpenIddict stores take theirs from the scope.
+        // They also need tracking, which DocSpace contexts switch off: a store attaches the application it has just
+        // read to a new authorization, and an untracked one is inserted a second time
+        // (EfStoreCharacterizationTests). The pool resets the behaviour when the context comes back.
+        services.AddScoped(provider =>
+        {
+            var context = provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContext();
+            context.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.TrackAll;
+
+            return context;
+        });
+
+        return services.AddOpenIddict()
+            .AddCore(options => options.UseEntityFrameworkCore()
+                .UseDbContext<IdentityDbContext>()
+                .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>());
+    }
+
     public static IServiceCollection AddSignatureAuthentication(this IServiceCollection services)
     {
         services.TryAddSingleton<MachinePseudoKeys>();

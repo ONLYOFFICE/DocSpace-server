@@ -2,6 +2,10 @@ using System.Collections.Immutable;
 using System.Security.Claims;
 using System.Security.Cryptography;
 
+using ASC.Common.Logging;
+using ASC.Identity.Core.EF;
+using ASC.Identity.Core.EF.Model;
+using ASC.Identity.Extensions;
 using ASC.Identity.Settings;
 
 using Microsoft.AspNetCore;
@@ -11,6 +15,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -31,6 +36,8 @@ namespace ASC.Identity.Tests.Characterization;
 /// with the lifetimes and the internal issuer of the service's default settings.
 /// The user is not authenticated by the node: the test passes the portal and the user in headers,
 /// the way the real service takes them from the x-signature JWT.
+/// The stores are the service's own (<see cref="ServiceCollectionExtensions.AddIdentityStores"/>) on the database of
+/// IDENTITY_TESTS_MYSQL; the nodes of one test share the client <see cref="ClientId"/> in it.
 /// </summary>
 public sealed class TestIdentityNode : IAsyncDisposable
 {
@@ -47,6 +54,10 @@ public sealed class TestIdentityNode : IAsyncDisposable
 
     private const string PortalClaim = "tenant_url";
     private const string PortalProperty = "test:portal";
+
+    private static readonly SemaphoreSlim _clientLock = new(1, 1);
+    private static int _clientUsers;
+    private static int _tenantId;
 
     private readonly WebApplication _app;
 
@@ -69,6 +80,8 @@ public sealed class TestIdentityNode : IAsyncDisposable
 
     public static async Task<TestIdentityNode> StartAsync(string region, TestNodeOptions? nodeOptions = null)
     {
+        IdentityDatabase.SkipWithoutDatabase();
+
         nodeOptions ??= new TestNodeOptions();
         var settings = IdentitySettings.Read(new ConfigurationBuilder().Build(), NullLogger.Instance);
         TestIdentityNode? server = null;
@@ -76,8 +89,15 @@ public sealed class TestIdentityNode : IAsyncDisposable
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:default:name"] = "default",
+            ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
+            ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+        });
+        builder.Services.AddSingleton<EFLoggerFactory>();
 
-        builder.Services.AddOpenIddict().AddServer(options =>
+        builder.Services.AddIdentityStores().AddServer(options =>
         {
             options.SetAuthorizationEndpointUris("oauth2/authorize")
                 .SetTokenEndpointUris("oauth2/token")
@@ -102,8 +122,6 @@ public sealed class TestIdentityNode : IAsyncDisposable
             options.AddEphemeralEncryptionKey();
             options.DisableAccessTokenEncryption();
 
-            options.EnableDegradedMode();
-
             // By default a code and a refresh token are bound to the host that issued them (see the
             // "ByDefault" test): one internal issuer lets the shared host accept a code of a portal host.
             if (nodeOptions.FixedInternalIssuer)
@@ -126,31 +144,6 @@ public sealed class TestIdentityNode : IAsyncDisposable
                 .EnableAuthorizationEndpointPassthrough()
                 .EnableTokenEndpointPassthrough()
                 .DisableTransportSecurityRequirement();
-
-            // Degraded mode: the client is checked by us, not by an application store.
-            options.AddEventHandler<ValidateAuthorizationRequestContext>(b => b.UseInlineHandler(context =>
-            {
-                if (context.ClientId != ClientId)
-                {
-                    context.Reject(Errors.InvalidClient, "client_not_found_error");
-                }
-                else if (context.RedirectUri != RedirectUri)
-                {
-                    context.Reject(Errors.InvalidRequest, "redirect_uri mismatch");
-                }
-
-                return default;
-            }));
-
-            options.AddEventHandler<ValidateTokenRequestContext>(b => b.UseInlineHandler(context =>
-            {
-                if (context.ClientId != ClientId || context.ClientSecret != ClientSecret)
-                {
-                    context.Reject(Errors.InvalidClient, "client authentication failed");
-                }
-
-                return default;
-            }).SetOrder(int.MinValue + 2000));
 
             // Region prefix, incoming: strip it before OpenIddict reads the code or the refresh token.
             options.AddEventHandler<ValidateTokenRequestContext>(b => b.UseInlineHandler(context =>
@@ -266,13 +259,17 @@ public sealed class TestIdentityNode : IAsyncDisposable
 
         app.UseAuthentication();
 
-        app.MapGet("/oauth2/authorize", (HttpContext http) =>
+        app.MapGet("/oauth2/authorize", async (HttpContext http) =>
         {
             var request = http.GetOpenIddictServerRequest()!;
             var identity = CreateIdentity(http, request.ClientId!, request.GetScopes(), server!.Region);
 
             // OpenIddict returns a refresh token only for offline_access; the Java service always returns one.
             identity.SetScopes(identity.GetScopes().Add(Scopes.OfflineAccess));
+
+            // The code is tied to a consent of the portal, as the service ties it: an ad-hoc authorization of
+            // OpenIddict has no portal and is not stored.
+            identity.SetAuthorizationId(await ConsentAsync(http.RequestServices, identity));
 
             return Results.SignIn(new ClaimsPrincipal(identity), authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         });
@@ -294,7 +291,19 @@ public sealed class TestIdentityNode : IAsyncDisposable
             return Results.SignIn(result.Principal!, authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         });
 
-        await app.StartAsync();
+        await EnsureClientAsync(app.Services);
+
+        try
+        {
+            await app.StartAsync();
+        }
+        catch
+        {
+            await ReleaseClientAsync(app.Services);
+            await app.DisposeAsync();
+
+            throw;
+        }
 
         server = new TestIdentityNode(app, region, nodeOptions);
 
@@ -326,7 +335,112 @@ public sealed class TestIdentityNode : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await ReleaseClientAsync(_app.Services);
         await _app.DisposeAsync();
+    }
+
+    /// <summary>The first node of a test stores the client; a run that stopped half-way leaves one to replace.</summary>
+    private static async Task EnsureClientAsync(IServiceProvider services)
+    {
+        await _clientLock.WaitAsync();
+
+        try
+        {
+            if (_clientUsers++ > 0)
+            {
+                return;
+            }
+
+            await using var scope = services.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            _tenantId = await context.Set<ASC.Core.Common.EF.Model.DbTenant>().OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
+
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            if (await manager.FindByClientIdAsync(ClientId) is { } stale)
+            {
+                await manager.DeleteAsync(stale);
+            }
+
+            var application = new OAuthApplication { TenantId = _tenantId, CreatedOn = DateTime.UtcNow, CreatedBy = Guid.NewGuid() };
+            await manager.PopulateAsync(application, new OpenIddictApplicationDescriptor
+            {
+                ClientId = ClientId,
+                ClientType = ClientTypes.Confidential,
+                DisplayName = nameof(TestIdentityNode),
+                RedirectUris = { new Uri(RedirectUri) },
+                Permissions =
+                {
+                    Permissions.Endpoints.Authorization,
+                    Permissions.Endpoints.Token,
+                    Permissions.GrantTypes.AuthorizationCode,
+                    Permissions.GrantTypes.RefreshToken,
+                    Permissions.Prefixes.GrantType + PersonalAccessTokenGrant,
+                    Permissions.ResponseTypes.Code,
+                    Permissions.Prefixes.Scope + "files:read",
+                    Permissions.Prefixes.Scope + "files:write",
+                    Permissions.Prefixes.Scope + "rooms:read",
+                    Permissions.Prefixes.Scope + "rooms:write"
+                }
+            });
+            await manager.CreateAsync(application, ClientSecret);
+        }
+        catch
+        {
+            _clientUsers--;
+
+            throw;
+        }
+        finally
+        {
+            _clientLock.Release();
+        }
+    }
+
+    /// <summary>The last node of a test removes the client; its authorizations and tokens go with it.</summary>
+    private static async Task ReleaseClientAsync(IServiceProvider services)
+    {
+        await _clientLock.WaitAsync();
+
+        try
+        {
+            if (--_clientUsers > 0)
+            {
+                return;
+            }
+
+            await using var scope = services.CreateAsyncScope();
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            if (await manager.FindByClientIdAsync(ClientId) is { } application)
+            {
+                await manager.DeleteAsync(application);
+            }
+        }
+        finally
+        {
+            _clientLock.Release();
+        }
+    }
+
+    private static async Task<string> ConsentAsync(IServiceProvider services, ClaimsIdentity identity)
+    {
+        var applications = services.GetRequiredService<IOpenIddictApplicationManager>();
+        var authorizations = services.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var application = await applications.FindByClientIdAsync(ClientId) ?? throw new InvalidOperationException("No client");
+
+        var authorization = new OAuthAuthorization { TenantId = _tenantId, ModifiedOn = DateTime.UtcNow };
+        var descriptor = new OpenIddictAuthorizationDescriptor
+        {
+            ApplicationId = await applications.GetIdAsync(application),
+            Subject = identity.GetClaim(Claims.Subject),
+            Type = AuthorizationTypes.Permanent,
+            Status = Statuses.Valid,
+            CreationDate = DateTimeOffset.UtcNow
+        };
+        descriptor.Scopes.UnionWith(identity.GetScopes());
+        await authorizations.PopulateAsync(authorization, descriptor);
+        await authorizations.CreateAsync(authorization);
+
+        return (await authorizations.GetIdAsync(authorization))!;
     }
 }
 

@@ -300,7 +300,8 @@ the host answers before an action runs, to an unknown route, a wrong method or m
 - `oauth2-applications` / "Clients follow their owner and portal": the two delete routes `IdentityClient`
   calls keep their paths and answers.
 - `oauth2-applications` / "Developer tools setting gates applications": read from the signature, as today.
-- The backup module declaration is replaced, per the backup-tables rule.
+- The backup module declares the new tables; the `identity_*` declarations stay until those tables are dropped
+  (decision 23).
 
 No requirement is listed under "Breaks current behaviour" as modified; for existing data the migrator keeps
 every client reachable under its `client_id` with its secret, and every consent the Java cleanup has not
@@ -599,16 +600,35 @@ instance key (`InstanceCrypto`), and are read when the host starts (`ServerKeys.
 There is no rotation: the Java service makes a new key every 4 hours (proposal), this one keeps its keys until
 a row is removed by hand and every node restarted.
 
-Not covered: a real distributed lock (Redis, ZooKeeper); the host that fails to start without a database;
-the table in a backup (2.3).
+Not covered: a real distributed lock (Redis, ZooKeeper); the host that fails to start without a database. The
+table is not in a backup: its keys belong to the installation (decision 23).
+
+### 23. Backup of the new tables
+
+A portal's backup carries its applications and the consents of its users; the rest belongs to the installation.
+
+- `identity_oauth_applications`: a new id and a new client id on restore, as the Java declaration gave one, since
+  the old client id may still be in use on the installation. The creator and the last editor are mapped where the
+  user is restored and kept otherwise. The secret the application API shows is carried in the form another
+  installation reads and encrypted again on restore; the hash that checks the client is carried as it is.
+- `identity_oauth_authorizations`: the user is mapped; the consent of a user who is not restored is dropped. A
+  consent of a user of the portal to an application of another portal is kept only where that application exists.
+- Not carried (`BackupCoverageTests._intentionallySkipped`): the tokens, signed and encrypted with the keys of the
+  installation that issued them; the keys; the scope catalogue, the same for every portal. A restored portal's
+  users sign in to their applications again.
+- The `identity_*` declarations stay until those tables are dropped with the Java service, so a backup made
+  before the switch-over restores as it does today.
+
+Tests: `IdentityModuleSpecificsTests.cs`, each against one table row prepared for restore. Not run: a backup and a
+restore of a real portal.
 
 ## Risks / Trade-offs
 
 - **Regions must reach each other over HTTP.** If they cannot, forwarding has to go over the shared RabbitMQ
   and decision 6 grows.
 - **Tokens in force are lost at the switch-over.** Accepted; mitigated by carrying consents over.
-- **The characterization tests run without stores.** One-time use of a code under two concurrent exchanges, revocation and
-  introspection on the EF stores are not characterized yet; they are the first tests of the implementation.
+- **The region tests run on stand-ins.** The region prefix and forwarding of the characterization tests are
+  the spike's handlers in `TestIdentityNode`, not the service's, until 5.1-5.4.
 - **Manual key rotation** is the removal of the key's row and a restart of every node (decision 22); the
   tokens and codes of the removed key stop working.
 - **A cached foreign client** stays usable in another region until its cache entry expires.

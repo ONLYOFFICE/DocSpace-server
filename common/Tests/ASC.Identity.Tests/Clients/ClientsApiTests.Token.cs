@@ -325,6 +325,30 @@ public sealed partial class ClientsApiTests
         return (client.GetProperty("client_id").GetString()!, client.GetProperty("client_secret").GetString()!);
     }
 
+    /// <summary>The store redeems a token once (<c>EfStoreCharacterizationTests</c>); over HTTP the loser gets invalid_grant.</summary>
+    [Fact]
+    public async Task Code_ExchangedTwiceAtTheSameMoment_GivesTokensOnce()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var (id, secret) = await CreateAsync(NewUser());
+        var code = await CodeAsync(id, NewUser());
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Token(CodeGrant(id, secret, code))));
+
+        try
+        {
+            responses.Select(r => r.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.BadRequest]);
+            await ShouldBeError(responses.Single(r => r.StatusCode == HttpStatusCode.BadRequest), HttpStatusCode.BadRequest, "invalid_grant");
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
     private async Task<string> CodeAsync(string clientId, Guid user, string extraQuery = "")
     {
         await ConsentAsync(user, clientId, _consentedOn, _scope);

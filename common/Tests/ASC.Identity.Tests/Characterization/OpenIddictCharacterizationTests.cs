@@ -8,6 +8,7 @@ namespace ASC.Identity.Tests.Characterization;
 /// What OpenIddict does in the corners the ASC.Identity rewrite relies on. Each test runs the real
 /// library on a real port; "ByDefault" tests pin the behaviour with none of our handlers.
 /// </summary>
+[Collection(IdentityDatabase.Collection)]
 public class OpenIddictCharacterizationTests
 {
     [Fact]

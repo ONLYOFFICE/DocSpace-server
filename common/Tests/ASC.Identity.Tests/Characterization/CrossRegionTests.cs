@@ -3,6 +3,7 @@ using FluentAssertions;
 namespace ASC.Identity.Tests.Characterization;
 
 /// <summary>Two regions with their own keys: a token request that lands in the wrong region.</summary>
+[Collection(IdentityDatabase.Collection)]
 public class CrossRegionTests
 {
     [Fact]

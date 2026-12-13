@@ -32,8 +32,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Data.Backup.Tasks.Modules;
-public class IdentityModuleSpecifics(Helpers helpers) : ModuleSpecificsBase(helpers)
+
+/// <summary>
+/// The OAuth applications of a portal and the consents of its users. Two generations of tables: the Java
+/// service's <c>identity_*</c> ones, kept until they are dropped with that service, and the
+/// <c>identity_oauth_*</c> ones of the .NET service.
+/// </summary>
+public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helpers) : ModuleSpecificsBase(helpers)
 {
+    private const string Applications = "identity_oauth_applications";
+    private const string Authorizations = "identity_oauth_authorizations";
+
     public override ModuleName ModuleName => ModuleName.Identity;
 
     public override IEnumerable<TableInfo> Tables => _tables;
@@ -49,7 +58,22 @@ public class IdentityModuleSpecifics(Helpers helpers) : ModuleSpecificsBase(help
         new("identity_client_redirect_uris"),
         new("identity_client_scopes"),
         new("identity_consents"){ UserIDColumns = ["principal_id"] },
-        new("identity_consent_scopes"){ UserIDColumns = ["principal_id"] }
+        new("identity_consent_scopes"){ UserIDColumns = ["principal_id"] },
+
+        // The creator and the last editor are mapped where the user is restored and kept otherwise (TryPrepareValue):
+        // an application outlives its creator, and an administrator still sees it.
+        new(Applications, "tenant_id", "id", IdType.Guid)
+        {
+            DateColumns = new Dictionary<string, bool> { { "created_on", true }, { "modified_on", true } }
+        },
+
+        // The tokens stay behind (BackupCoverageTests): they are signed and encrypted with the keys of the
+        // installation that issued them.
+        new(Authorizations, "tenant_id", "id", IdType.Guid)
+        {
+            UserIDColumns = ["subject"],
+            DateColumns = new Dictionary<string, bool> { { "creation_date", true }, { "modified_on", true } }
+        }
     ];
 
     private readonly RelationInfo[] _tableRelations =
@@ -60,8 +84,97 @@ public class IdentityModuleSpecifics(Helpers helpers) : ModuleSpecificsBase(help
         new("identity_clients", "client_id", "identity_client_redirect_uris", "client_id"),
         new("identity_clients", "client_id", "identity_client_scopes", "client_id"),
         new("identity_clients", "client_id", "identity_consents", "registered_client_id"),
-        new("identity_clients", "client_id", "identity_consent_scopes", "registered_client_id")
+        new("identity_clients", "client_id", "identity_consent_scopes", "registered_client_id"),
+        new(Applications, "id", Authorizations, "application_id")
     ];
+
+    public override void PrepareData(DataTable data, BackupCorrection backupCorrection)
+    {
+        if (data.TableName != Applications)
+        {
+            return;
+        }
+
+        // The secret the application API shows is encrypted with the instance key; the archive carries it in a form
+        // another installation can read. The secret still works without it: the client is checked by its hash.
+        foreach (DataRow row in data.Rows)
+        {
+            try
+            {
+                row["encrypted_secret"] = Helpers.CreateHash2(row["encrypted_secret"] as string);
+            }
+            catch (Exception ex)
+            {
+                logger.ErrorCanNotPrepareColumn(data.TableName, "encrypted_secret", ex);
+                row["encrypted_secret"] = null;
+            }
+        }
+    }
+
+    protected override async Task<(bool, Dictionary<string, object>)> TryPrepareRow(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row)
+    {
+        var (prepared, preparedRow) = await base.TryPrepareRow(dump, connection, columnMapper, table, row);
+
+        if (!prepared || table.Name != Authorizations)
+        {
+            return (prepared, preparedRow);
+        }
+
+        // A consent of a user of this portal may be for an application of another portal, which this archive does not
+        // carry. It is kept when that application exists where the portal is restored, and dropped otherwise.
+        var applicationId = Convert.ToString(row["application_id"]);
+
+        if (columnMapper.GetMapping(Applications, "id", applicationId) != null || await ApplicationExistsAsync(connection, applicationId))
+        {
+            return (true, preparedRow);
+        }
+
+        return (false, null);
+    }
+
+    protected virtual async Task<bool> ApplicationExistsAsync(DbConnection connection, string applicationId)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"select count(*) from {Applications} where id = @id;";
+        AddParameter(command, "id", applicationId);
+
+        return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+    }
+
+    protected override bool TryPrepareValue(DbConnection connection, ColumnMapper columnMapper, TableInfo table, string columnName, ref object value)
+    {
+        if (table.Name != Applications)
+        {
+            return base.TryPrepareValue(connection, columnMapper, table, columnName, ref value);
+        }
+
+        switch (columnName)
+        {
+            // A new client id, as the Java service's backup gave one: the old id may still be in use on this installation.
+            case "client_id":
+                value = Guid.NewGuid().ToString();
+
+                return true;
+            case "created_by" or "modified_by" when value is not null and not DBNull:
+                value = columnMapper.GetUserMapping(Convert.ToString(value)) ?? value;
+
+                return true;
+            case "encrypted_secret" when value is string secret:
+                try
+                {
+                    value = Helpers.CreateHash(secret);
+                }
+                catch (Exception ex)
+                {
+                    logger.ErrorCanNotPrepareColumn(table.Name, columnName, ex);
+                    value = null;
+                }
+
+                return true;
+            default:
+                return base.TryPrepareValue(connection, columnMapper, table, columnName, ref value);
+        }
+    }
 
     protected override string GetSelectCommandConditionText(int tenantId, TableInfo table)
     {

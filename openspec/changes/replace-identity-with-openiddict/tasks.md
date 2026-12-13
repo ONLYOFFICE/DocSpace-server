@@ -12,11 +12,15 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       warnings
 - [x] 1.3 Read the service settings (region name, peer regions, internal issuer, token lifetimes) through
       `ConfigurationValueExtensions` with bounds and safe defaults
-- [ ] 1.4 Move the characterization tests the service relies on into the service's unit-test project, on the
+- [x] 1.4 Move the characterization tests the service relies on into the service's unit-test project, on the
       EF stores with the options the service uses; delete the spike project
-      Not done: the tests are moved (`ASC.Identity.Tests/Characterization`, lifetimes and internal issuer from
-      `IdentitySettings`) and the spike project is deleted, but they still run without stores. The EF stores
-      need the model of 2.1; the tests move onto them together with 2.5.
+      The tests are in `ASC.Identity.Tests/Characterization` and the spike project is deleted. `TestIdentityNode`
+      takes the service's own stores (`ServiceCollectionExtensions.cs::AddIdentityStores`, which the service calls
+      too) on the database of IDENTITY_TESTS_MYSQL, with the lifetimes of `IdentitySettings`: OpenIddict checks the
+      client, its redirect address, permissions and secret against a stored application, and a code is tied to a
+      stored consent of the portal, as the service ties it. They run in the identity database collection and are
+      skipped without the database. Degraded mode put back turns 20 of the 27 red, a code without its consent 14.
+      The node keeps its own key per region and the spike's region handlers; 5.1-5.4 replace them.
 
 ## 2. Storage
 
@@ -31,25 +35,37 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       nine rows `identity_scopes` holds after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
       with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
       `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
-- [ ] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
+- [x] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
+      `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
+      the scope catalogue are in `BackupCoverageTests._intentionallySkipped` with the reasons. The `identity_*`
+      declarations stay until those tables are dropped with the Java service, which is not "in place of": a backup
+      made before the switch-over restores as before. Tests: `IdentityModuleSpecificsTests.cs`; seven one-step
+      mutations of the declaration turn them red. Not run: a backup and a restore of a real portal.
 - [x] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock.
       Design decision 22. Table `identity_oauth_keys`, MySQL SaaS migration `MigrationContext_Upgrade117`
       (applied to the stand's database 2026-12-12); no PostgreSQL and no Standalone migration, as for the other
       tables (2.2). Tests in `ASC.Identity.Tests/Stores/ServerKeysTests.cs` and
       `Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). The table is not declared in the
       backup module (2.3). The lock of the tests is the in-memory one.
-- [ ] 2.5 Characterization tests on the EF stores: two concurrent exchanges of one code give one success;
+- [x] 2.5 Characterization tests on the EF stores: two concurrent exchanges of one code give one success;
       a revoked token is inactive at introspection; pruning removes an authorization unused for 30 days
-      Not done: `EfStoreCharacterizationTests.cs` pins the stores at the level of the OpenIddict managers, on
+      `EfStoreCharacterizationTests.cs` pins the stores at the level of the OpenIddict managers, on
       MySQL, with the service's registration: a token redeemed from two scopes is redeemed once, a revoked token
       is not valid for another scope, and pruning removes old ad-hoc and revoked authorizations but keeps a valid
       permanent one, so the service needs a purge of its own for consents (design decision 8). They run only
       with IDENTITY_TESTS_MYSQL set and are skipped otherwise; they move to a suite on the AppHost with 7.1.
-      The code exchange and introspection over HTTP wait for the endpoints of 4.3 and 4.4.
-- [ ] 2.6 Tests of the rows each compiled query of `IdentityDbContext` returns, on a database with the tables
+      Over HTTP: two exchanges of one code at the same moment give tokens once
+      (`ClientsApiTests.Token.cs::Code_ExchangedTwiceAtTheSameMoment_GivesTokensOnce`, green in three runs), and a
+      revoked token is inactive at introspection
+      (`ClientsApiTests.Endpoints.cs::Revocation_ByTheTokensClient_MakesTheTokenInactive_AndNobodyElseRevokesIt`).
+- [x] 2.6 Tests of the rows each compiled query of `IdentityDbContext` returns, on a database with the tables
       of 2.2 (2.1 checks only that the queries translate, `IdentityDbContextModelTests.cs::CompiledQuery_Translates`);
       no `WarmupBaseDbContextStartupTask` warning for them in `identity.log`
+      `Stores/IdentityQueriesTests.cs`: a test of the rows of each compiled query on the stand database, and
+      `Warmup_RunsEveryCompiledQuery_WithoutAWarning`, which runs the warm-up task of the host over the context;
+      a query that does not translate turns it red. Seven one-step mutations of the queries turn the tests red.
+      Not checked in the `identity.log` of a running service.
 
 ## 3. Application API (`/api/2.0/oauth2/clients|scopes`)
 
