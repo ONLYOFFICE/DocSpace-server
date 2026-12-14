@@ -75,11 +75,14 @@ namespace ASC.Identity.Tests.Clients;
 [Collection(IdentityDatabase.Collection)]
 public partial class ClientsApiTests : IAsyncLifetime
 {
-    private const string Clients = "api/2.0/oauth2/clients";
+    private protected const string Clients = "api/2.0/oauth2/clients";
 
     private readonly List<WebApplication> _apps = [];
     private readonly List<Guid> _users = [];
-    private readonly string _scope = $"t{Guid.NewGuid():N}"[..12] + ":read";
+
+    // Clients a test put in the table by hand, whose creator is none of the users above.
+    private protected readonly List<string> _foreignClientIds = [];
+    private protected readonly string _scope = $"t{Guid.NewGuid():N}"[..12] + ":read";
     private readonly string _secondScope = $"t{Guid.NewGuid():N}"[..12] + ":write";
     private HttpClient _client = null!;
     private int _tenantId;
@@ -127,6 +130,10 @@ public partial class ClientsApiTests : IAsyncLifetime
                 await context.DeleteApplicationAuthorizationsAsync(ids);
                 await directory.DeleteAsync(_tenantId, ids);
             }
+
+            string[] foreign = [.. _foreignClientIds];
+            await context.DeleteApplicationTokensAsync(foreign);
+            await context.DeleteApplicationAuthorizationsAsync(foreign);
 
             var scopes = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
             foreach (var name in new[] { _scope, _secondScope })
@@ -555,7 +562,7 @@ public partial class ClientsApiTests : IAsyncLifetime
         return (created.GetProperty("client_id").GetString()!, created.GetProperty("client_secret").GetString()!);
     }
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string path, Guid? user, bool isAdmin = false, bool isGuest = false, object? body = null, HttpClient? client = null)
+    private protected async Task<HttpResponseMessage> Send(HttpMethod method, string path, Guid? user, bool isAdmin = false, bool isGuest = false, object? body = null, HttpClient? client = null)
     {
         using var request = new HttpRequestMessage(method, path);
 
@@ -576,7 +583,7 @@ public partial class ClientsApiTests : IAsyncLifetime
         return await (client ?? _client).SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private static async Task<JsonElement> Json(HttpResponseMessage response)
+    private protected static async Task<JsonElement> Json(HttpResponseMessage response)
     {
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 

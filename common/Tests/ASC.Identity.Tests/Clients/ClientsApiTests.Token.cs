@@ -390,7 +390,7 @@ public partial class ClientsApiTests
             && QueryHelpers.ParseQuery(new Uri(Location(response)).Query).ContainsKey("code");
     }
 
-    private static Dictionary<string, string> CodeGrant(string clientId, string secret, string code)
+    private protected static Dictionary<string, string> CodeGrant(string clientId, string secret, string code)
     {
         return new() { ["grant_type"] = "authorization_code", ["client_id"] = clientId, ["client_secret"] = secret, ["code"] = code, ["redirect_uri"] = RedirectUri };
     }
@@ -405,7 +405,7 @@ public partial class ClientsApiTests
         return new() { ["grant_type"] = "personal_access_token", ["client_id"] = clientId, ["client_secret"] = secret, ["scope"] = scope };
     }
 
-    private async Task<HttpResponseMessage> Token(Dictionary<string, string> fields, Guid? signedBy = null, bool isGuest = false, string? signature = null, string? host = null)
+    private protected async Task<HttpResponseMessage> Token(Dictionary<string, string> fields, Guid? signedBy = null, bool isGuest = false, string? signature = null, string? host = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "oauth2/token") { Content = new FormUrlEncodedContent(fields) };
         signature ??= signedBy is null ? null : SignatureTokens.Create(SignatureTokens.Claims(isGuest: isGuest, userId: signedBy, tenantId: _tenantId));

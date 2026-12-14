@@ -128,7 +128,10 @@ signature and the authenticated client and grants no `offline_access`
   of the home region is answered 502, not as a refusal of the grant; the code is validated only in the home
   region, so a forward that never arrived does not spend it.
 - Each region keeps its own signing keys. Private keys and client secrets no longer cross regions.
-- A client of another region is read from the DynamoDB table every region shares (decision 25).
+- A client of another region is read from the DynamoDB table every region shares (decision 25): every lookup
+  by client id reads the shared item, so its public information, the consent, the code and token exchange, the
+  consents list and the revocation serve it, and its portal's operations answer 404 in this region
+  (`ClientsApiDynamoDbTests.cs::ClientOfAnotherRegion_IsServed_ByItsClientId`).
 
 As built (5.1, 5.2, 5.4): `TokenRegionPrefixHandler` adds the node's `identity:region` to every code and
 refresh token, `TokenRegionStripHandler` removes a prefix before the token, introspection and revocation
@@ -500,7 +503,7 @@ service answer 400 to an authorization request, they redirect. The spec row is C
 yaml; it is left as it is until the product owner decides.
 
 Not done here: the audit and the login event of an issued code (4.5), the region prefix of the code (5.1),
-a client of another region (5.3).
+a client of another region (5.3, decision 6).
 
 ### 18. The consent form
 

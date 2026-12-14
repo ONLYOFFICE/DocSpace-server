@@ -31,14 +31,18 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net;
+
 using Amazon.DynamoDBv2;
 
 using ASC.Identity.Clients;
+using ASC.Identity.Core.EF.Model;
 using ASC.Identity.Core.Migration;
 using ASC.Identity.Tests.Stores;
 
 using FluentAssertions;
 
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ASC.Identity.Tests.Clients;
@@ -68,6 +72,55 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
 
         item.IsItemSet.Should().BeTrue();
         JavaCiphertext.Decrypt(item.Item["client_secret"].S, JavaSecret).Should().Be(secret);
+    }
+
+    /// <summary>
+    /// A client of a portal of another region is an item of the shared table this region has no portal or user for:
+    /// its public information, the consent, the code and the token exchange, the consents list and the revocation go
+    /// by its client id, as the Java service serves it from its replica; its portal's operations stay out of reach.
+    /// </summary>
+    [Fact]
+    public async Task ClientOfAnotherRegion_IsServed_ByItsClientId()
+    {
+        SkipWithoutStores();
+        const string secret = "secret-of-another-region";
+        var id = Guid.NewGuid().ToString();
+        _foreignClientIds.Add(id);
+        await _clients!.PutAsync(JavaClientItem.ToItem(new OAuthApplication
+        {
+            ClientId = id,
+            // No portal of this database has the id or the creator.
+            TenantId = int.MaxValue - Random.Shared.Next(1000),
+            CreatedBy = Guid.NewGuid(),
+            CreatedOn = DateTime.UtcNow,
+            DisplayName = "Client of another region",
+            ClientSecret = JavaCiphertext.Encrypt(secret, JavaSecret),
+            RedirectUris = $"[\"{RedirectUri}\"]",
+            Permissions = $"[\"scp:{_scope}\"]",
+            IsPublic = true,
+            Enabled = true
+        }), create: true, TestContext.Current.CancellationToken);
+        var user = NewUser();
+        var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
+
+        using var info = await Send(HttpMethod.Get, $"{Clients}/{id}/public/info", null);
+        using var consented = await Consent(id, await StateAsync(query, user), user, _scope);
+        var code = QueryHelpers.ParseQuery(new Uri(Location(consented)).Query)["code"].ToString();
+        using var token = await Token(CodeGrant(id, secret, code));
+        using var listed = await Send(HttpMethod.Get, $"{Clients}/consents?limit=10", user);
+        using var asAdmin = await Send(HttpMethod.Get, $"{Clients}/{id}", NewUser(), isAdmin: true);
+        using var revoked = await Send(HttpMethod.Delete, $"{Clients}/{id}/revoke", user);
+        using var listedAfter = await Send(HttpMethod.Get, $"{Clients}/consents?limit=10", user);
+
+        info.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(info)).GetProperty("name").GetString().Should().Be("Client of another region");
+        Location(consented).Should().StartWith($"{RedirectUri}?code=");
+        token.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(token)).GetProperty("access_token").GetString().Should().NotBeNullOrEmpty();
+        (await Json(listed)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("client").GetProperty("client_id").GetString()).Should().Equal(id);
+        asAdmin.StatusCode.Should().Be(HttpStatusCode.NotFound, "the client is not of the admin's portal");
+        revoked.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(listedAfter)).GetProperty("data").EnumerateArray().Should().BeEmpty();
     }
 
     protected override bool StoresAvailable => base.StoresAvailable && !string.IsNullOrEmpty(IdentityDynamoDb.ServiceUrl);

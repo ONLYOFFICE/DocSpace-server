@@ -186,9 +186,14 @@ are the comparison with the Java service through the router.
 - [x] 5.2 Forwarding of token, introspection and revocation requests to the home region; no second hop;
       unknown answer of the home region is 502
       `RegionForwardingMiddleware` over YARP's `IHttpForwarder` (decision 6). Not run between real regions.
-- [ ] 5.3 A client of another region for `authorizeOAuth`, the consent and the public client information,
+- [x] 5.3 A client of another region for `authorizeOAuth`, the consent and the public client information,
       read from DynamoDB (decision 25). Refused as an unknown client until then; the refusal decided on
-      2026-12-13 is withdrawn by decision 25 (2026-12-14). Depends on 10.1–10.4
+      2026-12-13 is withdrawn by decision 25 (2026-12-14). Depends on 10.1–10.4. No code of its own: with the
+      clients in the table every lookup by client id reads the shared item (10.4); a client whose portal and
+      creator this region does not have is served through the public information, the consent, the code and
+      token exchange, the consents list and the revocation, and its portal's operations answer 404
+      (`ClientsApiDynamoDbTests.cs::ClientOfAnotherRegion_IsServed_ByItsClientId`, DynamoDB local). With the
+      clients in the database a region has only its own
 - [x] 5.4 Tests for "Token request that reaches another region": code exchanged in another region, wrong
       secret in another region, issuing region cannot be reached. A two-region stand does not exist in the
       AppHost; until it does these run as unit tests on two in-process hosts, as `CrossRegionTests.cs` does
@@ -278,12 +283,13 @@ are the comparison with the Java service through the router.
       (`JavaCiphertextTests.cs`). Not run: the client API and flow suites on this store (10.6).
 - [ ] 10.5 Deleting a client, a member's or a portal's clients deletes the consents and tokens in every region;
       removing a portal deletes its items
-- [ ] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java
-      service wrote, read here; an item written here, read by the Java mapper); `08_OAuth2` on the SaaS
-      stack with DynamoDB. Done 2026-12-14: `ClientsApiDynamoDbTests` runs every test of `ClientsApiTests` on
-      the table (DynamoDB local 3.0.0, the stand database); the Java `CoreDynamoClientRepository` read an item
-      this service wrote (a one-off run, design.md decision 25). Not done: `08_OAuth2` on a SaaS stack with
-      `IDENTITY_DYNAMODB=true`
+- [x] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java
+      service wrote, read here; an item written here, read by the Java mapper). Done 2026-12-14:
+      `ClientsApiDynamoDbTests` runs every test of `ClientsApiTests` on the table (DynamoDB local 3.0.0, the
+      stand database); the Java `CoreDynamoClientRepository` read an item this service wrote (a one-off run,
+      design.md decision 25). `08_OAuth2` on a stack with DynamoDB is dropped (product owner, 2026-12-14): the
+      Java service's own stacks never ran it on DynamoDB either, and `IDENTITY_DYNAMODB` creates the table
+      without switching the service's store
 
 ## Follow-up (not part of this change)
 

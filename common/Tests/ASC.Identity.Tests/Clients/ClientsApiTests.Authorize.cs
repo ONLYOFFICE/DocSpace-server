@@ -48,7 +48,7 @@ namespace ASC.Identity.Tests.Clients;
 /// <summary>The authorization request, <c>GET /oauth2/authorize</c>, on the same host as the client operations.</summary>
 public partial class ClientsApiTests
 {
-    private const string RedirectUri = "https://app.example.com/callback";
+    private protected const string RedirectUri = "https://app.example.com/callback";
 
     private string Login => new Uri(_client.BaseAddress!, "login").ToString();
 
@@ -437,14 +437,14 @@ public partial class ClientsApiTests
         Location(accepted).Should().StartWith($"{RedirectUri}?code=");
     }
 
-    private async Task<string> StateAsync(string query, Guid user)
+    private protected async Task<string> StateAsync(string query, Guid user)
     {
         using var response = await Authorize(query, user);
 
         return Cookie(response, "client_state").Split(';')[0].Split('=', 2)[1];
     }
 
-    private Task<HttpResponseMessage> Consent(string clientId, string state, Guid? user, params string[] scopes)
+    private protected Task<HttpResponseMessage> Consent(string clientId, string state, Guid? user, params string[] scopes)
     {
         return Consent(clientId, state, user, scopes, multipart: false, disableRedirect: false);
     }
@@ -469,7 +469,7 @@ public partial class ClientsApiTests
         return await Authorize("", user, disableRedirect: disableRedirect, method: HttpMethod.Post, content: content);
     }
 
-    private static string Location(HttpResponseMessage response)
+    private protected static string Location(HttpResponseMessage response)
     {
         return response.Headers.Location!.OriginalString;
     }
@@ -479,7 +479,7 @@ public partial class ClientsApiTests
         return response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(name + "=", StringComparison.Ordinal));
     }
 
-    private async Task<HttpResponseMessage> Authorize(string query, Guid? user, string? signature = null, bool inCookie = false, bool disableRedirect = false, HttpMethod? method = null, HttpContent? content = null)
+    private protected async Task<HttpResponseMessage> Authorize(string query, Guid? user, string? signature = null, bool inCookie = false, bool disableRedirect = false, HttpMethod? method = null, HttpContent? content = null)
     {
         using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         using var client = new HttpClient(handler) { BaseAddress = _client.BaseAddress };
