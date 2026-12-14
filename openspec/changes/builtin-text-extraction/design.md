@@ -103,8 +103,11 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - Target `wasm32-wasip1` with an empty WASI context: clocks and random work, no preopened directory, no
   environment, no arguments, no sockets (wasip1 has none). `wasm32-unknown-unknown` would panic in any
   dependency that reads the clock.
-- Exports: `alloc_input(len) -> ptr`, `convert(ext_ptr, ext_len) -> status`, output and error message as
-  pointer and length.
+- Exports: `alloc_input(len, extension_len) -> ptr` (one buffer, once: the input followed by the extension of at
+  most 64 bytes), `convert() -> status`, output and error message as pointer and length (`output_ptr`,
+  `output_len`, `error_ptr`, `error_len`). The host writes the extension into guest memory as .NET writes the
+  input, so `convert` reads only the buffer the guest allocated itself. The module is a WASI reactor: the host
+  calls its `_initialize` export before any other.
 - Format: `Format::from_bytes` first, `Format::from_extension` of the passed extension second (anydoc's own
   order in `to_markdown`). Detection by content covers `.dotx/.dotm/.xltx/.xltm/.xlam`, which
   `from_extension` does not know.
@@ -129,9 +132,9 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   `anydoc_session_create` fails with the same status after a failed init. The build script and the runtime take
   the engine settings (wasm features, epoch interruption) from one shared source file, so they cannot drift apart.
 - A new `Store` and instance per call (no pooling allocator unless profiling asks for it).
-- Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`, `session_create(limits)`, `session_input(h, len) -> ptr`,
-  `session_convert(h, ext)`, `session_output(h, &ptr, &len)`, `session_error(h, ...)`, `session_cancel(h)`
-  (thread-safe), `session_free(h)`.
+- Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`, `session_create(limits)`,
+  `session_input(h, len, ext) -> ptr` (the host writes the extension after the input), `session_convert(h)`,
+  `session_output(h, &ptr, &len)`, `session_error(h, ...)`, `session_cancel(h)` (thread-safe), `session_free(h)`.
 - Input lives in guest memory: .NET reads the storage stream in chunks straight into the span the host returns
   for the guest's input buffer, and decodes the Markdown straight from guest memory into a `string`. The guest
   sees only its own linear memory, so one copy of the input is unavoidable; this way it is the only one, it is

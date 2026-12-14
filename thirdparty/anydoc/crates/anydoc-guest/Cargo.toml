@@ -12,3 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 anydoc-abi.workspace = true
 anydoc = "=0.2.5"
+
+[dev-dependencies]
+cfb = "=0.14.0"
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }

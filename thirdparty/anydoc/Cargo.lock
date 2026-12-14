@@ -137,6 +137,8 @@ version = "1.0.0"
 dependencies = [
  "anydoc",
  "anydoc-abi",
+ "cfb",
+ "zip",
 ]
 
 [[package]]
