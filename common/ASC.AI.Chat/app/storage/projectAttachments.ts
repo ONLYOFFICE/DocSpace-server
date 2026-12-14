@@ -147,7 +147,9 @@ export async function uploadInChunks(
       const form = new FormData();
       form.append(
         "file",
-        new Blob([blobBytes(bytes.subarray(index * size, (index + 1) * size))], { type: mediaType }),
+        new Blob([blobBytes(bytes.subarray(index * size, (index + 1) * size))], {
+          type: mediaType,
+        }),
         name,
       );
       last = await postFiles(`${folder}/session/${encodeURIComponent(sessionId)}`, { form });
