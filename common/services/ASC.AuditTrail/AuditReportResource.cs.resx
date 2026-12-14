@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Klíče souborů v místnosti {0} odebrány pro: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Byl otevřen externí odkaz „{1}“ k položce „{0}“</value>
+  </data>
 </root>

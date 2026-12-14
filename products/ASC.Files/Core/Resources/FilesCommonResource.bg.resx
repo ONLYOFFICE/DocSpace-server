@@ -658,4 +658,43 @@
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Криптирана стая не може да бъде създадена в хранилище на трета страна</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Група не може да бъде поканена в шифрована стая: ключовете за файловете се издават на всеки потребител</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>В стаята няма файл, който базата знания приема</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Нито един файл от стаята не можа да бъде копиран в базата знания</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Стаята защитава съдържанието си, а базата знания не запазва тази защита. Потвърдете, за да продължите</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Метаданните не можаха да бъдат приложени към всички записи. Опитайте отново по-късно.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Връзката беше отменена, докато се променяше</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Шифрована стая не може да бъде създадена от шаблон: файловете на шаблона не са шифровани</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} притежава архивирана шифрована стая. Възстановете я от архива, след което променете типа</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} притежава шифровани стаи ({1}). Преди деактивиране на акаунта всяка стая се нуждае от друг собственик: собственикът ѝ или администратор на DocSpace, който е неин член, може да смени собственика</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} притежава шифровани стаи ({1}). За да направите акаунта гост, променете типа му с получател, който поема стаите</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Шифрованите стаи са изключени на този портал</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} не може да поеме шифрованите стаи на този акаунт. Получателят се нуждае от ключ за шифроване и от ключовете на всеки шифрован файл в тези стаи</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Публична стая, стая за попълване на формуляри или AI агент не може да бъде шифрован</value>
+  </data>
 </root>

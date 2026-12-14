@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Cheile de fișier din camera {0} au fost eliminate pentru: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Linkul extern „{1}” al „{0}” a fost deschis</value>
+  </data>
 </root>

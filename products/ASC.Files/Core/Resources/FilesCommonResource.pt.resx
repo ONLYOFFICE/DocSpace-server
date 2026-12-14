@@ -658,4 +658,43 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Não é possível criar uma sala encriptada num armazenamento de terceiros</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Não é possível convidar um grupo para uma sala encriptada: as chaves dos ficheiros são emitidas para cada utilizador</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>A sala não tem nenhum ficheiro que uma base de conhecimento aceite</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Não foi possível copiar nenhum ficheiro da sala para a base de conhecimento</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>A sala protege o seu conteúdo e uma base de conhecimento não mantém essa proteção. Confirme para continuar</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Não foi possível aplicar os metadados a todas as entradas. Tente novamente mais tarde.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>A ligação foi revogada enquanto estava a ser alterada</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Não é possível criar uma sala encriptada a partir de um modelo: os ficheiros de um modelo não estão encriptados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} é proprietário de uma sala encriptada arquivada. Restaure-a do arquivo e, em seguida, altere o tipo</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} é proprietário de salas encriptadas ({1}). Antes de a conta ser desativada, cada sala precisa de outro proprietário: o proprietário da sala ou um administrador do DocSpace que seja membro da mesma pode alterar o proprietário</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} é proprietário de salas encriptadas ({1}). Para tornar a conta um convidado, altere o seu tipo com um destinatário que assuma as salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>As salas encriptadas estão desativadas neste portal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} não pode assumir as salas encriptadas desta conta. O destinatário precisa de uma chave de encriptação e das chaves de todos os ficheiros encriptados nessas salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Uma sala pública, uma sala de preenchimento de formulários ou um agente de IA não podem ser encriptados</value>
+  </data>
 </root>

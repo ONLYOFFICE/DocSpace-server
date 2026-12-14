@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>房间{0}中的文件密钥已被移除，对象：{1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>已打开“{0}”的外部链接“{1}”</value>
+  </data>
 </root>

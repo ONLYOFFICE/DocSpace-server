@@ -658,4 +658,43 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Salattua huonetta ei voi luoda kolmannen osapuolen tallennustilaan</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Ryhmää ei voi kutsua salattuun huoneeseen: tiedostoavaimet myönnetään jokaiselle käyttäjälle erikseen</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Huoneessa ei ole tiedostoa, jonka tietopankki hyväksyy</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Mitään huoneen tiedostoa ei voitu kopioida tietopankkiin</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Huone suojaa sisältönsä, mutta tietopankki ei säilytä tätä suojausta. Vahvista jatkaaksesi</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metatietoja ei voitu käyttää kaikissa kohteissa. Yritä myöhemmin uudelleen.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Linkki peruutettiin sen muokkauksen aikana</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Salattua huonetta ei voi luoda mallista: mallin tiedostoja ei ole salattu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} omistaa arkistoidun salatun huoneen. Palauta se arkistosta ja vaihda sitten tyyppi</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} omistaa salattuja huoneita ({1}). Ennen tilin poistamista käytöstä jokaiselle huoneelle tarvitaan toinen omistaja: omistajan voi vaihtaa huoneen omistaja tai DocSpace-järjestelmänvalvoja, joka on huoneen jäsen</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} omistaa salattuja huoneita ({1}). Jos haluat muuttaa tilin vieraaksi, vaihda sen tyyppi ja valitse vastaanottaja, joka ottaa huoneet haltuunsa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Salatut huoneet on poistettu käytöstä tässä portaalissa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} ei voi ottaa tämän tilin salattuja huoneita haltuunsa. Vastaanottajalla on oltava salausavain ja kaikkien näiden huoneiden salattujen tiedostojen avaimet</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Julkista huonetta, lomakkeiden täyttöhuonetta tai tekoälyagenttia ei voi salata</value>
+  </data>
 </root>

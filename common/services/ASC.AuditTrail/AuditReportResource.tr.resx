@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} odasındaki dosya anahtarları şu kişiler için kaldırıldı: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>“{0}” öğesinin “{1}” harici bağlantısı açıldı</value>
+  </data>
 </root>

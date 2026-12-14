@@ -658,4 +658,43 @@
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>No se puede crear una sala cifrada en un almacenamiento de terceros</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>No se puede invitar a un grupo a una sala cifrada: las claves de archivo se emiten para cada usuario</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>La sala no tiene ningún archivo que acepte una base de conocimiento</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>No se pudo copiar ningún archivo de la sala a la base de conocimiento</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>La sala protege su contenido, y una base de conocimiento no mantiene esa protección. Confirme para continuar</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>No se pudieron aplicar los metadatos a todas las entradas. Inténtelo de nuevo más tarde.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>El enlace se revocó mientras se modificaba</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>No se puede crear una sala cifrada a partir de una plantilla: los archivos de una plantilla no están cifrados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} es propietario de una sala cifrada archivada. Restáurela desde el archivo y luego cambie el tipo</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} es propietario de salas cifradas ({1}). Antes de desactivar la cuenta, cada sala necesita otro propietario: el propietario de la sala o un administrador de DocSpace que sea miembro de ella puede cambiar el propietario</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} es propietario de salas cifradas ({1}). Para convertir la cuenta en invitado, cambie su tipo indicando un destinatario que asuma las salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Las salas cifradas están desactivadas en este portal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} no puede asumir las salas cifradas de esta cuenta. El destinatario necesita una clave de cifrado y las claves de cada archivo cifrado de esas salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Una sala pública, una sala de rellenado de formularios o un agente de IA no se pueden cifrar</value>
+  </data>
 </root>

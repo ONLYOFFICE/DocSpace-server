@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Кључеви фајлова у соби {0} уклоњени за: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Отворен је спољни линк „{1}“ за „{0}“</value>
+  </data>
 </root>
