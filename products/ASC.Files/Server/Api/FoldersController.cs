@@ -1056,18 +1056,47 @@ public class FoldersControllerCommon(
     [HttpGet("@root")]
     public async IAsyncEnumerable<FolderContentDto<int>> GetRootFolders(GetRootFolderRequestDto inDto)
     {
-        var foldersIds = GetRootFoldersIdsAsync(inDto.WithoutTrash ?? false);
+        var sections = await GetRootFoldersIdsAsync(inDto.WithoutTrash ?? false).ToListAsync();
+        var contents = new FolderContentDto<int>[sections.Count];
 
-        await foreach (var (folder, isAiHub) in foldersIds)
+        // The quota answers that the rooms of every section share are read before the sections start side by side:
+        // FolderDtoHelper.PrefetchRoomQuotaAsync says what that read takes from the request.
+        await _folderDtoHelper.PrefetchRoomQuotaAsync();
+
+        // A listing stores a valid sortBy as the account's default order. With a sort in the request the first section
+        // is built alone, so that it does this write and the sections after it find the order stored.
+        var sideBySideFrom = 0;
+        if (!string.IsNullOrEmpty(inDto.SortBy) && sections.Count > 0)
         {
-            if (isAiHub)
-            {
-                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true);
-                continue;
-            }
-
-            yield return await folderContentDtoHelper.GetAsync(folder, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text);
+            contents[0] = await GetRootSectionAsync(sections[0], inDto);
+            sideBySideFrom = 1;
         }
+
+        // The sections left are independent listings, so they are built side by side; the services of the request
+        // scope already serve the parallel DTO building of one listing (FolderContentDtoHelper). Each listing built
+        // at the same time holds database connections of its own, which the limit bounds. The answer keeps the order
+        // of the sections.
+        await Parallel.ForEachAsync(Enumerable.Range(sideBySideFrom, sections.Count - sideBySideFrom),
+            new ParallelOptions { MaxDegreeOfParallelism = RootSectionsParallelism },
+            async (i, _) =>
+            {
+                contents[i] = await GetRootSectionAsync(sections[i], inDto);
+            });
+
+        foreach (var content in contents)
+        {
+            yield return content;
+        }
+    }
+
+    /// <summary>How many sections of <c>GET files/@root</c> are built at the same time.</summary>
+    private const int RootSectionsParallelism = 2;
+
+    private Task<FolderContentDto<int>> GetRootSectionAsync((int Id, bool IsAiHub) section, GetRootFolderRequestDto inDto)
+    {
+        return section.IsAiHub
+            ? folderContentDtoHelper.GetAsync(section.Id, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true)
+            : folderContentDtoHelper.GetAsync(section.Id, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text);
     }
 
     /// <remarks>
