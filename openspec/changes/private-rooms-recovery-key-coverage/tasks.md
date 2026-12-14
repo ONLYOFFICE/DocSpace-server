@@ -260,7 +260,7 @@ are recorded on the coordination page, not in the repository.
   stages as well. Outside those two places only `PrivacyRoomTestBase.cs` changed: a helper for the replacement
 - [ ] 8.4 Run the client of stage 1 against the branch together with the client team: it sends none of the new
   requests and its existing suites pass. Verify: the result is on the coordination page
-- [ ] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
+- [x] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
   in the code, the commits, the limits of 7.4, the refusals of each route, and what a mock has to mirror. Verify: the
   log of the page holds the entry
 - [ ] 8.7 Check the document editor together with the client team, on a stand the developer provides whose Document
