@@ -81,7 +81,25 @@ public class FileKeys
 /// The store failed while the keys of a file were checked or written. Not a refusal of the caller: the write can be
 /// repeated.
 /// </summary>
-public class FileKeysStoreException(Exception innerException) : Exception("The file keys could not be stored.", innerException);
+public class FileKeysStoreException(Exception innerException) : Exception("The file keys could not be stored.", innerException)
+{
+    /// <summary>
+    /// Runs a read or a write of the file key write and turns its failure into a <see cref="FileKeysStoreException"/>,
+    /// whatever type the store throws, so that it answers 500 and never reads as a refusal. A cancelled request and a
+    /// lock that was not acquired pass through as they are: the API answers them as everywhere else.
+    /// </summary>
+    public static async Task<TResult> RunAsync<TResult>(Func<Task<TResult>> access)
+    {
+        try
+        {
+            return await access();
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or DistributedLockException))
+        {
+            throw new FileKeysStoreException(e);
+        }
+    }
+}
 
 public class FileKeyData
 {

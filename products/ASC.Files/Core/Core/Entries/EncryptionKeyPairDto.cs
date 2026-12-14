@@ -466,21 +466,7 @@ public class EncryptionKeyPairDtoHelper(
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
-        if (room == null)
-        {
-            throw new FileNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
-        }
-
-        if (!await fileSecurity.CanReadAsync(room))
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
-
-        if (!room.IsRoom || !DocSpaceHelper.LocatedInPrivateRoom(room))
-        {
-            throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomOnly);
-        }
+        var room = await DemandReadablePrivateRoomAsync(roomId);
 
         if (!await fileSecurity.CanCreateAsync(room))
         {
@@ -501,6 +487,19 @@ public class EncryptionKeyPairDtoHelper(
     /// <summary>Finds a private room and checks that the current user may change who has access to it.</summary>
     private async Task<Folder<T>> DemandRoomAccessManagerAsync<T>(T roomId)
     {
+        var room = await DemandReadablePrivateRoomAsync(roomId);
+
+        if (!await fileSharing.CanSetAccessAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        return room;
+    }
+
+    /// <summary>Finds a private room the current user may read: 404 for none, 403 without read access, 400 for another entry.</summary>
+    private async Task<Folder<T>> DemandReadablePrivateRoomAsync<T>(T roomId)
+    {
         var room = await daoFactory.GetFolderDao<T>().GetFolderAsync(roomId);
         if (room == null)
         {
@@ -515,11 +514,6 @@ public class EncryptionKeyPairDtoHelper(
         if (!room.IsRoom || !DocSpaceHelper.LocatedInPrivateRoom(room))
         {
             throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomOnly);
-        }
-
-        if (!await fileSharing.CanSetAccessAsync(room))
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
         return room;

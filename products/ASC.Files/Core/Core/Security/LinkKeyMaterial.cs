@@ -84,7 +84,7 @@ public record LinkKeyMaterial(string PublicKey, string PrivateKeyEnc, string Pro
             return;
         }
 
-        if (!HasLength(PublicKey, KeyBytes))
+        if (!CanonicalBase64.Is(PublicKey, KeyBytes))
         {
             throw new ArgumentException(null, "linkPublicKey");
         }
@@ -94,7 +94,7 @@ public record LinkKeyMaterial(string PublicKey, string PrivateKeyEnc, string Pro
             throw new ArgumentException(null, "linkPrivateKeyEnc");
         }
 
-        if (!HasLength(ProofHash, KeyBytes))
+        if (!CanonicalBase64.Is(ProofHash, KeyBytes))
         {
             throw new ArgumentException(null, "linkProofHash");
         }
@@ -143,23 +143,6 @@ public record LinkKeyMaterial(string PublicKey, string PrivateKeyEnc, string Pro
                 throw new ArgumentException(null, "linkSecretWraps");
             }
         }
-    }
-
-    private static bool HasLength(string base64, int bytes)
-    {
-        // Only the canonical form, with padding and nothing else: the value is stored and compared as sent, and
-        // Convert skips the white space that would otherwise pass here.
-        if (string.IsNullOrEmpty(base64) || base64.Length != (bytes + 2) / 3 * 4)
-        {
-            return false;
-        }
-
-        Span<byte> buffer = stackalloc byte[bytes + 1];
-
-        // Convert ignores the unused bits of the last character, so the decoded bytes are encoded again and compared.
-        return Convert.TryFromBase64String(base64, buffer, out var written)
-               && written == bytes
-               && Convert.ToBase64String(buffer[..written]) == base64;
     }
 }
 

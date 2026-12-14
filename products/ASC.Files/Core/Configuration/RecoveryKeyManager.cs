@@ -45,7 +45,6 @@ public class RecoveryKeyManager(
     CoreBaseSettings coreBaseSettings,
     UserManager userManager,
     IDaoFactory daoFactory,
-    ShareLinkKeyDao shareLinkKeyDao,
     IDistributedLockProvider distributedLockProvider,
     QuotaSocketManager quotaSocketManager,
     MessageService messageService,
@@ -221,7 +220,7 @@ public class RecoveryKeyManager(
     {
         DemandStandalone();
 
-        if (!TryDecodeCanonicalBase64(value, 1, PinMaxSize, out _))
+        if (!CanonicalBase64.TryDecode(value, 1, PinMaxSize, out _))
         {
             throw new ArgumentException(null, nameof(value));
         }
@@ -266,7 +265,7 @@ public class RecoveryKeyManager(
     {
         DemandOwner();
 
-        if (!IsCanonicalBase64Of(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
+        if (!CanonicalBase64.Is(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {
             throw new ArgumentException(null, nameof(publicKey));
         }
@@ -300,7 +299,7 @@ public class RecoveryKeyManager(
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey)
     {
-        var key = new RecoveryKeySettings { Id = await IssueIdAsync(), PublicKey = publicKey, State = RecoveryKeyState.Active };
+        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = publicKey, State = RecoveryKeyState.Active };
 
         if (!await settingsManager.SaveAsync(key))
         {
@@ -318,9 +317,7 @@ public class RecoveryKeyManager(
         {
             // Read past the cache: another instance may have created the key a moment ago, and the settings store has
             // no conditional save, so this read under the lock is what keeps a portal at one key.
-            await settingsManager.ClearCacheAsync<RecoveryKeySettings>();
-
-            if (await GetAsync() != null)
+            if (await ReadAsync() != null)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
             }
@@ -354,19 +351,13 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Whether <paramref name="value"/> is the canonical base64 of exactly <paramref name="length"/> bytes: no white
-    /// space, no other padding, nothing that decodes to the same bytes in another spelling.
-    /// </summary>
-    public static bool IsCanonicalBase64Of(string value, int length) => TryDecodeCanonicalBase64(value, length, length, out _);
-
-    /// <summary>
     /// Whether <paramref name="value"/> is a wrap for the key that <paramref name="makerId"/> may store: canonical base64
     /// of <see cref="WrapSize"/> bytes, format <see cref="WrapVersion"/>, the maker's id equal to <paramref name="makerId"/>.
     /// The server checks nothing else of it and cannot open it.
     /// </summary>
     public static bool IsWrapOf(string value, Guid makerId)
     {
-        if (!TryDecodeCanonicalBase64(value, WrapSize, WrapSize, out var bytes) || bytes[4] != WrapVersion)
+        if (!CanonicalBase64.TryDecode(value, WrapSize, WrapSize, out var bytes) || bytes[4] != WrapVersion)
         {
             return false;
         }
@@ -388,33 +379,5 @@ public class RecoveryKeyManager(
         bytes[^1] &= 0x7f;
 
         return !_smallOrderPoints.Contains(new BigInteger(bytes, isUnsigned: true) % _fieldPrime);
-    }
-
-    private static bool TryDecodeCanonicalBase64(string value, int minLength, int maxLength, out byte[] bytes)
-    {
-        bytes = new byte[maxLength + 3];
-
-        return !string.IsNullOrEmpty(value) && Convert.TryFromBase64String(value, bytes, out var written) &&
-               written >= minLength && written <= maxLength && Convert.ToBase64String(bytes, 0, written) == value;
-    }
-
-    /// <summary>
-    /// A new id that nobody holds: the wraps of the key are file-key rows under it, the store users and links share.
-    /// </summary>
-    private async Task<Guid> IssueIdAsync()
-    {
-        var id = Guid.NewGuid();
-
-        if (!Equals(await userManager.GetUsersAsync(id, false), Constants.LostUser) ||
-            (await userManager.GetGroupInfoAsync(id)).ID != Constants.LostGroupInfo.ID ||
-            await daoFactory.GetSecurityDao<int>().GetSharesAsync([id]).AnyAsync() ||
-            await shareLinkKeyDao.GetAsync(id) != null ||
-            await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(id))
-        {
-            // shortcut: a random id that is already held is not retried; the call fails with 500 and creates nothing.
-            throw new Exception("The issued id of the recovery key is already held.");
-        }
-
-        return id;
     }
 }

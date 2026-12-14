@@ -5729,7 +5729,7 @@ public class FileStorageService //: IFileStorageService
     /// The recovery key read from the store (<see cref="RecoveryKeyManager.ReadAsync"/>), its failure a
     /// <see cref="FileKeysStoreException"/>.
     /// </summary>
-    public Task<RecoveryKeySettings> ReadRecoveryKeyAsync() => ThroughStoreAsync(recoveryKeyManager.ReadAsync);
+    public Task<RecoveryKeySettings> ReadRecoveryKeyAsync() => FileKeysStoreException.RunAsync(recoveryKeyManager.ReadAsync);
 
     /// <summary>
     /// The same with the recovery key the caller read with <see cref="ReadRecoveryKeyAsync"/>, so that a call writing
@@ -5738,25 +5738,25 @@ public class FileStorageService //: IFileStorageService
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
     {
         var fileDao = daoFactory.GetFileDao<T>();
-        var file = await ThroughStoreAsync(() => fileDao.GetFileAsync(fileId));
+        var file = await FileKeysStoreException.RunAsync(() => fileDao.GetFileAsync(fileId));
 
         if (file == null)
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FileNotFound);
         }
 
-        if (!await ThroughStoreAsync(() => fileSecurity.CanReadAsync(file)))
+        if (!await FileKeysStoreException.RunAsync(() => fileSecurity.CanReadAsync(file)))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var parentRoom = await ThroughStoreAsync(() => DocSpaceHelper.GetParentRoom(file, daoFactory.GetCacheFolderDao<T>()));
+        var parentRoom = await FileKeysStoreException.RunAsync(() => DocSpaceHelper.GetParentRoom(file, daoFactory.GetCacheFolderDao<T>()));
         if (parentRoom is { SettingsPrivate: false })
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        if (!await ThroughStoreAsync(() => fileSecurity.CanCreateAsync(parentRoom)))
+        if (!await FileKeysStoreException.RunAsync(() => fileSecurity.CanCreateAsync(parentRoom)))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
@@ -5793,14 +5793,14 @@ public class FileStorageService //: IFileStorageService
         {
             // A security check keeps the share record it found on the entry and reuses it for whoever is asked about
             // next, so each recipient gets an instance of their own or they would pass on the previous one's access.
-            if (await ThroughStoreAsync(async () => await fileSecurity.CanReadAsync(await fileDao.GetFileAsync(fileId), k.UserId)))
+            if (await FileKeysStoreException.RunAsync(async () => await fileSecurity.CanReadAsync(await fileDao.GetFileAsync(fileId), k.UserId)))
             {
                 accepted.Add(k);
                 continue;
             }
 
             // A working link that covers the file is a recipient too: its wrap is a file-key row under the link id.
-            coveringLinks ??= await ThroughStoreAsync(() => GetCoveringLinksAsync(file, parentRoom));
+            coveringLinks ??= await FileKeysStoreException.RunAsync(() => GetCoveringLinksAsync(file, parentRoom));
             if (coveringLinks.Contains(k.UserId))
             {
                 accepted.Add(k);
@@ -5825,7 +5825,7 @@ public class FileStorageService //: IFileStorageService
 
         // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
         // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
-        return await ThroughStoreAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry))) switch
+        return await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry))) switch
         {
             true => new FileKeysWriteResult(skipped, [], recoveryKey.Id),
             false => new FileKeysWriteResult(skipped, [recoveryKey.Id], null),
@@ -5834,32 +5834,16 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Runs a write of file keys through <see cref="ThroughStoreAsync{TResult}"/>.
+    /// Runs a write of file keys through <see cref="FileKeysStoreException.RunAsync{TResult}"/>.
     /// </summary>
     private static async Task StoreFileKeysAsync(Func<Task> write)
     {
-        await ThroughStoreAsync(async () =>
+        await FileKeysStoreException.RunAsync(async () =>
         {
             await write();
 
             return true;
         });
-    }
-
-    /// <summary>
-    /// Runs a read or a write of the file key write and turns any failure of it into <see cref="FileKeysStoreException"/>,
-    /// so that it answers 500 whatever type the store throws; the refusals of the write are thrown outside it.
-    /// </summary>
-    private static async Task<TResult> ThroughStoreAsync<TResult>(Func<Task<TResult>> access)
-    {
-        try
-        {
-            return await access();
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            throw new FileKeysStoreException(e);
-        }
     }
 
     /// <summary>

@@ -105,14 +105,15 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    creation. It reads the record from the store, answers 404 without a key, 200 with the current record and no
    other effect for a public key equal to the current one (a caller whose first answer was lost repeats the call and
    must be able to tell it from a refusal), 409 when `AnyFileKeyOfUserAsync` finds a row under the current `id`, then
-   saves a record with a new `id` from `IssueIdAsync` and `state` `active`. Alternative: keeping the `id` and changing the public key; refused, a wrap
+   saves a record with a new random `id` (`Guid.NewGuid`; the server issues it, so the lookups of `IssueIdAsync` for
+   an id already held were dropped on 2026-12-14) and `state` `active`. Alternative: keeping the `id` and changing the public key; refused, a wrap
    stored a moment earlier would then sit under the id of a key that cannot open it.
 3. **A wrap for the key and the replacement take the same lock.** The file key write stores a wrap for the key under
    the lock of the replacement, after it read the record from the store under that lock: when the `id` is no longer
    the current one, it stores no wrap and returns the id in `skippedUserIds`. The replacement holds the lock while it
    looks for wraps and saves the new record. So a wrap stored first makes the replacement answer 409, and a replacement
    that comes first leaves no wrap under the former `id`; nothing is removed afterwards. A lock that cannot be taken
-   fails the write of that file with 500. Decided at the hand-over check on 2026-12-14, in place of a removal after
+   answers 503 for the single call, as everywhere in the API, and `error` 500 for an item of a batch. Decided at the hand-over check on 2026-12-14, in place of a removal after
    the save whose own failure left the row. Alternative kept from the first draft: the removal; refused for that
    failure. Cost: one lock per file that gets a wrap for the key, held for one read and one insert.
 4. **The former id is not kept.** Nothing is stored under it once the replacement answered, so a later link may take
@@ -135,8 +136,9 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    fallback value applies. It was kept after the load measurement (task 7.4, 2026-12-14). The limit is the item's
    refusal, not the call's: `error` 400, nothing stored for that file. The single-file route keeps its shape.
 9. **A failure of an item is not a refusal.** An item's `error` 403 comes from the checks of the single write alone.
-   The write marks a failure of its data access, a read, a write or the lock of decision 3, with an exception type of
-   its own, so that `ApiRefusal.Of`, which decides by type, never maps it. The batch loop catches it into `error` with `statusCode` 500 and a fixed message
+   The write marks a failure of its data access, a read or a write, with an exception type of its own
+   (`FileKeysStoreException.RunAsync`), so that `ApiRefusal.Of`, which decides by type, never maps it. A lock that was
+   not acquired keeps its own type (decision 3). The batch loop catches it into `error` with `statusCode` 500 and a fixed message
    without detail, logs the cause and goes on with the next item. The single-file route answers 500 for it.
 10. **The files of `RecoveryKeyWrapsStored` go to the description.** The description becomes the id of the key, the
     number of files and the ids of the files; the target stays the id of the key, and the text of the report stays.

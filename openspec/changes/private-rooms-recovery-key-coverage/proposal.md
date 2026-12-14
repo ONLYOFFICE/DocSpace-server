@@ -99,8 +99,9 @@ client of this branch and the tests.
   by a client never has such a public half.
 - `setEncryptionInfo` and `PUT files/access` refuse with 400 an entry for the recovery key whose `publicKeyId` is not
   the key's `id`. The web client sends the key's `id` there, and the client of stage 1 writes no wrap for the key.
-- `setEncryptionInfo`: a failure of the store while the keys are checked or stored, the lock of the key included,
-  answers 500, on a portal without a recovery key too; some such failures answered 403.
+- `setEncryptionInfo`: a failure of the store while the keys are checked or stored answers 500, on a portal without a
+  recovery key too; some such failures answered 403. A lock of the key that cannot be taken answers 503, as every lock
+  of the API does.
 - `PUT files/access`: an item with more than 500 entries in `keys` carries `error` 400. An item that fails outside
   its checks carries `error` 500 and the other items are answered, where the whole call answered 500. The web client
   reads `error.statusCode` per item; its change of the same name repeats an item with 500 later.
