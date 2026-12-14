@@ -19,13 +19,16 @@ contract the web client, the portal API and third-party applications see stays a
   switches over.
 - **Storage** moves from the `identity_*` tables to the OpenIddict tables (applications, authorizations,
   scopes, tokens), with the application entity extended by the DocSpace fields. Migrations are the usual EF
-  ones, for MySQL and PostgreSQL. In SaaS the clients leave DynamoDB for the region's database.
-- **A one-time migrator** carries clients, their secrets, scopes and consents over. Tokens and signing keys
-  are not carried over.
+  ones, for MySQL and PostgreSQL. In SaaS the clients stay in the Java service's DynamoDB table, in the same
+  item format, read and written by the new service; authorizations, tokens, consents and signing keys are in
+  the region's database.
+- **A one-time migrator** carries the clients of a standalone installation with their secrets and scopes, and
+  the consents of every installation, over. In SaaS the clients are not moved. Tokens and signing keys are not
+  carried over.
 - **Regions.** An authorization code and a refresh token keep the `region:` prefix and the access token its
   `region` claim. A token request that reaches the wrong region is passed on to the home region as a whole
-  HTTP request; the regions no longer read each other's authorizations, clients and signing keys over
-  RabbitMQ.
+  HTTP request; the regions no longer read each other's authorizations and signing keys over RabbitMQ, and
+  every region reads a client from the DynamoDB table they share.
 - **Audit and login history** are written through the server's own message service with the action codes
   that exist today, not by direct inserts.
 - **Hosting.** One project in the AppHost in place of two containers; one upstream in nginx in place of two.
@@ -67,7 +70,9 @@ No requirement of `oauth2-applications` is modified or removed. What existing ca
   the switch-over does not restore the portal's applications. A backup made after it holds the new tables.
 - **Portal migration between regions.** Not examined; listed under Open Questions in the design.
 - **Stored data.** Clients, secrets, scopes and consents are migrated. `identity_authorizations` and
-  `identity_certs` are left in place, unread, until the release that removes the Java service.
+  `identity_certs` are left in place, unread, until the release that removes the Java service. In SaaS the
+  DynamoDB client table stays and is written in the Java format, so a rollback finds the clients created after
+  the switch-over.
 - **Rate limits.** The Java service limits requests per HTTP method (GET 200, POST 100, PUT, PATCH and DELETE
   30 a minute by default). The new service uses the limits the DocSpace host applies to every API; the
   per-method numbers are not kept.
@@ -85,12 +90,13 @@ Deviations:
 
 - **Code**: new `ASC.Identity` service and its migrations; `common/ASC.AppHost` (resource graph, nginx
   environment); `common/ASC.Data.Backup.Core` (module declaration); the test harness resource names;
-  `Directory.Packages.props` (OpenIddict). `JwtBearerAuthHandler`, `ScopesAuthorizationHandler`,
+  `Directory.Packages.props` (OpenIddict; `AWSSDK.DynamoDBv2`, Apache-2.0); DynamoDB local in the AppHost. `JwtBearerAuthHandler`, `ScopesAuthorizationHandler`,
   `IdentityClient` and `DynamicCorsPolicyProvider` are not changed: the new service answers what they ask for.
 - **Configuration** (`../buildtools/config`): nginx upstreams; the service's own settings.
 - **Operations**: the migrator needs the Java service's encryption secret of each environment; without it
-  client secrets cannot be carried over. RabbitMQ RPC queues and the DynamoDB table of the Java service are
-  retired with it.
+  client secrets cannot be carried over. RabbitMQ RPC queues of the Java service are retired with it. Its
+  DynamoDB table stays and becomes the new service's; in SaaS the service needs the Java encryption secret at
+  run time, not only for the migration, since it reads and writes secrets in the Java format.
 - **Tests**: `08_OAuth2` (125 tests) and `05_Security/OAuth2` (6 tests) run unchanged against the new
   service; the authorization flow, which no .NET test drives today, gets a suite.
 - **Evidence so far**: `common/Tests/ASC.Identity.Tests/Characterization` — 27 characterization tests of

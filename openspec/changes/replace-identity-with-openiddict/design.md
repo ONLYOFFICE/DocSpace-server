@@ -14,7 +14,10 @@ Today (read in `common/ASC.Identity`, the portal API and `../client`):
 - In SaaS a code and a refresh token start with `region:`; the access token carries `region`. Any region
   answers any token: it reads and writes the home region's authorization, reads its client and its signing
   key over RabbitMQ RPC.
-- Clients are in `identity_clients` (and child tables), in SaaS in a DynamoDB table with no region attribute.
+- Clients are in `identity_clients` (and child tables), in SaaS in the DynamoDB table `RegisteredClient`
+  (`spring.cloud.aws.dynamodb.tables.registeredClient`), keyed by `client_id`, with the indexes
+  `tenant-created-index` and `creator-created-index` (tenant or creator, then `created_on`) and no region
+  attribute. The secret is stored encrypted and decrypted for `getClient` (`ClientQueryHandler`).
   Secrets and token values are encrypted with AES-128-GCM (PBKDF2-HmacSHA256, 1200 iterations, layout
   `iv(12) | salt(16) | ciphertext | tag(16)`, Base64) under a secret of the Java service's own
   (`spring.application.encryption.secret`), when `spring.application.encryption.type` is `aes`, the default; with
@@ -35,13 +38,14 @@ may be lost; several nodes per region and several regions are supported.
 - No change in `JwtBearerAuthHandler`, `ScopesAuthorizationHandler`, `IdentityClient`,
   `DynamicCorsPolicyProvider` and the web client.
 - Regions independent of each other's databases and keys.
-- Clients, secrets, scopes and consents carried over.
+- Consents carried over in every installation, the clients of a standalone one with their secrets and
+  scopes; the clients of SaaS stay in DynamoDB.
 
 **Non-Goals**
 
 - Keeping tokens issued by the Java service valid (a bridge to `identity_authorizations` can be added later).
 - Automatic key rotation.
-- A client registry replicated between regions.
+- Replicating clients between regions ourselves: in SaaS the DynamoDB table is the one registry.
 - The Java service's per-method rate limits.
 
 ## Decisions
@@ -52,6 +56,9 @@ may be lost; several nodes per region and several regions are supported.
 application entity is extended with tenant, creator, logo, links, allowed origins, enabled and visibility.
 The authorization and token endpoints run in pass-through mode: the service's own actions read the
 `x-signature`, decide on consent and hand the principal to OpenIddict.
+
+In SaaS the application store is DynamoDB and the authorizations and tokens refer to their client by id
+without a foreign key (decision 25).
 
 The model is in the library `common/ASC.Identity.Core` (`IdentityDbContext`), so that the migration tooling
 and the backup tests reach it without the service host. The tables are `identity_oauth_applications`,
@@ -119,9 +126,7 @@ signature and the authenticated client and grants no `offline_access`
   of the home region is answered 502, not as a refusal of the grant; the code is validated only in the home
   region, so a forward that never arrived does not spend it.
 - Each region keeps its own signing keys. Private keys and client secrets no longer cross regions.
-- A client of another region, needed by `authorizeOAuth` and by the public client information, is read from
-  the other regions over the internal address and cached (FusionCache, per the caching rule). Disabling or
-  deleting a client reaches the other region when that cache entry expires.
+- A client of another region is read from the DynamoDB table every region shares (decision 25).
 
 As built (5.1, 5.2, 5.4): `TokenRegionPrefixHandler` adds the node's `identity:region` to every code and
 refresh token, `TokenRegionStripHandler` removes a prefix before the token, introspection and revocation
@@ -138,17 +143,12 @@ again. A failed forward and a 5xx of the home region are answered 502 without a 
 and so with keys of its own. CODE-ONLY: that a timeout gives 502 and not YARP's 504, and that the marker is
 sent (only a request that comes back to a region that forwarded it shows it).
 
-A client of another region is not supported (product owner's decision of 2026-12-13, task 5.3): `authorizeOAuth`
-and the public client information answer it as an unknown client, as they answer any client the region does not
-hold (`ClientsApiTests.Authorize.cs::Authorize_ForAnUnknownOrDisabledClient_GoesToTheLoginPageWithClientNotFound`,
-`ClientsApiTests.Lists.cs::PublicInfo_NeedsNoSignature_AndShowsNoSecret`). Reading the client from its region,
-over RPC as the Java service did or over HTTP, is not enough: a consent is a row of the user's region with a
-foreign key to the application, and the application one to the tenant, neither of which that region holds; and
-the code it issues is exchanged there, where the client's secret is not, while secrets no longer cross regions.
-Supporting it would take a copy of the client in the user's region without its secret, a secret check asked of
-the client's region, and an answer for the tenant key, in the service and in the migrator alike. That is done
-only if production shows consents of users of one region to clients of another; counting them before the
-switch-over is part of the migration plan. Refusing now leaves no data to undo.
+Until decision 25 is built, a region answers a client it does not hold as an unknown one
+(`ClientsApiTests.Authorize.cs::Authorize_ForAnUnknownOrDisabledClient_GoesToTheLoginPageWithClientNotFound`,
+`ClientsApiTests.Lists.cs::PublicInfo_NeedsNoSignature_AndShowsNoSecret`). The product owner's decision of
+2026-12-13 to refuse such a client for good (task 5.3) is withdrawn by decision 25 (2026-12-14): with the client
+in DynamoDB the consent is a row of the user's region that names the client by id, and the code is exchanged in
+the user's region, which checks the secret from the same table.
 
 Alternative rejected: repeating the Java scheme (remote stores over RabbitMQ RPC). It needs custom OpenIddict
 stores for authorizations and tokens and moves private keys between regions.
@@ -161,7 +161,8 @@ revokes the authorization with its tokens.
 
 ### 8. Several nodes per region
 
-All state is in the region's database; nothing is kept in memory between requests. Signing keys are read from
+All state is in the region's database, and in SaaS the clients in DynamoDB; nothing is kept in memory
+between requests. Signing keys are read from
 the database (stored encrypted); the first key set is created under a distributed lock.
 
 The pruning job (`GrantPruningService`, task 2.7) runs a pass at start and then every `identity:prune:period`
@@ -202,9 +203,9 @@ and 1028, after the action took effect.
 
 An idempotent migrator, run per region and automatically on a standalone upgrade:
 
-1. Clients from `identity_clients` and its child tables, in SaaS from DynamoDB; the owner is resolved by
-   `created_by` and `tenant_id` in the region's database, and a client whose owner is not in this region is
-   skipped here.
+1. Clients from `identity_clients` and its child tables, of a standalone installation; the owner is resolved
+   by `created_by` and `tenant_id` in the installation's database. In SaaS the clients stay in DynamoDB and
+   are not moved (decision 25); only the consents are.
 2. Secrets: decrypted with the Java parameters, stored as the hash OpenIddict checks and as an encrypted copy
    the client API returns from `getClient`.
 3. Scopes of the catalogue.
@@ -240,8 +241,8 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   portal does not count as present, that a removed user is not active, and the separate refusal of a consent whose
   user is unknown (the creation refuses it as well, with a less precise reason in the log).
 
-Not built: the DynamoDB source of SaaS, and where the migrator runs (a command, the migration runner or the start of
-a standalone service); the clients of a portal over its limits are moved anyway.
+Not built: where the migrator runs (a command, the migration runner or the start of a standalone service); the
+clients of a portal over its limits are moved anyway. A DynamoDB source is not needed (decision 25).
 
 The old tables stay until the release that removes the Java service. Their MySQL events are dropped at the
 switch-over.
@@ -746,6 +747,44 @@ method, path, operation id and status codes:
 The SDK spec is not regenerated from this document: the documentation tool still merges the Java operations
 from its own `SDK/json/oauth.json`. Replacing that file is part of the switch-over.
 
+### 25. Clients of SaaS in DynamoDB
+
+The team's decision of 2026-12-14: in SaaS the clients stay in the Java service's DynamoDB table rather than
+moving to the region's database. The table scales by itself, every region reads the same client, and as long as
+the Java format is kept a rollback to the Java service needs no data moved back. A standalone installation keeps
+the EF store of decision 1. Not built yet (tasks 10.1–10.6).
+
+- **The store.** An `IOpenIddictApplicationStore` over the table, used when `identity:clients:store` is
+  `dynamodb` (the default stays `database`). It reads and writes the items as `ClientDynamoEntity` does: the
+  same attribute names and types, `created_on` and `modified_on` as the Java strings, the scopes, methods,
+  addresses and origins as string sets. Lists go through `tenant-created-index` and `creator-created-index`,
+  newest first, with the keyset of decision 13. Lookups are cached through FusionCache, as today.
+- **The secret** is stored as the Java service stores it: encrypted with the Java parameters (`JavaEncryption`,
+  decision 10). The secret check of OpenIddict is replaced for this store: it decrypts the stored value and
+  compares in constant time. The service therefore needs the Java encryption type and secret of each
+  environment at run time.
+- **No foreign key to the application.** The EF stores of OpenIddict load the application of an authorization or
+  a token from the same database, which does not hold it here. Authorizations and tokens refer to their client by
+  id with stores of the service's own, in both editions, so there is one code path; the foreign keys
+  `identity_oauth_authorizations → identity_oauth_applications` and
+  `identity_oauth_tokens → identity_oauth_applications` are dropped. Deleting a client deletes its
+  authorizations and tokens explicitly, which the cascade did.
+- **Deletion across regions.** A consent to a client is a row of the user's region. Deleting a client, a
+  member's clients or a portal's clients sends an event that every region's service handles by deleting the
+  consents and tokens of those clients. The Java service broadcasts such events over RabbitMQ
+  (`RabbitAuthorizationRemoveMessagePublisher`, `RabbitUserClientsRemoveMessagePublisher`,
+  `RabbitTenantClientsRemoveMessagePublisher`); whether that exchange reaches other regions is not established
+  (Open Question 3). Removing a portal for good deletes its items in the table.
+- **Tests.** DynamoDB local in the AppHost with the Java table schema
+  (`infrastructure-migration-runner/src/main/resources/migration/dynamodb/schema_v2.json`); the client API and
+  flow tests run on both stores; a characterization test reads an item the Java service wrote and has the Java
+  mapper's format read an item the new service wrote.
+- **Before it is built**: Open Question 3 answered — the table is shared by every region and tenant ids are
+  unique across regions. If ids overlap, `tenant-created-index` mixes portals of different regions.
+
+Alternative rejected: a copy of each client in the region's database, filled from DynamoDB and kept in step by
+events. It keeps the EF stores, but two copies of a client drift, and the copy needs the secret in each region.
+
 ## Risks / Trade-offs
 
 - **Regions must reach each other over HTTP.** If they cannot, forwarding has to go over the shared RabbitMQ
@@ -756,33 +795,39 @@ from its own `SDK/json/oauth.json`. Replacing that file is part of the switch-ov
   The characterization tests keep the spike's handlers in `TestIdentityNode`.
 - **Manual key rotation** is the removal of the key's row and a restart of every node (decision 22); the
   tokens and codes of the removed key stop working.
-- **A cached foreign client** stays usable in another region until its cache entry expires.
+- **Two application stores**, EF and DynamoDB, with one behaviour; the client tests run on both.
+- **The Java format binds the store** as long as a rollback to the Java service is possible; a field the Java
+  mapper does not know is lost when the Java service writes the item.
+- **A change to a client** reaches another node or region when its cache entry expires or the backplane
+  carries the eviction.
 - **The migrator needs the Java encryption secret** of each environment.
 
 ## Known limitations
 
 - Identity data of a backup made before the switch-over is not restored after it.
-- A client registered in one region cannot be authorized by a user of a portal in another; the Java service
-  read it over RabbitMQ RPC (decision 6).
+- Until decision 25 is built, a client registered in one region cannot be authorized by a user of a portal in
+  another.
 - The Java per-method rate limits are not kept.
 
 ## Migration Plan
 
 1. Deploy the new service next to the Java one, not routed.
-2. Run the migrator per region.
+2. Run the migrator per region: consents, and on a standalone installation the clients.
 3. Switch the nginx upstreams of a region to the new service; drop the Java MySQL events.
-4. Rollback: switch the upstreams back. The old tables are untouched; clients created after the switch are
-   not in them.
+4. Rollback: switch the upstreams back. The old tables are untouched; in SaaS the clients created after the
+   switch are in DynamoDB and the Java service reads them, on a standalone installation they are not in the
+   old tables.
 5. Remove the Java service and the old tables in the following release.
 
 ## Open Questions
 
 1. Can the identity nodes of one region reach those of another over HTTP?
 2. How does the shared host choose the region a request lands in?
-3. Is the DynamoDB client table shared by the regions, and are tenant ids unique across regions? If the table
-   is shared and ids overlap, the owner of a client cannot be told from `tenant_id` and `created_by` alone.
+3. Is the DynamoDB client table shared by the regions, and are tenant ids unique across regions? Decision 25
+   needs both. If ids overlap, the owner of a client cannot be told from `tenant_id` and `created_by` alone.
+   Does the RabbitMQ exchange of the Java cleanup events reach other regions?
 4. Is token validation switched on in SaaS (`core:oidc:disableValidateToken`)? If so introspection runs on
    every API request and its latency matters.
 5. Does moving a portal to another region carry its applications today?
-6. How many consents in production link a user of one region to a client of another? A client of another
-   region is refused for now (decision 6); a copy of the client is built only if that number calls for it.
+6. How many consents in production link a user of one region to a client of another? Decision 25 supports
+   them; the number tells how many users the gap before it is built affects.

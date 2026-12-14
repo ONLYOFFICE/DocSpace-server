@@ -184,13 +184,9 @@ are the comparison with the Java service through the router.
 - [x] 5.2 Forwarding of token, introspection and revocation requests to the home region; no second hop;
       unknown answer of the home region is 502
       `RegionForwardingMiddleware` over YARP's `IHttpForwarder` (decision 6). Not run between real regions.
-- [x] 5.3 Reading a client of another region for `authorizeOAuth` and the public client information, cached
-      through FusionCache
-      Closed by decision, not built: a client of another region is not supported and is answered as an
-      unknown one (decision 6, product owner, 2026-12-13). Reading it is not enough: the consent and the
-      application need rows the user's region does not hold, and the code is exchanged without the client's
-      secret. Before the switch-over, count the production consents of users of one region to clients of
-      another (Open Question 6); a copy of the client is built only if that number calls for it.
+- [ ] 5.3 A client of another region for `authorizeOAuth`, the consent and the public client information,
+      read from DynamoDB (decision 25). Refused as an unknown client until then; the refusal decided on
+      2026-12-13 is withdrawn by decision 25 (2026-12-14). Depends on 10.1–10.4
 - [x] 5.4 Tests for "Token request that reaches another region": code exchanged in another region, wrong
       secret in another region, issuing region cannot be reached. A two-region stand does not exist in the
       AppHost; until it does these run as unit tests on two in-process hosts, as `CrossRegionTests.cs` does
@@ -200,11 +196,13 @@ are the comparison with the Java service through the router.
 ## 6. Data migration
 
 - [x] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
-- [ ] 6.2 Migrator: clients and child tables, DynamoDB source in SaaS, secrets, scopes, consents; idempotent.
-      Done for the MySQL tables (design.md decision 10, "As built"); not done: the DynamoDB source and where the
-      migrator runs
+- [ ] 6.2 Migrator: the clients of a standalone installation with their child tables, secrets and scopes, and
+      the consents of every installation; idempotent. Done for the MySQL tables (design.md decision 10, "As
+      built"); not done: where the migrator runs. In SaaS the clients stay in DynamoDB (decision 25), so no
+      DynamoDB source is built
 - [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
-      second run changes nothing
+      second run changes nothing; in SaaS, every client of the DynamoDB table authenticates at the token
+      endpoint of each region
 
 ## 7. Hosting
 
@@ -235,12 +233,32 @@ are the comparison with the Java service through the router.
       each citing its test as `File.cs::Method`. The delta also takes: the requirement "Deleting all of a
       caller's clients" modified by 3.8 (the caller's consents are revoked too), and the decision on the
       requirements that say 400 for a wrong authorization request and a wrong consent form, where the Java
-      service and the new one redirect (4.1, 4.2); and that a client of another region is answered as an
-      unknown one (5.3), where the Java service served it
+      service and the new one redirect (4.1, 4.2); and, if the switch-over comes before decision 25 is built,
+      that a client of another region is answered as an unknown one (5.3), where the Java service served it
 - [x] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
       the change adds no operationId
+
+## 10. Clients of SaaS in DynamoDB (design decision 25)
+
+- [ ] 10.1 With operations: the table is shared by every region, tenant ids are unique across regions, the
+      cleanup exchange reaches other regions or another channel is needed (Open Question 3); the table name,
+      endpoint and credentials of each environment
+- [ ] 10.2 `AWSSDK.DynamoDBv2` in `Directory.Packages.props`; settings `identity:clients:store` and
+      `identity:dynamodb:*` read through `ConfigurationValueExtensions`; DynamoDB local in the AppHost for the
+      SaaS stacks, with the Java table schema
+- [ ] 10.3 Authorizations and tokens refer to their client by id: stores of the service's own, the two foreign
+      keys dropped (a migration for MySQL and PostgreSQL), a client's authorizations and tokens deleted
+      explicitly with it; the existing tests stay green on the EF store
+- [ ] 10.4 DynamoDB application store in the Java item format: lookups, keyset lists through both indexes,
+      create, update, activation, visibility, secret, deletion; the secret encrypted with the Java parameters
+      and checked by decryption; cached through FusionCache
+- [ ] 10.5 Deleting a client, a member's or a portal's clients deletes the consents and tokens in every region;
+      removing a portal deletes its items
+- [ ] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java
+      service wrote, read here; an item written here, read by the Java mapper); `08_OAuth2` on the SaaS
+      stack with DynamoDB
 
 ## Follow-up (not part of this change)
 
