@@ -43,6 +43,7 @@ import { aiService, AiServiceHttpError } from "./httpClient.js";
 import { getEntityId, getString, isObject } from "../narrow.js";
 import logger from "../log.js";
 import { mapped, UpstreamShapeError } from "./upstreamShape.js";
+import { blobBytes } from "./blobBytes.js";
 
 export interface ThreadArtifact {
   /** The ID of the new DocSpace file. */
@@ -65,7 +66,7 @@ export async function uploadThreadArtifact(
 ): Promise<ThreadArtifact | undefined> {
   const form = new FormData();
   form.append("title", title);
-  form.append("file", new Blob([bytes], { type: mediaType }), title);
+  form.append("file", new Blob([blobBytes(bytes)], { type: mediaType }), title);
 
   let file: unknown;
   try {
