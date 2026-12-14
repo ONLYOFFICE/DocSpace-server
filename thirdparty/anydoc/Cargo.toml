@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/anydoc-abi",
+    "crates/anydoc-guest",
+    "crates/anydoc-host",
+    "xtask",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+anydoc-abi = { path = "crates/anydoc-abi" }

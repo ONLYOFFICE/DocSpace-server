@@ -91,11 +91,11 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - The managed wrapper ships in the same package as the native libraries, so ABI and wrapper always match.
 - Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock` and the README.
 - `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
-  triple, builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
+  triple and CPU level (D6), builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
 - Machines: Windows amd64 → `win-x64`; Linux amd64 → `linux-x64` and `linux-arm64` with `cargo-zigbuild` and a
   glibc version in the target (`x86_64-unknown-linux-gnu.2.28`); ARM Mac → `osx-arm64` (development only).
   zigbuild links against an old glibc and cross-compiles without a sysroot or docker; docker with an old base
-  image is the fallback if Wasmtime does not build under zig. The glibc baseline is settled in task 4.3.
+  image is the fallback if Wasmtime does not build under zig. The glibc baseline is settled in task 4.2.
 - Not built: `win-arm64`, `osx-x64`, musl (nothing deploys them).
 
 ### D5. Guest
@@ -109,14 +109,27 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   order in `to_markdown`). Detection by content covers `.dotx/.dotm/.xltx/.xltm/.xlam`, which
   `from_extension` does not know.
 - A panic is a trap; the host reports it as `Internal`.
+- Built with `-C target-feature=+simd128` (`.cargo/config.toml` of the workspace, for `wasm32-wasip1` only).
+  anydoc's dependencies `memchr`, `zlib-rs`, `simd-adler32`, `sha2` and `encoding_rs` choose their wasm SIMD paths
+  at compile time by `target_feature = "simd128"`, which `wasm32-wasip1` leaves off; without it every one of them
+  runs its scalar fallback. Wasmtime accepts wasm SIMD by default.
 
 ### D6. Host ABI and managed API
 
 - A global `Engine` with epoch interruption; the module is precompiled at build time (`.cwasm`, embedded with
   `include_bytes!`) and loaded with `Module::deserialize`, so the runtime carries no Cranelift and pays no
   compilation on first use.
+- CPU level of the precompiled module: `Config::target` is always set, so Cranelift infers no feature of the build
+  machine. x86-64 is compiled for x86-64-v2 (`has_sse3`, `has_ssse3`, `has_sse41`, `has_sse42`, `has_popcnt`):
+  below SSE4.1 operations such as `f32.ceil` become calls into the host, and wasm SIMD is lowered to SSE2 only.
+  AVX2 is not enabled: some hypervisors hide it from guests. aarch64 uses its baseline, which includes NEON.
+- `Module::deserialize` checks every enabled feature against the CPU it runs on and refuses the module when one
+  is missing, as it does for a module built with other engine settings. The host reports that as `ModuleLoad`
+  with Wasmtime's message: `anydoc_init(&ptr, &len)` loads the module once per process, and
+  `anydoc_session_create` fails with the same status after a failed init. The build script and the runtime take
+  the engine settings (wasm features, epoch interruption) from one shared source file, so they cannot drift apart.
 - A new `Store` and instance per call (no pooling allocator unless profiling asks for it).
-- Session API: `anydoc_abi_version()`, `session_create(limits)`, `session_input(h, len) -> ptr`,
+- Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`, `session_create(limits)`, `session_input(h, len) -> ptr`,
   `session_convert(h, ext)`, `session_output(h, &ptr, &len)`, `session_error(h, ...)`, `session_cancel(h)`
   (thread-safe), `session_free(h)`.
 - Input lives in guest memory: .NET reads the storage stream in chunks straight into the span the host returns
@@ -156,8 +169,9 @@ priority and passes the token to its request.
 - `contentLength` over `maxInputBytes` → `null` before anything is read; a stream that yields more than
   `contentLength` → `null`.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
-  `InvalidUtf8`, `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with
-  the code (the document is at fault); `InvalidArgument`, `Io`, a library that fails to load → throw;
+  `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
+  document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the
+  embedded module), a library that fails to load → throw;
   `Cancelled` → `OperationCanceledException`.
 - `maxInputBytes` is the extractor's own resource guard, separate from `ai:vectorization:maxContentLengthBytes`,
   which decides what a Knowledge room admits.
@@ -204,9 +218,12 @@ by the new path only when it is attached or vectorized again.
 - [A bug in Wasmtime or our host crashes the process] → small host surface, `catch_unwind` on every extern
   function, host tests with bombs, timeouts and cancellation; a switch to a child process stays confined to the
   package (D2).
-- [Wasm is too slow on large PDF or XLSX files] → task 3.8 benchmarks native against wasm on large samples
-  before the server work starts.
-- [Wasmtime does not build under zigbuild] → task 4.1 checks it first; docker with an old base image is the
+- [Wasm is too slow on large PDF or XLSX files] → task 3.8 benchmarks native against wasm on large samples,
+  with and without `simd128` and the x86-64-v2 level, before the server work starts.
+- [A server CPU without x86-64-v2] → the library refuses the module with `ModuleLoad`, the built-in extraction
+  throws with a message naming the cause, and the rest of the service keeps running; the level is one build
+  setting of the host (D6).
+- [Wasmtime does not build under zigbuild] → task 1.3 checks it first; docker with an old base image is the
   fallback.
 - [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string); the defaults give
   cores/2 × 512 MiB; the threads setting is the knob.
@@ -215,7 +232,7 @@ by the new path only when it is attached or vectorized again.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset
   detector is a later change for both paths.
 - [A vectorization job waits in the extraction queue past its 3-minute heartbeat timeout
-  (`VectorizationTask.Timeout`)] → task 7.10 checks whether the pulse runs while the job waits and fixes it if
+  (`VectorizationTask.Timeout`)] → task 7.7 checks whether the pulse runs while the job waits and fixes it if
   not.
 - [A committed nupkg with four native libraries grows the repository] → one package per anydoc or ABI update;
   size checked when it is built.
