@@ -213,7 +213,9 @@ are recorded on the coordination page, not in the repository.
   `changeFileOwner` for a room, which reads the same files of the room: the time per call and the memory of the files service
   during the call. This is a measurement of existing routes under the load of the stand; their code is not changed in
   this stage. If the numbers call for work, a separate task outside this change is opened and named on the
-  coordination page. Verify: the coordination page holds the numbers with a date, and the task if one was opened
+  coordination page. Verify: the coordination page holds the numbers with a date, and the task if one was opened. Done:
+  the numbers are on the page with 2026-12-14; no task was opened (the developer's decision: the team works on the
+  tasks of the recovery key only)
 - [ ] 7.4 Decide with the client team from 7.3 and from the client's measurement of the encryption in the browser:
   the size of a batch, the size of a report page, the pauses, the limit of `keys`, and the number of files above which
   the pass starts by a button and not in the background. Verify: the coordination page holds each value with its date
