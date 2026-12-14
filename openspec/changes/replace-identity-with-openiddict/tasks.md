@@ -108,11 +108,12 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       `ASC.Identity.Tests/Clients/ClientsApiTests.Audit.cs` (need `IDENTITY_TESTS_MYSQL`, record through a
       substitute of `IClientAudit`) and `ClientAuditTests.cs`. Not checked: a row in `audit_events` (design
       decision 16).
-- [ ] 3.7 Run `08_OAuth2` (125 tests) unchanged against the new service; every test green or its failure
-      explained against the baseline run of the Java service. Not run: Docker was down on 2026-12-11 and no
-      baseline run of the Java service exists. Prepared: with `IDENTITY_DOTNET=true` the AppHost starts
-      `ASC.Identity` under the resource name of the Java registration container and points the router at it
-      (design decision 16); the AppHost builds, the switch itself has never run.
+- [x] 3.7 Run `08_OAuth2` unchanged against the new service; every test green or its failure
+      explained against the baseline run of the Java service. Run on 2026-12-14, 159 tests each: the Java
+      service 158 passed and 1 failed, the new service (`IDENTITY_DOTNET=true`, design decision 16) the same.
+      The one failure is the same test on both, `GetConsentsTests.cs::GetConsents_Guest_ThrowsForbidden`, the
+      red test of bug 81729 that deviation OA3 keeps open. With the switch only the registration container is
+      replaced; the Java authorization container still runs, and `08_OAuth2` does not use it (7.1).
 - [x] 3.8 Deleting a member's clients (`DELETE clients`, which People calls when a member is deleted or
       reassigned) also deletes the authorizations and tokens that member granted to other clients of the
       portal, as the Java service does (`AuthorizationMessagingCleanupService.onUserRemoved`: grants by the
@@ -228,7 +229,7 @@ are the comparison with the Java service through the router.
       requirements that say 400 for a wrong authorization request and a wrong consent form, where the Java
       service and the new one redirect (4.1, 4.2); and that a client of another region is answered as an
       unknown one (5.3), where the Java service served it
-- [ ] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
+- [x] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
       the change adds no operationId
