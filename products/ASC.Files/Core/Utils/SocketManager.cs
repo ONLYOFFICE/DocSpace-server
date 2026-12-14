@@ -112,6 +112,11 @@ public class SocketManager(
         await MakeKnowledgeWebsiteRequest("create-knowledge-website", room, website.Id, data);
     }
 
+    public async Task DeleteKnowledgeWebsiteAsync(Folder<int> room, int websiteId)
+    {
+        await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId, null);
+    }
+
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
     {
         await MakeRequest("update-file", file, true, users: users);

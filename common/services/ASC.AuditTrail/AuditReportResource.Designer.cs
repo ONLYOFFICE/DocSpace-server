@@ -1204,6 +1204,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Website deleted from knowledge base {0}: {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {

@@ -664,6 +664,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The knowledge base holds no such website.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteNotFound {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The required folder was not found.
         /// </summary>
         public static string ErrorMessage_FolderNotFound {

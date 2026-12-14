@@ -59,6 +59,11 @@ module.exports = (files) => {
     res.end();
   });
 
+  router.post("/delete-knowledge-website", (req, res) => {
+    files.deleteKnowledgeWebsite(req.body);
+    res.end();
+  });
+
   router.post("/create-form", (req, res) => {
     files.createForm(req.body);
     res.end();

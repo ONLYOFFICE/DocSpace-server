@@ -48,6 +48,8 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string ExistsMessage = "The knowledge base already holds this website";
 
+    protected const string NoWebsiteMessage = "The knowledge base holds no such website";
+
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host, at most 2048 characters long (Parameter 'url')";
 
     protected async Task<int> CreateKnowledgeRoomAsync()
@@ -84,6 +86,18 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         return await Files.ReadEnvelopeAsync<List<Website>>(response, TestContext.Current.CancellationToken);
+    }
+
+    protected Task<HttpResponseMessage> DeleteWebsiteResponseAsync(int roomId, int websiteId)
+    {
+        return Files.DeleteAsync($"api/2.0/files/rooms/{roomId}/websites/{websiteId}", TestContext.Current.CancellationToken);
+    }
+
+    protected async Task DeleteWebsiteAsync(int roomId, int websiteId)
+    {
+        using var response = await DeleteWebsiteResponseAsync(roomId, websiteId);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     protected static List<string> UrlsOf(RawApiResponse<List<Website>> page)

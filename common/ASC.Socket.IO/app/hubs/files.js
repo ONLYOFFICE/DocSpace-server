@@ -337,6 +337,13 @@ module.exports = (io) => {
     );
   }
 
+  function deleteKnowledgeWebsite({ id, roomId, room, userIds } = {}) {
+    logger.info(`delete knowledge website ${id} in room ${room}`);
+    userIds?.forEach((userId) =>
+      filesIO.to(`${room}-${userId}`).emit("s:modify-knowledge-website", { cmd: "delete", id, roomId })
+    );
+  }
+
   function createFolder({ id, room, data, userIds } = {}) {
     logger.info(`create new folder ${id} in room ${room}`);
     if(userIds)
@@ -794,6 +801,7 @@ module.exports = (io) => {
     createFile,
     createThreadFile,
     createKnowledgeWebsite,
+    deleteKnowledgeWebsite,
     createForm,
     createFolder,
     deleteFile,

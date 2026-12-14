@@ -72,6 +72,18 @@ public partial class FilesDbContext
     {
         return KnowledgeWebsiteQueries.KnowledgeWebsitesTotalAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator);
     }
+
+    [PreCompileQuery]
+    public Task<DbFilesKnowledgeWebsite> KnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsiteAsync(this, tenantId, roomId, id);
+    }
+
+    [PreCompileQuery]
+    public Task<int> DeleteKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    {
+        return KnowledgeWebsiteQueries.DeleteKnowledgeWebsiteAsync(this, tenantId, roomId, id);
+    }
 }
 
 static file class KnowledgeWebsiteQueries
@@ -83,4 +95,16 @@ static file class KnowledgeWebsiteQueries
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Count(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy)));
+
+    public static readonly Func<FilesDbContext, int, int, int, Task<DbFilesKnowledgeWebsite>> KnowledgeWebsiteAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, int id) =>
+                ctx.KnowledgeWebsites.FirstOrDefault(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id));
+
+    public static readonly Func<FilesDbContext, int, int, int, Task<int>> DeleteKnowledgeWebsiteAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, int id) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id)
+                    .ExecuteDelete());
 }

@@ -351,6 +351,53 @@ public class AiHubService(
     }
 
     /// <summary>
+    /// Deletes the website of the Knowledge room. Its creator and whoever may delete any file of the room (the owner, a Room
+    /// manager) may delete it.
+    /// </summary>
+    public async Task DeleteKnowledgeWebsiteAsync(int roomId, int websiteId)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var website = await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, websiteId)
+            ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
+
+        if (website.CreateBy != authContext.CurrentAccount.ID && !await fileSecurity.CanEditRoomAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        if (!await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id))
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
+        }
+
+        try
+        {
+            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteDeleted, room, room.Title, website.Url);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteDeleteAuditNotWritten(e, room.Id, website.Id);
+        }
+
+        try
+        {
+            await socketManager.DeleteKnowledgeWebsiteAsync(room, website.Id);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+        }
+    }
+
+    /// <summary>
     /// Returns one page of the websites of the Knowledge room whose address holds <paramref name="text"/>, and their number.
     /// </summary>
     public async Task<(List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesAsync(int roomId, int startIndex, int count, OrderBy orderBy, string text)

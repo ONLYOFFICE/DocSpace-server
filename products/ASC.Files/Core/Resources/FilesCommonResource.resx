@@ -327,6 +327,9 @@
   <data name="ErrorMessage_KnowledgeWebsiteInvalidUrl" xml:space="preserve">
     <value>The website must be an absolute http or https address with a host, at most {0} characters long</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteNotFound" xml:space="preserve">
+    <value>The knowledge base holds no such website</value>
+  </data>
   <data name="ErrorMessage_LockedFile" xml:space="preserve">
     <value>The file is currently locked by another user</value>
   </data>

@@ -1164,6 +1164,9 @@ public enum MessageAction
     [Description("Website added to knowledge base")]
     KnowledgeWebsiteAdded = 6132,
 
+    [Description("Website deleted from knowledge base")]
+    KnowledgeWebsiteDeleted = 6133,
+
     #endregion
 
     #region others

@@ -174,6 +174,29 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.KnowledgeWebsitesTotalAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator);
     }
 
+    /// <summary>
+    /// Returns the website of the Knowledge room with this id, or null when the room holds no website with it.
+    /// </summary>
+    public async Task<KnowledgeWebsite> GetKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var row = await filesDbContext.KnowledgeWebsiteAsync(tenantId, roomId, id);
+
+        return row is null ? null : ToKnowledgeWebsite(row);
+    }
+
+    /// <summary>
+    /// Deletes the website of the Knowledge room with this id and answers whether a row was deleted, so of two requests that
+    /// delete one website at the same time only one answers true.
+    /// </summary>
+    public async Task<bool> DeleteKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.DeleteKnowledgeWebsiteAsync(tenantId, roomId, id) > 0;
+    }
+
     private static string ToLowerText(string text)
     {
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();

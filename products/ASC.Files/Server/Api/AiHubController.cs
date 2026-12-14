@@ -295,6 +295,29 @@ public class AiHubController(
     }
 
     /// <remarks>
+    /// Deletes a website from a knowledge base.
+    /// Only the account that added the website, the owner, and the room managers may delete it.
+    /// Other callers get 403.
+    /// The call changes data and cannot be undone. A repeated call returns 404.
+    /// A `websiteId` the knowledge base does not hold returns 404, including a website of another knowledge base.
+    /// If the ID is not a knowledge base, the call returns 404.
+    /// It also returns 403 if AI features are turned off on the portal.
+    /// The response body is empty.
+    /// To find the ID of a website, use `GET api/2.0/files/rooms/{id}/websites`.
+    /// </remarks>
+    /// <summary>Delete a knowledge base website</summary>
+    /// <path>api/2.0/files/rooms/{id}/websites/{websiteId}</path>
+    [Tags("Rooms / AI")]
+    [SwaggerResponse(200, "The website is deleted; the body is empty")]
+    [SwaggerResponse(403, "The caller neither added the website nor manages the knowledge base, may not read it, or the AI features are turned off on the portal")]
+    [SwaggerResponse(404, "No knowledge base has this id, or it holds no website with this id")]
+    [HttpDelete("{id}/websites/{websiteId}")]
+    public async Task DeleteKnowledgeWebsite(DeleteKnowledgeWebsiteRequestDto inDto)
+    {
+        await aiHubService.DeleteKnowledgeWebsiteAsync(inDto.Id, inDto.WebsiteId);
+    }
+
+    /// <remarks>
     /// Returns the AI model selected for the chat of an AI agent, as the ID of an AI model profile.
     /// Requires read access to the agent. Other callers get 403.
     /// The call is read-only and returns only the agent's own choice.

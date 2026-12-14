@@ -234,7 +234,8 @@ internal class AgentsActionMapper : ILocationActionMapper
                         MessageAction.RoomsLinkedToAiProject,
                         MessageAction.RoomsUnlinkedFromAiProject,
                         MessageAction.AiProjectProfileAssigned,
-                        MessageAction.KnowledgeWebsiteAdded
+                        MessageAction.KnowledgeWebsiteAdded,
+                        MessageAction.KnowledgeWebsiteDeleted
                     ] },
                     { ActionType.Delete, [MessageAction.AgentDeleted, MessageAction.SkillSetDeleted, MessageAction.KnowledgeBaseDeleted] }
                 }
