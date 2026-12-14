@@ -101,6 +101,29 @@ public sealed class SettingsCacheReadTests : IDisposable
         _distributedCache.Reads.Should().Be(0);
     }
 
+    /// <summary>
+    /// The time between a save in another process and the arrival of its removal in this one: the memory of this
+    /// process still holds the entry. The look without options, which LoadAsync made before, and the first look answer
+    /// the same held value; neither asks the distributed level, where the entry is already gone.
+    /// </summary>
+    [Fact]
+    public async Task EntryHeldInMemory_RemovedByAnotherProcessThatHasNotToldThisOne_IsAnsweredAlikeWithAndWithoutTheDistributedRead()
+    {
+        await _reader.SetAsync(Key, "held", TimeSpan.FromMinutes(5), token: TestContext.Current.CancellationToken);
+        await WarmReaderAsync();
+        await _writer.RemoveAsync(Key, token: TestContext.Current.CancellationToken);
+
+        var plain = await _reader.TryGetAsync<string>(Key, token: TestContext.Current.CancellationToken);
+        var firstLook = await _reader.TryGetAsync<string>(Key, SettingsManager.ReadMemoryLevelOnly, TestContext.Current.CancellationToken);
+        var readsOfTheTwoLooks = _distributedCache.Reads;
+        var stored = await _writer.TryGetAsync<string>(Key, token: TestContext.Current.CancellationToken);
+
+        plain.Value.Should().Be("held");
+        firstLook.Value.Should().Be("held");
+        readsOfTheTwoLooks.Should().Be(0);
+        stored.HasValue.Should().BeFalse();
+    }
+
     [Fact]
     public async Task FirstEntryFound_ReadsTheDistributedLevelBeyondItsKey_TheNextOneDoesNot()
     {

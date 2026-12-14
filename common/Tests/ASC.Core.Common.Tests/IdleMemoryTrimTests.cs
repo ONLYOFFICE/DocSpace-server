@@ -88,7 +88,7 @@ public class IdleMemoryTrimTests
     public async Task Start_BusyThenIdle_CollectsOnceWhenTheAllocationDrops()
     {
         // Arrange: the counters at the start, after a busy period, after an idle one, after the collection, after two more idle ones
-        var probe = new Probe(At(0), At(300), At(310), At(310), At(320), At(330));
+        using var probe = new Probe(At(0), At(300), At(310), At(310), At(320), At(330));
         var time = new ManualTimeProvider();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
@@ -118,7 +118,7 @@ public class IdleMemoryTrimTests
     public async Task Start_NoCollectionOfGeneration2Yet_DoesNotCollect()
     {
         // Arrange
-        var probe = new Probe(At(0, 0), At(300, 0), At(310, 0));
+        using var probe = new Probe(At(0, 0), At(300, 0), At(310, 0));
         var time = new ManualTimeProvider();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
@@ -140,7 +140,7 @@ public class IdleMemoryTrimTests
     public async Task Start_CollectionFails_LogsItAndWaitsForTheMinimumAgain()
     {
         // Arrange: idle from the first period on, with enough allocated before it; the collection throws
-        var probe = new Probe(At(0), At(300), At(310), At(310), At(320)) { Failure = new InvalidOperationException("no collection") };
+        using var probe = new Probe(At(0), At(300), At(310), At(310), At(320)) { Failure = new InvalidOperationException("no collection") };
         var time = new ManualTimeProvider();
         var logger = new MessageLogger();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -168,7 +168,7 @@ public class IdleMemoryTrimTests
     public void Start_SwitchedOff_StartsNothing(string enabled)
     {
         // Arrange
-        var probe = new Probe();
+        using var probe = new Probe();
         var time = new ManualTimeProvider();
         var logger = new MessageLogger();
 
@@ -221,7 +221,7 @@ public class IdleMemoryTrimTests
     }
 
     /// <summary>Hands out the prepared counters one by one and counts the collections asked for.</summary>
-    private sealed class Probe(params IdleMemoryTrim.Sample[] samples)
+    private sealed class Probe(params IdleMemoryTrim.Sample[] samples) : IDisposable
     {
         private readonly SemaphoreSlim _taken = new(0);
         private int _waitedFor;
@@ -256,6 +256,11 @@ public class IdleMemoryTrimTests
                 (await _taken.WaitAsync(_timeout, TestContext.Current.CancellationToken)).Should().BeTrue("the check was to read the counters {0} times", count);
                 _waitedFor++;
             }
+        }
+
+        public void Dispose()
+        {
+            _taken.Dispose();
         }
     }
 

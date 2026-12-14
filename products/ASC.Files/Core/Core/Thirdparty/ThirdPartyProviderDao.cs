@@ -308,10 +308,12 @@ internal abstract class ThirdPartyProviderDao
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool shareFlagsLater = false)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
     {
-        // the parameter of IFolderDao<T>: a provider has no rooms to list here, with the share records or without
+        // the parameters of IFolderDao<T>: a provider has no rooms to list here, with the share records or without,
+        // of one type or of any
         _ = shareFlagsLater;
+        _ = roomTypeOnly;
 
         return AsyncEnumerable.Empty<Folder<string>>();
     }

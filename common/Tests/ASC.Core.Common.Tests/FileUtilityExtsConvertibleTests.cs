@@ -96,7 +96,7 @@ public class FileUtilityExtsConvertibleTests
     public void Constructor_FileFormatsSection_FillsTheTableOfTheConfiguration()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string>
+            .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["FileFormats:0:name"] = "docx",
                 ["FileFormats:0:convert:0"] = "pdf",

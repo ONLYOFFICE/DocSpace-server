@@ -1611,11 +1611,21 @@ public class FileSharing(
 
         var result = new List<AceWrapper>();
 
-        var fileDao = daoFactory.GetFileDao<T>();
-        var files = await fileDao.GetFilesAsync(fileIds).ToListAsync();
+        // A list known to be empty is not asked for: the query for it finds nothing by definition, and a caller
+        // that has entries of one kind only (the editor asks for one file) passes the other list empty.
+        List<File<T>> files = [];
+        if (fileIds is not ICollection<T> { Count: 0 })
+        {
+            var fileDao = daoFactory.GetFileDao<T>();
+            files = await fileDao.GetFilesAsync(fileIds).ToListAsync();
+        }
 
-        var folderDao = daoFactory.GetFolderDao<T>();
-        var folders = await folderDao.GetFoldersAsync(folderIds).ToListAsync();
+        List<Folder<T>> folders = [];
+        if (folderIds is not ICollection<T> { Count: 0 })
+        {
+            var folderDao = daoFactory.GetFolderDao<T>();
+            folders = await folderDao.GetFoldersAsync(folderIds).ToListAsync();
+        }
 
         var entries = files.Concat(folders.Select(FileEntry<T> (r) => r));
 

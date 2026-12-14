@@ -1791,24 +1791,50 @@ internal class FileDao(
                     metadataInherited = await context.ApplyMetadataCascadeLinksAsync(tenantId, fileId, FileEntryType.File, toFolderId, _authContext.CurrentAccount.ID);
                 }
 
+                // A file that goes to the trash takes the counters of its folders along in this transaction: the number
+                // of files and the size, of the folders it leaves and of the trash. Written after the commit, each of
+                // these writes was a commit of its own, for every file of a deletion. The other moves keep the
+                // separate writes: they would hold the rows of two chains of shared folders at once, and a move out of
+                // a form filling room gives a part of the size to the root of the Forms section by a write of its own.
+                var countersInTransaction = trashId.Equals(toFolderId) && oldParentId.HasValue
+                    && (file.ContentLength == 0 || !await context.IsInsideFillingFormsRoomAsync(tenantId, oldFolder.Id));
+
+                if (countersInTransaction)
+                {
+                    foreach (var f in fromFolders)
+                    {
+                        await context.ChangeFilesCountAsync(tenantId, f, -1);
+                    }
+
+                    if (file.ContentLength != 0)
+                    {
+                        await context.UpdateTreeFolderCounterAsync(tenantId, oldFolder.Id, -file.ContentLength);
+                        await context.UpdateTreeFolderCounterAsync(tenantId, toFolder.Id, file.ContentLength);
+                    }
+
+                    await context.ChangeFilesCountAsync(tenantId, toFolderId, 1);
+                }
+
                 await tx.CommitAsync();
 
-                foreach (var f in fromFolders)
+                if (!countersInTransaction)
                 {
-                    await DecrementCountAsync(context, f, tenantId, FileEntryType.File);
+                    foreach (var f in fromFolders)
+                    {
+                        await DecrementCountAsync(context, f, tenantId, FileEntryType.File);
+                    }
+
+                    if (oldParentId.HasValue)
+                    {
+                        await UpdateUsedFileSpace(
+                            folderDao,
+                            oldFolder,
+                            toFolder,
+                            file);
+                    }
+
+                    await IncrementCountAsync(context, toFolderId, tenantId, FileEntryType.File);
                 }
-
-
-                if (oldParentId.HasValue)
-                {
-                    await UpdateUsedFileSpace(
-                        folderDao,
-                        oldFolder,
-                        toFolder,
-                        file);
-                }
-
-                await IncrementCountAsync(context, toFolderId, tenantId, FileEntryType.File);
             }
 
             if (metadataInherited)

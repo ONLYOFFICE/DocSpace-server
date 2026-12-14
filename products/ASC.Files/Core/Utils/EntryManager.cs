@@ -925,7 +925,10 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             if (parent.FolderType != FolderType.Recent)
             {
-                data = await SortEntries<T>(data, orderBy, provider != ProviderFilter.Storage);
+                // Only the entries up to the end of the requested page are needed in order: the limit lets each
+                // group be sorted in part instead of whole, which matters for a long section read page by page.
+                var limit = 0 < count && Math.Max(from, 0) <= int.MaxValue - count ? Math.Max(from, 0) + count : 0;
+                data = await SortEntries<T>(data, orderBy, provider != ProviderFilter.Storage, limit);
             }
 
             if (0 < from)
@@ -1213,7 +1216,9 @@ public class EntryManager(IDaoFactory daoFactory,
         return entries;
     }
 
-    public async Task<IEnumerable<FileEntry>> SortEntries<T>(IEnumerable<FileEntry> entries, OrderBy orderBy, bool pinOnTop = true)
+    // limit: when above 0, the caller reads no more than this number of entries from the start of the result, and
+    // each sorted group then holds only its first entries up to that number.
+    public async Task<IEnumerable<FileEntry>> SortEntries<T>(IEnumerable<FileEntry> entries, OrderBy orderBy, bool pinOnTop = true, int limit = 0)
     {
         if (entries == null || !entries.Any())
         {
@@ -1379,10 +1384,10 @@ public class EntryManager(IDaoFactory daoFactory,
                     entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(pinnedRooms).Except(thirdpartyRooms).Except(rooms) :
                     entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(pinnedRooms).Except(rooms);
                 var files = entries.Where(r => r.FileEntryType == FileEntryType.File);
-                pinnedRooms = pinnedRooms.OrderBy(r => r, comparer);
-                rooms = rooms.OrderBy(r => r, comparer);
-                folders = folders.OrderBy(r => r, comparer);
-                files = files.OrderBy(r => r, comparer);
+                pinnedRooms = OrderedPrefix(pinnedRooms, comparer, limit);
+                rooms = OrderedPrefix(rooms, comparer, limit);
+                folders = OrderedPrefix(folders, comparer, limit);
+                files = OrderedPrefix(files, comparer, limit);
 
                 if (orderBy.SortedBy == SortedByType.UsedSpace)
                 {
@@ -1395,15 +1400,27 @@ public class EntryManager(IDaoFactory daoFactory,
                 var folders = entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(rooms);
                 var files = entries.Where(r => r.FileEntryType == FileEntryType.File);
 
-                rooms = rooms.OrderBy(r => r, comparer);
-                folders = folders.OrderBy(r => r, comparer);
-                files = files.OrderBy(r => r, comparer);
+                rooms = OrderedPrefix(rooms, comparer, limit);
+                folders = OrderedPrefix(folders, comparer, limit);
+                files = OrderedPrefix(files, comparer, limit);
 
                 return rooms.Concat(folders).Concat(files);
             }
         }
 
         return entries.OrderBy(r => r, comparer);
+    }
+
+    /// <summary>
+    /// The entries in the comparer's order, all of them or, with a limit above 0, the first <paramref name="limit"/>.
+    /// Take directly on the ordered sequence lets LINQ select the prefix without sorting the rest. The prefix is the
+    /// one a full sort starts with, also where the comparer rates entries equal: the ordering is stable in both.
+    /// </summary>
+    internal static IEnumerable<FileEntry> OrderedPrefix(IEnumerable<FileEntry> entries, IComparer<FileEntry> comparer, int limit)
+    {
+        var ordered = entries.OrderBy(r => r, comparer);
+
+        return limit > 0 ? ordered.Take(limit) : ordered;
     }
 
     private static string GetEntryIdKey(FileEntry entry)

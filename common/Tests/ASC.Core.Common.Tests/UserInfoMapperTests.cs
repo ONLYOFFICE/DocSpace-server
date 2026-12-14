@@ -102,9 +102,9 @@ public class UserInfoMapperTests
     [Fact]
     public void Map_OfNoStoredUser_GivesNoUser()
     {
-        StoredUser stored = null;
+        StoredUser? stored = null;
 
-        stored.Map().Should().BeNull();
+        stored!.Map().Should().BeNull();
     }
 
     private static UserInfo Projected(StoredUser stored)

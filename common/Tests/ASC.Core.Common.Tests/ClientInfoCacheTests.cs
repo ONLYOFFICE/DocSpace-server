@@ -54,10 +54,10 @@ public sealed class ClientInfoCacheTests
         message.Browser.Should().Be(MessageSettings.GetBrowser(clientInfo)).And.Be("Chrome 131");
         message.Platform.Should().Be(MessageSettings.GetPlatformAndDevice(clientInfo)).And.StartWith("Windows 10");
 
-        var kept = cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(1, Chrome));
+        var kept = cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(1, Chrome), token: TestContext.Current.CancellationToken);
         kept.HasValue.Should().BeTrue();
         kept.Value.Should().Be(new ClientInfoTexts(message.Browser, message.Platform));
-        cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(2, Chrome)).HasValue.Should().BeFalse("the entry belongs to the portal of the message");
+        cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(2, Chrome), token: TestContext.Current.CancellationToken).HasValue.Should().BeFalse("the entry belongs to the portal of the message");
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class ClientInfoCacheTests
         new ClientInfoCache(provider.GetRequiredService<IFusionCacheProvider>()).AddInfoMessage(message);
 
         message.Browser.Should().Be("Chrome 131");
-        cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(1, header)).HasValue.Should().Be(kept);
+        cache.TryGet<ClientInfoTexts>(ClientInfoCache.GetCacheKey(1, header), token: TestContext.Current.CancellationToken).HasValue.Should().Be(kept);
     }
 
     private static ServiceProvider Build()

@@ -3227,9 +3227,13 @@ public class FileSecurity(
 
         var currentUserId = authContext.CurrentAccount.ID;
 
+        // The Forms section holds the form filling rooms alone, and they lie among all the rooms of the portal: without
+        // subfolders the other rooms are left in the database instead of being read and dropped by the split below.
+        FolderType? roomTypeOnly = !withSubfolders && searchArea == SearchArea.Forms ? FolderType.FillingFormsRoom : null;
+
         var roomsEntries = storageFilter == StorageFilter.ThirdParty ?
             [] :
-            await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater)
+            await folderDao.GetRoomsAsync(rootFoldersIds, filterTypes, tagNames, subjectId, search, withSubfolders, withoutTags, excludeSubject, provider, subjectOwnerId, subjectEntries, quotaFilter, groupId, privacyFilter, withAiFolder, metadataFilter, shareFlagsLater: marksOfThePageLater, roomTypeOnly: roomTypeOnly)
                 .Where(r => withSubfolders || r.IsRoom)
                 .Where(r => MatchesFormsSplit(r, searchArea))
                 // This is the administrator's view, which otherwise lists every room in the portal.

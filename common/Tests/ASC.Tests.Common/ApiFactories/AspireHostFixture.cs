@@ -511,6 +511,14 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         configure?.Invoke(model);
 
+        // The suite's own password goes as its hash, the way a client sends it: the server otherwise derives the same
+        // hash for every portal of the run. A registration whose password the test changed or dropped goes as it is.
+        if (model.Password == Initializer.OwnerPassword && model.PasswordHash is null)
+        {
+            model.PasswordHash = Initializer.GetClientPassword(Initializer.OwnerPassword);
+            model.Password = null;
+        }
+
         var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(model, cancellationToken));
 
         // A SaaS ApiSystem ignores the requested name and picks one of its own.

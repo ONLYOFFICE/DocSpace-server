@@ -103,6 +103,7 @@ global using Autofac;
 global using Autofac.Configuration;
 global using Autofac.Extensions.DependencyInjection;
 
+global using IChangeToken = Microsoft.Extensions.Primitives.IChangeToken;
 global using FluentAssertions;
 
 global using Microsoft.AspNetCore.Builder;
@@ -218,8 +219,10 @@ global using IOpenApiMediaType = Microsoft.OpenApi.IOpenApiMediaType;
 global using IOpenApiSchema = Microsoft.OpenApi.IOpenApiSchema;
 global using IRedisClient = StackExchange.Redis.Extensions.Core.Abstractions.IRedisClient;
 global using IRedisDatabase = StackExchange.Redis.Extensions.Core.Abstractions.IRedisDatabase;
+global using JsonWebToken = ASC.Web.Core.Files.JsonWebToken;
 global using ISwaggerProvider = Swashbuckle.AspNetCore.Swagger.ISwaggerProvider;
 global using IWebHostEnvironment = Microsoft.AspNetCore.Hosting.IWebHostEnvironment;
+global using IWebItem = ASC.Web.Core.IWebItem;
 global using JsonNodeExtension = Microsoft.OpenApi.JsonNodeExtension;
 global using JsonSchemaType = Microsoft.OpenApi.JsonSchemaType;
 global using LegacyAiProvidersMigrationEntry = ASC.AI.Migration.LegacyAiProvidersMigrationEntry;
@@ -268,6 +271,7 @@ global using StoredUser = ASC.Core.Common.EF.User;
 global using SubjectOrderType = ASC.Files.Core.Security.FileSecurity.SubjectOrderType;
 global using SubjectType = ASC.Files.Core.Security.SubjectType;
 global using SwaggerGenOptions = Swashbuckle.AspNetCore.SwaggerGen.SwaggerGenOptions;
+global using TenantLogoManager = ASC.Web.Core.WhiteLabel.TenantLogoManager;
 global using UploadError = Dropbox.Api.Files.UploadError;
 global using UploadSessionFinishError = Dropbox.Api.Files.UploadSessionFinishError;
 global using UploadWriteFailed = Dropbox.Api.Files.UploadWriteFailed;
@@ -278,6 +282,7 @@ global using WarmupServicesStartupTask = ASC.Api.Core.Core.WarmupServicesStartup
 global using WebhookExamples = ASC.Api.Documentation.WebhookExamples;
 global using WebhookPage = ASC.Api.Documentation.WebhookMarkdown.WebhookPage;
 global using WebItemContext = ASC.Web.Core.WebItemContext;
+global using WebItemManager = ASC.Web.Core.WebItemManager;
 global using WebPlugin = ASC.Web.Core.WebPlugin;
 global using WebPluginConfigSettings = ASC.Web.Core.WebPluginConfigSettings;
 global using WebPluginManager = ASC.Web.Core.WebPluginManager;
