@@ -190,14 +190,14 @@ target behaviour only.
   `RecoveryKeySaasTests.cs::TheRoutesOfTheCoverageStage_Are403ForThePortalOwner`, and extend
   `RecoveryKeySaasTests.cs::AStoredKeyRecord_ChangesNothingOnSaas` of task 1.9 with the five routes. Verify: green and
   proven red
-- [ ] 6.6 Record on the coordination page that the pin routes hold logic, with the commit
+- [x] 6.6 Record on the coordination page that the pin routes hold logic, with the commit
 
 ## 7. Load measurement
 
 Starts when 4.5 and 5.3 are recorded, before the client implements its pass. The stand, the numbers and the results
 are recorded on the coordination page, not in the repository.
 
-- [ ] 7.1 Write the stand on the coordination page together with the client team before measuring: the numbers of
+- [x] 7.1 Write the stand on the coordination page together with the client team before measuring: the numbers of
   rooms, files and users. At least: one room of 1 000 files, one of 20 000 and one of 100 000, with subfolders; 50
   private rooms; several users at once. Verify: the page holds the numbers with a date
 - [ ] 7.2 Fill the stand. The filling script stays out of the product code and out of the test suites. Verify: the
