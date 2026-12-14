@@ -45,12 +45,12 @@ using Microsoft.IdentityModel.Tokens;
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>Introspection, revocation, userinfo, the key set and the discovery document.</summary>
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     [Fact]
     public async Task Introspection_OfAnAccessToken_WithTheTokenAlone_SaysActive_AndNamesThePortalAsTheIssuer()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var (accessToken, _) = await TokensAsync(id, secret, user);
@@ -74,7 +74,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Introspection_ByAClient_NeedsItsSecret()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreateAsync(NewUser());
         var (accessToken, _) = await TokensAsync(id, secret, NewUser());
 
@@ -90,7 +90,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Revocation_ByTheTokensClient_MakesTheTokenInactive_AndNobodyElseRevokesIt()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreatePkceAsync(allowPkce: false);
         var (otherId, otherSecret) = await CreateAsync(NewUser());
         var (accessToken, _) = await TokensAsync(id, secret, NewUser());
@@ -119,7 +119,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Revocation_OfTheRefreshToken_ByAPkceClientWithoutItsSecret_EndsTheRefreshToken()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreatePkceAsync();
         var (_, refreshToken) = await TokensAsync(id, secret, NewUser());
 
@@ -133,7 +133,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RevokedConsent_MakesItsAccessTokenInactive()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var (accessToken, _) = await TokensAsync(id, secret, user);
@@ -148,7 +148,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var (accessToken, refreshToken) = await TokensAsync(id, secret, user);
@@ -178,7 +178,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task KeySet_PublishesThePublicKeyTheAccessTokenIsSignedWith()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreateAsync(NewUser());
         var (accessToken, _) = await TokensAsync(id, secret, NewUser());
 
@@ -211,7 +211,7 @@ public sealed partial class ClientsApiTests
     [InlineData(".well-known/oauth-authorization-server")]
     public async Task Discovery_AnswersForTheHostItWasAskedOn(string path)
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Host = "portal1.example";
 
@@ -238,7 +238,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task SecondNode_PublishesTheSameKey_ExchangesTheCodeOfTheFirst_AndKnowsItsTokens()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         using var second = await StartAsync([]);
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());

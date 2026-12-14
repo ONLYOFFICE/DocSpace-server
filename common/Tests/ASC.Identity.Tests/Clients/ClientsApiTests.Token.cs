@@ -46,14 +46,14 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The token endpoint, <c>POST /oauth2/token</c>, on the same host as the client operations.</summary>
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     private static readonly DateTime _consentedOn = new(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
 
     [Fact]
     public async Task Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once_AndUsedAgainEndsItsTokensButNotTheConsent()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var code = await CodeAsync(id, user);
@@ -78,7 +78,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task AccessToken_IsAnEs256Jwt_InTheNameOfTheUsersPortal_WithTheScopesAsAnArray()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
 
@@ -102,7 +102,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Code_WithAnotherRedirectAddress_OfAnotherClient_OrNotACode_IsInvalidGrant()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var (otherId, otherSecret) = await CreateAsync(NewUser());
@@ -121,7 +121,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Client_ThatIsUnknown_Disabled_WithAWrongSecret_OrWithoutOne_IsInvalidClient_AndTheCodeStaysGood()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var owner = NewUser();
         var (id, secret) = await CreateAsync(owner);
@@ -151,7 +151,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task PkceClient_ExchangesTheCodeWithItsVerifier_WithoutTheSecret_AndRenewsWithoutIt()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreatePkceAsync();
         var (plainId, _) = await CreatePkceAsync(allowPkce: false);
@@ -183,7 +183,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task PkceClient_ThatExchangedWithItsSecret_DoesNotRenewWithoutIt()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreatePkceAsync();
 
@@ -197,7 +197,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RefreshToken_GivesANewPairForTheSameUserPortalAndClient()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         using var exchanged = await Token(CodeGrant(id, secret, await CodeAsync(id, user)));
@@ -227,7 +227,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         using var exchanged = await Token(CodeGrant(id, secret, await CodeAsync(id, user)));
@@ -248,7 +248,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         using var exchanged = await Token(CodeGrant(id, secret, await CodeAsync(id, user)));
@@ -268,7 +268,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var (otherId, otherSecret) = await CreateAsync(NewUser());
@@ -289,7 +289,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task DeveloperToken_IsAnAccessTokenForTheSignedMember_WithoutARefreshToken_AndIsNotAConsent()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
 
@@ -314,7 +314,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task DeveloperToken_WithAWrongSecret_WithoutASignature_ForAGuest_OrForScopesNotOfTheClient_IsRefused()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         var noScope = DeveloperGrant(id, secret, _scope);
@@ -353,7 +353,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Code_ExchangedTwiceAtTheSameMoment_GivesTokensOnce()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreateAsync(NewUser());
         var code = await CodeAsync(id, NewUser());
 

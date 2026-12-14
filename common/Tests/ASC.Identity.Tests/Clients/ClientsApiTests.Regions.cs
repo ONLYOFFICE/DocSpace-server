@@ -53,14 +53,14 @@ namespace ASC.Identity.Tests.Clients;
 /// Regions on two in-process hosts over one database. The second region runs with another instance key, so it
 /// holds keys of its own and cannot read what the first issues, as a region with its own database cannot.
 /// </summary>
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     private const string OwnRegion = "local";
 
     [Fact]
     public async Task CodeAndRefreshToken_StartWithTheRegion_TheAccessTokenCarriesIt_AndThePrefixedTokenIsReadBack()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, secret) = await CreateAsync(NewUser());
         var code = await CodeAsync(id, NewUser());
 
@@ -83,7 +83,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task CodeOfAnotherRegion_IsAnsweredByTheIssuingRegion_ThroughForwarding()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var other = await StartRegionAsync(_client.BaseAddress!.ToString());
         var (id, secret) = await CreateAsync(NewUser());
 
@@ -110,7 +110,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task WrongSecret_InAnotherRegion_IsRefusedByTheIssuingRegion()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var other = await StartRegionAsync(_client.BaseAddress!.ToString());
         var (id, _) = await CreateAsync(NewUser());
 
@@ -123,7 +123,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task CodeOfAnotherRegion_WithoutAPeer_OrAlreadyForwarded_IsNotRead()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var withoutPeer = await StartRegionAsync(null);
         var withPeer = await StartRegionAsync(_client.BaseAddress!.ToString());
         var (id, secret) = await CreateAsync(NewUser());
@@ -140,7 +140,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task IssuingRegion_NotAnswering_OrFailing_Is502_AndTheCodeIsNotSpent()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var unreachable = await StartRegionAsync("http://127.0.0.1:1/");
         var failing = await StartRegionAsync(await StartFailingNodeAsync());
         var (id, secret) = await CreateAsync(NewUser());

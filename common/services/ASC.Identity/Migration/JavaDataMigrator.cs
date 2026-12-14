@@ -68,7 +68,8 @@ public sealed record JavaMigrationResult(
 
 /// <summary>
 /// Moves the clients and consents of the Java service into the tables of this one. A run creates only what is not
-/// there yet, so it can be repeated; what it cannot move is logged and counted, and the run goes on.
+/// there yet, so it can be repeated; what it cannot move is logged and counted, and the run goes on. With the clients in
+/// the DynamoDB table (decision 25) they are already where this service reads them: only the consents are moved.
 /// </summary>
 public sealed class JavaDataMigrator(
     IJavaDataSource source,
@@ -77,6 +78,7 @@ public sealed class JavaDataMigrator(
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
     OpenIddictScopeManager<OAuthScope> scopeManager,
     InstanceCrypto instanceCrypto,
+    IdentitySettings settings,
     ILogger<JavaDataMigrator> logger)
 {
     private const string NoneMethod = "none";
@@ -92,7 +94,8 @@ public sealed class JavaDataMigrator(
         }
 
         int clientsCreated = 0, clientsPresent = 0, clientsRefused = 0;
-        foreach (var client in await source.ReadClientsAsync(cancellationToken))
+        var clients = settings.ClientStore == ClientStoreKind.DynamoDb ? [] : await source.ReadClientsAsync(cancellationToken);
+        foreach (var client in clients)
         {
             switch (await MigrateClientAsync(client, encryption, catalogue, cancellationToken))
             {

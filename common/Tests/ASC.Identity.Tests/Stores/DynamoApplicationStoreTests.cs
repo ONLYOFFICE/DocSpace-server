@@ -41,6 +41,7 @@ using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
 using ASC.Identity.Core.Migration;
 using ASC.Identity.Extensions;
+using ASC.Identity.Migration;
 using ASC.Identity.Stores;
 
 using FluentAssertions;
@@ -66,6 +67,7 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
     private const string JavaSecret = "dynamo-tests-encryption-secret";
 
     private readonly List<string> _clientIds = [];
+    private readonly List<string> _javaRows = [];
     private IAmazonDynamoDB? _client;
     private ServiceProvider? _provider;
     private string _tableName = "";
@@ -120,6 +122,13 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
         {
             await using (var context = await ContextAsync())
             {
+                foreach (var clientId in _javaRows)
+                {
+                    await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consent_scopes WHERE registered_client_id = {clientId}", Ct);
+                    await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consents WHERE registered_client_id = {clientId}", Ct);
+                    await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
+                }
+
                 string[] ids = [.. _clientIds];
                 await context.DeleteApplicationTokensAsync(ids);
                 await context.DeleteApplicationAuthorizationsAsync(ids);
@@ -244,6 +253,48 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
 
         (await directory.FindAsync(_tenantId, clientId))!.ClientId.Should().Be(clientId);
         (await directory.FindAsync(_tenantId + 1, clientId)).Should().BeNull();
+    }
+
+    /// <summary>
+    /// The clients of SaaS are already in the table the Java service wrote: the migrator moves only the consents, which
+    /// then refer to the client by its id.
+    /// </summary>
+    [Fact]
+    public async Task Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable()
+    {
+        SkipWithoutBoth();
+        var clientId = await CreateClientAsync("the secret");
+        _javaRows.Add(clientId);
+        await using (var context = await ContextAsync())
+        {
+            var user = await context.Database
+                .SqlQuery<string>($"SELECT CAST(u.id AS CHAR) AS Value FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = 0 ORDER BY u.tenant LIMIT 1")
+                .SingleAsync(Ct);
+            var now = DateTime.UtcNow;
+            await context.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO identity_clients (client_id, tenant_id, client_secret, name, is_public, is_enabled, is_invalidated, created_on, created_by, version)
+                VALUES ({clientId}, {_tenantId}, 'unused', 'Java row', 1, 1, 0, {now}, {user}, 0)
+                """, Ct);
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO identity_consents (registered_client_id, principal_id, modified_at, is_invalidated) VALUES ({clientId}, {user}, {now}, 0)", Ct);
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO identity_consent_scopes (registered_client_id, principal_id, scopes) VALUES ({clientId}, {user}, 'files:read')", Ct);
+        }
+
+        JavaMigrationResult result;
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            result = await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(JavaEncryption.WithAes(JavaSecret), Ct);
+        }
+
+        result.ClientsCreated.Should().Be(0);
+        result.ClientsPresent.Should().Be(0);
+        result.ClientsRefused.Should().Be(0);
+        result.ConsentsCreated.Should().BeGreaterThanOrEqualTo(1);
+        await using var check = await ContextAsync();
+        (await check.Applications.AnyAsync(a => a.ClientId == clientId, Ct)).Should().BeFalse("the client stays in the table");
+        (await check.Authorizations.AnyAsync(a => a.ApplicationId == clientId, Ct)).Should().BeTrue();
     }
 
     private static void SkipWithoutBoth()

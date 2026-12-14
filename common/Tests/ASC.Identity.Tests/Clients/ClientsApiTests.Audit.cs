@@ -45,14 +45,14 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace ASC.Identity.Tests.Clients;
 
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     private readonly RecordingAudit _audit = new();
 
     [Fact]
     public async Task EachChangeOfAClient_IsRecordedOnce_ForTheCallerOfTheSignature()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
 
         var (id, _) = await CreateAsync(user);
@@ -77,7 +77,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task DeleteOfAClient_IsRecordedAfterTheClientIsGone()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
         HttpStatusCode? seenByTheRecord = null;
@@ -99,7 +99,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RefusedChange_AndARevokeOfNothing_AreNotRecorded()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var other = NewUser();
         var (id, _) = await CreateAsync(owner);
@@ -124,7 +124,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Reads_AndTheBulkDeletes_AreNotRecorded()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
         _audit.Clear();
@@ -142,7 +142,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task CodeThatGoesOut_IsALoginAndAnAuditRecord_ForTheMemberAndTheClient_AndNothingElseOfTheFlowIs()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         _audit.Clear();
@@ -177,7 +177,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task DeveloperToken_IsALoginAndAnAuditRecord_AndARefusedOneIsNeither()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
         _audit.Clear();

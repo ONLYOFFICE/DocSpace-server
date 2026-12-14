@@ -35,6 +35,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
+using ASC.Identity.Clients;
 using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
 
@@ -48,7 +49,7 @@ using OpenIddict.Abstractions;
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>Lists, consents, the scope catalogue and the public client information.</summary>
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     private const string Scopes = "api/2.0/oauth2/scopes";
 
@@ -57,7 +58,7 @@ public sealed partial class ClientsApiTests
     [InlineData("/info")]
     public async Task List_PagesByKeyset_NewestFirst_InTheOrderTheyWereMade(string list)
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var created = new List<string>();
         for (var i = 0; i < 5; i++)
@@ -98,7 +99,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Lists_ShowAUserTheirOwn_AnAdminThePortal_AndOnlyTheFullOneCarriesSecrets()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var other = NewUser();
         var (id, secret) = await CreateAsync(owner);
@@ -144,7 +145,7 @@ public sealed partial class ClientsApiTests
     [InlineData("/consents?limit=1", HttpStatusCode.OK, null, null)]
     public async Task PagingParameters_AreChecked(string pathAndQuery, HttpStatusCode status, string? detail, string? limitError)
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
 
         using var response = await Send(HttpMethod.Get, Clients + pathAndQuery, NewUser());
 
@@ -173,7 +174,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task RoleThatIsNotAllowed_Gets403AccessDenied_AndAMissingSignature403WithoutABody()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
 
         using var asGuest = await Send(HttpMethod.Get, Clients, NewUser(), isGuest: true);
         var problem = await Json(asGuest);
@@ -194,7 +195,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consents_AreTheCallersOwn_LastChangedFirst_InPages_ForAGuestToo()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var member = NewUser();
         var other = NewUser();
@@ -239,7 +240,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Revoke_DeletesTheCallersConsentForTheClient_AndNothingElse()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var member = NewUser();
         var other = NewUser();
@@ -273,7 +274,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consents_LeaveOutAConsentWhoseClientIsGone()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var member = NewUser();
         var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
@@ -283,8 +284,9 @@ public sealed partial class ClientsApiTests
         await ConsentAsync(member, kept, moment.AddMinutes(1), _scope);
         await using var scope = _apps[0].Services.CreateAsyncScope();
         await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
-        var goneId = await context.Applications.Where(a => a.ClientId == gone).Select(a => a.Id!).SingleAsync(TestContext.Current.CancellationToken);
-        await context.Applications.Where(a => a.Id == goneId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        var directory = scope.ServiceProvider.GetRequiredService<IClientDirectory>();
+        var goneId = (await directory.FindAsync(_tenantId, gone))!.Id!;
+        await directory.DeleteAsync(_tenantId, [goneId]);
 
         try
         {
@@ -302,7 +304,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task ScopeCatalogue_IsOpenToEveryRole_WithGroupAndType()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
 
         using var response = await Send(HttpMethod.Get, Scopes, NewUser(), isGuest: true);
         var scopes = await Json(response);
@@ -321,7 +323,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task PublicInfo_NeedsNoSignature_AndShowsNoSecret()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var (id, _) = await CreateAsync(owner);
         using var disabled = await Send(HttpMethod.Patch, $"{Clients}/{id}/activation", owner, body: new ASC.Identity.ApiModels.RequestDto.ChangeClientActivationRequestDto { Status = false });
@@ -348,7 +350,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task EveryOperation_AnswersTheSameWithoutTheOAuth2Segment()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         const string Short = "api/2.0/clients";
         var user = NewUser();
         var admin = NewUser();

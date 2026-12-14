@@ -237,6 +237,9 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   as well, so a consent unused for 30 days goes at the first pass
   (`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`). A consent whose client was not moved, or whose
   user is not an active user here, is refused and counted.
+- With `identity:clients:store` `dynamodb` the clients are not read: they are in the table already, and a consent
+  refers to its client there by its client id
+  (`DynamoApplicationStoreTests.cs::Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable`).
 - A second run creates nothing: a client whose client id is there, and a consent of the same user, portal and
   client, count as present (same test).
 - CODE-ONLY, with one portal and no removed user on the stand: that an existing consent of the user in another
@@ -815,9 +818,12 @@ store (10.4); not yet: deletion across regions (10.5) and the API suites on this
   creates the table at start, only for a DynamoDB at `serviceUrl`, never in AWS.
 - **Tests.** DynamoDB local in the AppHost with the Java table schema
   (`infrastructure-migration-runner/src/main/resources/migration/dynamodb/schema_v2.json`), started with
-  `IDENTITY_DYNAMODB=true` on a SaaS stack; the client API and
-  flow tests run on both stores; a characterization test reads an item the Java service wrote and has the Java
-  mapper's format read an item the new service wrote.
+  `IDENTITY_DYNAMODB=true` on a SaaS stack. Built (10.6): the client API and flow tests of `ClientsApiTests` run
+  again on the table in `ClientsApiDynamoDbTests`, which checks that a client the API creates is an item there
+  (`CreatedClient_IsAnItemOfTheTable_WithTheJavaEncryptedSecret`); `JavaClientItemTests.cs` reads an item in the
+  form the Java mapper writes. An item this service wrote was read by the Java `CoreDynamoClientRepository`
+  (`findById`, both list queries) and its secret decrypted by `AesEncryptionService` on 2026-12-14, a run of the
+  compiled Java classes against DynamoDB local, not a test of this repository.
 - **Open**: Open Question 3 — whether the table is shared by every region and tenant ids are unique across
   regions. If ids overlap, `tenant-created-index` mixes portals of different regions.
 

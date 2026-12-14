@@ -201,7 +201,7 @@ are the comparison with the Java service through the router.
 - [ ] 6.2 Migrator: the clients of a standalone installation with their child tables, secrets and scopes, and
       the consents of every installation; idempotent. Done for the MySQL tables (design.md decision 10, "As
       built"); not done: where the migrator runs. In SaaS the clients stay in DynamoDB (decision 25), so no
-      DynamoDB source is built
+      DynamoDB source is built; with `identity:clients:store` `dynamodb` the migrator moves the consents only
 - [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
       second run changes nothing; in SaaS, every client of the DynamoDB table authenticates at the token
       endpoint of each region
@@ -280,7 +280,10 @@ are the comparison with the Java service through the router.
       removing a portal deletes its items
 - [ ] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java
       service wrote, read here; an item written here, read by the Java mapper); `08_OAuth2` on the SaaS
-      stack with DynamoDB
+      stack with DynamoDB. Done 2026-12-14: `ClientsApiDynamoDbTests` runs every test of `ClientsApiTests` on
+      the table (DynamoDB local 3.0.0, the stand database); the Java `CoreDynamoClientRepository` read an item
+      this service wrote (a one-off run, design.md decision 25). Not done: `08_OAuth2` on a SaaS stack with
+      `IDENTITY_DYNAMODB=true`
 
 ## Follow-up (not part of this change)
 

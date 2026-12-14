@@ -46,7 +46,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The authorization request, <c>GET /oauth2/authorize</c>, on the same host as the client operations.</summary>
-public sealed partial class ClientsApiTests
+public partial class ClientsApiTests
 {
     private const string RedirectUri = "https://app.example.com/callback";
 
@@ -55,7 +55,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithoutAClientId_GoesToTheLoginPageWithItsErrorKey_AndSetsNoCookie()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
 
         using var response = await Authorize($"response_type=code&redirect_uri={RedirectUri}", NewUser());
 
@@ -67,7 +67,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithoutASignature_GoesToTheLoginPageWithTheClientId_AndLeavesTheUrlInACookie()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&state=abc";
 
@@ -85,7 +85,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithAClientIdThatIsNotAUuid_LeavesItOutOfTheLoginRedirect()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
 
         using var response = await Authorize($"response_type=code&client_id=not-a-uuid&redirect_uri={RedirectUri}", user: null);
 
@@ -95,7 +95,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithASignatureThatIsNotValid_GoesToTheLoginPageWithSomethingWentWrong()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, _) = await CreateAsync(NewUser());
 
         using var response = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}", user: null, signature: "not.a.signature");
@@ -106,7 +106,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_ForAnUnknownOrDisabledClient_GoesToTheLoginPageWithClientNotFound()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var unknown = Guid.NewGuid().ToString();
         var (disabled, _) = await CreateAsync(user);
@@ -123,7 +123,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithoutAConsent_GoesToTheConsentPage_WithTheRequestInTheClientStateCookie()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
@@ -145,7 +145,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithAConsent_GoesToTheClient_WithACodeAndTheState_AndNoIssuer()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         await ConsentAsync(user, id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
@@ -164,7 +164,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithTheSignatureInTheCookieOnly_IsAnsweredAsWithTheHeader()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         await ConsentAsync(user, id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
@@ -177,7 +177,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_ForMoreScopesThanConsentedTo_GoesToTheConsentPage()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var owner = NewUser();
         var body = Body();
@@ -198,7 +198,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithAConsentOfAnotherUser_GoesToTheConsentPage()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, _) = await CreateAsync(NewUser());
         await ConsentAsync(NewUser(), id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
 
@@ -210,7 +210,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithTheDisableRedirectHeader_Answers200_WithTheTargetInAHeader()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         await ConsentAsync(user, id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
@@ -234,7 +234,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_ForAScopeTheClientMayNotAsk_OrAnUnknownOne_GoesToTheClientWithTheErrorAndTheState()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, _) = await CreateAsync(NewUser());
 
         using var notTheClients = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_secondScope}&state=abc", NewUser());
@@ -248,7 +248,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithARedirectAddressTheClientDidNotRegister_GoesToTheLoginPage_NotToThatAddress()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var (id, _) = await CreateAsync(NewUser());
 
         using var wrong = await Authorize($"response_type=code&client_id={id}&redirect_uri=https://evil.example/callback&scope={_scope}", NewUser());
@@ -263,7 +263,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Authorize_WithoutARedirectAddress_UsesTheOneTheClientRegistered()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         await ConsentAsync(user, id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
@@ -277,7 +277,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_ToTheScopes_IsStored_AnswersWithACode_AndTheNextRequestSkipsTheConsentPage()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
@@ -297,7 +297,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_AsTheLoginPageSendsIt_MultipartWithTheDisableRedirectHeader_Answers200WithTheTarget()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc", user);
@@ -311,7 +311,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_WithoutAScope_RefusesTheRequest_AndStoresNothing()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
@@ -327,7 +327,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var body = Body();
         body.Scopes = [_scope, _secondScope];
@@ -357,7 +357,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_ToAScopeTheRequestDidNotAsk_GoesToTheClientWithInvalidScope_AndStoresNothing()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var body = Body();
         body.Scopes = [_scope, _secondScope];
@@ -376,7 +376,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_ToAScopeTheClientDoesNotHave_AfterARequestWithoutAScope_IsRefused_AndStoresNothing()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&state=abc";
@@ -392,7 +392,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_WithAStateOfAnotherUser_OfAnotherClient_OrNotAState_GoesToTheLoginPage_AndStoresNothing()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var other = NewUser();
         var (id, _) = await CreateAsync(NewUser());
@@ -420,7 +420,7 @@ public sealed partial class ClientsApiTests
     [Fact]
     public async Task Consent_AfterTheTimeTheSettingGives_IsRefused()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
         var states = _apps[0].Services.GetRequiredService<ConsentState>();

@@ -69,10 +69,11 @@ namespace ASC.Identity.Tests.Clients;
 /// The client operations of the application API over HTTP, with the service's own registration and controller,
 /// on the MySQL of a stand (IDENTITY_TESTS_MYSQL; skipped without it). The service runs on Kestrel behind a copy
 /// of the host's authorization set-up, not on BaseStartup. One test deletes every client of the stand's first
-/// portal, so the stand must hold no clients worth keeping.
+/// portal, so the stand must hold no clients worth keeping. The clients are in the database here and in the DynamoDB
+/// table in <see cref="ClientsApiDynamoDbTests"/>, which runs every test of this class again.
 /// </summary>
 [Collection(IdentityDatabase.Collection)]
-public sealed partial class ClientsApiTests : IAsyncLifetime
+public partial class ClientsApiTests : IAsyncLifetime
 {
     private const string Clients = "api/2.0/oauth2/clients";
 
@@ -84,13 +85,19 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     private int _tenantId;
     private List<string>? _keysBefore;
 
+    /// <summary>The settings that choose where the clients are kept.</summary>
+    protected virtual Dictionary<string, string?> StoreSettings => [];
+
+    protected virtual bool StoresAvailable => !string.IsNullOrEmpty(IdentityDatabase.ConnectionString);
+
     public async ValueTask InitializeAsync()
     {
-        if (string.IsNullOrEmpty(IdentityDatabase.ConnectionString))
+        if (!StoresAvailable)
         {
             return;
         }
 
+        await PrepareStoreAsync();
         _client = await StartAsync([]);
 
         await using var scope = _apps[0].Services.CreateAsyncScope();
@@ -112,12 +119,13 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         {
             await using var scope = _apps[0].Services.CreateAsyncScope();
             await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync();
+            var directory = scope.ServiceProvider.GetRequiredService<IClientDirectory>();
             foreach (var user in _users)
             {
-                string[] ids = [.. await context.ApplicationIdsAsync(_tenantId, user).ToListAsync()];
+                var ids = await directory.IdsAsync(_tenantId, user);
                 await context.DeleteApplicationTokensAsync(ids);
                 await context.DeleteApplicationAuthorizationsAsync(ids);
-                await context.DeleteApplicationsAsync(_tenantId, ids);
+                await directory.DeleteAsync(_tenantId, ids);
             }
 
             var scopes = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
@@ -141,12 +149,35 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         {
             await app.DisposeAsync();
         }
+
+        await DisposeStoreAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void SkipWithoutStores()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+    }
+
+    protected virtual ValueTask PrepareStoreAsync()
+    {
+        return ValueTask.CompletedTask;
+    }
+
+    protected virtual ValueTask DisposeStoreAsync()
+    {
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Services the store needs that the host would give it; every node of a test shares them.</summary>
+    protected virtual void AddStoreServices(IServiceCollection services)
+    {
     }
 
     [Fact]
     public async Task Create_AnswersTheStoredClient_AndGetAndInfoReadItBack()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
 
         using var response = await Send(HttpMethod.Post, Clients, user, body: Body());
@@ -193,7 +224,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task Secret_IsStoredAsAHashOpenIddictChecks_AndRegenerationReplacesIt()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, secret) = await CreateAsync(user);
 
@@ -221,7 +252,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task Update_ChangesTheMutableSettings_AndLeavesTheRest()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var admin = NewUser();
         var (id, secret) = await CreateAsync(user);
@@ -252,7 +283,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task Activation_DisablesAndEnables_AndNeedsAStatus()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
 
@@ -276,7 +307,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task Delete_RemovesTheClient_AndASecondDeleteIs404()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
 
@@ -292,7 +323,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task AnotherUsersClient_Is404ForAUser_ReachedByAnAdmin_AndClosedToAGuest()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var other = NewUser();
         var (id, _) = await CreateAsync(owner);
@@ -337,7 +368,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task InvalidBody_UnknownScope_AndUrlWithoutScheme_Answer400()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var user = NewUser();
 
         var shortName = Body();
@@ -372,7 +403,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task UserLimit_RefusesTheClientAfterTheLast_WithTodaysText()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         using var limited = await StartAsync(new() { ["identity:limits:clientsPerUser"] = "2" });
         var user = NewUser();
 
@@ -389,7 +420,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task TenantLimit_RefusesAnyMember_WithTodaysText()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         await CreateAsync(NewUser());
         using var limited = await StartAsync(new() { ["identity:limits:clientsPerTenant"] = "1" });
 
@@ -402,7 +433,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task DeleteUserClients_DeletesTheCallersOwn_AlsoForAnAdmin()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var admin = NewUser();
         var user = NewUser();
         var (adminClient, _) = await CreateAsync(admin, isAdmin: true);
@@ -422,7 +453,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task DeleteUserClients_AlsoDeletesTheConsentsTheCallerGave_AndNoOtherMembers()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var member = NewUser();
         var other = NewUser();
@@ -446,7 +477,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
     [Fact]
     public async Task DeleteUserClients_DeletesTheConsentsOthersGaveThoseClients()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         var owner = NewUser();
         var member = NewUser();
         var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
@@ -454,27 +485,25 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         await ConsentAsync(member, ownersClient, moment, _scope);
         await using var scope = _apps[0].Services.CreateAsyncScope();
         await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
-        var applicationId = await context.Applications.Where(a => a.ClientId == ownersClient).Select(a => a.Id).SingleAsync(TestContext.Current.CancellationToken);
+        var directory = scope.ServiceProvider.GetRequiredService<IClientDirectory>();
+        var applicationId = (await directory.FindAsync(_tenantId, ownersClient))!.Id;
 
         using var deleted = await Send(HttpMethod.Delete, Clients, owner);
 
         deleted.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await context.Applications.AnyAsync(a => a.Id == applicationId, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await directory.FindAsync(_tenantId, ownersClient)).Should().BeNull();
         (await context.Authorizations.AnyAsync(a => a.ApplicationId == applicationId, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     [Fact]
     public async Task DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal()
     {
-        IdentityDatabase.SkipWithoutDatabase();
+        SkipWithoutStores();
         await using (var scope = _apps[0].Services.CreateAsyncScope())
-        await using (var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken))
         {
             // The portal is the first one of the database; on a stand it holds clients people made by hand.
-            var users = _users.ToList();
-            Assert.SkipWhen(
-                await context.Applications.AnyAsync(a => a.TenantId == _tenantId && !users.Contains(a.CreatedBy), TestContext.Current.CancellationToken),
-                "the portal has clients this test did not create");
+            var clients = await scope.ServiceProvider.GetRequiredService<IClientDirectory>().PageAsync(_tenantId, null, null, null, 10_000);
+            Assert.SkipWhen(clients.Any(a => !_users.Contains(a.CreatedBy)), "the portal has clients this test did not create");
         }
 
         var user = NewUser();
@@ -509,7 +538,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         return body;
     }
 
-    private Guid NewUser()
+    private protected Guid NewUser()
     {
         var user = Guid.NewGuid();
         _users.Add(user);
@@ -517,7 +546,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         return user;
     }
 
-    private async Task<(string Id, string Secret)> CreateAsync(Guid user, HttpClient? client = null, bool isAdmin = false)
+    private protected async Task<(string Id, string Secret)> CreateAsync(Guid user, HttpClient? client = null, bool isAdmin = false)
     {
         using var response = await Send(HttpMethod.Post, Clients, user, isAdmin: isAdmin, body: Body(), client: client);
         response.StatusCode.Should().Be(HttpStatusCode.Created);
@@ -572,6 +601,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
             ["core:machinekey"] = SignatureTokens.MachineKey,
             ["identity:limits:clientsPerTenant"] = "10000"
         });
+        builder.Configuration.AddInMemoryCollection(StoreSettings);
         builder.Configuration.AddInMemoryCollection(settings);
 
         builder.Services.AddSingleton<EFLoggerFactory>();
@@ -579,6 +609,7 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IClientAudit>(_audit);
         builder.Services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
+        AddStoreServices(builder.Services);
         builder.Services.AddIdentityServices(builder.Configuration);
         // A pass would remove the dated rows other tests of the collection keep.
         builder.Services.Remove(builder.Services.Single(s => s.ImplementationType == typeof(GrantPruningService)));
