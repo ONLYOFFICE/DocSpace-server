@@ -168,7 +168,7 @@ target behaviour only.
   `PrivateRoomVisibilityTests.cs::GetRoomsFolder_DocSpaceAdminNotAMember_MustNotSeePrivateRoom`,
   `PrivateRoomVisibilityTests.cs::GetRoomsFolder_OwnerNotAMember_MustNotSeePrivateRoom`. Rewrite the row to cite all
   six by name. Verify: the three classes are green and the two new tests are proven red
-- [ ] 5.3 Record on the coordination page that the summary holds logic, with the commit, so that the load measurement
+- [x] 5.3 Record on the coordination page that the summary holds logic, with the commit, so that the load measurement
   can start
 
 ## 6. The pin record
