@@ -66,7 +66,8 @@ public static class Constants
 
     /// <summary>
     /// Whether the identity service is the .NET one, started under the name of the Java registration container so
-    /// the tests and the router reach it where they reached the container. IDENTITY_JAVA=true starts the two Java
+    /// the tests and the router reach it where they reached the container. IDENTITY_DYNAMODB=true adds a DynamoDB local
+    /// for its client table on a SaaS stack (ProjectConfigurator.AddIdentityDynamoDb). IDENTITY_JAVA=true starts the two Java
     /// containers instead, for a run to compare with; the Docker mode always does.
     /// </summary>
     public static bool IsDotNetIdentity(bool isDocker) =>
@@ -121,6 +122,11 @@ public static class Constants
 
     public const string IdentityRegistrationContainer = "onlyoffice-identity-registration";
     public const string IdentityAuthorizationContainer = "onlyoffice-identity-authorization";
+
+    // The DynamoDB local of the .NET identity service's client table (IDENTITY_DYNAMODB=true on a SaaS stack).
+    public const string IdentityDynamoDbContainer = "onlyoffice-identity-dynamodb";
+    public const string DynamoDbLocalVersion = "3.0.0";
+    public const int DynamoDbLocalPort = 8000;
 
     // The Nextcloud the integration tests connect as third-party storage. The account is created by
     // the image on first start (SQLite, no volume), so every run begins with an empty one.

@@ -71,6 +71,10 @@ public sealed class IdentitySettings
     /// <summary>Region name to the internal address of an identity node of that region; this node's own region is never in it.</summary>
     public IReadOnlyDictionary<string, Uri> Peers { get; private init; } = new Dictionary<string, Uri>();
 
+    public ClientStoreKind ClientStore { get; private init; }
+
+    public DynamoDbSettings DynamoDb { get; private init; }
+
     public static IdentitySettings Read(IConfiguration configuration, ILogger logger)
     {
         var region = ReadRegion(configuration["identity:region"], logger);
@@ -118,8 +122,31 @@ public sealed class IdentitySettings
             UnusedGrantLifetime = unusedGrant,
             PrunePeriod = prunePeriod,
             ConsentRequestLifetime = consentRequest,
-            Peers = ReadPeers(configuration, region, logger)
+            Peers = ReadPeers(configuration, region, logger),
+            ClientStore = ReadClientStore(configuration["identity:clients:store"], logger),
+            DynamoDb = DynamoDbSettings.Read(configuration, logger)
         };
+    }
+
+    /// <summary>identity:clients:store is "database" (the default) or "dynamodb".</summary>
+    private static ClientStoreKind ReadClientStore(string value, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "database", StringComparison.OrdinalIgnoreCase))
+        {
+            return ClientStoreKind.Database;
+        }
+
+        if (string.Equals(value.Trim(), "dynamodb", StringComparison.OrdinalIgnoreCase))
+        {
+            // The DynamoDB store comes with task 10.4.
+            logger.WarningClientStoreNotAvailable();
+
+            return ClientStoreKind.Database;
+        }
+
+        logger.WarningClientStoreInvalid(value);
+
+        return ClientStoreKind.Database;
     }
 
     /// <summary>A region name is 1 to 16 ASCII letters and digits, kept in lower case: it is the part of a token before the colon.</summary>

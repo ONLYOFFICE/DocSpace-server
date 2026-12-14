@@ -56,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IStartupFilter, RegionForwardingStartupFilter>();
 
         services.AddSignatureAuthentication();
+        services.AddClientTable(IdentitySettings.Read(configuration, NullLogger.Instance));
 
         services.TryAddSingleton<InstanceCrypto>();
         services.TryAddScoped<IClientAudit, ClientAudit>();
@@ -72,6 +73,22 @@ public static class ServiceCollectionExtensions
         services.AddScoped<JavaDataMigrator>();
 
         return services;
+    }
+
+    /// <summary>The DynamoDB client of the client table, registered only when something uses it.</summary>
+    private static void AddClientTable(this IServiceCollection services, IdentitySettings settings)
+    {
+        if (settings.ClientStore != ClientStoreKind.DynamoDb && !settings.DynamoDb.CreateTable)
+        {
+            return;
+        }
+
+        services.TryAddSingleton(provider => provider.GetRequiredService<IdentitySettings>().DynamoDb.CreateClient());
+
+        if (settings.DynamoDb.CreateTable)
+        {
+            services.AddHostedService<DynamoClientTableSetup>();
+        }
     }
 
     private static ValueTask RequireClient(ValidateTokenRequestContext context)

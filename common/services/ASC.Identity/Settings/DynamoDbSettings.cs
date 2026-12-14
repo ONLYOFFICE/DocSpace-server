@@ -1,0 +1,160 @@
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Identity.Settings;
+
+/// <summary>Where the clients are kept (decision 25): the region's database, or in SaaS the Java service's DynamoDB table.</summary>
+public enum ClientStoreKind
+{
+    Database,
+    DynamoDb
+}
+
+/// <summary>The DynamoDB table of the clients, read from identity:dynamodb:*.</summary>
+public sealed partial class DynamoDbSettings
+{
+    /// <summary>The Java service's default, spring.cloud.aws.dynamodb.tables.registeredClient.</summary>
+    public const string DefaultTableName = "RegisteredClient";
+
+    /// <summary>The region requests are signed for when <see cref="ServiceUrl"/> names a local DynamoDB.</summary>
+    public const string DefaultLocalRegion = "us-east-1";
+
+    public string TableName { get; private init; } = DefaultTableName;
+
+    /// <summary>The AWS region of the table; null leaves it to the SDK (AWS_REGION, the instance profile), as the Java service's region.auto.</summary>
+    public string Region { get; private init; }
+
+    /// <summary>The address of a DynamoDB other than AWS, such as DynamoDB local; null is AWS.</summary>
+    public Uri ServiceUrl { get; private init; }
+
+    /// <summary>The access key and its secret, both or neither; neither leaves the credentials to the SDK.</summary>
+    public string AccessKey { get; private init; }
+
+    public string SecretKey { get; private init; }
+
+    /// <summary>Create the table with the Java schema when it is missing; only for a DynamoDB at <see cref="ServiceUrl"/>.</summary>
+    public bool CreateTable { get; private init; }
+
+    internal static DynamoDbSettings Read(IConfiguration configuration, ILogger logger)
+    {
+        var tableName = configuration["identity:dynamodb:table"]?.Trim();
+        if (string.IsNullOrEmpty(tableName))
+        {
+            tableName = DefaultTableName;
+        }
+        else if (!TableNameRegex().IsMatch(tableName))
+        {
+            logger.WarningDynamoDbTableInvalid(tableName, DefaultTableName);
+            tableName = DefaultTableName;
+        }
+
+        var region = configuration["identity:dynamodb:region"]?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(region))
+        {
+            region = null;
+        }
+        else if (!RegionRegex().IsMatch(region))
+        {
+            logger.WarningDynamoDbRegionInvalid(region);
+            region = null;
+        }
+
+        var serviceUrlValue = configuration["identity:dynamodb:serviceUrl"]?.Trim();
+        Uri serviceUrl = null;
+        if (!string.IsNullOrEmpty(serviceUrlValue))
+        {
+            if (Uri.TryCreate(serviceUrlValue, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                serviceUrl = uri;
+            }
+            else
+            {
+                logger.WarningDynamoDbServiceUrlInvalid(serviceUrlValue);
+            }
+        }
+
+        var accessKey = configuration["identity:dynamodb:accessKey"];
+        var secretKey = configuration["identity:dynamodb:secretKey"];
+        if (string.IsNullOrEmpty(accessKey) != string.IsNullOrEmpty(secretKey))
+        {
+            logger.WarningDynamoDbKeyWithoutSecret();
+            accessKey = null;
+            secretKey = null;
+        }
+
+        // identity:dynamodb:createTable, a flag, false by default; never against AWS itself
+        var createTable = configuration.ReadBool("identity:dynamodb:createTable", false, logger);
+        if (createTable && serviceUrl == null)
+        {
+            logger.WarningDynamoDbCreateTableWithoutServiceUrl();
+            createTable = false;
+        }
+
+        return new DynamoDbSettings
+        {
+            TableName = tableName,
+            Region = region,
+            ServiceUrl = serviceUrl,
+            AccessKey = string.IsNullOrEmpty(accessKey) ? null : accessKey,
+            SecretKey = string.IsNullOrEmpty(secretKey) ? null : secretKey,
+            CreateTable = createTable
+        };
+    }
+
+    /// <summary>The client of the table: AWS in <see cref="Region"/>, or the DynamoDB at <see cref="ServiceUrl"/>.</summary>
+    public IAmazonDynamoDB CreateClient()
+    {
+        var config = new AmazonDynamoDBConfig();
+        if (ServiceUrl != null)
+        {
+            config.ServiceURL = ServiceUrl.ToString();
+            config.AuthenticationRegion = Region ?? DefaultLocalRegion;
+        }
+        else if (Region != null)
+        {
+            config.RegionEndpoint = RegionEndpoint.GetBySystemName(Region);
+        }
+
+        return AccessKey == null
+            ? new AmazonDynamoDBClient(config)
+            : new AmazonDynamoDBClient(new BasicAWSCredentials(AccessKey, SecretKey), config);
+    }
+
+    // The DynamoDB rule for a table name.
+    [GeneratedRegex("^[A-Za-z0-9_.-]{3,255}$")]
+    private static partial Regex TableNameRegex();
+
+    // An AWS region name such as eu-central-1 or us-gov-west-1.
+    [GeneratedRegex("^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}$")]
+    private static partial Regex RegionRegex();
+}

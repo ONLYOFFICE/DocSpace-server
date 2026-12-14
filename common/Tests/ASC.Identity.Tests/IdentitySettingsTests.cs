@@ -1,3 +1,6 @@
+using Amazon.DynamoDBv2;
+
+using ASC.Identity.Clients;
 using ASC.Identity.Extensions;
 using ASC.Identity.Settings;
 
@@ -5,6 +8,7 @@ using FluentAssertions;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace ASC.Identity.Tests;
@@ -133,6 +137,109 @@ public class IdentitySettingsTests
         warnings.Count.Should().Be(warned ? 1 : 0);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("database", false)]
+    [InlineData("Database", false)]
+    [InlineData("dynamodb", true)]
+    [InlineData("mongo", true)]
+    public void ClientStore_IsTheDatabase_UntilTheDynamoDbStoreIsBuilt_AndAnythingElseWarns(string? value, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:clients:store"] = value });
+
+        settings.ClientStore.Should().Be(ClientStoreKind.Database);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public void DynamoDb_ByDefault_IsTheJavaTableInAws_WithTheSdksRegionAndCredentials()
+    {
+        var (settings, warnings) = Read([]);
+
+        settings.DynamoDb.TableName.Should().Be("RegisteredClient");
+        settings.DynamoDb.Region.Should().BeNull();
+        settings.DynamoDb.ServiceUrl.Should().BeNull();
+        settings.DynamoDb.AccessKey.Should().BeNull();
+        settings.DynamoDb.SecretKey.Should().BeNull();
+        settings.DynamoDb.CreateTable.Should().BeFalse();
+        warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("main-docspace-clients", "main-docspace-clients", false)]
+    [InlineData("ab", "RegisteredClient", true)]
+    [InlineData("clients table", "RegisteredClient", true)]
+    public void DynamoDbTable_IsADynamoDbName_OrTheJavaDefaultWithAWarning(string value, string expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:table"] = value });
+
+        settings.DynamoDb.TableName.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("eu-central-1", "eu-central-1", false)]
+    [InlineData("US-WEST-2", "us-west-2", false)]
+    [InlineData("us-gov-west-1", "us-gov-west-1", false)]
+    [InlineData("europe", null, true)]
+    public void DynamoDbRegion_IsAnAwsRegionName_OrLeftToTheSdkWithAWarning(string value, string? expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:region"] = value });
+
+        settings.DynamoDb.Region.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:8000", "http://localhost:8000/", false)]
+    [InlineData("localhost:8000", null, true)]
+    [InlineData("ftp://dynamo", null, true)]
+    public void DynamoDbServiceUrl_IsAnAbsoluteHttpAddress_OrAwsWithAWarning(string value, string? expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:serviceUrl"] = value });
+
+        settings.DynamoDb.ServiceUrl.Should().Be(expected == null ? null : new Uri(expected));
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("key", "secret", "key", false)]
+    [InlineData("key", null, null, true)]
+    [InlineData(null, "secret", null, true)]
+    public void DynamoDbKeys_AreUsedTogether_OrNeitherWithAWarning(string? accessKey, string? secretKey, string? expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:accessKey"] = accessKey, ["identity:dynamodb:secretKey"] = secretKey });
+
+        settings.DynamoDb.AccessKey.Should().Be(expected);
+        settings.DynamoDb.SecretKey.Should().Be(expected == null ? null : secretKey);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("http://localhost:8000", true, false)]
+    [InlineData(null, false, true)]
+    public void DynamoDbCreateTable_HoldsOnlyForADynamoDbAtAnAddress(string? serviceUrl, bool expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:createTable"] = "true", ["identity:dynamodb:serviceUrl"] = serviceUrl });
+
+        settings.DynamoDb.CreateTable.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public void DynamoDbClient_IsRegistered_OnlyWhenTheTableIsToBeCreated()
+    {
+        var without = new ServiceCollection().AddLogging().AddIdentityServices(Build([]));
+        var with = new ServiceCollection().AddLogging()
+            .AddIdentityServices(Build(new() { ["identity:dynamodb:createTable"] = "true", ["identity:dynamodb:serviceUrl"] = "http://localhost:8000" }));
+
+        without.Should().NotContain(d => d.ServiceType == typeof(IAmazonDynamoDB) || d.ImplementationType == typeof(DynamoClientTableSetup));
+        with.Should().ContainSingle(d => d.ServiceType == typeof(IAmazonDynamoDB));
+        with.Should().ContainSingle(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(DynamoClientTableSetup));
+        using var provider = with.BuildServiceProvider();
+        provider.GetRequiredService<IAmazonDynamoDB>().Config.ServiceURL.Should().Be("http://localhost:8000/");
+    }
+
     [Fact]
     public void Services_StillRegister_WithABrokenSection()
     {
@@ -144,7 +251,13 @@ public class IdentitySettingsTests
             ["identity:lifetime:authorizationCode"] = "-1",
             ["identity:lifetime:refreshToken"] = "",
             ["identity:lifetime:unusedGrant"] = "never",
-            ["identity:peers:us"] = "?"
+            ["identity:peers:us"] = "?",
+            ["identity:clients:store"] = "?",
+            ["identity:dynamodb:table"] = "?",
+            ["identity:dynamodb:region"] = "?",
+            ["identity:dynamodb:serviceUrl"] = "?",
+            ["identity:dynamodb:accessKey"] = "?",
+            ["identity:dynamodb:createTable"] = "?"
         });
 
         using var provider = new ServiceCollection()

@@ -85,7 +85,7 @@ public class ProjectConfigurator(
         return this;
     }
 
-    private void AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()
+    private IResourceBuilder<ProjectResource> AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()
     {
         var project = builder
             .AddProject<TProject>(name ?? GetProjectName<TProject>())
@@ -203,6 +203,8 @@ public class ProjectConfigurator(
 
         ApplyServiceName(project);
         ApplyCustomOtlpEndpoint(project);
+
+        return project;
     }
 
     private void AddProjectDocker<TProject>(int projectPort) where TProject : IProjectMetadata, new()
@@ -585,7 +587,8 @@ public class ProjectConfigurator(
         if (Constants.IsDotNetIdentity(isDocker))
         {
             // one service for both containers: the application API and the OAuth2 server
-            AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
+            var identity = AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
+            AddIdentityDynamoDb(identity);
 
             return this;
         }
@@ -613,6 +616,32 @@ public class ProjectConfigurator(
         ApplyServiceName(authorizationBuilder);
 
         return this;
+    }
+
+    /// <summary>
+    /// IDENTITY_DYNAMODB=true on a SaaS stack: a DynamoDB local in memory, where the service creates the Java client
+    /// table at start (design decision 25). The stack keeps the database store: the switch to DynamoDB comes with its store.
+    /// </summary>
+    private void AddIdentityDynamoDb(IResourceBuilder<ProjectResource> identity)
+    {
+        var isStandalone = string.Equals(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase);
+        if (isStandalone || !string.Equals(builder.Configuration["IDENTITY_DYNAMODB"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var dynamoDb = builder
+            .AddContainer(Constants.IdentityDynamoDbContainer, "amazon/dynamodb-local", Constants.DynamoDbLocalVersion)
+            .WithArgs("-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb")
+            .WithHttpEndpoint(targetPort: Constants.DynamoDbLocalPort, name: "http")
+            .WithMemoryLimit(ContainerMemoryExtensions.DynamoDbLocalLimit);
+
+        // DynamoDB local takes any key; the SDK needs one to sign with.
+        identity.WithEnvironment("identity:dynamodb:serviceUrl", dynamoDb.GetEndpoint("http"))
+            .WithEnvironment("identity:dynamodb:accessKey", "local")
+            .WithEnvironment("identity:dynamodb:secretKey", "local")
+            .WithEnvironment("identity:dynamodb:createTable", "true")
+            .WaitFor(dynamoDb);
     }
 
     private void AddJavaIdentityRegistration(string path)

@@ -46,4 +46,31 @@ public static partial class IdentitySettingsLogger
 
     [LoggerMessage(LogLevel.Warning, "{key} '{value}' is not a region name with an absolute http(s) address; the entry is ignored")]
     public static partial void WarningPeerInvalid(this ILogger logger, string key, string value);
+
+    [LoggerMessage(LogLevel.Warning, "identity:clients:store '{value}' is neither 'database' nor 'dynamodb'; using 'database'")]
+    public static partial void WarningClientStoreInvalid(this ILogger logger, string value);
+
+    [LoggerMessage(LogLevel.Warning, "identity:clients:store 'dynamodb' is not available in this version; using 'database'")]
+    public static partial void WarningClientStoreNotAvailable(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:table '{value}' is not a DynamoDB table name; using '{default}'")]
+    public static partial void WarningDynamoDbTableInvalid(this ILogger logger, string value, string @default);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:region '{value}' is not an AWS region name; the SDK chooses the region")]
+    public static partial void WarningDynamoDbRegionInvalid(this ILogger logger, string value);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:serviceUrl '{value}' is not an absolute http(s) address; AWS is used")]
+    public static partial void WarningDynamoDbServiceUrlInvalid(this ILogger logger, string value);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:accessKey and secretKey are given one without the other; the SDK chooses the credentials")]
+    public static partial void WarningDynamoDbKeyWithoutSecret(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:createTable is set without identity:dynamodb:serviceUrl; no table is created in AWS")]
+    public static partial void WarningDynamoDbCreateTableWithoutServiceUrl(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Information, "The DynamoDB client table {table} is ready")]
+    public static partial void InformationDynamoDbTableReady(this ILogger logger, string table);
+
+    [LoggerMessage(LogLevel.Error, "The DynamoDB client table {table} could not be created")]
+    public static partial void ErrorDynamoDbTableSetup(this ILogger logger, string table, Exception exception);
 }

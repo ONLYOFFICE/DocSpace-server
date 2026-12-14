@@ -247,9 +247,18 @@ are the comparison with the Java service through the router.
 - [ ] 10.1 With operations: the table is shared by every region, tenant ids are unique across regions, the
       cleanup exchange reaches other regions or another channel is needed (Open Question 3); the table name,
       endpoint and credentials of each environment
-- [ ] 10.2 `AWSSDK.DynamoDBv2` in `Directory.Packages.props`; settings `identity:clients:store` and
+- [x] 10.2 `AWSSDK.DynamoDBv2` in `Directory.Packages.props`; settings `identity:clients:store` and
       `identity:dynamodb:*` read through `ConfigurationValueExtensions`; DynamoDB local in the AppHost for the
       SaaS stacks, with the Java table schema
+      Done: the package was pinned already (4.0.107.3, for `ApiSystemHelper`) and the service references it.
+      `identity:clients:store` reads `database` or `dynamodb`; until 10.4 `dynamodb` warns and the database
+      store is used. `identity:dynamodb:table` (default `RegisteredClient`), `region` (empty: the SDK's own),
+      `serviceUrl` (empty: AWS), `accessKey` and `secretKey` (both or neither) and `createTable` (only with a
+      `serviceUrl`), each bad value a warning and the default (`IdentitySettingsTests.cs`). The AppHost starts
+      DynamoDB local 3.0.0 only with `IDENTITY_DYNAMODB=true` on a SaaS stack, not by default; the service then
+      creates the table with the schema of `schema_v2.json` (`DynamoClientTable.cs::CreateRequest`), checked on
+      DynamoDB local 3.0.0 on 2026-12-14 (`DynamoClientTableTests.cs`, address in `IDENTITY_TESTS_DYNAMODB`).
+      Not run: an AppHost stack with `IDENTITY_DYNAMODB=true`.
 - [x] 10.3 Authorizations and tokens refer to their client by id: stores of the service's own, the two foreign
       keys dropped (a migration for MySQL and PostgreSQL), a client's authorizations and tokens deleted
       explicitly with it; the existing tests stay green on the EF store

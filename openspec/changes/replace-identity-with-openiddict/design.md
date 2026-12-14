@@ -788,8 +788,12 @@ the EF store of decision 1. Not built yet (tasks 10.1–10.6).
   (`RabbitAuthorizationRemoveMessagePublisher`, `RabbitUserClientsRemoveMessagePublisher`,
   `RabbitTenantClientsRemoveMessagePublisher`); whether that exchange reaches other regions is not established
   (Open Question 3). Removing a portal for good deletes its items in the table.
+- **Settings** (10.2): `identity:dynamodb:table`, `region`, `serviceUrl`, `accessKey`, `secretKey`; with no keys
+  and no region the SDK chooses them, as the Java service's `region.auto` does. `identity:dynamodb:createTable`
+  creates the table at start, only for a DynamoDB at `serviceUrl`, never in AWS.
 - **Tests.** DynamoDB local in the AppHost with the Java table schema
-  (`infrastructure-migration-runner/src/main/resources/migration/dynamodb/schema_v2.json`); the client API and
+  (`infrastructure-migration-runner/src/main/resources/migration/dynamodb/schema_v2.json`), started with
+  `IDENTITY_DYNAMODB=true` on a SaaS stack; the client API and
   flow tests run on both stores; a characterization test reads an item the Java service wrote and has the Java
   mapper's format read an item the new service wrote.
 - **Before it is built**: Open Question 3 answered — the table is shared by every region and tenant ids are
