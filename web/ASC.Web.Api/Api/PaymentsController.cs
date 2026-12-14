@@ -80,6 +80,7 @@ public class PaymentController(
     PaymentHelper paymentHelper,
     QuotaSocketManager quotaSocketManager,
     DepositDtoMapper depositDtoMapper,
+    OpenDepositDtoMapper openDepositDtoMapper,
     BalanceDtoMapper balanceDtoMapper,
     GoodwillBalanceDtoMapper goodwillBalanceDtoMapper,
     PromoCodeDtoMapper promoCodeDtoMapper,
@@ -1003,6 +1004,49 @@ public class PaymentController(
         var waitForChanges = !customerInfo.IsDelayedPaymentMethod;
 
         return await paymentHelper.TopUpDepositAsync(tenant.Id, inDto.Amount, inDto.Currency, securityContext.CurrentAccount.ID.ToString(), siteName, waitForChanges);
+    }
+
+    /// <remarks>
+    /// Returns whether the portal wallet has a top-up that is not finished yet. Call it before the payer tops up the
+    /// wallet, to warn about an earlier top-up. It returns those top-ups in `deposits`, oldest first, each with its
+    /// amount before tax. The list is empty when no top-up is open. Only the payer can call it. Other callers get 403.
+    /// The payer is the portal user whose email is the email of the billing customer. The call also returns 403 if the
+    /// installation has no billing service. The call is read-only. It asks the billing service on every call, so the
+    /// answer is current. The call blocks nothing. A top-up with `POST api/2.0/portal/payment/deposit` works whatever this call returns. The call
+    /// returns 404 if the portal has no billing customer. It also returns 404 if the billing service did not answer
+    /// when the customer was read. If the billing service cannot check the top-ups, the call returns 402. It also
+    /// returns 402 for a top-up status this version does not know. A later retry may succeed. By default, the limit is
+    /// 10 calls a minute per user. More calls return 429.
+    /// </remarks>
+    /// <summary>
+    /// Get the open top-up status
+    /// </summary>
+    /// <path>api/2.0/portal/payment/deposit/open</path>
+    [Tags("Portal / Payment")]
+    [SwaggerResponse(200, "Whether a top-up is not finished yet, and the open top-ups themselves, oldest first", typeof(OpenDepositDto))]
+    [SwaggerResponse(402, "The billing service could not check the top-ups, did not answer, or answered a status this version does not know")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer, or the billing service did not answer when the customer was read")]
+    [HttpGet("deposit/open")]
+    [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
+    public async Task<OpenDepositDto> GetOpenDeposit()
+    {
+        var tenant = tenantManager.GetCurrentTenant();
+
+        await paymentHelper.DemandCustomerPayerAsync(tenant.Id);
+
+        OpenDepositInfo openDeposit;
+
+        try
+        {
+            openDeposit = await tariffService.GetOpenDepositAsync(tenant.Id);
+        }
+        catch (BillingNotFoundException)
+        {
+            throw new ItemNotFoundException("Customer could not be found");
+        }
+
+        return openDepositDtoMapper.Map(openDeposit);
     }
 
     /// <remarks>
