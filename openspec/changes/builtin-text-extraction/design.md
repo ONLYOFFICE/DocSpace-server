@@ -1,0 +1,227 @@
+# Design
+
+## Context
+
+See proposal.md - Why. Current state the design builds on:
+
+- `ITextExtractor` (`products/ASC.Files/Core/Text/ITextExtractor.cs`) has one implementation,
+  `OpenSearchTextExtractor`, which posts the file to the OpenSearch ingest pipeline `attachments` through
+  `_simulate`. Its contract: `null` for a document that could not be parsed, `""` for a parsed document without
+  text, an exception for a failed request. `OpenSearchTextExtractorTests` (unit suite `ASC.Core.Common.Tests`)
+  pins it.
+- Two callers:
+  - `DocumentTextExtractor` reads `.txt`, `.csv` and `.md` as UTF-8 itself and passes every other extension to
+    `ITextExtractor`. Vectorization reaches it through `TextProcessor` → Markdown or Generic strategy; the CSV
+    and JSON strategies read the stream themselves. Vectorization runs in the AI worker's
+    `DistributedTaskQueue<VectorizationTask>` (20 threads, `RegisterQueue<VectorizationTask>(20)`), never on a
+    request thread.
+  - `AttachmentsStorageService.BuildParamAsync` calls `ITextExtractor` directly, for every supported extension
+    including the plain-text ones, on the request thread of `POST internal/ai/attachments`, with no size check.
+- The monolith (`common/services/ASC.Monolith`) hosts the AI server and the AI worker in one process.
+- "OpenSearch configured" means `elastic:Scheme`, `elastic:Host` and `elastic:Port` are set; otherwise
+  `Client.Instance` is `null`.
+- Full-text indexing of files extracts text inside OpenSearch at index time and does not use `ITextExtractor`;
+  it is out of this change.
+- Deployed RIDs: `linux-x64` and `linux-arm64` (docker, deb/rpm keep only these `runtimes/` folders), `win-x64`
+  (Windows installer). No musl.
+- Requirements relied on (`openspec/specs/ai-agents/spec.md`): "Creating chat attachments" (an archive, an empty
+  document or a file without text 400; archive bytes under a text name 400) and "Vectorization of knowledge"
+  (a damaged DOCX or PDF ends `Failed`; a blank one ends `Completed` without chunks).
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Extract text without OpenSearch, in-process, with a hostile file unable to take the process down through the
+  parser (memory, time, crash).
+- One process-wide cap on parallel parsing that covers both callers in the monolith.
+- Keep the extractor contract (`null` / `""` / throw) and the existing requirements, except what proposal.md
+  lists under "Breaks current behaviour".
+- A server build that needs no Rust toolchain.
+
+**Non-Goals:**
+
+- Full-text search without OpenSearch.
+- New supported formats: `ai:vectorization:supportedFormats` is unchanged, although anydoc also reads odt, ods,
+  odp, rtf, epub and doc.
+- Encoding detection on the plain-text path (Windows-1251 and other single-byte encodings without BOM).
+- A size limit on the plain-text path; the new size limit applies to the built-in extractor only.
+- Moving attachment extraction out of the request (an attachment status and a readiness event): the request
+  still waits for the text.
+- CI for the native package: there are no Windows, macOS or ARM runners on Gitea.
+
+## Decisions
+
+### D1. anydoc as the converter
+
+Compared: xberg (heavy, painful to build on Linux), the ONLYOFFICE document server converter (loses much
+content in Markdown) and anydoc (Rust, `Format::from_bytes` detection, Markdown output). anydoc has no .NET
+binding, so we write one; its API is small (`to_markdown_bytes(bytes, format)`, `Format`, `ConvertError`).
+
+### D2. Isolation: WebAssembly in-process (Wasmtime), not a child process
+
+| | Wasm in-process | Child process per call |
+|---|---|---|
+| Memory limit | `StoreLimits` | counting `#[global_allocator]` in the child |
+| Timeout, cancel | epoch interruption | `Process.Kill` |
+| Crash of the parser | trap, reported as an error | the child dies |
+| Bug in the runtime or host | takes the process down | the child dies |
+| Parser exploit | sees only its linear memory | runs with the service's rights: configs with DB credentials, network, file system |
+| Speed | 1.5-3x slower than native | native plus a spawn (ms on Linux, tens of ms on Windows) |
+| Delivery | one native library per RID, like Magick.NET and SkiaSharp | an executable per RID: NuGet drops the `+x` bit, noexec mounts, antivirus on every spawn |
+
+Both stop bombs and hangs. Wasm is chosen for the sandbox (worst case of a parser exploit) and for delivering a
+plain library through the existing `runtimes/` pipeline. The managed API (D6) does not expose that it runs
+wasm, so switching to a process later changes only the package. A benchmark against native (task 3.8) guards
+the speed assumption.
+
+### D3. Selection by configuration, at startup
+
+DI registers `OpenSearchTextExtractor` when `elastic:Scheme/Host/Port` are set, the built-in extractor otherwise.
+No runtime fallback when OpenSearch is configured but down: the same file would otherwise come out as plain text
+or Markdown depending on the moment, and an unreachable OpenSearch already throws.
+
+### D4. Package layout and build
+
+- `thirdparty/anydoc/`: Cargo workspace (`anydoc-abi` status codes and ABI version, `anydoc-guest`,
+  `anydoc-host`, `xtask`), `rust-toolchain.toml`, committed `Cargo.lock`, `anydoc = "=0.2.5"` from crates.io; the
+  managed binding project with its xUnit tests; README.
+- Built by hand outside `ASC.Web.slnx`, `thirdparty.sln` and `ASC.Tests.slnx`; the resulting `ASC.AnyDoc.<ver>.nupkg`
+  is committed to `.nuget/packages`, mapped in `nuget.config` and pinned in `Directory.Packages.props`.
+- The managed wrapper ships in the same package as the native libraries, so ABI and wrapper always match.
+- Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock` and the README.
+- `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
+  triple, builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
+- Machines: Windows amd64 → `win-x64`; Linux amd64 → `linux-x64` and `linux-arm64` with `cargo-zigbuild` and a
+  glibc version in the target (`x86_64-unknown-linux-gnu.2.28`); ARM Mac → `osx-arm64` (development only).
+  zigbuild links against an old glibc and cross-compiles without a sysroot or docker; docker with an old base
+  image is the fallback if Wasmtime does not build under zig. The glibc baseline is settled in task 4.3.
+- Not built: `win-arm64`, `osx-x64`, musl (nothing deploys them).
+
+### D5. Guest
+
+- Target `wasm32-wasip1` with an empty WASI context: clocks and random work, no preopened directory, no
+  environment, no arguments, no sockets (wasip1 has none). `wasm32-unknown-unknown` would panic in any
+  dependency that reads the clock.
+- Exports: `alloc_input(len) -> ptr`, `convert(ext_ptr, ext_len) -> status`, output and error message as
+  pointer and length.
+- Format: `Format::from_bytes` first, `Format::from_extension` of the passed extension second (anydoc's own
+  order in `to_markdown`). Detection by content covers `.dotx/.dotm/.xltx/.xltm/.xlam`, which
+  `from_extension` does not know.
+- A panic is a trap; the host reports it as `Internal`.
+
+### D6. Host ABI and managed API
+
+- A global `Engine` with epoch interruption; the module is precompiled at build time (`.cwasm`, embedded with
+  `include_bytes!`) and loaded with `Module::deserialize`, so the runtime carries no Cranelift and pays no
+  compilation on first use.
+- A new `Store` and instance per call (no pooling allocator unless profiling asks for it).
+- Session API: `anydoc_abi_version()`, `session_create(limits)`, `session_input(h, len) -> ptr`,
+  `session_convert(h, ext)`, `session_output(h, &ptr, &len)`, `session_error(h, ...)`, `session_cancel(h)`
+  (thread-safe), `session_free(h)`.
+- Input lives in guest memory: .NET reads the storage stream in chunks straight into the span the host returns
+  for the guest's input buffer, and decodes the Markdown straight from guest memory into a `string`. The guest
+  sees only its own linear memory, so one copy of the input is unavoidable; this way it is the only one, it is
+  counted by the memory limit, and no large managed array is left for the GC or kept by `ArrayPool`.
+- Pointer lifetimes: the input pointer is valid until `session_convert`, the output until `session_free`.
+- Every extern function is wrapped in `catch_unwind`; no panic crosses the FFI boundary.
+- Limits: `StoreLimits` (memory = `MaxMemoryBytes`, one instance, table limits); one epoch ticker thread
+  every 10 ms; a per-store deadline from the timeout; a cancel flag. The status tells `MemoryLimit`, `Timeout` and
+  `Cancelled` apart.
+- Managed: `LibraryImport`, a `SafeHandle` per session, the ABI version checked on first load, `AnyDocLimits`,
+  `AnyDocException` with a stable `Code`, cancellation through `CancellationToken.Register` → `session_cancel`.
+
+### D7. Dedicated threads, two queues
+
+- N dedicated threads (not thread-pool threads) read two channels; a free thread takes the interactive channel
+  first. Callers enqueue and `await` the result, so a request thread goes back to the pool while it waits.
+- Why not a `SemaphoreSlim` around a call on a pool thread: the pool keeps about one thread per core ready and
+  adds more at about one or two a second; N pool threads blocked for seconds of CPU, next to the 20 vectorization
+  threads and every request of the monolith, can exhaust it. Dedicated threads leave the pool to requests and are
+  the concurrency cap themselves.
+- Priority: chat attachments are interactive, vectorization is background. Without it a chat attachment waits
+  behind up to 20 queued vectorization jobs.
+- No queue-wait timeout: a waiting request is cancelled by `RequestAborted`, a background job by its task's
+  token; cancellation removes a queued job and cancels a running one.
+- N defaults to `max(1, ProcessorCount / 2)`.
+
+### D8. Extractor interface
+
+`ITextExtractor.ExtractAsync(Stream content, long contentLength, string fileExtension, ExtractionPriority
+priority, CancellationToken cancellationToken)`. The OpenSearch extractor ignores the extension and the
+priority and passes the token to its request.
+
+### D9. Built-in extractor
+
+- `contentLength` over `maxInputBytes` → `null` before anything is read; a stream that yields more than
+  `contentLength` → `null`.
+- Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
+  `InvalidUtf8`, `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with
+  the code (the document is at fault); `InvalidArgument`, `Io`, a library that fails to load → throw;
+  `Cancelled` → `OperationCanceledException`.
+- `maxInputBytes` is the extractor's own resource guard, separate from `ai:vectorization:maxContentLengthBytes`,
+  which decides what a Knowledge room admits.
+
+### D10. One entry point and the plain-text path
+
+- `DocumentTextExtractor` is what both callers use; `ITextExtractor` becomes its backend. Attachments switch to
+  it; `.json` joins `.txt`, `.csv` and `.md` on its plain-text path (the built-in extractor reads none of them).
+- History: the plain-text path came with the `TextProcessor` refactoring (`52640be769`), attachments later
+  (`75703cf116`) called `ITextExtractor` directly; no reason was recorded for the difference.
+- The plain-text path reads UTF-8 with BOM detection (UTF-16 and UTF-32 with a BOM decode correctly).
+- Binary check: the first 8192 decoded characters are searched for U+0000-U+0008, U+000E-U+0019 and
+  U+001C-U+001F; one hit → `null`. Allowed: tab, LF, VT (CSV exports with line breaks in cells), FF, CR, Ctrl-Z
+  (DOS end of file), ESC (ANSI colours in logs). Checked on decoded text, not bytes, so UTF-16 text with a BOM
+  passes. A prefix, not the whole file: binary formats show their signature and NUL bytes at the start, and one
+  stray control character deep in a large log would otherwise refuse the file. The check runs before the rest
+  of the file is read.
+- Why the check exists: "Creating chat attachments" refuses archive bytes under a text name
+  (`SaveFile_ZipMagicBytesUnderATxtName_AreRefused`); OpenSearch did that by failing to parse them, the plain-text
+  path would otherwise store them as text.
+- A binary file under a text name is not handed to the backend: a renamed `.docx` now answers 400. Re-reading
+  the stream for that rare case is not worth it.
+- Windows-1251 without BOM decodes with U+FFFD: a known limitation (Non-Goals).
+
+### D11. Markdown strategy
+
+`MarkdownDocumentProcessingStrategy` throws `InvalidDataException` on `null`, as the Generic strategy does; an
+empty text still yields no chunks. Otherwise a binary `.md` would end `Completed` with no chunks.
+
+### D12. Configuration
+
+Section `files:textExtraction`, read only by the built-in extractor through `ConfigurationValueExtensions` with
+bounds: `threads` (default `max(1, cores / 2)`, 1..cores), `maxMemoryBytes` (512 MiB, 64 MiB..4 GiB),
+`timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An out-of-range value falls back to the default with a
+warning and never stops the host.
+
+### D13. Existing data
+
+Stored drafts keep their text and vectorized files keep their chunks; nothing is rewritten. A file is extracted
+by the new path only when it is attached or vectorized again.
+
+## Risks / Trade-offs
+
+- [A bug in Wasmtime or our host crashes the process] → small host surface, `catch_unwind` on every extern
+  function, host tests with bombs, timeouts and cancellation; a switch to a child process stays confined to the
+  package (D2).
+- [Wasm is too slow on large PDF or XLSX files] → task 3.8 benchmarks native against wasm on large samples
+  before the server work starts.
+- [Wasmtime does not build under zigbuild] → task 4.1 checks it first; docker with an old base image is the
+  fallback.
+- [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string); the defaults give
+  cores/2 × 512 MiB; the threads setting is the knob.
+- [False positives of the binary check] → prefix of 8192 characters and an allow-list of the control characters
+  real text files carry.
+- [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset
+  detector is a later change for both paths.
+- [A vectorization job waits in the extraction queue past its 3-minute heartbeat timeout
+  (`VectorizationTask.Timeout`)] → task 7.10 checks whether the pulse runs while the job waits and fixes it if
+  not.
+- [A committed nupkg with four native libraries grows the repository] → one package per anydoc or ABI update;
+  size checked when it is built.
+
+## Migration Plan
+
+- No data migration. Installations with OpenSearch configured keep the OpenSearch extractor; installations
+  without it get the built-in one on upgrade.
+- Rollback: revert the package reference and DI registration; nothing is stored in a new form.
