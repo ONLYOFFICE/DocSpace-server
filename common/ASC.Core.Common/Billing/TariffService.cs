@@ -933,10 +933,12 @@ public class TariffService(
 
     // A price lives an hour in Redis but only minutes in process memory, so a price key deleted in Redis reaches
     // every service without a restart. Reads pass the same options: a value read from Redis with the defaults
-    // would be copied into memory for the whole hour.
-    private static void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
+    // would be copied into memory for the whole hour. A cache without a distributed level (a host without Redis) has
+    // only that memory: there the price stays in it for the hour, or the payment system would be asked every few
+    // minutes.
+    private void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
     {
-        options.SetDuration(_productPriceCacheDuration).SetMemoryCacheDuration(_productPriceMemoryCacheDuration);
+        PriceCacheOptions.Apply(options, hybridCache.HasDistributedCache, _productPriceCacheDuration, _productPriceMemoryCacheDuration);
     }
 
     // Prices depend on the payment system, not on the portal: the key carries no tenant id, and one entry serves

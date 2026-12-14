@@ -254,7 +254,7 @@ the `statistic` feature (402); a hosted portal SHALL be refused (415). The chang
 its localized title: `myDocumentsUsedSpace`, `trashUsedSpace`, `roomsUsedSpace` and `archiveUsedSpace`
 always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace` (AI rooms), the room templates and the
 default templates. It SHALL require the portal-settings right (403; 401 for anonymous). The counters are incremental
-and can lag the operation by a moment.
+and can lag or run ahead of the operation by a moment.
 
 #### Scenario: Sections are present with titles and non-negative values
 

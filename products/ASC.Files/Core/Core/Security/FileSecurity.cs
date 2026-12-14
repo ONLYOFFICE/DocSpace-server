@@ -1202,6 +1202,12 @@ public class FileSecurity(
     // operation, a background task) can run on after the type of the account changed, so it asks every time.
     private readonly AccountMemo<CallerFacts> _callerFacts = new();
 
+    /// <summary>
+    /// Whether the scope serves a request. What a scoped service of the module keeps about the caller or the portal
+    /// between its calls is kept only then (<see cref="AccountMemo{T}.Keep(int, Guid, T, bool)"/>).
+    /// </summary>
+    internal bool InRequest => httpContextAccessor?.HttpContext != null;
+
     private async ValueTask<CallerFacts> GetCallerFactsAsync(Guid userId)
     {
         var inRequest = httpContextAccessor?.HttpContext != null;
@@ -4350,7 +4356,7 @@ public class FileSecurity(
         return room.CreateBy == userId;
     }
 
-    // asked for every room of a page, answered for the account once in the scope
+    // asked for every room of a page, answered for the account once while a request is served
     private readonly AccountMemo<bool> _generalNotificationsOff = new();
 
     private async Task<bool> IsAllGeneralNotificationSettingsOffAsync()
@@ -4367,7 +4373,7 @@ public class FileSecurity(
             && !await studioNotifyHelper.IsSubscribedToNotifyAsync(userId, serviceProvider.GetService<RoomsActivityNotifyAction>())
             && !await studioNotifyHelper.IsSubscribedToNotifyAsync(userId, serviceProvider.GetService<SendWhatsNewNotifyAction>());
 
-        return _generalNotificationsOff.Keep(tenantId, userId, off);
+        return _generalNotificationsOff.Keep(tenantId, userId, off, InRequest);
     }
 
     private string GetCacheKey<T>(T parentId, Guid userId)

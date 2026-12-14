@@ -71,4 +71,7 @@ internal static partial class HostExtensionLogger
 
     [LoggerMessage(LogLevel.Error, "The collection of the idle process failed")]
     public static partial void ErrorIdleMemoryTrimFailed(this ILogger logger, Exception error);
+
+    [LoggerMessage(LogLevel.Warning, "Idle memory trim: {idleKey} = {configuredMb} MB is lowered to {usedMb} MB, half of {minKey} = {minMb} MB")]
+    public static partial void WarnIdleMemoryTrimIdleLimitLowered(this ILogger logger, string idleKey, int configuredMb, int usedMb, string minKey, int minMb);
 }

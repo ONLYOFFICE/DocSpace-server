@@ -100,7 +100,7 @@ public class AuthenticateByUserIdTests(
     public async Task AuthenticateMe_UserIdAndPasswordOfAnotherPortalsMember_ThrowsUnauthorized()
     {
         // Arrange
-        using var anotherPortal = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        using var anotherPortal = await Fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
         await anotherPortal.PeopleHttpClient.Authenticate(anotherPortal.Owner);
         var stranger = Initializer.FakerMember.Generate();
         var strangerId = (await anotherPortal.ProfilesApi.AddMemberWithHttpInfoAsync(new MemberRequestDto

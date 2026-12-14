@@ -96,18 +96,50 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
 
     public async Task<List<FileOperationResult>> CancelOperations(Guid userId, string id = null)
     {
+        HashSet<string> stopping = [];
+
         foreach (var o in await GetUserOperations(userId, id))
         {
-            await _tasks.DequeueTask(o.Id);
+            if (KeepsRecordWhenCancelled(o.Status))
+            {
+                await _tasks.CancelTask(o.Id);
+                stopping.Add(o.Id);
+            }
+            else
+            {
+                await _tasks.DequeueTask(o.Id);
+            }
         }
 
-        return await GetOperationResults(userId);
+        return LeftAfterCancel(await GetOperationResults(userId), stopping);
+    }
+
+    /// <summary>
+    /// The answer of a cancel: the caller's operations without those just told to stop that their worker has not
+    /// ended yet. Their record stays until the worker ends them, and the answer did not list such an operation while
+    /// a cancel removed the record. One the worker has already ended is listed, as the read that hands it out.
+    /// </summary>
+    internal static List<FileOperationResult> LeftAfterCancel(List<FileOperationResult> results, IReadOnlySet<string> stopping)
+    {
+        results.RemoveAll(r => stopping.Contains(r.Id) && KeepsRecordWhenCancelled(r.Status));
+
+        return results;
+    }
+
+    /// <summary>
+    /// Whether a cancel leaves the record of an operation in this state for its worker to end. An operation that has
+    /// not ended keeps it: the worker writes the cancelled state over the record, and the read that hands that state
+    /// out removes it. An operation that has ended has nothing left to write, and its record is removed by the cancel.
+    /// </summary>
+    internal static bool KeepsRecordWhenCancelled(DistributedTaskStatus status)
+    {
+        return status <= DistributedTaskStatus.Running;
     }
 
     /// <summary>
     /// The operations of <paramref name="userId"/> in this queue: all of them, or the one named by <paramref name="id"/>.
-    /// A named operation is read by its own record. The listing reads the record of every task of the queue, of every
-    /// portal, under the queue's lock, and a client that waits for an operation asks for it by id on every poll.
+    /// A named operation is read by its own record: the listing reads the record of every task of the queue, of every
+    /// portal, and a client that waits for an operation asks for it by id on every poll.
     /// </summary>
     private async Task<IEnumerable<T>> GetUserOperations(Guid userId, string id)
     {

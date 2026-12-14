@@ -39,26 +39,35 @@ namespace ASC.Files.Core.Helpers;
 /// The key routes of a user are not behind it.
 /// </summary>
 [Scope]
-public class PrivateRoomsGate(AppSettingsService appSettingsService, TenantManager tenantManager, IDaoFactory daoFactory)
+public class PrivateRoomsGate(AppSettingsService appSettingsService, TenantManager tenantManager, IDaoFactory daoFactory, IHttpContextAccessor httpContextAccessor = null)
 {
     public const string AppId = "e2e-rooms";
 
     // Asked for every private entry a request checks; the answer is kept for the request (this service is scoped), not
-    // across requests, so a change of the app is seen by the next request. It is kept with its tenant: a background
-    // scope may switch tenants.
-    private (int TenantId, bool Enabled)? _enabled;
+    // across requests, so a change of the app is seen by the next request. It is kept with its tenant. A scope without
+    // a request (a file operation, a background task) can run on after the app is switched, so it keeps nothing and
+    // asks every time. Several workers of one request ask at once (the rows of a listing, the sections of
+    // GET files/@root), so the pair is one reference, replaced whole: a reader never sees half of it.
+    private EnabledForTenant _enabled;
 
     public async Task<bool> IsEnabledAsync()
     {
         var tenantId = tenantManager.GetCurrentTenantId();
-        if (_enabled is not { } cached || cached.TenantId != tenantId)
+        var cached = _enabled;
+        if (cached == null || cached.TenantId != tenantId)
         {
-            cached = (tenantId, await appSettingsService.GetAppAsync(tenantId, AppId) is { Enabled: true });
-            _enabled = cached;
+            cached = new EnabledForTenant(tenantId, await appSettingsService.GetAppAsync(tenantId, AppId) is { Enabled: true });
+
+            if (httpContextAccessor?.HttpContext != null)
+            {
+                _enabled = cached;
+            }
         }
 
         return cached.Enabled;
     }
+
+    private sealed record EnabledForTenant(int TenantId, bool Enabled);
 
     /// <summary>
     /// Whether the entry is a private room or lies in one while the app is off. A caller that has already read the

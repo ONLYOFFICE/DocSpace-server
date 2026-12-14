@@ -1214,7 +1214,8 @@ public class FileSharingHelper(
         return DocSpaceHelper.LocatedInPrivateRoom(room) ? room : null;
     }
 
-    // Whether the calling account is a guest: asked once for the account, not for every entry of a page.
+    // Whether the calling account is a guest: asked once for the account while a request is served, not for every
+    // entry of a page.
     private readonly AccountMemo<bool> _isGuest = new();
 
     public async Task<bool> CanSetAccessAsync<T>(FileEntry<T> entry)
@@ -1229,7 +1230,7 @@ public class FileSharingHelper(
 
         if (!_isGuest.TryGet(tenantId, account, out var isGuest))
         {
-            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account));
+            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account), fileSecurity.InRequest);
         }
 
         if (isGuest)

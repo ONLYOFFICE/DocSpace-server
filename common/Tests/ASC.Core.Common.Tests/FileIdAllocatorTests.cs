@@ -29,6 +29,7 @@
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
 //
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Core.Common.Tests;
 
@@ -233,5 +234,64 @@ public class FileIdAllocatorTests
         FileDao.GetFileLockKey(1, 20).Should().Be("file_1_20");
         FileDao.GetFileLockKey(1, 20).Should().NotBe(FileDao.GetFileLockKey(12, 0));
         FileDao.GetFileLockKey(1, 20).Should().NotBe(FileIdAllocator.LockKey);
+    }
+
+    [Fact]
+    public async Task DropBlock_TheIdsLeftOfTheBlockAreGivenUpAndTheNextCallReservesFromTheTable()
+    {
+        // a restore puts another database in place of the one the block was reserved in
+        var highest = 100;
+        var allocator = new FileIdAllocator(8, count =>
+        {
+            highest += count;
+
+            return Task.FromResult(highest);
+        });
+
+        var before = new[] { await allocator.NextAsync(), await allocator.NextAsync() };
+        highest = 40;
+        allocator.DropBlock();
+        var after = new[] { await allocator.NextAsync(), await allocator.NextAsync() };
+
+        before.Should().Equal(101, 102);
+        after.Should().Equal(41, 42);
+    }
+
+    [Fact]
+    public async Task DropBlock_Once_GivesUpOneBlockOnly()
+    {
+        var reservations = 0;
+        var highest = 100;
+        var allocator = new FileIdAllocator(4, count =>
+        {
+            reservations++;
+            highest += count;
+
+            return Task.FromResult(highest);
+        });
+
+        await allocator.NextAsync();
+        allocator.DropBlock();
+        await allocator.NextAsync();
+        await allocator.NextAsync();
+
+        reservations.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Next_ReservationOfAnotherCallerDoesNotEnd_FailsAfterTheGateTimeoutAndTheFirstCallerStillGetsItsId()
+    {
+        var reservation = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allocator = new FileIdAllocator(4, _ => reservation.Task, TimeSpan.FromMilliseconds(200));
+
+        var first = allocator.NextAsync();
+        var second = async () => await allocator.NextAsync();
+
+        (await second.Should().ThrowAsync<DistributedLockException>()).Which.LockStatus.Should().Be(LockStatus.NotAcquired);
+        first.IsCompleted.Should().BeFalse();
+
+        reservation.SetResult(20);
+        (await first).Should().Be(17);
+        (await allocator.NextAsync()).Should().Be(18);
     }
 }

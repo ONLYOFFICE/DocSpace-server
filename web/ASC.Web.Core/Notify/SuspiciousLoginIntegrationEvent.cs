@@ -52,7 +52,8 @@ public record SuspiciousLoginIntegrationEvent : IntegrationEvent
 
     /// <summary>
     /// Scheme, host and port of the sign-in request, for the links of the letter; null when the event was published
-    /// outside a request or by a version that did not send it.
+    /// outside a request or by a version that did not send it. The sender of the request chose it, so the handler
+    /// uses it only when it is an address of the portal (<see cref="SuspiciousLoginLinkBase"/>).
     /// </summary>
     [ProtoMember(2)]
     public string BaseUri { get; private init; }

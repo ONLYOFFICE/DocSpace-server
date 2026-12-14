@@ -93,6 +93,14 @@ public partial class FilesDbContext
     /// Removes the rows that reserved blocks of file ids below <paramref name="belowId"/>. They belong to the tenant of
     /// the installation-wide settings (<see cref="FileIdAllocator.MarkTenantId"/>), never to a portal.
     /// </summary>
+    /// <remarks>
+    /// Who reads the files table without naming a tenant, and so meets these rows: <see cref="FileMaxIdAsync"/>,
+    /// which they exist for, and the dump of a whole installation (a backup with <c>Dump</c>), which copies them with
+    /// the table; after a restore of the dump the next reservation removes them. The search indexer joins the files to
+    /// the active portals, and no portal has that tenant id. The other statements of the module on the table name a
+    /// portal's tenant or join the files to folders of one, and a row of a mark has no folder. Read from the queries;
+    /// no test pins the list.
+    /// </remarks>
     [PreCompileQuery]
     public Task<int> DeleteFileIdMarksAsync(int belowId)
     {

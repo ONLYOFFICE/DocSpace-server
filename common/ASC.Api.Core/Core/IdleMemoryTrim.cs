@@ -38,9 +38,10 @@ namespace ASC.Api.Core.Core;
 /// of the whole heap when little is allocated any more and enough has been allocated since the previous one.
 /// </summary>
 /// <remarks>
-/// On unless <c>core:memory:idleTrim:enabled</c> is <c>false</c>. The collection is never the first collection of
-/// generation 2 in the process: until the runtime has made one of its own, nothing is collected here. A failure of
-/// a collection is logged and the next period is checked as usual.
+/// On unless <c>core:memory:idleTrim:enabled</c> is <c>false</c>. Nothing is collected here before the process has
+/// had a collection of generation 2: the count is <see cref="GC.CollectionCount(int)"/>, which also counts a
+/// collection our own code forced (the warm-up trim, <c>core:warmup:trimMemory</c>). A failure of a collection is
+/// logged and the next period is checked as usual.
 /// </remarks>
 public static class IdleMemoryTrim
 {
@@ -88,11 +89,21 @@ public static class IdleMemoryTrim
         // 16 to 65536, 256 by default
         var minAllocatedMb = configuration.ReadInt(MinAllocatedKey, 256, 16, 65536, logger);
 
+        // An idle limit at or above the minimum would call a busy process idle: one that allocates between the two per
+        // period would be collected every period. The idle limit is held to half the minimum, so a process has to stay
+        // under it for two periods at least before the minimum is reached again.
+        var highestIdleMb = minAllocatedMb / 2;
+        if (idleAllocatedMb > highestIdleMb)
+        {
+            logger.WarnIdleMemoryTrimIdleLimitLowered(IdleAllocatedKey, idleAllocatedMb, highestIdleMb, MinAllocatedKey, minAllocatedMb);
+            idleAllocatedMb = highestIdleMb;
+        }
+
         return new Limits(idleAllocatedMb * BytesInMegabyte, minAllocatedMb * BytesInMegabyte);
     }
 
     /// <summary>
-    /// Whether to collect now: the process has made a collection of generation 2 of its own, it allocated at most
+    /// Whether to collect now: the process has had a collection of generation 2, it allocated at most
     /// the idle limit over the last period, and at least the minimum since the previous collection made here.
     /// </summary>
     public static bool ShouldCollect(long allocatedInPeriod, long allocatedSinceCollection, int gen2Collections, Limits limits)

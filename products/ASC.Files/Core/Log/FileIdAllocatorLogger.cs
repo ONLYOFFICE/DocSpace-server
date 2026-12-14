@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -29,6 +29,7 @@
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
 //
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Files.Core.Log;
 

@@ -50,7 +50,10 @@ public class TariffPaymentSettingsTests
         { "3650", TariffService.MaxDelayedPaymentMethodGraceDays, false },
         { "soon", 0, true },
         { "1.5", 0, true },
-        { "-1", 0, true },
+        // a negative delay is kept, as it was before the value had bounds
+        { "-1", -1, false },
+        { "-3650", -TariffService.MaxDelayedPaymentMethodGraceDays, false },
+        { "-3651", -TariffService.MaxDelayedPaymentMethodGraceDays, true },
         { "3651", TariffService.MaxDelayedPaymentMethodGraceDays, true },
         { "99999999999", 0, true }
     };

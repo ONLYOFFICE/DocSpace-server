@@ -46,9 +46,6 @@ public class SuspiciousLoginTests(
     AspireAppFixture fixture)
     : LoginHistoryTestBase(fixture)
 {
-    private const int SuspiciousLoginDetected = 7005;
-    private const string LoginHistory = "api/2.0/security/audit/login/last";
-    private const string AuditTrail = "api/2.0/security/audit/events/last";
     private const string Chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
     private const string Firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0";
 
@@ -71,31 +68,35 @@ public class SuspiciousLoginTests(
 
         // The failed attempts reach the history after their requests have answered, and the check counts only the
         // ones recorded before the sign-in it judges.
-        var before = await PollAsync(LoginHistory, events => events.Count(e => IsFailedAttempt(e, member.Email)) >= 3);
+        var before = await PollAsync(
+            async () => (await _loginHistoryApi.GetLastLoginEventsAsync(TestContext.Current.CancellationToken)).Response ?? [],
+            events => events.Count(e => IsFailedAttempt(e, member.Email)) >= 3);
         before.Count(e => IsFailedAttempt(e, member.Email)).Should().Be(3, "three sign-ins with a wrong password were sent");
 
         // Act
         (await SignInAsync(member.Email, member.Password, Firefox)).Should().Be(HttpStatusCode.OK);
 
         // Assert
-        var events = await PollAsync(AuditTrail, history => history.Any(e => IsSuspicious(e, member.Id)));
+        var events = await PollAsync(
+            async () => (await _auditTrailDataApi.GetLastAuditEventsAsync(TestContext.Current.CancellationToken)).Response ?? [],
+            history => history.Any(e => IsSuspicious(e, member.Id)));
 
         events.Count(e => IsSuspicious(e, member.Id)).Should().Be(1, "a new device and three failed attempts are two signs");
         events.Should().NotContain(e => IsSuspicious(e, quiet.Id), "a new device alone is one sign");
     }
 
-    private static bool IsSuspicious(JsonNode loginEvent, Guid userId)
+    private static bool IsSuspicious(AuditEventDto auditEvent, Guid userId)
     {
-        return loginEvent["actionId"]!.GetValue<int>() == SuspiciousLoginDetected
-               && loginEvent["userId"]!.GetValue<Guid>() == userId;
+        return auditEvent.ActionId == MessageAction.SuspiciousLoginDetected && auditEvent.UserId == userId;
     }
 
-    private static bool IsFailedAttempt(JsonNode loginEvent, string email)
+    private static bool IsFailedAttempt(LoginEventDto loginEvent, string email)
     {
-        return loginEvent["actionId"]!.GetValue<int>() == (int)MessageAction.LoginFailViaApi
-               && string.Equals(loginEvent["login"]?.GetValue<string>(), email, StringComparison.OrdinalIgnoreCase);
+        return loginEvent.ActionId == MessageAction.LoginFailViaApi
+               && string.Equals(loginEvent.Login, email, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Raw HTTP: the device of a sign-in is its User-Agent header, which the typed call cannot set per request.
     private async Task<HttpStatusCode> SignInAsync(string email, string password, string userAgent)
     {
         await _webApiClient.Authenticate(null);
@@ -109,16 +110,14 @@ public class SuspiciousLoginTests(
         return response.StatusCode;
     }
 
-    private async Task<List<JsonNode>> PollAsync(string path, Func<List<JsonNode>, bool> until)
+    private async Task<List<T>> PollAsync<T>(Func<Task<List<T>>> read, Func<List<T>, bool> until)
     {
         await _webApiClient.Authenticate(Owner);
-
         var deadline = DateTime.UtcNow.AddSeconds(20);
 
         while (true)
         {
-            using var response = await _webApi.GetAsync(path, TestContext.Current.CancellationToken);
-            var events = (await _webApi.ReadAsync<JsonArray>(response, TestContext.Current.CancellationToken)).Select(e => e!).ToList();
+            var events = await read();
 
             if (until(events) || DateTime.UtcNow >= deadline)
             {

@@ -37,4 +37,7 @@ internal static partial class FileConverterLogger
 {
     [LoggerMessage(LogLevel.Warning, "Could not tell the open clients about the converted file {fileId}")]
     public static partial void WarningConvertedFileNotice(this ILogger logger, string fileId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The lock of the converter queue {cacheKey} was not taken, the state of the pass is saved without it")]
+    public static partial void WarningConverterQueueSavedWithoutLock(this ILogger logger, string cacheKey, Exception exception);
 }

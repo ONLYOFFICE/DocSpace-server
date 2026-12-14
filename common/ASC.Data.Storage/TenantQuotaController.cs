@@ -247,7 +247,9 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
     }
     /// <summary>
     /// Adds the size to the row of the portal and, unless the owner is the system account, to the row of the owner
-    /// (of the current account when no owner is given), both in one transaction.
+    /// (of the current account when no owner is given). The rows that are stored already are added to in one
+    /// transaction; a row that is not stored yet is written apart from it, under its own lock
+    /// (<see cref="TenantManager.AddToTenantQuotaRowsAsync"/>).
     /// </summary>
     private async Task AddToTenantQuotaRowsAsync(string module, string domain, long size, string dataTag, Guid ownerId)
     {

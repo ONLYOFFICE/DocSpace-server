@@ -79,18 +79,31 @@ public class MetadataTemplatesCache(
     /// Whether the tenant has no template, for a caller that would lose data on a wrong "none" (a copy that leaves
     /// the metadata behind). There the cached "none" is only a hint: a node that missed the notification of the
     /// first template keeps it until the entry expires, so the database confirms it. A cached "some" is taken as it
-    /// is: at worst the caller runs queries that find nothing.
+    /// is: at worst the caller runs queries that find nothing. A "none" the database disproves is corrected in the
+    /// cache of this node, so its listings stop skipping the metadata at once and not when the entry expires.
     /// </summary>
     public async Task<bool> HasNoTemplatesConfirmedAsync()
     {
         var tenantId = tenantManager.GetCurrentTenantId();
+        var cachedHasTemplates = await HasTemplatesAsync();
+        var disproved = false;
 
-        return await IsNoneConfirmedAsync(await HasTemplatesAsync(), async () =>
+        var none = await IsNoneConfirmedAsync(cachedHasTemplates, async () =>
         {
             await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-            return await filesDbContext.MetadataTemplatesExistAsync(tenantId);
+            var exist = await filesDbContext.MetadataTemplatesExistAsync(tenantId);
+            disproved = exist;
+
+            return exist;
         });
+
+        if (disproved)
+        {
+            await _cache.SetAsync(GetCacheKey(tenantId), true, _expiration, [CacheExtention.GetMetadataTemplatesTag(tenantId)]);
+        }
+
+        return none;
     }
 
     internal static async Task<bool> IsNoneConfirmedAsync(bool cachedHasTemplates, Func<Task<bool>> existInDatabase)

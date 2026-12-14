@@ -66,6 +66,11 @@ public class IdleMemoryTrimTests
     [InlineData("-3", "-1", 1, 16)]
     [InlineData("1025", "65537", 1024, 65536)]
     [InlineData("many", "lots", 16, 256)]
+    // the idle limit is held to half the minimum: at or above it a busy process would count as idle
+    [InlineData("128", "256", 128, 256)]
+    [InlineData("129", "256", 128, 256)]
+    [InlineData("300", "256", 128, 256)]
+    [InlineData("16", "16", 8, 16)]
     public void ReadLimits_ComesFromTheConfigurationWithinItsBounds(string? idleAllocatedMb, string? minAllocatedMb, long expectedIdleMb, long expectedMinMb)
     {
         // Arrange
@@ -82,6 +87,29 @@ public class IdleMemoryTrimTests
 
         // Assert
         limits.Should().Be(new IdleMemoryTrim.Limits(expectedIdleMb * Mb, expectedMinMb * Mb));
+    }
+
+    [Theory]
+    [InlineData("128", 0)]
+    [InlineData("129", 1)]
+    public void ReadLimits_IdleLimitAboveHalfTheMinimum_IsLoweredWithOneWarning(string idleAllocatedMb, int warnings)
+    {
+        // Arrange
+        var logger = new MessageLogger();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [IdleMemoryTrim.IdleAllocatedKey] = idleAllocatedMb,
+                [IdleMemoryTrim.MinAllocatedKey] = "256"
+            })
+            .Build();
+
+        // Act
+        var limits = IdleMemoryTrim.ReadLimits(configuration, logger);
+
+        // Assert
+        limits.IdleAllocatedBytes.Should().Be(128 * Mb);
+        logger.Entries.Count(e => e.Level == LogLevel.Warning).Should().Be(warnings);
     }
 
     [Fact]

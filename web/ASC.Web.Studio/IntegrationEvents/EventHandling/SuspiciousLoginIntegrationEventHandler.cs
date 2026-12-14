@@ -37,6 +37,7 @@ namespace ASC.Web.Studio.IntegrationEvents.EventHandling;
 public class SuspiciousLoginIntegrationEventHandler(
     SuspiciousLoginNotifier suspiciousLoginNotifier,
     CommonLinkUtility commonLinkUtility,
+    CoreSettings coreSettings,
     TenantManager tenantManager,
     ILogger<SuspiciousLoginIntegrationEventHandler> logger)
     : IIntegrationEventHandler<SuspiciousLoginIntegrationEvent>
@@ -49,16 +50,22 @@ public class SuspiciousLoginIntegrationEventHandler(
         {
             logger.InformationHandlingIntegrationEvent(@event.Id, Program.AppName, @event);
 
-            if (!string.IsNullOrEmpty(@event.BaseUri))
-            {
-                commonLinkUtility.ServerUri = @event.BaseUri;
-            }
-
             var tenant = await tenantManager.SetCurrentTenantAsync(@event.TenantId);
             if (tenant is null)
             {
                 logger.WarningTenantNotFound(@event.TenantId, @event.CreateBy, @event.LoginEventId);
                 return;
+            }
+
+            // The address in the event is the one of the sign-in the letter warns about, so whoever signed in chose
+            // it (the Host header, the "origin" parameter). It carries the links only when it is the portal's own.
+            if (SuspiciousLoginLinkBase.IsPortalAddress(@event.BaseUri, tenant.GetTenantDomain(coreSettings, false), tenant.MappedDomain))
+            {
+                commonLinkUtility.ServerUri = @event.BaseUri;
+            }
+            else if (!string.IsNullOrEmpty(@event.BaseUri))
+            {
+                logger.WarningForeignAddressDropped(@event.TenantId, @event.LoginEventId);
             }
 
             await suspiciousLoginNotifier.CheckAsync(@event.CreateBy, @event.LoginEventId);

@@ -95,11 +95,13 @@ public class FolderListingFileMarksTests(
         await _filesClient.Authenticate(Owner);
         var file = await CreateFile("Autotest Listing New Mark.docx", room.Id);
 
-        // Act: the mark is written after the file is created, so the member's listing is read until it carries it
-        var seenByOwner = await ListedFiles(room.Id);
-
+        // Act: the mark is written after the file is created, so the member's listing is read until it carries it.
+        // The owner's listing is read after that: read sooner, it would show no mark whoever the mark was for.
         await _filesClient.Authenticate(member);
         var seenByMember = await PollListedFiles(room.Id, files => HasFlag(files, file.Id, NewFlag));
+
+        await _filesClient.Authenticate(Owner);
+        var seenByOwner = await ListedFiles(room.Id);
 
         // Assert
         HasFlag(seenByMember, file.Id, NewFlag).Should().BeTrue();

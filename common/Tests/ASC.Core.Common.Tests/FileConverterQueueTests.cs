@@ -64,6 +64,41 @@ public class FileConverterQueueTests
     }
 
     [Fact]
+    public async Task SaveChangesAsync_PassEmptiedTheQueue_ARequestOfAProcessThatLagsDoesNotBringTheEntryBack()
+    {
+        // Arrange - the memory of the process that takes requests still holds the entry the converter finishes
+        var distributed = CreateDistributedLevel();
+        var api = CreateQueue(distributed);
+        var converter = CreateQueue(distributed);
+        await AddAsync(api, 1);
+
+        // Act - the pass drops its only entry, then a new request arrives
+        var loaded = (await converter.GetAllTaskAsync<int>()).ToList();
+        await converter.SaveChangesAsync<int>(loaded, []);
+        await AddAsync(api, 2);
+
+        // Assert
+        (await ReadStoredAsync(distributed)).Select(FileId).Should().Equal(2);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_LockOfTheQueueIsNotGiven_SavesTheStateOfThePassAllTheSame()
+    {
+        // Arrange - the pass has stored its converted files by now; losing its state would run it again
+        var distributed = CreateDistributedLevel();
+        await AddAsync(CreateQueue(distributed), 1);
+        var converter = CreateQueue(distributed, new RefusingLockProvider());
+        var loaded = (await converter.GetAllTaskAsync<int>()).ToList();
+        loaded[0].Progress = 100;
+
+        // Act
+        await converter.SaveChangesAsync<int>(loaded, loaded);
+
+        // Assert
+        (await ReadStoredAsync(distributed)).Should().ContainSingle().Which.Progress.Should().Be(100);
+    }
+
+    [Fact]
     public async Task AddAsync_AnotherProcessAddedARequestMeanwhile_KeepsBoth()
     {
         // Arrange
@@ -146,7 +181,7 @@ public class FileConverterQueueTests
         FileConverterQueue.Merge([newRequest], [finished], [finished]).Should().Equal(newRequest);
     }
 
-    private FileConverterQueue CreateQueue(IDistributedCache distributed)
+    private FileConverterQueue CreateQueue(IDistributedCache distributed, IDistributedLockProvider? locks = null)
     {
         var cache = new FusionCache(new FusionCacheOptions
         {
@@ -158,7 +193,23 @@ public class FileConverterQueueTests
         });
         cache.SetupDistributedCache(distributed, new FusionCacheSystemTextJsonSerializer());
 
-        return new FileConverterQueue(cache, _locks);
+        return new FileConverterQueue(cache, locks ?? _locks, Microsoft.Extensions.Logging.Abstractions.NullLogger<FileConverterQueue>.Instance);
+    }
+
+    /// <summary>
+    /// A lock provider that gives no lock, as a Redis that does not answer in time.
+    /// </summary>
+    private sealed class RefusingLockProvider : IDistributedLockProvider
+    {
+        public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
+        }
+
+        public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.NotAcquired, resource, 0));
+        }
     }
 
     private async Task<List<FileConverterOperationResult>> ReadStoredAsync(IDistributedCache distributed)

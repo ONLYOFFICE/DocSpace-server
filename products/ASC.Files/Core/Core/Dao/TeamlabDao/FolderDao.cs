@@ -372,7 +372,7 @@ internal class FolderDao(
         var currentUserId = _authContext.CurrentAccount.ID;
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        // the shortcut counts the direct children the list shows, so it must stay off whenever anything narrows them
+        // the shortcut counts the direct children, so it stays off under each of the filters this condition names
         if (filterType == FilterType.None && subjectId == Guid.Empty && string.IsNullOrEmpty(searchText) && !withSubfolders && !excludeSubject && roomId == 0 && (folderType == null || folderType.Count == 0) &&
             metadataFilter is not { IsEmpty: false })
         {
@@ -433,6 +433,7 @@ internal class FolderDao(
     /// A listing leaves out the folders the user has a Restrict record of their own on; the list of folders and
     /// their count both go through here, so the count is the length of the whole list.
     /// </summary>
+    // Not precompiled on purpose: a filter added to the folder query the caller composes per call.
     private static IQueryable<DbFolder> WithoutRestrictedForUser(IQueryable<DbFolder> q, FilesDbContext filesDbContext, int tenantId, Guid userId)
     {
         return q.Where(r => !filesDbContext.Security.Any(x => x.TenantId == tenantId && x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder && x.Share == FileShare.Restrict && x.Subject == userId));
@@ -2656,6 +2657,7 @@ internal class FolderDao(
         return q;
     }
 
+    // Not precompiled on purpose: the projection of a folder query the callers compose per call from their filters.
     private IQueryable<DbFolderQuery> FromQuery(FilesDbContext filesDbContext, IQueryable<DbFolder> dbFiles)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
@@ -2766,8 +2768,9 @@ internal class FolderDao(
     }
 
     // Not precompiled on purpose: composed with the room filters built per call (BuildRoomsQuery), as FromQuery is.
-    // The same row as FromQuery gives, without Root, ParentShared and Order, which TrySetParentPartsAsync fills,
-    // and with withoutShares also without UserShared (RoomRowsAsync).
+    // The same row as FromQuery gives, without Root and ParentShared, which TrySetParentPartsAsync fills, without
+    // Order, which stays 0 (the rows are kept only when no parent gives its folders an order,
+    // FolderParentParts.StandsForRows), and with withoutShares also without UserShared (RoomRowsAsync).
     // The settings come through the navigation, which the privacy and quota filters of BuildRoomsQuery use too:
     // the statement then joins files_room_settings once, by the unique index on room_id, where a join written
     // out here stood next to the one of the filter.
@@ -2798,6 +2801,7 @@ internal class FolderDao(
             });
     }
 
+    // Not precompiled on purpose: the projection of a folders-by-tag query the callers compose per call.
     private IQueryable<DbFolderQuery> FromQuery(FilesDbContext filesDbContext, IQueryable<FolderByTagQuery> dbFoldersByTag)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

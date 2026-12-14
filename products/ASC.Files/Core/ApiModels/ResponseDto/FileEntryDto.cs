@@ -773,7 +773,11 @@ public class FileEntryDtoHelper(
         return links.Count(l => l.EntryId == entryId && l.EntryType == entryType);
     }
 
-    // Whether the calling account has badges on: asked once for the account, not for every entry of a page.
+    /// <summary>Whether the scope serves a request: what the helpers keep between entries is kept only then.</summary>
+    protected bool InRequest => _fileSecurity.InRequest;
+
+    // Whether the calling account has badges on: asked once for the account while a request is served, not for every
+    // entry of a page.
     private readonly AccountMemo<bool> _badgesEnabled = new();
 
     protected async ValueTask<bool> BadgesEnabledAsync(BadgesSettingsHelper badgesSettingsHelper)
@@ -783,7 +787,7 @@ public class FileEntryDtoHelper(
 
         return _badgesEnabled.TryGet(tenantId, account, out var enabled)
             ? enabled
-            : _badgesEnabled.Keep(tenantId, account, await badgesSettingsHelper.GetEnabledForCurrentUserAsync());
+            : _badgesEnabled.Keep(tenantId, account, await badgesSettingsHelper.GetEnabledForCurrentUserAsync(), InRequest);
     }
 
     // Whether the calling account is a guest: asked once for the account, not for every entry of a page.
@@ -796,7 +800,7 @@ public class FileEntryDtoHelper(
 
         if (!_isGuest.TryGet(tenantId, account, out var isGuest))
         {
-            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account));
+            isGuest = _isGuest.Keep(tenantId, account, await userManager.IsGuestAsync(account), InRequest);
         }
 
         if (isGuest)

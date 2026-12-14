@@ -109,4 +109,25 @@ public class AccountMemoTests
         memo.TryGet(Portal, _account, out var answer).Should().BeTrue();
         answer.Should().BeFalse();
     }
+
+    [Fact]
+    public void Keep_OutsideARequest_GivesTheAnswerBackAndKeepsNothing()
+    {
+        var memo = new AccountMemo<string>();
+
+        memo.Keep(Portal, _account, "guest", inRequest: false).Should().Be("guest");
+
+        memo.TryGet(Portal, _account, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Keep_InARequest_KeepsTheAnswer()
+    {
+        var memo = new AccountMemo<string>();
+
+        memo.Keep(Portal, _account, "guest", inRequest: true).Should().Be("guest");
+
+        memo.TryGet(Portal, _account, out var answer).Should().BeTrue();
+        answer.Should().Be("guest");
+    }
 }

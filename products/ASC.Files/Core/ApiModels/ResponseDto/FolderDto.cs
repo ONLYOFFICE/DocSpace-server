@@ -313,8 +313,8 @@ public class FolderDtoHelper(
     private readonly EmployeeDtoHelper _employeeWrapperHelper = employeeWrapperHelper;
     private readonly TenantManager _tenantManager = tenantManager;
 
-    // The quota answers that every room of a request shares. They are kept for the request (the helper is scoped), with
-    // their tenant: a background scope may switch tenants.
+    // The quota answers that every room of a request shares. They are kept while a request is served, with their
+    // tenant; a scope without a request reads them for every room, as before.
     private RoomQuotaInfo _roomQuotaInfo;
 
     private sealed record RoomQuotaInfo(int TenantId, bool Statistic, TenantRoomQuotaSettings RoomSettings, TenantAiAgentQuotaSettings AiAgentSettings);
@@ -356,7 +356,10 @@ public class FolderDtoHelper(
                 statistic ? await settingsManager.LoadAsync<TenantRoomQuotaSettings>() : null,
                 statistic ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>() : null);
 
-            _roomQuotaInfo = info;
+            if (InRequest)
+            {
+                _roomQuotaInfo = info;
+            }
         }
 
         return info;
@@ -666,7 +669,8 @@ public class FolderDtoHelper(
         return result;
     }
 
-    // The rooms the calling account muted: read once for the account, not for every room of a page.
+    // The rooms the calling account muted: read once for the account while a request is served, not for every room
+    // of a page.
     private readonly AccountMemo<HashSet<string>> _mutedRooms = new();
 
     private async ValueTask<bool> IsMutedAsync(string roomId)
@@ -676,7 +680,7 @@ public class FolderDtoHelper(
 
         if (!_mutedRooms.TryGet(tenantId, account, out var mutedRooms))
         {
-            mutedRooms = _mutedRooms.Keep(tenantId, account, [.. await roomsNotificationSettingsHelper.GetDisabledRoomsAsync(account)]);
+            mutedRooms = _mutedRooms.Keep(tenantId, account, [.. await roomsNotificationSettingsHelper.GetDisabledRoomsAsync(account)], InRequest);
         }
 
         return mutedRooms.Contains(roomId);

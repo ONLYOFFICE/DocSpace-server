@@ -127,6 +127,19 @@ public class DistributedTaskQueue<T>(
         return await hybridCache.GetOrDefaultAsync<T>(_name + id);
     }
 
+    /// <summary>
+    /// Asks the worker that runs the task to stop it and leaves the record of the task in place. The worker writes the
+    /// final state over the record, and the read that hands that state out removes it (<see cref="DequeueTask"/>).
+    /// For a task that has not ended: with its record removed first, the task had no record until the worker wrote the
+    /// final state, so a read in between answered that there was no such task and a later one listed it again. A
+    /// record whose worker is gone is removed by the cleaner, <see cref="TimeUntilUnregisterInSeconds"/> after its
+    /// last change.
+    /// </summary>
+    public async Task CancelTask(string id)
+    {
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
+    }
+
     public async Task DequeueTask(string id)
     {
         // the record goes first: a worker that reacts to the notify writes its final state after this removal,

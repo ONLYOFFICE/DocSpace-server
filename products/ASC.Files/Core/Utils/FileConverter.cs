@@ -36,7 +36,7 @@ using Microsoft.AspNetCore.Http.Extensions;
 namespace ASC.Web.Files.Utils;
 
 [Singleton]
-public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvider distributedLockProvider)
+public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvider distributedLockProvider, ILogger<FileConverterQueue> logger)
 {
     private const string Cache_key_prefix = "asc_file_converter_queue_";
 
@@ -143,7 +143,9 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     /// <summary>
     /// Saves what a pass of the converter did. The pass takes seconds, and requests keep changing the list meanwhile,
     /// so the pass does not save its own copy: under the lock of the queue, the list as it is stored now takes the
-    /// entries of the pass (see <see cref="Merge"/>).
+    /// entries of the pass (see <see cref="Merge"/>). A pass has already stored its converted files when it gets
+    /// here, and a pass whose state is not saved is run again and stores them a second time: when the lock cannot be
+    /// taken, the state is saved without it, as it was before the lock existed.
     /// </summary>
     /// <param name="loaded">The entries the pass started with.</param>
     /// <param name="kept">Those of them the pass keeps, in the state it left them in.</param>
@@ -151,7 +153,17 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     {
         var cacheKey = GetCacheKey<T>();
 
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        IDistributedLockHandle handle = null;
+        try
+        {
+            handle = await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey));
+        }
+        catch (DistributedLockException e)
+        {
+            logger.WarningConverterQueueSavedWithoutLock(cacheKey, e);
+        }
+
+        await using (handle)
         {
             await SaveToCacheAsync(Merge(await LoadForUpdateAsync(cacheKey), loaded, kept), cacheKey);
         }
@@ -276,13 +288,9 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
     private async Task SaveToCacheAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
     {
-        if (queueTasks.Count == 0)
-        {
-            await hybridCache.RemoveAsync(cacheKey);
-
-            return;
-        }
-
+        // An empty queue is stored as an empty list, not removed: LoadForUpdateAsync takes "no entry on the distributed
+        // level" for "no answer" and falls back on the copy in the memory of the process, which on a process that lags
+        // still holds the entries another process has finished.
         await hybridCache.SetAsync(cacheKey, queueTasks, TimeSpan.FromMinutes(15));
     }
 

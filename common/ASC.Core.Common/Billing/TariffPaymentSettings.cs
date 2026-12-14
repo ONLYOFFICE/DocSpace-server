@@ -48,10 +48,12 @@ public class TariffPaymentSettings(IConfiguration configuration, ILogger<TariffP
     internal const string DefaultQuotaKey = "core:payment:defaultquota";
 
     /// <summary>
-    /// Whole days a portal keeps working after its tariff ended, from 0 to
-    /// <see cref="TariffService.MaxDelayedPaymentMethodGraceDays"/>, e.g. <c>15</c>. Not set: 0.
+    /// Whole days a portal keeps working after its tariff ended, e.g. <c>15</c>. Not set: 0. The value is held
+    /// between minus and plus <see cref="TariffService.MaxDelayedPaymentMethodGraceDays"/>. A negative one is kept,
+    /// as it was before the value had bounds: it gives no grace period and ends a tariff that many days before its
+    /// end date.
     /// </summary>
-    public int Delay { get; } = configuration.ReadInt(DelayKey, 0, 0, TariffService.MaxDelayedPaymentMethodGraceDays, logger);
+    public int Delay { get; } = configuration.ReadInt(DelayKey, 0, -TariffService.MaxDelayedPaymentMethodGraceDays, TariffService.MaxDelayedPaymentMethodGraceDays, logger);
 
     /// <summary>
     /// Whether a portal on a trial quota is in the trial state, e.g. <c>true</c>. Not set: <c>false</c>.

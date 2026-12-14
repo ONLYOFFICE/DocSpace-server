@@ -588,6 +588,11 @@ internal class FileDao(
         // when no quota is enforced there is nothing to protect, so the lock is skipped
         var quotaEnabled = roomQuotaSettings is { EnableQuota: true } || userQuotaSettings is { EnableQuota: true };
 
+        // The audit record of a save that went over the quota names the file by its title. A copy gets its title further
+        // down, under the lock of the choice (TakeFreeTitleAsync), so its record is written there, with the title the
+        // copy is stored under; every other save writes it where the quota is checked.
+        Func<Task> savedOverQuotaNotice = null;
+
         await using (quotaEnabled ? await _distributedLockProvider.TryAcquireFairLockAsync(quotaLockKey) : null)
         {
             if (roomId != -1 && roomQuotaSettings is { EnableQuota: true })
@@ -607,7 +612,12 @@ internal class FileDao(
                         }
 
                         await quotaSocketManager.RoomQuotaExceededAsync(roomId);
-                        await filesMessageService.SendAsync(MessageAction.FileSavedButRoomQuotaExceeded, file, MessageInitiator.DocsService, currentRoom.Title, file.Title);
+                        savedOverQuotaNotice = () => filesMessageService.SendAsync(MessageAction.FileSavedButRoomQuotaExceeded, file, MessageInitiator.DocsService, currentRoom.Title, file.Title);
+                        if (!freeTitle)
+                        {
+                            await savedOverQuotaNotice();
+                            savedOverQuotaNotice = null;
+                        }
                     }
                 }
             }
@@ -629,7 +639,12 @@ internal class FileDao(
                             throw FileSizeComment.GetUserFreeSpaceException(userQuotaLimit);
                         }
                         await quotaSocketManager.UserQuotaExceededAsync(file.CreateBy);
-                        await filesMessageService.SendAsync(MessageAction.FileSavedButUserQuotaExceeded, file, MessageInitiator.DocsService, user.DisplayUserName(false, displayUserSettingsHelper), file.Title);
+                        savedOverQuotaNotice = () => filesMessageService.SendAsync(MessageAction.FileSavedButUserQuotaExceeded, file, MessageInitiator.DocsService, user.DisplayUserName(false, displayUserSettingsHelper), file.Title);
+                        if (!freeTitle)
+                        {
+                            await savedOverQuotaNotice();
+                            savedOverQuotaNotice = null;
+                        }
                     }
                 }
             }
@@ -665,6 +680,11 @@ internal class FileDao(
                 await using (freeTitle ? await TakeFreeTitleAsync(file) : null)
                 await using (await TakeSaveLockAsync(tenantId, file.Id, skill != null))
                 {
+                    if (savedOverQuotaNotice != null)
+                    {
+                        await savedOverQuotaNotice();
+                    }
+
                     var strategy = filesDbContext.Database.CreateExecutionStrategy();
                     var attempts = 0;
                     await strategy.ExecuteAsync(async () =>

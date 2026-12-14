@@ -48,6 +48,7 @@ public class FilesLinkUtility
     private readonly IConfiguration _configuration;
     private readonly InstanceCrypto _instanceCrypto;
     private readonly TenantManager _tenantManager;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public FilesLinkUtility(
         CommonLinkUtility commonLinkUtility,
@@ -56,8 +57,10 @@ public class FilesLinkUtility
         CoreSettings coreSettings,
         IConfiguration configuration,
         InstanceCrypto instanceCrypto,
-        TenantManager tenantManager)
+        TenantManager tenantManager,
+        IHttpContextAccessor httpContextAccessor = null)
     {
+        _httpContextAccessor = httpContextAccessor;
         _commonLinkUtility = commonLinkUtility;
         _baseCommonLinkUtility = baseCommonLinkUtility;
         _coreBaseSettings = coreBaseSettings;
@@ -544,8 +547,8 @@ public class FilesLinkUtility
     }
 
     // An address is asked many times for every file of a page (each list of extensions of FileUtility starts with one),
-    // and every answer is a read of the settings cache with a decryption. An address read in the scope is kept for the
-    // scope; a save made through this instance drops what it keeps.
+    // and every answer is a read of the settings cache with a decryption. An address read while a request is
+    // served is kept for the request; a save made through this instance drops what it keeps.
     private readonly ConcurrentDictionary<(int Tenant, FilesUrlKeys Key), string> _urlSettingsOfScope = new();
 
     private string GetUrlSetting(FilesUrlKeys key, bool defaultTenant = false)
@@ -564,7 +567,11 @@ public class FilesLinkUtility
             value = GetDefaultUrlSetting(key);
         }
 
-        _urlSettingsOfScope[(tenant, key)] = value;
+        // a scope without a request can run on after another process saved a new address, so it keeps nothing
+        if (_httpContextAccessor?.HttpContext != null)
+        {
+            _urlSettingsOfScope[(tenant, key)] = value;
+        }
 
         return value;
     }

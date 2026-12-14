@@ -71,5 +71,15 @@ internal sealed class AccountMemo<T>
         return value;
     }
 
+    /// <summary>
+    /// Keeps <paramref name="value"/> only while a request is served, and gives it back either way. A scope without a
+    /// request (a file operation, a background task) can run on after the answer changed, so it keeps nothing and its
+    /// owner asks every time, as it did before the answer was kept.
+    /// </summary>
+    public T Keep(int tenantId, Guid account, T value, bool inRequest)
+    {
+        return inRequest ? Keep(tenantId, account, value) : value;
+    }
+
     private sealed record Answer(int TenantId, Guid Account, T Value);
 }

@@ -35,8 +35,9 @@ namespace ASC.Api.Core.Extensions;
 
 /// <summary>
 /// Builds the host's container from the service collection with the built-in container of .NET, and keeps Autofac
-/// for the components of the JSON modules alone (<c>autofac.json</c>, <c>autofac.consumers.json</c>,
-/// <c>autofac.products.json</c>): they need keyed services and constructor parameters from the configuration.
+/// for the components of the JSON modules alone (<c>autofac.json</c> and, where the host asks for it,
+/// <c>autofac.consumers.json</c>, the two files <c>AutofacExtension</c> loads): they need keyed services and
+/// constructor parameters from the configuration.
 /// A module component takes its own dependencies from the built-in container of the scope it is resolved in.
 /// </summary>
 public sealed class BuiltInServiceProviderFactory : IServiceProviderFactory<ContainerBuilder>
@@ -92,7 +93,8 @@ public sealed class BuiltInServiceProviderFactory : IServiceProviderFactory<Cont
             var serviceRegistration = container.ComponentRegistry.ServiceRegistrationsFor(service).First(r => r.Registration == registration);
             var request = new ResolveRequest(service, serviceRegistration, []);
 
-            // transient on this side: Autofac alone decides how the instance is shared and disposes it
+            // transient on this side: Autofac decides how the instance is shared. Both containers track a disposable
+            // they hand out, so one would be disposed by each of them; no component of the modules is disposable today
             _services.Add(new ServiceDescriptor(service.ServiceType, sp => sp.GetRequiredService<ILifetimeScope>().ResolveComponent(request), ServiceLifetime.Transient));
         }
 

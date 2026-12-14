@@ -61,6 +61,63 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     }
 
     [Fact]
+    public async Task CancelTask_LeavesTheRecordAndTellsTheWorker()
+    {
+        var notify = new MemoryCacheNotify<DistributedTaskCancelation>();
+        var told = new List<string>();
+        notify.Subscribe(c => told.Add(c.Id), CacheNotifyAction.Remove);
+        var queue = CreateQueue(notify: notify);
+        var id = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        await queue.CancelTask(id);
+
+        (await queue.PeekTask(id)).Id.Should().Be(id, "the worker writes the final state over the record");
+        told.Should().Equal([id]);
+    }
+
+    [Fact]
+    public async Task DequeueTask_RemovesTheRecordAndTellsTheWorker()
+    {
+        var notify = new MemoryCacheNotify<DistributedTaskCancelation>();
+        var told = new List<string>();
+        notify.Subscribe(c => told.Add(c.Id), CacheNotifyAction.Remove);
+        var queue = CreateQueue(notify: notify);
+        var id = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        await queue.DequeueTask(id);
+
+        (await queue.PeekTask(id)).Should().BeNull();
+        told.Should().Equal([id]);
+    }
+
+    [Theory]
+    [InlineData(DistributedTaskStatus.Created, true)]
+    [InlineData(DistributedTaskStatus.Running, true)]
+    [InlineData(DistributedTaskStatus.Completed, false)]
+    [InlineData(DistributedTaskStatus.Canceled, false)]
+    [InlineData(DistributedTaskStatus.Failted, false)]
+    public void KeepsRecordWhenCancelled_OnlyAnOperationThatHasNotEnded(DistributedTaskStatus status, bool kept)
+    {
+        ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>.KeepsRecordWhenCancelled(status).Should().Be(kept);
+    }
+
+    [Fact]
+    public void LeftAfterCancel_OperationToldToStopAndNotEnded_IsNotInTheAnswer()
+    {
+        List<ASC.Web.Files.Services.WCFService.FileOperations.FileOperationResult> results =
+        [
+            new() { Id = "stopping", Status = DistributedTaskStatus.Running },
+            new() { Id = "ended", Status = DistributedTaskStatus.Canceled },
+            new() { Id = "other", Status = DistributedTaskStatus.Running }
+        ];
+
+        var left = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>
+            .LeftAfterCancel(results, new HashSet<string> { "stopping", "ended" });
+
+        left.Select(r => r.Id).Should().Equal("ended", "other");
+    }
+
+    [Fact]
     public async Task PublishTask_TaskAlreadyListed_KeepsOneKey()
     {
         var queue = CreateQueue();
@@ -156,11 +213,11 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         return cache;
     }
 
-    private ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask> CreateQueue(InMemoryLockProvider? locks = null, FusionCache? cache = null)
+    private ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask> CreateQueue(InMemoryLockProvider? locks = null, FusionCache? cache = null, MemoryCacheNotify<DistributedTaskCancelation>? notify = null)
     {
         return new ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>(
             System.Threading.Channels.Channel.CreateUnbounded<ASC.Common.Threading.DistributedTask>().Writer,
-            new MemoryCacheNotify<DistributedTaskCancelation>(),
+            notify ?? new MemoryCacheNotify<DistributedTaskCancelation>(),
             cache ?? _cache,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask>>.Instance,
             locks ?? new InMemoryLockProvider())
