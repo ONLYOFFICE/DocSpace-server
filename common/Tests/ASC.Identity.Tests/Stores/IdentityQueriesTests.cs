@@ -97,6 +97,9 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
 
         await using (var context = await ContextAsync())
         {
+            string[] ids = [.. _applicationIds];
+            await context.DeleteApplicationTokensAsync(ids);
+            await context.DeleteApplicationAuthorizationsAsync(ids);
             await context.Applications.Where(a => _applicationIds.Contains(a.Id!)).ExecuteDeleteAsync(Ct);
         }
 
@@ -162,23 +165,170 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DeleteApplicationsAsync_DeletesTheApplicationsOfACreator_WithTheirAuthorizations()
+    public async Task ApplicationIdsAsync_ListsTheApplicationsOfACreator_OrOfThePortal()
     {
         IdentityDatabase.SkipWithoutDatabase();
         var creator = Guid.NewGuid();
-        var deleted = await CreateApplicationAsync(creator, _second);
+        var mine = await CreateApplicationAsync(creator, _second);
+        var other = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        await using var context = await ContextAsync();
+
+        var ofCreator = await context.ApplicationIdsAsync(_tenantId, creator).ToListAsync(Ct);
+        var ofPortal = await context.ApplicationIdsAsync(_tenantId, null).ToListAsync(Ct);
+        var ofAnotherPortal = await context.ApplicationIdsAsync(_tenantId + 100000, null).ToListAsync(Ct);
+
+        ofCreator.Should().Equal(mine.Id);
+        ofPortal.Should().Contain([mine.Id, other.Id]);
+        ofAnotherPortal.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DeleteApplicationsAsync_DeletesTheNamedApplicationsOfThePortal_AndLeavesTheirAuthorizations()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var deleted = await CreateApplicationAsync(Guid.NewGuid(), _second);
         var kept = await CreateApplicationAsync(Guid.NewGuid(), _second);
         var user = Guid.NewGuid().ToString();
         await CreateAuthorizationAsync(deleted, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
-        await CreateAuthorizationAsync(kept, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
         await using var context = await ContextAsync();
 
-        var count = await context.DeleteApplicationsAsync(_tenantId, creator);
+        var ofAnotherPortal = await context.DeleteApplicationsAsync(_tenantId + 100000, [deleted.Id!]);
+        var count = await context.DeleteApplicationsAsync(_tenantId, [deleted.Id!]);
 
+        ofAnotherPortal.Should().Be(0);
         count.Should().Be(1);
         (await context.Applications.AnyAsync(a => a.Id == deleted.Id, Ct)).Should().BeFalse();
         (await context.Applications.AnyAsync(a => a.Id == kept.Id, Ct)).Should().BeTrue();
-        (await context.Authorizations.CountAsync(a => a.Subject == user, Ct)).Should().Be(1, "the authorization of the deleted application went with it");
+        (await context.Authorizations.CountAsync(a => a.Subject == user, Ct)).Should().Be(1, "an authorization holds its application by id and is deleted on its own");
+    }
+
+    [Fact]
+    public async Task DeleteApplicationGrants_DeleteTheTokensAndAuthorizationsOfTheApplications_AndNoOthers()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var deleted = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var kept = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var authorization = await CreateAuthorizationAsync(deleted, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        var keptAuthorization = await CreateAuthorizationAsync(kept, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        await CreateTokenAsync(deleted.Id!, authorization, user);
+        await CreateTokenAsync(deleted.Id!, null, user);
+        var keptToken = await CreateTokenAsync(kept.Id!, keptAuthorization, user);
+        await using var context = await ContextAsync();
+
+        var tokens = await context.DeleteApplicationTokensAsync([deleted.Id!]);
+        var authorizations = await context.DeleteApplicationAuthorizationsAsync([deleted.Id!]);
+
+        tokens.Should().Be(2, "the token without an authorization goes too");
+        authorizations.Should().Be(1);
+        (await context.Authorizations.Where(a => a.Subject == user).Select(a => a.Id).ToListAsync(Ct)).Should().Equal(keptAuthorization);
+        (await context.Tokens.Where(t => t.Subject == user).Select(t => t.Id).ToListAsync(Ct)).Should().Equal(keptToken);
+    }
+
+    [Fact]
+    public async Task AuthorizationQueriesOfTheStore_MatchEveryFilterGiven_AndTrackWhatTheyRead()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var application = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var another = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var consent = await CreateAuthorizationAsync(application, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        var adHoc = await CreateAuthorizationAsync(application, user, AuthorizationTypes.AdHoc, Statuses.Valid, _second);
+        var revoked = await CreateAuthorizationAsync(application, user, AuthorizationTypes.Permanent, Statuses.Revoked, _second);
+        var ofAnotherClient = await CreateAuthorizationAsync(another, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        await using var context = await ContextAsync();
+
+        var exact = await context.AuthorizationsAsync(user, application.Id, Statuses.Valid, AuthorizationTypes.Permanent).ToListAsync(Ct);
+        var ofClient = await context.AuthorizationsAsync(null, application.Id, null, null).ToListAsync(Ct);
+        var ofUser = await context.AuthorizationsAsync(user, null, null, null).ToListAsync(Ct);
+        var byId = await context.AuthorizationAsync(consent);
+
+        exact.Select(a => a.Id).Should().Equal(consent);
+        ofClient.Select(a => a.Id).Should().BeEquivalentTo([consent, adHoc, revoked]);
+        ofUser.Select(a => a.Id).Should().BeEquivalentTo([consent, adHoc, revoked, ofAnotherClient]);
+        byId!.ApplicationId.Should().Be(application.Id);
+        context.Entry(byId).State.Should().Be(EntityState.Unchanged, "OpenIddict changes what its store reads, on a context that does not track by default");
+        context.Entry(exact[0]).State.Should().Be(EntityState.Unchanged);
+    }
+
+    [Fact]
+    public async Task RevokeAuthorizationsAsync_RevokesWhatMatchesEveryFilterGiven()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var application = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var another = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var revoked = await CreateAuthorizationAsync(application, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        var kept = await CreateAuthorizationAsync(another, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        await using var context = await ContextAsync();
+        var keptToken = (await context.Authorizations.SingleAsync(a => a.Id == kept, Ct)).ConcurrencyToken;
+
+        var count = await context.RevokeAuthorizationsAsync(user, application.Id, null, null, "token-1", Ct);
+        var ofClientAlone = await context.RevokeAuthorizationsAsync(null, application.Id, null, null, "token-1", Ct);
+
+        count.Should().Be(1);
+        ofClientAlone.Should().Be(1, "the client alone narrows it to the one row");
+        var rows = await context.Authorizations.Where(a => a.Id == revoked || a.Id == kept).ToDictionaryAsync(a => a.Id!, a => (a.Status, a.ConcurrencyToken), Ct);
+        rows[revoked].Should().Be((Statuses.Revoked, "token-1"));
+        rows[kept].Should().Be((Statuses.Valid, keptToken));
+    }
+
+    [Fact]
+    public async Task TokenQueriesOfTheStore_MatchEveryFilterGiven_WithTheAuthorization_AndTrackWhatTheyRead()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var application = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var another = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var authorization = await CreateAuthorizationAsync(application, user, AuthorizationTypes.Permanent, Statuses.Valid, _second);
+        var token = await CreateTokenAsync(application.Id!, authorization, user, referenceId: "ref-" + Guid.NewGuid());
+        var withoutAuthorization = await CreateTokenAsync(application.Id!, null, user);
+        var ofAnotherClient = await CreateTokenAsync(another.Id!, null, user);
+        await using var context = await ContextAsync();
+        // The token manager stores a hash of the reference id, and its store is asked for that hash.
+        var reference = await context.Tokens.Where(t => t.Id == token).Select(t => t.ReferenceId).SingleAsync(Ct);
+
+        var ofAuthorization = await context.TokensAsync(null, null, authorization, null, null).ToListAsync(Ct);
+        var ofClient = await context.TokensAsync(user, application.Id, null, Statuses.Valid, TokenTypeIdentifiers.Private.AuthorizationCode).ToListAsync(Ct);
+        var ofUser = await context.TokensAsync(user, null, null, null, null).ToListAsync(Ct);
+        var byId = await context.TokenAsync(token);
+        var byReference = await context.TokenByReferenceIdAsync(reference);
+
+        ofAuthorization.Select(t => t.Id).Should().Equal(token);
+        ofAuthorization[0].Authorization!.Id.Should().Be(authorization);
+        ofClient.Select(t => t.Id).Should().BeEquivalentTo([token, withoutAuthorization]);
+        ofUser.Select(t => t.Id).Should().BeEquivalentTo([token, withoutAuthorization, ofAnotherClient]);
+        byId!.ApplicationId.Should().Be(application.Id);
+        byId.Authorization!.Id.Should().Be(authorization);
+        byReference!.Id.Should().Be(token);
+        context.Entry(byId).State.Should().Be(EntityState.Unchanged);
+        context.Entry(ofUser[0]).State.Should().Be(EntityState.Unchanged);
+    }
+
+    [Fact]
+    public async Task RevokeTokensAsync_RevokesWhatMatches_AndLeavesTheRevokedOnesWhenAsked()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var application = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var another = await CreateApplicationAsync(Guid.NewGuid(), _second);
+        var user = Guid.NewGuid().ToString();
+        var valid = await CreateTokenAsync(application.Id!, null, user);
+        var alreadyRevoked = await CreateTokenAsync(application.Id!, null, user, Statuses.Revoked);
+        var ofAnotherClient = await CreateTokenAsync(another.Id!, null, user);
+        await using var context = await ContextAsync();
+
+        var skipping = await context.RevokeTokensAsync(null, application.Id, null, null, null, skipRevoked: true, "token-1", Ct);
+        var all = await context.RevokeTokensAsync(null, application.Id, null, null, null, skipRevoked: false, "token-2", Ct);
+
+        skipping.Should().Be(1);
+        all.Should().Be(2);
+        var rows = await context.Tokens.Where(t => t.Subject == user).ToDictionaryAsync(t => t.Id!, t => t.Status, Ct);
+        rows.Should().BeEquivalentTo(new Dictionary<string, string>
+        {
+            [valid] = Statuses.Revoked,
+            [alreadyRevoked] = Statuses.Revoked,
+            [ofAnotherClient] = Statuses.Valid
+        });
     }
 
     [Fact]
@@ -199,7 +349,7 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
         var ofAnotherPortal = await context.ConsentsAsync(_tenantId + 100000, user, null, 10).ToListAsync(Ct);
 
         page.Select(a => a.Id).Should().Equal(newer);
-        page[0].Application!.ClientId.Should().Be(application.ClientId);
+        page[0].ApplicationId.Should().Be(application.Id);
         next.Select(a => a.Id).Should().Equal(older);
         ofAnotherPortal.Should().BeEmpty();
     }
@@ -218,7 +368,7 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
         var ofAnotherUser = await CreateAuthorizationAsync(application, otherUser, AuthorizationTypes.Permanent, Statuses.Valid, _second);
         await using var context = await ContextAsync();
 
-        var count = await context.DeleteAuthorizationsAsync(_tenantId, user, application.ClientId!);
+        var count = await context.DeleteAuthorizationsAsync(_tenantId, user, application.Id!);
 
         count.Should().Be(2);
         (await context.Authorizations.Where(a => a.Subject == user || a.Subject == otherUser).Select(a => a.Id).ToListAsync(Ct))
@@ -327,6 +477,25 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
         await manager.CreateAsync(authorization, Ct);
 
         return authorization.Id!;
+    }
+
+    private async Task<string> CreateTokenAsync(string applicationId, string? authorizationId, string subject, string status = Statuses.Valid, string? referenceId = null)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var token = await manager.CreateAsync(new OpenIddictTokenDescriptor
+        {
+            ApplicationId = applicationId,
+            AuthorizationId = authorizationId,
+            ReferenceId = referenceId,
+            Subject = subject,
+            Type = TokenTypeIdentifiers.Private.AuthorizationCode,
+            Status = status,
+            CreationDate = _second,
+            ExpirationDate = _second.AddMinutes(1)
+        }, Ct);
+
+        return (await manager.GetIdAsync(token, Ct))!;
     }
 
     private async Task<IdentityDbContext> ContextAsync()

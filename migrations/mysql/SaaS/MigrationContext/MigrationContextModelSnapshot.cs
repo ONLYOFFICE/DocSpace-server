@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214105639_MigrationContext_Upgrade118";
+    public override string LastMigrationId => "20261214141809_MigrationContext_Upgrade119";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -8605,35 +8605,21 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
             {
-                b.HasOne("ASC.Identity.Core.EF.Model.OAuthApplication", "Application")
-                    .WithMany("Authorizations")
-                    .HasForeignKey("ApplicationId")
-                    .OnDelete(DeleteBehavior.Cascade);
-
                 b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
                     .WithMany()
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.Navigation("Application");
-
                 b.Navigation("Tenant");
             });
 
         modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>
             {
-                b.HasOne("ASC.Identity.Core.EF.Model.OAuthApplication", "Application")
-                    .WithMany("Tokens")
-                    .HasForeignKey("ApplicationId")
-                    .OnDelete(DeleteBehavior.Cascade);
-
                 b.HasOne("ASC.Identity.Core.EF.Model.OAuthAuthorization", "Authorization")
                     .WithMany("Tokens")
                     .HasForeignKey("AuthorizationId")
                     .OnDelete(DeleteBehavior.Cascade);
-
-                b.Navigation("Application");
 
                 b.Navigation("Authorization");
             });
@@ -8809,13 +8795,6 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
             {
                 b.Navigation("ChatSettings")
                     .IsRequired();
-            });
-
-        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthApplication", b =>
-            {
-                b.Navigation("Authorizations");
-
-                b.Navigation("Tokens");
             });
 
         modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>

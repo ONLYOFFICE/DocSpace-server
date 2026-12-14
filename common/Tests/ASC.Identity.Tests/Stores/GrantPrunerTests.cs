@@ -107,6 +107,9 @@ public sealed class GrantPrunerTests : IAsyncLifetime
 
         await using (var context = await ContextAsync())
         {
+            string[] ids = [.. _applicationIds];
+            await context.DeleteApplicationTokensAsync(ids);
+            await context.DeleteApplicationAuthorizationsAsync(ids);
             await context.Applications.Where(a => _applicationIds.Contains(a.Id!)).ExecuteDeleteAsync(Ct);
         }
 
@@ -144,8 +147,8 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         }
 
         await using var context = await ContextAsync();
-        var authorizations = await context.Authorizations.Where(a => a.Application!.Id == application.Id).Select(a => a.Id).ToListAsync(Ct);
-        var tokens = await context.Tokens.Where(t => t.Application!.Id == application.Id).Select(t => t.Id).ToListAsync(Ct);
+        var authorizations = await context.Authorizations.Where(a => a.ApplicationId == application.Id).Select(a => a.Id).ToListAsync(Ct);
+        var tokens = await context.Tokens.Where(t => t.ApplicationId == application.Id).Select(t => t.Id).ToListAsync(Ct);
 
         authorizations.Should().BeEquivalentTo([youngConsent, refreshedRecently, usedRecently, neverExpiring, stillValidToken]);
         authorizations.Should().NotContain([oldConsent, expiredLongAgo, revoked, adHoc]);

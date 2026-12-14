@@ -226,7 +226,7 @@ public sealed class ClientService(
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
-        await context.DeleteApplicationsAsync(caller.TenantId, caller.UserId);
+        await DeleteApplicationsAsync(context, caller.TenantId, caller.UserId);
         await context.DeleteSubjectAuthorizationsAsync(caller.TenantId, ConsentService.Subject(caller));
     }
 
@@ -235,7 +235,24 @@ public sealed class ClientService(
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
-        await context.DeleteApplicationsAsync(caller.TenantId, null);
+        await DeleteApplicationsAsync(context, caller.TenantId, null);
+    }
+
+    /// <summary>
+    /// Deletes the applications after their tokens and authorizations, which hold them by id: a failure in between leaves
+    /// applications without grants, and the call repeated deletes them.
+    /// </summary>
+    private static async Task DeleteApplicationsAsync(IdentityDbContext context, int tenantId, Guid? createdBy)
+    {
+        string[] ids = [.. await context.ApplicationIdsAsync(tenantId, createdBy).ToListAsync()];
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        await context.DeleteApplicationTokensAsync(ids);
+        await context.DeleteApplicationAuthorizationsAsync(ids);
+        await context.DeleteApplicationsAsync(tenantId, ids);
     }
 
     private async Task<OAuthApplication> ReadAsync(SignatureCaller caller, string clientId)

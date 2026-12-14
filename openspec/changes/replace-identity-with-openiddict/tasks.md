@@ -38,6 +38,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       The keys table of 2.4 is `MigrationContext_Upgrade117`, generated and applied to the local stand's MySQL
       on 2026-12-12. `MigrationContext_Upgrade118` keeps the moments of clients and authorizations in
       microseconds, as the Java columns; applied to the local stand's MySQL on 2026-12-14.
+      `MigrationContext_Upgrade119` drops the two foreign keys to the applications (10.3); applied to the
+      local stand's MySQL on 2026-12-14.
 - [x] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
       `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
@@ -248,9 +250,15 @@ are the comparison with the Java service through the router.
 - [ ] 10.2 `AWSSDK.DynamoDBv2` in `Directory.Packages.props`; settings `identity:clients:store` and
       `identity:dynamodb:*` read through `ConfigurationValueExtensions`; DynamoDB local in the AppHost for the
       SaaS stacks, with the Java table schema
-- [ ] 10.3 Authorizations and tokens refer to their client by id: stores of the service's own, the two foreign
+- [x] 10.3 Authorizations and tokens refer to their client by id: stores of the service's own, the two foreign
       keys dropped (a migration for MySQL and PostgreSQL), a client's authorizations and tokens deleted
       explicitly with it; the existing tests stay green on the EF store
+      Done in `Stores/IdentityAuthorizationStore.cs`, `IdentityTokenStore.cs`, `IdentityApplicationStore.cs`
+      and `MigrationContext_Upgrade119` (MySQL SaaS; PostgreSQL waits on 2.2). The consents page reads the
+      clients through the application manager and leaves out a consent whose client is gone; revoking a
+      consent looks the client up by its id first. Tests: `IdentityStoresTests.cs` and the query tests of
+      `IdentityQueriesTests.cs`. What a portal removal through the database no longer removes: design.md,
+      Known limitations.
 - [ ] 10.4 DynamoDB application store in the Java item format: lookups, keyset lists through both indexes,
       create, update, activation, visibility, secret, deletion; the secret encrypted with the Java parameters
       and checked by decryption; cached through FusionCache

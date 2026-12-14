@@ -45,6 +45,52 @@ public partial class IdentityDbContext
     {
         return TokenQueries.DeleteUnusedTokensAsync(this, cutoff, now);
     }
+
+    /// <summary>Deletes the tokens of the applications, those without an authorization included.</summary>
+    [PreCompileQuery]
+    public Task<int> DeleteApplicationTokensAsync(string[] applicationIds)
+    {
+        return TokenQueries.DeleteApplicationTokensAsync(this, applicationIds);
+    }
+
+    /// <summary>One token by its id, tracked, with its authorization. No portal: OpenIddict has none.</summary>
+    [PreCompileQuery]
+    public Task<OAuthToken> TokenAsync(string id)
+    {
+        return TokenQueries.TokenAsync(this, id);
+    }
+
+    /// <summary>One token by its reference id, tracked, with its authorization.</summary>
+    [PreCompileQuery]
+    public Task<OAuthToken> TokenByReferenceIdAsync(string referenceId)
+    {
+        return TokenQueries.TokenByReferenceIdAsync(this, referenceId);
+    }
+
+    /// <summary>The tokens matching every filter that is not null, tracked, with their authorizations.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<OAuthToken> TokensAsync(string subject, string applicationId, string authorizationId, string status, string type)
+    {
+        return TokenQueries.TokensAsync(this, subject, applicationId, authorizationId, status, type);
+    }
+
+    /// <summary>
+    /// Revokes the tokens matching every filter that is not null; <paramref name="skipRevoked"/> leaves the revoked ones
+    /// as they are. Not precompiled on purpose: EF Core does not compile ExecuteUpdate.
+    /// </summary>
+    public Task<int> RevokeTokensAsync(string subject, string applicationId, string authorizationId, string status, string type, bool skipRevoked, string concurrencyToken, CancellationToken cancellationToken)
+    {
+        return Tokens
+            .Where(t => (subject == null || t.Subject == subject)
+                && (applicationId == null || t.ApplicationId == applicationId)
+                && (authorizationId == null || Microsoft.EntityFrameworkCore.EF.Property<string>(t, "AuthorizationId") == authorizationId)
+                && (status == null || t.Status == status)
+                && (type == null || t.Type == type)
+                && (!skipRevoked || t.Status != TokenQueries.Revoked))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.Status, TokenQueries.Revoked)
+                .SetProperty(t => t.ConcurrencyToken, concurrencyToken), cancellationToken);
+    }
 }
 
 static file class TokenQueries
@@ -52,6 +98,7 @@ static file class TokenQueries
     // The values of OpenIddictConstants.Statuses: a compiled query takes constants.
     private const string Inactive = "inactive";
     private const string Valid = "valid";
+    public const string Revoked = "revoked";
 
     public static readonly Func<IdentityDbContext, DateTime, DateTime, Task<int>> DeleteUnusedTokensAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -60,4 +107,33 @@ static file class TokenQueries
                     .Where(t => t.CreationDate < cutoff
                         && ((t.Status != Inactive && t.Status != Valid) || t.ExpirationDate < now))
                     .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, string[], Task<int>> DeleteApplicationTokensAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string[] applicationIds) =>
+                ctx.Tokens
+                    .Where(t => applicationIds.Contains(t.ApplicationId))
+                    .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, string, Task<OAuthToken>> TokenAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string id) =>
+                ctx.Tokens.AsTracking().Include(t => t.Authorization).FirstOrDefault(t => t.Id == id));
+
+    public static readonly Func<IdentityDbContext, string, Task<OAuthToken>> TokenByReferenceIdAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string referenceId) =>
+                ctx.Tokens.AsTracking().Include(t => t.Authorization).FirstOrDefault(t => t.ReferenceId == referenceId));
+
+    public static readonly Func<IdentityDbContext, string, string, string, string, string, IAsyncEnumerable<OAuthToken>> TokensAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string subject, string applicationId, string authorizationId, string status, string type) =>
+                ctx.Tokens
+                    .AsTracking()
+                    .Include(t => t.Authorization)
+                    .Where(t => (subject == null || t.Subject == subject)
+                        && (applicationId == null || t.ApplicationId == applicationId)
+                        && (authorizationId == null || Microsoft.EntityFrameworkCore.EF.Property<string>(t, "AuthorizationId") == authorizationId)
+                        && (status == null || t.Status == status)
+                        && (type == null || t.Type == type)));
 }

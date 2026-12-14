@@ -114,7 +114,10 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
             await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync();
             foreach (var user in _users)
             {
-                await context.DeleteApplicationsAsync(_tenantId, user);
+                string[] ids = [.. await context.ApplicationIdsAsync(_tenantId, user).ToListAsync()];
+                await context.DeleteApplicationTokensAsync(ids);
+                await context.DeleteApplicationAuthorizationsAsync(ids);
+                await context.DeleteApplicationsAsync(_tenantId, ids);
             }
 
             var scopes = scope.ServiceProvider.GetRequiredService<IOpenIddictScopeManager>();
@@ -437,6 +440,27 @@ public sealed partial class ClientsApiTests : IAsyncLifetime
         (await Json(mine)).GetProperty("data").EnumerateArray().Should().BeEmpty();
         (await Json(theirs)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(ownersClient);
         client.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>The consents hold their client by id with no foreign key, so the bulk delete removes them itself.</summary>
+    [Fact]
+    public async Task DeleteUserClients_DeletesTheConsentsOthersGaveThoseClients()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var owner = NewUser();
+        var member = NewUser();
+        var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var (ownersClient, _) = await CreateAsync(owner);
+        await ConsentAsync(member, ownersClient, moment, _scope);
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var applicationId = await context.Applications.Where(a => a.ClientId == ownersClient).Select(a => a.Id).SingleAsync(TestContext.Current.CancellationToken);
+
+        using var deleted = await Send(HttpMethod.Delete, Clients, owner);
+
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await context.Applications.AnyAsync(a => a.Id == applicationId, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await context.Authorizations.AnyAsync(a => a.ApplicationId == applicationId, TestContext.Current.CancellationToken)).Should().BeFalse();
     }
 
     [Fact]

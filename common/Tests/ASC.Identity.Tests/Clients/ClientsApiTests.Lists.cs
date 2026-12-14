@@ -35,10 +35,12 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
+using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
 
 using FluentAssertions;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 using OpenIddict.Abstractions;
@@ -248,7 +250,8 @@ public sealed partial class ClientsApiTests
         await ConsentAsync(member, kept, moment, _scope);
         await ConsentAsync(other, revoked, moment, _scope);
 
-        using var response = await Send(HttpMethod.Delete, $"{Clients}/{revoked}/revoke", member, isGuest: true);
+        // In capitals: the client_id column compares without case (utf8_general_ci).
+        using var response = await Send(HttpMethod.Delete, $"{Clients}/{revoked.ToUpperInvariant()}/revoke", member, isGuest: true);
         using var again = await Send(HttpMethod.Delete, $"{Clients}/{revoked}/revoke", member);
         using var unknown = await Send(HttpMethod.Delete, $"{Clients}/{Guid.NewGuid()}/revoke", member);
         using var unsigned = await Send(HttpMethod.Delete, $"{Clients}/{kept}/revoke", null);
@@ -264,6 +267,36 @@ public sealed partial class ClientsApiTests
         (await Json(mine)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(kept);
         (await Json(theirs)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(revoked);
         client.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>What a portal removal through the database leaves: a consent whose client is gone.</summary>
+    [Fact]
+    public async Task Consents_LeaveOutAConsentWhoseClientIsGone()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var owner = NewUser();
+        var member = NewUser();
+        var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var (gone, _) = await CreateAsync(owner);
+        var (kept, _) = await CreateAsync(owner);
+        await ConsentAsync(member, gone, moment, _scope);
+        await ConsentAsync(member, kept, moment.AddMinutes(1), _scope);
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var goneId = await context.Applications.Where(a => a.ClientId == gone).Select(a => a.Id!).SingleAsync(TestContext.Current.CancellationToken);
+        await context.Applications.Where(a => a.Id == goneId).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            using var mine = await Send(HttpMethod.Get, $"{Clients}/consents?limit=50", member);
+
+            mine.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await Json(mine)).GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(kept);
+        }
+        finally
+        {
+            await context.DeleteApplicationAuthorizationsAsync([goneId]);
+        }
     }
 
     [Fact]

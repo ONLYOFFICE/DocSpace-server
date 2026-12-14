@@ -149,7 +149,7 @@ public static class ServiceCollectionExtensions
         options.AddEventHandler(AuthorizeResponseHandler.Descriptor);
     }
 
-    /// <summary>The context and the OpenIddict EF stores, without the server: the characterization tests take them too.</summary>
+    /// <summary>The context and the OpenIddict stores, without the server: the characterization tests take them too.</summary>
     public static OpenIddictBuilder AddIdentityStores(this IServiceCollection services)
     {
         services.AddBaseDbContextPool<IdentityDbContext>();
@@ -167,9 +167,17 @@ public static class ServiceCollectionExtensions
         });
 
         return services.AddOpenIddict()
-            .AddCore(options => options.UseEntityFrameworkCore()
-                .UseDbContext<IdentityDbContext>()
-                .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>());
+            .AddCore(options =>
+            {
+                options.UseEntityFrameworkCore()
+                    .UseDbContext<IdentityDbContext>()
+                    .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>();
+
+                // Authorizations and tokens hold their application by id, with no relationship to load.
+                options.ReplaceApplicationStore<OAuthApplication, IdentityApplicationStore>()
+                    .ReplaceAuthorizationStore<OAuthAuthorization, IdentityAuthorizationStore>()
+                    .ReplaceTokenStore<OAuthToken, IdentityTokenStore>();
+            });
     }
 
     /// <summary>Registers the scheme that authenticates a request by its <c>x-signature</c>; see <see cref="SignatureAuthorizeAttribute"/>.</summary>

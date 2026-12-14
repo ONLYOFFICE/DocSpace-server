@@ -36,7 +36,7 @@ namespace ASC.Identity.Core.EF;
 public partial class IdentityDbContext
 {
     /// <summary>
-    /// One page of a user's consents (valid permanent authorizations) with their applications, last changed first.
+    /// One page of a user's consents (valid permanent authorizations), last changed first.
     /// <paramref name="lastModifiedOn"/> is the last row of the previous page.
     /// </summary>
     [PreCompileQuery]
@@ -49,9 +49,48 @@ public partial class IdentityDbContext
     /// Deletes every authorization a user holds for one application, the consent included; their tokens go by cascade.
     /// </summary>
     [PreCompileQuery]
-    public Task<int> DeleteAuthorizationsAsync(int tenantId, string subject, string clientId)
+    public Task<int> DeleteAuthorizationsAsync(int tenantId, string subject, string applicationId)
     {
-        return AuthorizationQueries.DeleteAuthorizationsAsync(this, tenantId, subject, clientId);
+        return AuthorizationQueries.DeleteAuthorizationsAsync(this, tenantId, subject, applicationId);
+    }
+
+    /// <summary>
+    /// Deletes the authorizations of the applications, in whatever portal their users are; their tokens go by cascade.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteApplicationAuthorizationsAsync(string[] applicationIds)
+    {
+        return AuthorizationQueries.DeleteApplicationAuthorizationsAsync(this, applicationIds);
+    }
+
+    /// <summary>One authorization by its id, tracked: OpenIddict changes what its store reads. No portal: OpenIddict has none.</summary>
+    [PreCompileQuery]
+    public Task<OAuthAuthorization> AuthorizationAsync(string id)
+    {
+        return AuthorizationQueries.AuthorizationAsync(this, id);
+    }
+
+    /// <summary>The authorizations matching every filter that is not null, tracked, as the OpenIddict store looks them up.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<OAuthAuthorization> AuthorizationsAsync(string subject, string applicationId, string status, string type)
+    {
+        return AuthorizationQueries.AuthorizationsAsync(this, subject, applicationId, status, type);
+    }
+
+    /// <summary>
+    /// Revokes the authorizations matching every filter that is not null. Not precompiled on purpose: EF Core does not
+    /// compile ExecuteUpdate.
+    /// </summary>
+    public Task<int> RevokeAuthorizationsAsync(string subject, string applicationId, string status, string type, string concurrencyToken, CancellationToken cancellationToken)
+    {
+        return Authorizations
+            .Where(r => (subject == null || r.Subject == subject)
+                && (applicationId == null || r.ApplicationId == applicationId)
+                && (status == null || r.Status == status)
+                && (type == null || r.Type == type))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, AuthorizationQueries.Revoked)
+                .SetProperty(r => r.ConcurrencyToken, concurrencyToken), cancellationToken);
     }
 
     /// <summary>Deletes every authorization a user holds in their portal, consents included; their tokens go by cascade.</summary>
@@ -77,12 +116,12 @@ static file class AuthorizationQueries
     // The values of OpenIddictConstants.AuthorizationTypes.Permanent and Statuses.Valid: a compiled query takes constants.
     private const string Permanent = "permanent";
     private const string Valid = "valid";
+    public const string Revoked = "revoked";
 
     public static readonly Func<IdentityDbContext, int, string, DateTime?, int, IAsyncEnumerable<OAuthAuthorization>> ConsentsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (IdentityDbContext ctx, int tenantId, string subject, DateTime? lastModifiedOn, int limit) =>
                 ctx.Authorizations
-                    .Include(r => r.Application)
                     .Where(r => r.TenantId == tenantId
                         && r.Subject == subject
                         && r.Type == Permanent
@@ -94,10 +133,32 @@ static file class AuthorizationQueries
 
     public static readonly Func<IdentityDbContext, int, string, string, Task<int>> DeleteAuthorizationsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (IdentityDbContext ctx, int tenantId, string subject, string clientId) =>
+            (IdentityDbContext ctx, int tenantId, string subject, string applicationId) =>
                 ctx.Authorizations
-                    .Where(r => r.TenantId == tenantId && r.Subject == subject && r.Application.ClientId == clientId)
+                    .Where(r => r.TenantId == tenantId && r.Subject == subject && r.ApplicationId == applicationId)
                     .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, string[], Task<int>> DeleteApplicationAuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string[] applicationIds) =>
+                ctx.Authorizations
+                    .Where(r => applicationIds.Contains(r.ApplicationId))
+                    .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, string, Task<OAuthAuthorization>> AuthorizationAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string id) =>
+                ctx.Authorizations.AsTracking().FirstOrDefault(r => r.Id == id));
+
+    public static readonly Func<IdentityDbContext, string, string, string, string, IAsyncEnumerable<OAuthAuthorization>> AuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string subject, string applicationId, string status, string type) =>
+                ctx.Authorizations
+                    .AsTracking()
+                    .Where(r => (subject == null || r.Subject == subject)
+                        && (applicationId == null || r.ApplicationId == applicationId)
+                        && (status == null || r.Status == status)
+                        && (type == null || r.Type == type)));
 
     public static readonly Func<IdentityDbContext, int, string, Task<int>> DeleteSubjectAuthorizationsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

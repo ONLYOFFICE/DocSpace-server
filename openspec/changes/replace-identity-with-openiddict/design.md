@@ -68,7 +68,9 @@ Beyond the application, the authorization carries the tenant of its user and the
 (`getConsents` pages by it), and the scope its group and type. The secret is kept twice: the hash OpenIddict
 checks and an encrypted copy for `getClient`. Every foreign key cascades, the ones OpenIddict leaves without a
 delete rule included, so that removing a portal removes its rows
-(`IdentityDbContextModelTests.cs::EveryForeignKey_Cascades_SoAPortalIsRemovedWithItsRows`).
+(`IdentityDbContextModelTests.cs::EveryForeignKey_Cascades_SoAPortalIsRemovedWithItsRows`). Authorizations and
+tokens hold their application by id with no foreign key (decision 25,
+`IdentityDbContextModelTests.cs::AuthorizationsAndTokens_HoldTheApplicationByItsId_WithoutAForeignKey`).
 
 Alternative rejected: keeping two services. The split exists in Java for deployment reasons that the DocSpace
 host does not have.
@@ -768,7 +770,18 @@ the EF store of decision 1. Not built yet (tasks 10.1–10.6).
   id with stores of the service's own, in both editions, so there is one code path; the foreign keys
   `identity_oauth_authorizations → identity_oauth_applications` and
   `identity_oauth_tokens → identity_oauth_applications` are dropped. Deleting a client deletes its
-  authorizations and tokens explicitly, which the cascade did.
+  authorizations and tokens explicitly, which the cascade did. Built (10.3): `IdentityAuthorizationStore`,
+  `IdentityTokenStore` and `IdentityApplicationStore` override every method of the OpenIddict EF stores that
+  reads the application; `MigrationContext_Upgrade119` drops the two keys. A grant is stored and found for an
+  application id no row holds (`IdentityStoresTests.cs::Authorization_ForAnApplicationKeptElsewhere_IsStoredWithItsId_AndFoundByIt`,
+  `Token_ForAnApplicationKeptElsewhere_IsStoredWithItsId_AndFoundByIt`); deleting a client deletes its
+  authorizations and tokens in one transaction, a token without an authorization included
+  (`DeletingAnApplication_DeletesItsAuthorizationsAndTokens_AndNoOthers`). The bulk deletes of a member's and
+  a portal's clients delete the consents others gave those clients
+  (`ClientsApiTests.cs::DeleteUserClients_DeletesTheConsentsOthersGaveThoseClients`), grants first, so a
+  failure leaves clients without grants and the call repeated deletes them (the order CODE-ONLY,
+  `ClientService.cs::DeleteApplicationsAsync`). Setting the application of a grant no longer checks that it
+  exists.
 - **Deletion across regions.** A consent to a client is a row of the user's region. Deleting a client, a
   member's clients or a portal's clients sends an event that every region's service handles by deleting the
   consents and tokens of those clients. The Java service broadcasts such events over RabbitMQ
@@ -808,6 +821,11 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 - Until decision 25 is built, a client registered in one region cannot be authorized by a user of a portal in
   another.
 - The Java per-method rate limits are not kept.
+- Removing a portal through the database no longer removes the consents users of other portals gave its
+  clients, nor its clients' tokens without an authorization: no foreign key runs to the application
+  (decision 25). The client is gone, so they are refused, and the pruning pass deletes them once unused or
+  expired (`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`). Deleting
+  the portal's clients through the API deletes them at once.
 
 ## Migration Plan
 

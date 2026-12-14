@@ -58,8 +58,24 @@ public partial class IdentityDbContextModelTests
 
         var foreignKeys = _entities.SelectMany(t => context.Model.FindEntityType(t)!.GetForeignKeys()).ToList();
 
-        foreignKeys.Should().HaveCount(5, "application and authorization to the tenant, authorization to the application, token to both");
+        foreignKeys.Should().HaveCount(3, "application and authorization to the tenant, token to its authorization");
         foreignKeys.Should().OnlyContain(f => f.DeleteBehavior == DeleteBehavior.Cascade);
+    }
+
+    /// <summary>In SaaS the applications are not kept in this database (design decision 25).</summary>
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void AuthorizationsAndTokens_HoldTheApplicationByItsId_WithoutAForeignKey(Provider provider)
+    {
+        using var context = Create(provider);
+
+        foreach (var type in new[] { typeof(OAuthAuthorization), typeof(OAuthToken) })
+        {
+            var entity = context.Model.FindEntityType(type)!;
+
+            entity.GetForeignKeys().Should().NotContain(f => f.PrincipalEntityType.ClrType == typeof(OAuthApplication));
+            entity.FindProperty(nameof(OAuthAuthorization.ApplicationId))!.GetColumnName().Should().Be("application_id");
+        }
     }
 
     [Theory]
@@ -126,8 +142,10 @@ public partial class IdentityDbContextModelTests
     public void QueryMethods_AreFound()
     {
         QueryMethods().Select(m => m.Name).Should().BeEquivalentTo(
-            "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "DeleteApplicationsAsync", "ConsentsAsync",
-            "DeleteAuthorizationsAsync", "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
+            "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "ApplicationIdsAsync", "DeleteApplicationsAsync", "ConsentsAsync",
+            "DeleteAuthorizationsAsync", "DeleteApplicationAuthorizationsAsync", "AuthorizationAsync", "AuthorizationsAsync",
+            "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "DeleteApplicationTokensAsync",
+            "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
     }
 
     /// <summary>
@@ -147,7 +165,9 @@ public partial class IdentityDbContextModelTests
 
         var method = QueryMethods().Single(m => m.Name == methodName);
         var arguments = method.GetParameters()
-            .Select(p => p.ParameterType == typeof(string) ? "x" : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null)
+            .Select(p => p.ParameterType == typeof(string) ? "x"
+                : p.ParameterType == typeof(string[]) ? new[] { "x" }
+                : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null)
             .ToArray();
 
         var act = async () =>

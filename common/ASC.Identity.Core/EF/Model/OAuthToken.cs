@@ -33,20 +33,20 @@
 
 namespace ASC.Identity.Core.EF.Model;
 
-public class OAuthToken : OpenIddictEntityFrameworkCoreToken<string, OAuthApplication, OAuthAuthorization>;
+public class OAuthToken : OpenIddictEntityFrameworkCoreToken<string, OAuthApplication, OAuthAuthorization>
+{
+    /// <summary>The application by its id, with no foreign key: in SaaS the applications are not kept in this database.</summary>
+    public string ApplicationId { get; set; }
+}
 
 public static class OAuthTokenExtension
 {
     public static ModelBuilderWrapper AddOAuthToken(this ModelBuilderWrapper modelBuilder)
     {
-        // Cascade for the same reason as on the authorization: a token must not hold its application or its
-        // authorization in the database when their portal is removed.
-        modelBuilder.Entity<OAuthToken>()
-            .HasOne(e => e.Application)
-            .WithMany(e => e.Tokens)
-            .HasForeignKey("ApplicationId")
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<OAuthToken>().Ignore(e => e.Application);
 
+        // OpenIddict leaves this relationship optional without a delete rule, which the database reads as RESTRICT:
+        // an authorization with a token could then not be deleted with its portal.
         modelBuilder.Entity<OAuthToken>()
             .HasOne(e => e.Authorization)
             .WithMany(e => e.Tokens)
@@ -86,7 +86,7 @@ public static class OAuthTokenExtension
                     .HasCharSet("utf8")
                     .UseCollation("utf8_general_ci");
 
-                entity.Property<string>("ApplicationId")
+                entity.Property(e => e.ApplicationId)
                     .HasColumnName("application_id")
                     .HasColumnType("varchar")
                     .HasMaxLength(36)
@@ -179,7 +179,7 @@ public static class OAuthTokenExtension
                     .HasColumnType("varchar")
                     .HasMaxLength(36);
 
-                entity.Property<string>("ApplicationId")
+                entity.Property(e => e.ApplicationId)
                     .HasColumnName("application_id")
                     .HasColumnType("varchar")
                     .HasMaxLength(36);

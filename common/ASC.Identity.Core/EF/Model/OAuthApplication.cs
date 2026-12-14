@@ -66,6 +66,10 @@ public static class OAuthApplicationExtension
     {
         modelBuilder.Entity<OAuthApplication>().Navigation(e => e.Tenant).AutoInclude(false);
 
+        // Authorizations and tokens hold the application by its id alone (OAuthAuthorization.ApplicationId).
+        modelBuilder.Entity<OAuthApplication>().Ignore(e => e.Authorizations);
+        modelBuilder.Entity<OAuthApplication>().Ignore(e => e.Tokens);
+
         // Removing a portal deletes its row in tenants_tenants and relies on the database for the rest.
         modelBuilder.Entity<OAuthApplication>()
             .HasOne(e => e.Tenant)

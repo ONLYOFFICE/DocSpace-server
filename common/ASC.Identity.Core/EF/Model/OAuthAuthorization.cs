@@ -39,6 +39,9 @@ public class OAuthAuthorization : OpenIddictEntityFrameworkCoreAuthorization<str
     /// <summary>The portal of the user in <c>Subject</c>, which is not always the portal of the application.</summary>
     public int TenantId { get; set; }
 
+    /// <summary>The application by its id, with no foreign key: in SaaS the applications are not kept in this database.</summary>
+    public string ApplicationId { get; set; }
+
     public DateTime ModifiedOn { get; set; }
 
     public DbTenant Tenant { get; set; }
@@ -57,13 +60,8 @@ public static class OAuthAuthorizationExtension
             .HasForeignKey(e => e.TenantId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // OpenIddict leaves this relationship optional without a delete rule, which the database reads as RESTRICT:
-        // an application with a consent could then not be deleted with its portal.
-        modelBuilder.Entity<OAuthAuthorization>()
-            .HasOne(e => e.Application)
-            .WithMany(e => e.Authorizations)
-            .HasForeignKey("ApplicationId")
-            .OnDelete(DeleteBehavior.Cascade);
+        // No relationship to the application: the stores and the deletion of a client go by ApplicationId.
+        modelBuilder.Entity<OAuthAuthorization>().Ignore(e => e.Application);
 
         return modelBuilder
             .Add(MySqlAddOAuthAuthorization, Provider.MySql)
@@ -99,7 +97,7 @@ public static class OAuthAuthorizationExtension
                     .HasColumnName("tenant_id")
                     .HasColumnType("int");
 
-                entity.Property<string>("ApplicationId")
+                entity.Property(e => e.ApplicationId)
                     .HasColumnName("application_id")
                     .HasColumnType("varchar")
                     .HasMaxLength(36)
@@ -176,7 +174,7 @@ public static class OAuthAuthorizationExtension
                     .HasColumnName("tenant_id")
                     .HasColumnType("integer");
 
-                entity.Property<string>("ApplicationId")
+                entity.Property(e => e.ApplicationId)
                     .HasColumnName("application_id")
                     .HasColumnType("varchar")
                     .HasMaxLength(36);

@@ -57,11 +57,21 @@ public partial class IdentityDbContext
         return ApplicationQueries.ApplicationsCountAsync(this, tenantId, createdBy);
     }
 
-    /// <summary>Deletes the applications of a portal, or of one creator in it; their authorizations and tokens go by cascade.</summary>
+    /// <summary>The ids of a portal's applications, or of one creator's in it.</summary>
     [PreCompileQuery]
-    public Task<int> DeleteApplicationsAsync(int tenantId, Guid? createdBy)
+    public IAsyncEnumerable<string> ApplicationIdsAsync(int tenantId, Guid? createdBy)
     {
-        return ApplicationQueries.DeleteApplicationsAsync(this, tenantId, createdBy);
+        return ApplicationQueries.ApplicationIdsAsync(this, tenantId, createdBy);
+    }
+
+    /// <summary>
+    /// Deletes the applications of a portal named by their ids, and nothing else: their authorizations and tokens hold
+    /// them by id and are deleted on their own.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteApplicationsAsync(int tenantId, string[] ids)
+    {
+        return ApplicationQueries.DeleteApplicationsAsync(this, tenantId, ids);
     }
 }
 
@@ -90,10 +100,17 @@ static file class ApplicationQueries
             (IdentityDbContext ctx, int tenantId, Guid? createdBy) =>
                 ctx.Applications.Count(r => r.TenantId == tenantId && (createdBy == null || r.CreatedBy == createdBy)));
 
-    public static readonly Func<IdentityDbContext, int, Guid?, Task<int>> DeleteApplicationsAsync =
+    public static readonly Func<IdentityDbContext, int, Guid?, IAsyncEnumerable<string>> ApplicationIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (IdentityDbContext ctx, int tenantId, Guid? createdBy) =>
                 ctx.Applications
                     .Where(r => r.TenantId == tenantId && (createdBy == null || r.CreatedBy == createdBy))
+                    .Select(r => r.Id));
+
+    public static readonly Func<IdentityDbContext, int, string[], Task<int>> DeleteApplicationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId, string[] ids) =>
+                ctx.Applications
+                    .Where(r => r.TenantId == tenantId && ids.Contains(r.Id))
                     .ExecuteDelete());
 }

@@ -127,7 +127,10 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
             }
 
-            await context.Applications.Where(a => _clientIds.Contains(a.ClientId!)).ExecuteDeleteAsync(Ct);
+            var ids = await context.Applications.Where(a => _clientIds.Contains(a.ClientId!)).Select(a => a.Id!).ToArrayAsync(Ct);
+            await context.DeleteApplicationTokensAsync(ids);
+            await context.DeleteApplicationAuthorizationsAsync(ids);
+            await context.Applications.Where(a => ids.Contains(a.Id!)).ExecuteDeleteAsync(Ct);
         }
 
         await _provider.DisposeAsync();

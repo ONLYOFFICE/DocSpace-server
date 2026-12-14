@@ -36,6 +36,7 @@ namespace ASC.Identity.Clients;
 /// <summary>The consents of the member named by the signature: the permanent authorizations they hold in their portal.</summary>
 public sealed class ConsentService(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
+    OpenIddictApplicationManager<OAuthApplication> applicationManager,
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
     ClientDtoHelper dtoHelper,
     IClientAudit audit)
@@ -47,15 +48,28 @@ public sealed class ConsentService(
         // One row more than the page tells whether another page follows.
         var rows = await context.ConsentsAsync(caller.TenantId, Subject(caller), lastModifiedOn, limit + 1).ToListAsync();
         var data = new List<ConsentDto>();
+        var applications = new Dictionary<string, OAuthApplication>(StringComparer.Ordinal);
 
-        foreach (var consent in rows.Take(limit).Where(r => r.Application is not null))
+        foreach (var consent in rows.Take(limit).Where(r => !string.IsNullOrEmpty(r.ApplicationId)))
         {
+            if (!applications.TryGetValue(consent.ApplicationId, out var application))
+            {
+                application = await applicationManager.FindByIdAsync(consent.ApplicationId);
+                applications[consent.ApplicationId] = application;
+            }
+
+            // A consent to a client that is gone is left out of the page.
+            if (application == null)
+            {
+                continue;
+            }
+
             data.Add(new ConsentDto
             {
-                RegisteredClientId = consent.Application.ClientId,
+                RegisteredClientId = application.ClientId,
                 Scopes = string.Join(' ', await authorizationManager.GetScopesAsync(consent)),
                 ModifiedAt = consent.ModifiedOn,
-                Client = await dtoHelper.GetInfoAsync(consent.Application)
+                Client = await dtoHelper.GetInfoAsync(application)
             });
         }
 
@@ -70,10 +84,16 @@ public sealed class ConsentService(
     /// <summary>Deletes what the caller granted the client, tokens included. Nothing to delete is not an error.</summary>
     public async Task RevokeAsync(SignatureCaller caller, string clientId)
     {
+        var application = await applicationManager.FindByClientIdAsync(clientId);
+        if (application == null)
+        {
+            return;
+        }
+
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
         // Recorded only when something was revoked: the call answers 200 for any id, and the id becomes the record's target.
-        if (await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), clientId) > 0)
+        if (await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), application.Id) > 0)
         {
             await audit.SendAsync(caller, MessageAction.RevokeUserClient, clientId);
         }
