@@ -226,6 +226,44 @@ public class AiHubController(
     }
 
     /// <remarks>
+    /// Returns the websites of a knowledge base, one page at a time.
+    /// Requires read access to the knowledge base. Other callers get 403.
+    /// The call is read-only.
+    /// The call keeps only the websites whose address contains `filterValue`, case-insensitive.
+    /// The total in the answer counts the matching websites of all pages.
+    /// A `sortBy` of `AZ` sorts by address, and `Author` by the account that added the website.
+    /// Any other `sortBy` sorts by the time the website was added.
+    /// Websites with equal values are then ordered by the time they were added, in the same direction.
+    /// Without `sortOrder`, the call sorts in ascending order.
+    /// Without `sortBy` and `sortOrder`, the newest websites come first.
+    /// A knowledge base without websites gives an empty list.
+    /// The call returns 400 if `count` or `startIndex` is out of range.
+    /// If the ID is not a knowledge base, the call returns 404.
+    /// It also returns 403 if AI features are turned off on the portal.
+    /// To add a website, use `POST api/2.0/files/rooms/{id}/websites`.
+    /// </remarks>
+    /// <summary>Get the knowledge base websites</summary>
+    /// <path>api/2.0/files/rooms/{id}/websites</path>
+    /// <collection>list</collection>
+    [Tags("Rooms / AI")]
+    [SwaggerResponse(200, "One page of the websites of the knowledge base", typeof(IEnumerable<KnowledgeWebsiteDto>))]
+    [SwaggerResponse(400, "`count` is outside its allowed range or `startIndex` is negative")]
+    [SwaggerResponse(403, "The caller may not read the knowledge base, or the AI features are turned off on the portal")]
+    [SwaggerResponse(404, "No knowledge base has this id")]
+    [HttpGet("{id}/websites")]
+    public async Task<IEnumerable<KnowledgeWebsiteDto>> GetKnowledgeWebsites(GetKnowledgeWebsitesRequestDto inDto)
+    {
+        var sortBy = SortedByTypeExtensions.TryParse(inDto.SortBy, true, out var parsed) ? parsed : SortedByType.DateAndTime;
+        var isAsc = inDto.SortOrder is { } sortOrder ? sortOrder == SortOrder.Ascending : !string.IsNullOrEmpty(inDto.SortBy);
+
+        var (websites, total) = await aiHubService.GetKnowledgeWebsitesAsync(inDto.Id, inDto.StartIndex, inDto.Count, new OrderBy(sortBy, isAsc), inDto.Text);
+
+        apiContext.SetCount(websites.Count).SetTotalCount(total);
+
+        return await knowledgeWebsiteDtoMapper.MapAsync(websites);
+    }
+
+    /// <remarks>
     /// Adds the address of a public web page to a knowledge base and returns the new website.
     /// An AI chat that uses the knowledge base can then open the page.
     /// The portal stores the address only and never requests it.

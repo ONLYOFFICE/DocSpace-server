@@ -72,6 +72,39 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         return await Files.ReadAsync<Website>(response, TestContext.Current.CancellationToken);
     }
 
+    protected Task<HttpResponseMessage> GetWebsitesResponseAsync(int roomId, string query = "")
+    {
+        return Files.GetAsync($"api/2.0/files/rooms/{roomId}/websites{query}", TestContext.Current.CancellationToken);
+    }
+
+    protected async Task<RawApiResponse<List<Website>>> GetWebsitesAsync(int roomId, string query = "")
+    {
+        using var response = await GetWebsitesResponseAsync(roomId, query);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return await Files.ReadEnvelopeAsync<List<Website>>(response, TestContext.Current.CancellationToken);
+    }
+
+    protected static List<string> UrlsOf(RawApiResponse<List<Website>> page)
+    {
+        return [.. page.Response!.Select(w => w.Url)];
+    }
+
+    /// <summary>Moves the creation time of a stored website, so the order by time differs from the order of the ids.</summary>
+    protected async Task SetCreatedAsync(int websiteId, DateTime createOn)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_knowledge_website SET create_on = @createOn WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@createOn", createOn);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", websiteId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
     /// <summary>The addresses the room holds, read from the table in the order they were added.</summary>
     protected async Task<List<string>> StoredUrlsAsync(int roomId)
     {

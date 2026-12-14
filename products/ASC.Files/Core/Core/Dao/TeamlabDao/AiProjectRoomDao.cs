@@ -147,6 +147,45 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return ToKnowledgeWebsite(row);
     }
 
+    /// <summary>
+    /// Returns one page of the websites of the Knowledge room: those whose address holds <paramref name="text"/>, case-insensitive,
+    /// and, with <paramref name="createBy"/>, those it added (or, with <paramref name="excludeCreator"/>, those it did not add).
+    /// <see cref="SortedByType.AZ"/> sorts by address, <see cref="SortedByType.Author"/> by creator, any other value by creation
+    /// time; ties by id in the same direction.
+    /// </summary>
+    public async Task<List<KnowledgeWebsite>> GetKnowledgeWebsitesAsync(int tenantId, int roomId, string text, Guid? createBy, bool excludeCreator,
+        OrderBy orderBy, int offset, int count)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var sortColumn = orderBy.SortedBy switch
+        {
+            SortedByType.AZ => KnowledgeWebsiteSortColumn.Url,
+            SortedByType.Author => KnowledgeWebsiteSortColumn.Creator,
+            _ => KnowledgeWebsiteSortColumn.Created
+        };
+
+        return await filesDbContext
+            .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator, sortColumn, orderBy.IsAsc, offset, count)
+            .Select(ToKnowledgeWebsite)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Returns the number of websites of the Knowledge room that <see cref="GetKnowledgeWebsitesAsync"/> pages over for the same filter.
+    /// </summary>
+    public async Task<int> GetKnowledgeWebsitesTotalAsync(int tenantId, int roomId, string text, Guid? createBy, bool excludeCreator)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.KnowledgeWebsitesTotalAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator);
+    }
+
+    private static string ToLowerText(string text)
+    {
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();
+    }
+
     private static string KnowledgeWebsiteUrlHash(string url)
     {
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)));

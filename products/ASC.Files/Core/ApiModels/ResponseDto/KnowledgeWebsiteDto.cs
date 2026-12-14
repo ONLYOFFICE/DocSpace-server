@@ -75,6 +75,26 @@ public partial class KnowledgeWebsiteDtoMapper(EmployeeDtoHelper employeeDtoHelp
         return dto;
     }
 
+    public async Task<List<KnowledgeWebsiteDto>> MapAsync(IReadOnlyCollection<KnowledgeWebsite> websites)
+    {
+        var creators = new Dictionary<Guid, EmployeeDto>();
+        foreach (var createBy in websites.Select(w => w.CreateBy).Distinct())
+        {
+            creators[createBy] = await employeeDtoHelper.GetAsync(createBy);
+        }
+
+        var result = new List<KnowledgeWebsiteDto>(websites.Count);
+        foreach (var website in websites)
+        {
+            var dto = Map(website);
+            dto.CreatedBy = creators[website.CreateBy];
+            dto.Created = apiDateTimeHelper.Get(website.CreateOn);
+            result.Add(dto);
+        }
+
+        return result;
+    }
+
     [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.CreatedBy))]
     [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.Created))]
     private partial KnowledgeWebsiteDto Map(KnowledgeWebsite website);

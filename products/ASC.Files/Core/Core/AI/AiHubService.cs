@@ -350,6 +350,31 @@ public class AiHubService(
         return website;
     }
 
+    /// <summary>
+    /// Returns one page of the websites of the Knowledge room whose address holds <paramref name="text"/>, and their number.
+    /// </summary>
+    public async Task<(List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesAsync(int roomId, int startIndex, int count, OrderBy orderBy, string text)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanReadAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        var total = await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, room.Id, text, null, false);
+        if (startIndex >= total)
+        {
+            return ([], total);
+        }
+
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, room.Id, text, null, false, orderBy, startIndex, count);
+
+        return (websites, total);
+    }
+
     private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
     {
         foreach (var room in rooms)

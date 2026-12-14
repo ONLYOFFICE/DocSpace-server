@@ -27,9 +27,9 @@ Depends on: 1.
 
 Depends on: 2.
 
-- [ ] 3.1 Add to the DAO the page with total of one room: filter by address substring (case-insensitive) and by creator, sort by address, creator or creation time, ties by id
-- [ ] 3.2 Add `AiHubService.GetKnowledgeWebsitesAsync` (404 for an id that is no Knowledge room, read right on the room) and the `getKnowledgeWebsites` action (`GET files/rooms/{id}/websites`, `count` 1-100 with 100 by default, `startIndex` 0 or more, `sortBy`, `sortOrder`, `filterValue`), with the creators of the page resolved in one batch; verify the builds of 2.4 show no new warning
-- [ ] 3.3 Integration tests of "Listing the websites of a Knowledge room" and "Order of the websites of a Knowledge room": every scenario, `count` 0, -1, 101, empty and 100, `startIndex` -1 and past the end, the sort that does not apply
+- [x] 3.1 Add to the DAO the page with total of one room: filter by address substring (case-insensitive) and by creator, sort by address, creator or creation time, ties by id
+- [x] 3.2 Add `AiHubService.GetKnowledgeWebsitesAsync` (404 for an id that is no Knowledge room, read right on the room) and the `getKnowledgeWebsites` action (`GET files/rooms/{id}/websites`, `count` 1-100 with 100 by default, `startIndex` 0 or more, `sortBy`, `sortOrder`, `filterValue`), with the creators of the page resolved in one batch; verify the builds of 2.4 show no new warning
+- [x] 3.3 Integration tests of "Listing the websites of a Knowledge room" and "Order of the websites of a Knowledge room": every scenario, `count` 0, -1, 101, empty and 100, `startIndex` -1 and past the end, the sort that does not apply
 
 ## 4. Deleting a website
 
