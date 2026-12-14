@@ -216,6 +216,16 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     /// </summary>
     protected async Task<string> GetOpenDepositStatusAsync(CancellationToken cancellationToken)
     {
+        return (await GetOpenDepositAsync(cancellationToken)).GetProperty("status").GetString()!;
+    }
+
+    /// <summary>
+    /// The whole <c>response</c> of <c>GET payment/deposit/open</c> as raw JSON, so a test can read the <c>deposits</c>
+    /// list and the offset each <c>created</c> carries, which the SDK model would lose. Shares the carve-out and the
+    /// failure handling of <see cref="GetOpenDepositStatusAsync"/>.
+    /// </summary>
+    protected async Task<JsonElement> GetOpenDepositAsync(CancellationToken cancellationToken)
+    {
         using var response = await _webApiClient.GetAsync("api/2.0/portal/payment/deposit/open", cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -226,7 +236,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
         using var json = JsonDocument.Parse(text);
 
-        return json.RootElement.GetProperty("response").GetProperty("status").GetString()!;
+        return json.RootElement.GetProperty("response").Clone();
     }
 
     /// <summary>
