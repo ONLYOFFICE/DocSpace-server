@@ -23,8 +23,8 @@ Every requirement of `spec.md`, with where it was verified. Paths are relative t
 Status: **TEST-CONFIRMED** means a test asserts it and its assertion was read (via a digest of the `Should()` lines, with the bodies
 read where the name was unclear). **CODE-ONLY** means it was read from the code, the commit or the yaml with no test. No test was run for
 this document, so nothing here says that a test passed. Several `[Trait("Bug", ...)]` tests in `T/` still carry comments saying the API
-answers 200 (bugs 82544, 82545, 82546, 82551, 82552, 82553, 82554, 82800, 82802, 82803); the assertions and the code (`Controller:78`, `:267`;
-`Helper:84-87`, `:103-106`, `:135-151`; `Login:64-67`) say the fixed behaviour, which is what is cited. Those comments are stale.
+answers 200 (bugs 82544, 82545, 82546, 82551, 82552, 82553, 82554, 82800, 82802, 82803); the assertions and the code (`Controller::SetKeys`, `Controller::DeleteKeys`;
+`Helper::CreateKeyPairAsync`, `Helper::ReplaceKeyPairAsync`, `Helper::ValidateKeyPair`; `Login::SetKeysAsync`) say the fixed behaviour, which is what is cited. Those comments are stale.
 
 | Claim | Source | Status |
 |---|---|---|
@@ -144,7 +144,7 @@ All seven operations of `Rooms / Privacy room` are in requirements. These facts 
 ## Not verified
 
 - Settled by the change private-rooms-server-followups (2026-11-20, archived into spec.md 2026-12-04): a group is refused in a private room (`T/PrivateRoomMembershipKeyTests.cs::Group_IsRefusedByARuleOfItsOwn`), and an old group record can still be revoked (`T/PrivateRoomRefusalEffectsTests.cs::GroupRecordFromBeforeTheRule_IsRevoked`).
-- `getUserKeysForRoom` with a subfolder id: the code has no room check there, unlike `candidates` and `missing` (`Helper:299` against `Helper:421`). No test.
+- `getUserKeysForRoom` with a subfolder id: the code has no room check there, unlike `candidates` and `missing` (`Helper::GetKeyPairForRoomAsync` against `Helper::DemandRoomAccessManagerAsync`). No test.
 - `setEncryptionInfo` refusals (403 for missing rights and for a file outside a private room): read in the yaml only.
 
 ## Points for other specs

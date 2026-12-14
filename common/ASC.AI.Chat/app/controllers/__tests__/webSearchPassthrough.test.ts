@@ -38,6 +38,7 @@ import {
   docspaceError,
   http,
   HttpResponse,
+  modelCallGate,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
@@ -64,6 +65,8 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 beforeEach(() => {
+  // The caller's credentials may make a provider call; the tests of a refusal answer it otherwise.
+  upstream.use(modelCallGate());
   vi.mocked(logger.warn).mockClear();
   vi.mocked(logger.error).mockClear();
 });
@@ -157,6 +160,7 @@ describe("websearch/v1/search with Exa as the portal's provider", () => {
     ]);
     // Exa takes no metadata, so the Files API is not asked.
     expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /internal/ai/modelCalls",
       "GET /internal/ai/web-search",
       "POST /search",
     ]);
@@ -269,7 +273,7 @@ describe("the ONLYOFFICE gateway as the portal's provider", () => {
     await post(SEARCH, { query: "docspace" });
 
     expect(calls[0]?.body).toEqual({ query: "docspace" });
-    expect(upstream.seen).toHaveLength(2);
+    expect(upstream.seen).toHaveLength(3);
   });
 
   it("sends no metadata when the Files API fails, and logs the failure", async () => {
@@ -348,7 +352,7 @@ describe("another provider with a base URL of its own", () => {
     expect(reply.status).toBe(404);
     expect(json(reply)).toEqual({ error: "Web search is not configured" });
     expect(responseViolations("aiWebSearchPassthroughSearch", 404, json(reply))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   // HANDLED DOWNSTREAM passthrough-7: a stored config marked as a cloud provider but without a base URL takes the provider name for a URL, `new URL` throws, and the route answers 500. In production WebSearchConfigDto has no `isCloudProvider`, so the AI service of this repository cannot answer such a config; it shows only with the engine or the service stubbed.
@@ -381,7 +385,7 @@ describe("the portal's web-search config", () => {
     expect(reply.status).toBe(403);
     expect(json(reply)).toEqual({ error: "Forbidden" });
     expect(responseViolations("aiWebSearchPassthroughSearch", 403, json(reply))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   it("answers 500 when the AI service fails, not 404", async () => {
@@ -490,7 +494,7 @@ describe("the request body", () => {
       expect(reply.status).toBe(400);
       expect(json(reply)).toEqual(error);
       expect(responseViolations("aiWebSearchPassthroughSearch", 400, json(reply))).toEqual([]);
-      expect(upstream.seen).toHaveLength(1);
+      expect(upstream.seen).toHaveLength(2);
     },
   );
 
@@ -521,7 +525,7 @@ describe("the request body", () => {
     expect(reply.status).toBe(400);
     expect(json(reply)).toEqual(error);
     expect(responseViolations("aiWebSearchPassthroughContents", 400, json(reply))).toEqual([]);
-    expect(upstream.seen).toHaveLength(1);
+    expect(upstream.seen).toHaveLength(2);
   });
 
   it("sends as many urls as the limit allows, each once", async () => {
@@ -553,6 +557,7 @@ describe("the request body", () => {
 
     expect(reply.status).toBe(400);
     expect(upstream.seen.map((r) => r.path)).toEqual([
+      "/internal/ai/modelCalls",
       "/internal/ai/web-search",
       "/api/2.0/files/folder/17",
     ]);
@@ -716,5 +721,45 @@ describe("a provider that does not answer", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController): the write the route makes first, so that
+// the AI service checks the caller's scope for it. A configuration of a third-party search
+// provider is otherwise only read there, and the provider is called with the key the portal keeps.
+describe("the scope check of a provider call", () => {
+  it.each([
+    ["search", SEARCH, "aiWebSearchPassthroughSearch", { query: "docspace" }],
+    ["contents", CONTENTS, "aiWebSearchPassthroughContents", { urls: ["https://a.test/1"] }],
+  ])(
+    "answers 403 on %s when the AI service refuses the call, and reads no configuration and calls no provider",
+    async (route, path, operationId, body) => {
+      upstream.use(modelCallGate(403));
+      useConfig();
+      const calls = useSearch(`${EXA}/${route}`, () => HttpResponse.json(results));
+
+      const reply = await post(path, body);
+
+      expect(reply.status).toBe(403);
+      expect(json(reply)).toEqual({ error: "Forbidden" });
+      expect(responseViolations(operationId, 403, json(reply))).toEqual([]);
+      expect(calls).toEqual([]);
+      expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+        "POST /internal/ai/modelCalls",
+      ]);
+    },
+  );
+
+  it("answers 500 and calls no provider when the check itself fails", async () => {
+    upstream.use(modelCallGate(500));
+    useConfig();
+    const calls = useSearch(`${EXA}/search`, () => HttpResponse.json(results));
+
+    const reply = await post(SEARCH, { query: "docspace" });
+
+    expect(reply.status).toBe(500);
+    expect(json(reply)).toEqual({ error: "Internal Server Error" });
+    expect(calls).toEqual([]);
+    expect(upstream.seen).toHaveLength(1);
   });
 });
