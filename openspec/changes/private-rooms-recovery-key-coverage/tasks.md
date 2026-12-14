@@ -173,20 +173,20 @@ target behaviour only.
 
 ## 6. The pin record
 
-- [ ] 6.1 Add the settings record of the pin, one field, kept per user, and the two routes: `PUT` checks canonical
+- [x] 6.1 Add the settings record of the pin, one field, kept per user, and the two routes: `PUT` checks canonical
   base64 of 1 to 1024 bytes, saves for the caller and answers 500 when the store refuses the save; `GET` reads the
   caller's record from the store, not from the cache. Verify: the tests of 6.3
-- [ ] 6.2 Delete the pin record where a user's file keys are deleted with their personal data. Verify: the test of 6.4
-- [ ] 6.3 Integration tests for "A user keeps a pin record for the recovery key" and "The pin record is an opaque value
+- [x] 6.2 Delete the pin record where a user's file keys are deleted with their personal data. Verify: the test of 6.4
+- [x] 6.3 Integration tests for "A user keeps a pin record for the recovery key" and "The pin record is an opaque value
   of a bounded size": `RecoveryKeyPinTests.cs` (stored, read, replaced; nothing stored; another user reads nothing of
   it; a guest stores and reads; with the `e2e-rooms` app off; on a portal without a key; anonymous 401) and
   `RecoveryKeyPinValidationTests.cs` (1 byte, 1024 and 1025 bytes; empty, missing, not base64, padded with spaces: 400
   each, the stored value kept). Verify: green and proven red; the size test is red under `--mutate` one byte on each
   side
-- [ ] 6.4 Integration test for "The pin record is deleted with its user":
+- [x] 6.4 Integration test for "The pin record is deleted with its user":
   `RecoveryKeyPinTests.cs::ADeletedUser_LeavesNoPinRecord` (the settings row read from the database). Verify: green and
   proven red
-- [ ] 6.5 Tests for "The routes of the recovery key answer 403 where it does not exist":
+- [x] 6.5 Tests for "The routes of the recovery key answer 403 where it does not exist":
   `RecoveryKeySaasTests.cs::TheRoutesOfTheCoverageStage_Are403ForThePortalOwner`, and extend
   `RecoveryKeySaasTests.cs::AStoredKeyRecord_ChangesNothingOnSaas` of task 1.9 with the five routes. Verify: green and
   proven red

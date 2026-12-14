@@ -93,11 +93,43 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
             ((int)created.StatusCode).Should().Be(403);
         }
 
-        foreach (var (method, path, body) in new[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") })
+        foreach (var (method, path, body) in new[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes))
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-            using var response = await files.SendAsync(request, TestContext.Current.CancellationToken);
-            ((int)response.StatusCode).Should().Be(403, path);
+            (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
+        }
+    }
+
+    /// <summary>The routes of the coverage stage, each with a body it would take; the room id names no room, the 403 comes first.</summary>
+    private static readonly (string Method, string Path, string? Body)[] _coverageStageRoutes =
+    [
+        ("PUT", "api/2.0/privacyroom/recoveryKey", $$"""{"publicKey":"{{Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))}}"}"""),
+        ("GET", "api/2.0/privacyroom/1/recoveryKey/missing", null),
+        ("GET", "api/2.0/privacyroom/recoveryKey/coverage", null),
+        ("GET", "api/2.0/privacyroom/recoveryKey/pin", null),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/pin", """{"value":"AQID"}""")
+    ];
+
+    private static async Task<int> Send(HttpClient files, string method, string path, string? body)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (body != null)
+        {
+            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        }
+
+        using var response = await files.SendAsync(request, TestContext.Current.CancellationToken);
+
+        return (int)response.StatusCode;
+    }
+
+    [Fact]
+    public async Task TheRoutesOfTheCoverageStage_Are403ForThePortalOwner()
+    {
+        var files = await FilesAsOwner();
+
+        foreach (var (method, path, body) in _coverageStageRoutes)
+        {
+            (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
     }
 

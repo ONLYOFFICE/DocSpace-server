@@ -45,8 +45,7 @@ public class PrivacyRoomControllerCommon(
     PermissionContext permissionContext,
     EncryptionKeyPairDtoHelper encryptionKeyPairHelper,
     MessageService messageService,
-    RecoveryKeyManager recoveryKeyManager,
-    CoreBaseSettings coreBaseSettings)
+    RecoveryKeyManager recoveryKeyManager)
     : ControllerBase
 {
     /// <remarks>
@@ -162,12 +161,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(200, "The caller's pin record, or an object without `value` when none is stored", typeof(RecoveryKeyPinDto))]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpGet("recoveryKey/pin")]
-    public RecoveryKeyPinDto GetRecoveryKeyPin()
+    public async Task<RecoveryKeyPinDto> GetRecoveryKeyPin()
     {
-        DemandStandalone();
-
-        // shortcut: shape only, no record; the pin lands with group 6 of the stage.
-        return new RecoveryKeyPinDto();
+        return (await recoveryKeyManager.GetPinAsync()).Map();
     }
 
     /// <remarks>
@@ -186,12 +182,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`value` is missing, empty, not canonical base64, or longer than 1024 bytes")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpPut("recoveryKey/pin")]
-    public RecoveryKeyPinDto SetRecoveryKeyPin([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyPinRequestDto inDto)
+    public async Task<RecoveryKeyPinDto> SetRecoveryKeyPin([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyPinRequestDto inDto)
     {
-        DemandStandalone();
-
-        // shortcut: shape only, nothing is stored; the pin lands with group 6 of the stage.
-        return new RecoveryKeyPinDto { Value = inDto?.Value };
+        return (await recoveryKeyManager.SetPinAsync(inDto?.Value)).Map();
     }
 
     /// <remarks>
@@ -398,14 +391,6 @@ public class PrivacyRoomControllerCommon(
         messageService.Send(MessageAction.PrivacyRoomKeyDeleted, MessageTarget.Create(inDto.Id), inDto.Id.ToString());
 
         return NoContent();
-    }
-
-    private void DemandStandalone()
-    {
-        if (!coreBaseSettings.Standalone)
-        {
-            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
     }
 
     private async Task Demand()

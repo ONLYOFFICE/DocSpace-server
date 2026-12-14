@@ -63,6 +63,9 @@ public class RecoveryKeyManager(
     /// <summary>Where the maker's id starts in a wrap, 16 bytes in the byte order of the UUID's text form.</summary>
     public const int WrapMakerOffset = 38;
 
+    /// <summary>The largest pin record of a user in bytes.</summary>
+    public const int PinMaxSize = 1024;
+
     private static readonly BigInteger _fieldPrime = BigInteger.Pow(2, 255) - 19;
 
     /// <summary>
@@ -191,6 +194,49 @@ public class RecoveryKeyManager(
         return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page };
     }
 
+    /// <summary>The caller's pin record read from the store, past the cache: a value saved through another instance is read at once.</summary>
+    public async Task<RecoveryKeyPinSettings> GetPinAsync()
+    {
+        DemandStandalone();
+
+        var userId = authContext.CurrentAccount.ID;
+
+        return (await settingsManager.LoadForUsersAsync<RecoveryKeyPinSettings>([userId]))[userId];
+    }
+
+    /// <summary>Stores the caller's pin record: canonical base64 of 1 to <see cref="PinMaxSize"/> bytes, nothing else checked.</summary>
+    public async Task<RecoveryKeyPinSettings> SetPinAsync(string value)
+    {
+        DemandStandalone();
+
+        if (!TryDecodeCanonicalBase64(value, 1, PinMaxSize, out _))
+        {
+            throw new ArgumentException(null, nameof(value));
+        }
+
+        var pin = new RecoveryKeyPinSettings { Value = value };
+        if (!await settingsManager.SaveForCurrentUserAsync(pin))
+        {
+            throw new Exception("The pin record could not be saved.");
+        }
+
+        return pin;
+    }
+
+    /// <summary>Deletes the pin record of a user whose personal data is deleted.</summary>
+    public async Task DeletePinAsync(Guid userId)
+    {
+        await settingsManager.SaveAsync(new RecoveryKeyPinSettings(), userId);
+    }
+
+    private void DemandStandalone()
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+    }
+
     private void DemandOwner()
     {
         if (!coreBaseSettings.Standalone || tenantManager.GetCurrentTenant().OwnerId != authContext.CurrentAccount.ID)
@@ -282,7 +328,7 @@ public class RecoveryKeyManager(
     /// Whether <paramref name="value"/> is the canonical base64 of exactly <paramref name="length"/> bytes: no white
     /// space, no other padding, nothing that decodes to the same bytes in another spelling.
     /// </summary>
-    public static bool IsCanonicalBase64Of(string value, int length) => TryDecodeCanonicalBase64(value, length, out _);
+    public static bool IsCanonicalBase64Of(string value, int length) => TryDecodeCanonicalBase64(value, length, length, out _);
 
     /// <summary>
     /// Whether <paramref name="value"/> is a wrap for the key that <paramref name="makerId"/> may store: canonical base64
@@ -291,7 +337,7 @@ public class RecoveryKeyManager(
     /// </summary>
     public static bool IsWrapOf(string value, Guid makerId)
     {
-        if (!TryDecodeCanonicalBase64(value, WrapSize, out var bytes) || bytes[4] != WrapVersion)
+        if (!TryDecodeCanonicalBase64(value, WrapSize, WrapSize, out var bytes) || bytes[4] != WrapVersion)
         {
             return false;
         }
@@ -315,12 +361,12 @@ public class RecoveryKeyManager(
         return !_smallOrderPoints.Contains(new BigInteger(bytes, isUnsigned: true) % _fieldPrime);
     }
 
-    private static bool TryDecodeCanonicalBase64(string value, int length, out byte[] bytes)
+    private static bool TryDecodeCanonicalBase64(string value, int minLength, int maxLength, out byte[] bytes)
     {
-        bytes = new byte[length + 3];
+        bytes = new byte[maxLength + 3];
 
-        return !string.IsNullOrEmpty(value) && Convert.TryFromBase64String(value, bytes, out var written) && written == length &&
-               Convert.ToBase64String(bytes, 0, written) == value;
+        return !string.IsNullOrEmpty(value) && Convert.TryFromBase64String(value, bytes, out var written) &&
+               written >= minLength && written <= maxLength && Convert.ToBase64String(bytes, 0, written) == value;
     }
 
     /// <summary>

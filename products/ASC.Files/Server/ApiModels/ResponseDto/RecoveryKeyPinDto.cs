@@ -43,3 +43,9 @@ public class RecoveryKeyPinDto
     /// <example>AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=</example>
     public string Value { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyPinDtoMapper
+{
+    public static partial RecoveryKeyPinDto Map(this RecoveryKeyPinSettings source);
+}

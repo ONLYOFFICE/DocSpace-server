@@ -204,6 +204,39 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return (roomId, title, fileIds);
     }
 
+    protected const string PinPath = "api/2.0/privacyroom/recoveryKey/pin";
+
+    /// <summary><c>getRecoveryKeyPin</c> as the current caller: the status and the stored value, null when there is none.</summary>
+    protected async Task<(int Status, string? Value)> ReadPin()
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync(PinPath, TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, null);
+        }
+
+        var pin = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return (200, pin.TryGetProperty("value", out var value) ? value.GetString() : null);
+    }
+
+    /// <summary><c>setRecoveryKeyPin</c> as the current caller with the body as sent: the status and the answered value.</summary>
+    protected async Task<(int Status, string? Value)> StorePin(string json)
+    {
+        using var response = await new RawApiClient(_filesClient).PutRawAsync(PinPath, json, TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, null);
+        }
+
+        var pin = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return (200, pin.TryGetProperty("value", out var value) ? value.GetString() : null);
+    }
+
+    protected Task<(int Status, string? Value)> StorePinValue(string value) => StorePin(JsonSerializer.Serialize(new { value }));
+
     /// <summary>The audit records of this portal with the action, of the user when one is named.</summary>
     protected async Task<long> AuditRecordsOf(int action, Guid? userId = null)
     {
