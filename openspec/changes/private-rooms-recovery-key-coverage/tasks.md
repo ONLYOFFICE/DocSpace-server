@@ -128,7 +128,9 @@ target behaviour only.
   precompiled query (`.claude/rules/ef-compiled-queries.md`) for the encrypted current files of the room at any depth
   that have a row of the caller and none under the current `id`, greater than `afterFileId`, ascending, one row more
   than `count`. Verify: the tests of 4.2 and 4.3, and the query plan on the test database uses the key of the file
-  keys table for both lookups. Done, except the query plan: not read yet, it moves to the load measurement (7.3)
+  keys table for both lookups. The query plan was read during the load measurement on 2026-12-14, on the stand of 7.2,
+  for an equivalent hand-written query: both lookups are single-row lookups by the key of the file keys table, and the
+  files of the room are sorted by id before the limit
 - [x] 4.2 Integration tests for "Files of a room without a wrap for the recovery key" and "Who may ask for the files
   without a wrap": `RecoveryKeyMissingFilesTests.cs` (two files, one in a subfolder, then one covered; a file the
   caller holds no key for; an unencrypted file; a portal without a key: empty and `hasMore` false) and
@@ -202,11 +204,11 @@ are recorded on the coordination page, not in the repository.
   private rooms; several users at once. Verify: the page holds the numbers with a date
 - [x] 7.2 Fill the stand. The filling script stays out of the product code and out of the test suites. Verify: the
   coverage summary of the stand reports the numbers of 7.1
-- [ ] 7.3 Measure on the server: the report of a room page by page at `count` 200 and 1000 on each room size, the
+- [x] 7.3 Measure on the server: the report of a room page by page at `count` 200 and 1000 on each room size, the
   coverage summary, `POST files/access/own` and `PUT files/access` at 200 files with one wrap for the key per file,
   alone and with several users at once; note the time per call, the queries per call and the load of the database.
   Verify: the coordination page holds the table of results
-- [ ] 7.6 Measure on the same stand, on the rooms of 1 000, 20 000 and 100 000 files, the existing report of missing
+- [x] 7.6 Measure on the same stand, on the rooms of 1 000, 20 000 and 100 000 files, the existing report of missing
   member keys (`getRoomMissingFileKeys`, without `userIds` and with one user) and the check of the new owner in
   `changeFileOwner` for a room, which reads the same files of the room: the time per call and the memory of the files service
   during the call. This is a measurement of existing routes under the load of the stand; their code is not changed in
