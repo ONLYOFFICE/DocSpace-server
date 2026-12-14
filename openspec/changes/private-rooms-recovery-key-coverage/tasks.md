@@ -281,9 +281,10 @@ are recorded on the coordination page, not in the repository.
   on the portal with the key the created file got its wrap for the key, was edited, saved and opened again; on a
   portal without a key, registered for the check, the same steps work as before the change and no request names
   the recovery key
-- [ ] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the editor check of 8.7
+- [x] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the editor check of 8.7
   recorded as passed, the status table of the coordination page complete. Verify: `openspec validate --all --strict`
-  passes
+  passes. Done on 2026-12-14: every task above is ticked, 8.7 passed, the status table is complete, and the
+  validation passes for 38 of 38 items
 
 ## Workflow follow-up
 
