@@ -1,0 +1,342 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. This is part 3a of the recovery key plan, "restore". Stages 1 and 2 are archived
+as `openspec/changes/archive/2026-12-12-private-rooms-recovery-key-recipient` and
+`openspec/changes/archive/2026-12-14-private-rooms-recovery-key-coverage`; their decisions stand unless a decision
+below names the one it replaces. Both teams work from a contract draft of stage 3a. It is a proposal: where the code
+called for another shape, the decision below says so, and "Differences from the contract draft" lists them. Once a
+shape is in this branch, the code is the contract.
+
+Found with CodeGraph (index synced 2026-12-14, before the merge of task 1.1; task 1.1 checks the list again):
+
+- `FileDao.SetFileKey` deletes the rows of the named recipients of a file and inserts the sent ones in one
+  transaction. Its one caller is `FileStorageService.SetEncryptionInfoAsync`; the callers of that are the two
+  controller actions `FilesController.SetEncryptionInfoAsync` and `FilesControllerCommon.SetEncryptionInfoBatch`. No
+  other code of the server writes a file key row, besides `FileDao.AddFileKeyIfAbsentAsync` for the recovery key.
+- `FileStorageService.SetEncryptionInfoAsync` admits a caller who reads the file and for whom
+  `FileSecurity.CanCreateAsync` holds on the room, takes the entry of the recovery key out, and accepts each other
+  entry whose recipient reads the file (`FileSecurity.CanReadAsync(file, userId)`) or is a link that covers it
+  (`GetCoveringLinksAsync`). It records `MessageAction.FileKeysSet` through `FilesMessageService.SendAsync`, which
+  is what puts the write into the history of the file.
+- `AccessRequestDto.Keys` has no limit of its length and `AccessRequestKeyDto.PrivateKeyEnc` none of its size.
+  `FilesControllerCommon.BatchItemKeysLimit` (500) limits an item of the batch only. `PublicKeyId` of a row
+  (`DbFileKeys.PublicKeyId`, a GUID) is stored as sent.
+- `FileSharing.CanSetAccessAsync` is the right to change the access of a room: it refuses a guest and otherwise
+  follows `FileSecurity.CanEditAccessAsync`. `EncryptionKeyPairDtoHelper.DemandRoomAccessManagerAsync` demands it
+  for `getRoomMissingFileKeys`.
+- The key set of any user is read with `EncryptionLoginProvider.GetKeysAsync(userId)`;
+  `EncryptionKeyPairDtoHelper.ParseKeyIds` gives its ids, the all-zero id for a pair stored in the old format.
+  `ReplaceKeyPairAsync` overwrites a pair under its id; `CreateKeyPairAsync` adds a pair under a new id.
+- `FileDao.GetFilesWithoutKeyOfAsync` (`FilesWithoutKeyOfAsync`) pages the encrypted current files of a room by file
+  id through the folder tree and the key of the file keys table. `DocSpaceHelper.GetEncryptedFilesWithoutKeyAsync`
+  has four callers (`GetLinkFilesWithoutKeyAsync`, `GetMissingFileKeysAsync`, `ChangeOwnerAsync`,
+  `DemandPrivateRoomsCanPassToAsync`) and loads the files of the room.
+- `FolderDao.GetPrivateRoomIdsWithMemberAsync` lists the private rooms a user is a member of;
+  `PrivateRoomAccountHelper.GetOwnedPrivateRoomIdsAsync` those the user owns.
+- `RecoveryKeyManager.CreateAsync`, `ReplaceAsync` and `StoreWrapIfCurrentAsync` release the lock
+  `{tenant}_recovery_key` in a `finally`; `CreateAsync` and `ReplaceAsync` send the audit record and the event after
+  it, and the controllers call `RecordWrapsStored` after the write returned. `ReplaceAsync` answers 409 when
+  `FileDao.AnyFileKeyOfUserAsync` finds any row under the id of the key.
+- `RecoveryKeyManager.GetCoverageAsync` demands the owner and the key and reads `PrivateRoomsCoverageAsync`, which
+  counts the files inside private rooms of Rooms and of the archive. It does not ask `PrivateRoomsGate`.
+- `PrivateRoomsGate.IsEnabledAsync` is the switch of the `e2e-rooms` app; `FoldersController.GetPrivateRoomsFolder`
+  answers 404 while it is off.
+- `FileStorageService.DeletePersonalDataAsync` deletes the file keys of a user and calls
+  `RecoveryKeyManager.DeletePinAsync`, on every installation.
+- `RecoveryKeySettings.ReadStoredAsync` reads the portal's record past the cache through
+  `SettingsManager.LoadForUsersAsync` with the empty user id.
+- `FileSecurity.IsDocSpaceAdministratorAsync(userId)` is true for a member of the admin group and for a product
+  administrator of Files. The portal owner is `Tenant.OwnerId` (`RecoveryKeyManager.DemandOwner`).
+- `QuotaSocketManager.ChangeRecoveryKeyPinAsync` sends an event to the connections of one user.
+- Password: the sign-in checks a password hash with `UserManager.GetUsersByPasswordHashAsync` behind
+  `BruteForceLoginManager.AttemptAsync` (`AuthenticationController.GetUserAsync`); the other caller of the hash check
+  is `SecurityContext.DemandNewPasswordHashAsync`, which refuses a reused password. Actions of the owner such as the
+  change of the portal owner are confirmed by a link sent by e-mail (`ConfirmType`, `ConfirmAuthHandler`). No route
+  asks a signed-in caller for the password again, and no session records when the password was last confirmed.
+
+Found in `../client` with CodeGraph, for the flows of decision 3: `setFileEncryptionKeys` is called by
+`writeOwnEntry`, `writeRecoveryKeyEntry` and `fanOutToRoom` (upload), `wrapFilesForMembers`,
+`backfillEncryptedFilesForRoomMembers` and `wrapFilesForLink`; `setFileEncryptionKeysBatch` by `coverBatch`. The
+editor package calls neither.
+
+Existing behaviour the design relies on, capability `private-rooms`:
+
+- "Issuing file keys": the caller's checks, `skippedUserIds`, the record in the history of the file. The replacement
+  rule adds a decision per entry after them.
+- "Leaving a private room revokes file keys", "Disabling a user deletes their file keys": a member who comes back has
+  no stored key, so the keys written for them are first keys.
+- "Creating an encryption key", "Rotating an encryption key", "Deleting an encryption key": a user who starts over
+  holds a pair under a new id; the stored file keys still name the former id.
+- "Links of an item of a private room belong to those who manage the room's links": the wrap of a link is written by
+  a caller who manages the room.
+- "The recovery key is a recipient of file keys", "A wrap for the recovery key has a fixed format": a wrap is a row
+  under the id of the key; the recovery routes read these rows.
+- "Coverage of the portal by the recovery key": the route that goes to the data access itself and checks its caller
+  itself; the recovery routes follow it.
+- "Private entries answer as missing while the app is off", "The section's own endpoint": the answer of a private
+  room while the app is off is 404.
+- "Titles in the audit trail": the new events name a room by its id.
+- "The recovery key exists only on a self-hosted installation": every new route repeats its check.
+
+Capability `history-and-audit`: "What the audit trail records" covers the new actions.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A portal that never creates a recovery key answers every existing route as before, except the replacement rule and
+  the limits of the file key writes.
+- No schema change: no table, column or index.
+- A recovery administrator needs no membership: each recovery route checks its own caller, and `FileSecurity` gets no
+  new case.
+- A recovery can stop anywhere and go on: what is left is read from the server.
+- Every released flow that writes a key for another recipient keeps working under the replacement rule.
+
+**Non-Goals:**
+
+- Part 3b: reading a file's header for recovery, deleting wraps of the key, a successor, rooms without an owner, the
+  verification of wraps.
+- Checking the format of a member's `privateKeyEnc`: released clients write formats of their own.
+- A second key that signs what the organization issues: the recovery key is the sender of the keys it writes.
+- Changing `getRoomMissingFileKeys` or `DocSpaceHelper.GetEncryptedFilesWithoutKeyAsync`.
+- A report of the files whose key of the caller was issued by the organization. The client rewrites such a key when
+  the user opens the file; rewriting the others belongs to the stage that replaces a key that has wraps (stage 4).
+- A recovery key on SaaS.
+
+## Decisions
+
+### Follow-ups of stages 1 and 2
+
+1. **A stored change is recorded, whatever the lock does afterwards.** In the creation, the replacement and the write
+   of a wrap, a failure to release the lock after the change was saved is logged and not thrown: the call answers as
+   stored, records its audit event and sends its socket event. A failure before the save keeps its answer. The order
+   save, record, announce, release goes into one helper that takes the steps as delegates, so a unit test can make
+   the release fail. Task 1.3 first confirms through CodeGraph that a lock that was not released ends by itself
+   (`IDistributedLockProvider`); if it does not, the release failure is thrown after the record instead.
+2. **The pin record goes with its user on a self-hosted installation only.** `DeletePersonalDataAsync` calls
+   `DeletePinAsync` only there; elsewhere no pin record exists and none is read or written.
+3. **A recipient is named once.** `SetEncryptionInfoAsync` refuses with 400 a request whose `keys` name one `userId`
+   twice, before anything is stored; the recovery key's id is no exception.
+4. **The replacement looks at the files the summary counts.** `ReplaceAsync` answers 409 when an encrypted current
+   file inside a private room of Rooms or of the archive holds a row under the current id, the set
+   `PrivateRoomsCoverageAsync` counts. When none does, it deletes every row left under the current id under the lock
+   (`FileDao.DeleteFileKeysAsync(Guid)`) and saves the new key, so "No wrap stays under the id of a replaced key"
+   holds for every file. Task 1.6 first finds through CodeGraph where a deleted file of a private room goes and writes
+   it here. Alternative: the summary names such files; refused, a file outside a room has no room to be listed under.
+5. **The summary follows the app.** `GetCoverageAsync` answers 404 while `PrivateRoomsGate.IsEnabledAsync` is false,
+   after the owner check and before the key is read, as `getPrivateRoomsFolder` answers.
+6. **The missing tests of stages 1 and 2** (task 1.8) are added to their existing classes and change no requirement.
+
+### The replacement rule of file keys
+
+7. **The rule is one pure function.** `FileKeyReplaceRule.MayReplace(callerId, recipientId, storedPublicKeyId,
+   recipientKeyIds, callerManagesRoom)` is true when the recipient is the caller, when the caller manages the room, or
+   when `storedPublicKeyId` is not among `recipientKeyIds`. It has no I/O and a unit test.
+   - *The caller manages the room* is `FileSharing.CanSetAccessAsync(room)`: the right `getRoomMissingFileKeys`
+     demands, which the owner and the managers of the room hold and a guest never does. For a file without a room it
+     is false.
+   - *The current set of the recipient* is `ParseKeyIds(EncryptionLoginProvider.GetKeysAsync(recipientId))`. For a
+     link it is the id of the link itself, which the client sends as `publicKeyId`.
+   - Ids are GUIDs, so their comparison knows no letter case.
+8. **The write decides per entry, and a kept row is kept by the store.** After its existing checks,
+   `SetEncryptionInfoAsync` reads the stored rows of the named recipients of the file in one query. An entry with no
+   stored row is a first key: it is inserted with an insert that keeps a row that appeared meanwhile (the way
+   `AddFileKeyIfAbsentAsync` writes the wrap of the recovery key, for many rows in one statement), unless the rule
+   would let the caller replace it anyway. An entry with a stored row is replaced through `SetFileKey` when the rule
+   allows it. Every other entry is not stored and its recipient goes to `refusedUserIds`; an insert that found a row
+   goes there too. The manager check and the key sets are read only when a stored row of another recipient is found.
+9. **A refusal of an entry is a list in the answer, not a status.** `FileKeysWrittenDto` and the batch item get
+   `refusedUserIds`. The single route has no error per entry, and a 403 for the call would drop the caller's own key
+   and the legitimate entries sent with it. Alternatives: `skippedUserIds`, refused: it means that the recipient
+   cannot read the file, and a released client then shows the member as waiting for access.
+   `alreadyWrittenUserIds`, refused: it is the list of the recovery key, and it would hide a refusal.
+   `FileKeysSet` names the recipients that were stored, as before.
+10. **Limits of the write.** `setEncryptionInfo` takes at most 500 entries
+    (`FilesControllerCommon.BatchItemKeysLimit`, now shared), and `privateKeyEnc` of an entry for a user or a link
+    holds at most 4096 characters on both routes. More answers 400 for the call, `error` 400 for an item. 4096 is
+    provisional: task 1.2 asks the client team for the longest value a released client writes and the limit is at
+    least four times that. Nothing else of a member's value is checked.
+
+#### Flows that write a key for somebody else
+
+Every flow re-sends the caller's own keys of the file with the new ones (`getEncryptionInfo` returns the caller's own
+keys only), which the rule always allows.
+
+| Flow (client symbol) | What it writes for others | Under the rule |
+| --- | --- | --- |
+| Upload (`uploadEncryptedFile`, `fanOutToRoom`) | keys of every member and covering link, for a file created by the upload | first keys: inserted |
+| Invitation (`rewrapForInvitedMembers`, `wrapFilesForMembers`) | keys of the invited members | first keys; the inviter manages the room |
+| Retry of a pending access (`retryPendingAccess`) | keys a member still lacks | first keys; the caller manages the room |
+| Member backfill (`maybeBackfillEncryptedRoomImpl`, `backfillEncryptedFilesForRoomMembers`) | with the report of missing keys: the keys the report names; without it: a key for every member | first keys are inserted; a stored key is replaced for a manager and kept, named in `refusedUserIds`, for anybody else |
+| Re-wrap for a member with a new key pair | a key that replaces one made for the former pair | allowed for any caller who may add content: the stored `publicKeyId` is not in the current set |
+| Link creation (`createPrivateItemLink`, `wrapFilesForLink`) | the wrap of the new link | first key; the caller manages the room's links |
+| Owner change (`prepareNewOwner`, `rewrapMissingFilesForMember`) | the keys the new owner lacks | first keys; the caller manages the room |
+| Coverage (`coverBatch`, `writeRecoveryKeyEntry`) | the wrap of the recovery key | written once, as before; not under this rule |
+| Recovery (decision 17) | the user's keys, by a recovery administrator | its own route and checks; not under this rule |
+
+Two cases end differently than before and are accepted: a caller who is not a manager and sends a key for a member
+whose stored key names a pair of the current set gets the member in `refusedUserIds`; and a pair replaced in place
+under its id (`ReplaceKeyPairAsync`) reads as current, so its owner, the room's owner or a manager re-wraps for it.
+The web client replaces a pair in place in its passphrase flows (`updateEncryptionKeys`) and starts over with a pair
+under a new id.
+
+### The list of recovery administrators
+
+11. **The list is a settings record of the portal.** One record with the ids, read past the cache as
+    `RecoveryKeySettings.ReadStoredAsync` reads the key, saved under the lock of the key. The portal owner is not
+    stored. `PUT privacyroom/recoveryKey/admins` takes the whole list, 0 to 100 ids, and stores each id once; the
+    owner's own id is left out. An id that is no active DocSpace admin (`FileSecurity.IsDocSpaceAdministratorAsync`,
+    status active) refuses the call with 400. Both routes answer 404 without a key in `state` `active`: the list
+    belongs to a key. They do not depend on the `e2e-rooms` app, as the creation of the key does not.
+12. **Being a recovery administrator is decided at every call.** The caller is the portal owner, or is in the stored
+    list and is an active DocSpace admin now. The stored list drops an id that fails this when the list is next read
+    or saved by a route, and at once where the files product already learns of the change: the deletion of the
+    account (`DeletePersonalDataAsync`) and its disabling (`PrivateRoomAccountHelper`, where the file keys of a
+    disabled user are revoked). Removal is final: a user promoted again later is added again by the owner (decided by
+    the plan owner on 2026-12-14). `getFilesSettings` reads the list too (decision 22), so the read that removes an
+    id is frequent; task 4.3 finds through CodeGraph the paths that take the DocSpace admin role away and removes the
+    id there where the files product sees the change.
+13. **The list is announced and recorded.** A change records `RecoveryKeyAdminsChanged` with the caller and the ids
+    of the new list, and sends `s:change-recovery-key-admins` without a payload to the connections of the portal
+    owner and of each user the list gained or lost (`QuotaSocketManager`, as the pin event), awaited, its failure
+    logged. A `PUT` that changes nothing records and sends nothing.
+
+### Password confirmation
+
+14. **The owner's password hash travels with the request** (decided by the plan owner on 2026-12-14; the server had
+    no confirmation of a signed-in caller's password to reuse). `POST` and `PUT privacyroom/recoveryKey` take
+    `passwordHash` next to `publicKey`, in the form the sign-in takes it. It is checked with
+    `UserManager.GetUsersByPasswordHashAsync(tenant, ownerId, passwordHash)`, whose login may be the id of the
+    account (`EFUserService.GetUserByPasswordHashAsync`), and its outcome goes through
+    `BruteForceLoginManager.AttemptAsync` under the owner's id as the login, so the attempts are counted and blocked
+    as those of a sign-in. Order of refusals: 401 not signed in; 403 not self-hosted or not the portal owner; 400
+    `publicKey` of another shape or exchange, or `passwordHash` missing or empty; 422 the owner's account has no
+    password; 403 too many attempts, then 403 a wrong password; then the answers the routes had: 409 for a second
+    key; 404, 200 for the current `publicKey` and 409 for the replacement. The password is checked before the store
+    is read, so the answer for the current `publicKey` needs it too.
+    - `AttemptAsync` throws `AuthenticationException` for no user, which the API answers as 401
+      (`ResponseWrapper`); the routes turn it into a 403 of their own, since the caller is signed in and stays so.
+      `BruteForceCredentialException` keeps its 403.
+    - No symbol tells whether an account holds a password. Task 3.1 adds that read next to
+      `UserQueries.LastModifiedAsync`, which reads the same record, and confirms through CodeGraph what that record
+      holds for an account that signs in through a directory or a single sign-on. 422 is answered with
+      `CustomHttpException`; such an owner sets a password in the profile first.
+    - Task 3.1 also confirms how `AttemptAsync` behaves for a call that carries no captcha answer.
+
+### The recovery routes
+
+15. **The checks of every recovery route, in this order.** A query value out of range 400; not self-hosted 403; the
+    caller is no recovery administrator 403; the `e2e-rooms` app off 404; no key in `state` `active` 404; `userId`
+    names no active account 404. With a room: no such room 404; not a private room 400; archived 403; the user does
+    not read it (`FileSecurity.CanReadAsync(room, userId)`) 403. The routes live in the recovery key manager, go to
+    the data access as the coverage summary does, and call no `FileSecurity` check for the caller.
+16. **A file to recover is a query.** An encrypted current file of the room, at any depth, for which the
+    user holds no row whose `PublicKeyId` is in the user's current set; the set is read once per call and passed as
+    a parameter. The list of a room adds "and a row under the current id of the recovery key", pages after a file id
+    and reads one row more than `count`, as `FilesWithoutKeyOfAsync` does. A stored row of a member whose
+    `PublicKeyId` was never the id of a pair counts as not current: its file is issued again.
+17. **Wraps and the write go room by room.** `POST .../rooms/{roomId}/wraps` and `PUT .../rooms/{roomId}/access`
+    carry the room in the address. The room and the user's right in it are checked once per call, each file by one
+    query for "an encrypted current file of this room", and the audit event names one room. This replaces the
+    contract's routes without a room. A wrap is handed out only for a file the user still needs recovered, and the
+    write stores a key only for such a file (409 for the item otherwise), so a repeated call does no harm.
+18. **The write of recovery.** An item is `{ fileId, publicKeyId, privateKeyEnc }`; `publicKeyId` must be in the
+    user's current set and `privateKeyEnc` within the size of decision 10. The row of the user is written with
+    `SetFileKey`. The answer has one item per file in the order sent, with `error` as the batch write gives it:
+    400, 404, 409, and 500 for a failure of the store. The replacement rule is not asked: the route has its own
+    caller.
+19. **Audit only.** `RecoveryKeyWrapsIssued` and `RecoveryKeyAccessRestored`, one per call that handed out or stored
+    something, through `MessageService` with the caller, the user, the room id, the number of files and their ids;
+    the target is the user. Neither goes through `FilesMessageService`, so no history of a file or a room gets an
+    entry, and `FileKeysSet` is not recorded.
+20. **Self-hosted only, checked in each new route.** The seven routes answer 403 when the installation is not
+    self-hosted.
+21. **Proposed operationIds**: `getRecoveryKeyAdmins`, `setRecoveryKeyAdmins`, `getRecoveryRooms`,
+    `getRecoveryFiles`, `getRecoveryWraps`, `getRecoveryUserKeys`, `setRecoveryAccess`. Fixed when the shapes land
+    (group 2).
+22. **`isRecoveryAdmin` in the settings answer.** `RecoveryKeyDto`, the `recoveryKey` object of `getFilesSettings`,
+    gets the optional boolean `isRecoveryAdmin`: true for the portal owner and for a listed active DocSpace admin,
+    absent for anybody else. `FilesSettingsDtoConverter.Get` builds the answer for each request in a scoped service
+    that already reads the caller (`AuthContext`) and the key; the answer itself is not cached, so a field per
+    caller is safe. The list is read as the key is read there, from the cached record, and has the window of
+    "Another instance learns of a new recovery key within its cache time"; the routes decide from the store. The
+    answers of `POST` and `PUT privacyroom/recoveryKey` are the same object and carry `true`.
+
+How the modified requirements stay consistent for existing data:
+
+- "Issuing file keys": no stored row is rewritten. A row written by a released client keeps the `publicKeyId` it was
+  sent with; the rule reads it as it is.
+- "An item of the batch write holds at most 500 keys": no stored data is involved.
+- "The portal owner replaces a recovery key that has no wraps": wraps of files outside the private rooms are deleted
+  only by a replacement that answers 200.
+- "Coverage of the portal by the recovery key", "The pin record is deleted with its user": no stored row changes its
+  form; a pin record on SaaS does not exist.
+- "Membership decides who sees a private room": no listing changes; the titles are those the rooms already have.
+- "The portal owner creates the recovery key": a key created before this change stays as it is; the password is asked
+  of new calls only.
+- "The recovery key is reported with the file settings": the three fields of stage 1 are reported as before.
+
+## Differences from the contract draft
+
+- Replacement rule of file keys: the refusal of an entry is the list `refusedUserIds` with 200, not a 403
+  (decision 9), and a first key is written with an insert that keeps a row stored meanwhile (decision 8).
+- Replacement of the recovery key: the first of the two variants, plus the deletion of the wraps left under the
+  former id (decision 4).
+- Recovery routes 3 and 5 name the room in the address, and wraps are handed out only for files that still need
+  recovery (decision 17). The write answers 409 for a file that needs none.
+- The list routes answer 404 without a key (decision 11).
+- Password: no existing mechanism fitted; the plan owner chose the hash in the request (decision 14).
+- `isRecoveryAdmin` in the settings answer (decision 22), asked for by the client team.
+
+## Risks / Trade-offs
+
+- [The replacement rule changes a released route on SaaS] → every flow of the released client is listed above with
+  its outcome; the closing group runs the client of `release/v4.1.0` against the branch (task 6.4).
+- [The write reads the stored rows of the named recipients on every call] → one query by the key of the file keys
+  table; the manager check and the key sets are read only when another recipient's row exists, which an upload never
+  meets.
+- [First keys of a caller who is not a manager are written by an insert of their own] → one statement for the call;
+  measured with the upload of task 1.10.
+- [`publicKeyId` of rows written by old clients may be any value] → such a row reads as not current: any caller who
+  may add content replaces it, and recovery issues the file again.
+- [A recovery administrator learns titles of rooms they are not a member of] → decided by the plan owner; only for
+  rooms of the named user that have files to recover.
+- [A recovery fills the audit trail] → one event per call of at most 200 files.
+- [The list of rooms counts files per room on each call] → recovery administrators only, one user at a time; paged in
+  memory as the coverage summary is.
+- [The lock release failure cannot be made on the integration stack] → the unit test of decision 1.
+- [The Document Server writes file keys through its own library, which this change cannot read] → the joint editor
+  check of the closing group (task 6.5) saves a file as a member who is not a manager.
+
+## Migration Plan
+
+Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged
+into `release/v4.1.0` once, after the last stage of the plan. Rollback reverts the code; the list record stays in the
+settings store unread.
+
+## Hand-over
+
+Filled by task 6.3: the commits, the limits as they are in the code, and what a mock has to mirror. The log of the
+stage page gets one line that points here.
+
+## Open Questions
+
+Proposed answers of the server team; task 1.2 agrees them with the client team on the contract page.
+
+1. Names: the routes and operationIds of decision 21; fields `userIds` and `ownerId` (list), `rooms`, `roomId`,
+   `title`, `filesToRecover`, `recoverableFiles`, `fileIds`, `hasMore`, `privateKeyEnc`, `publicKeyId`,
+   `refusedUserIds`, `passwordHash`, `isRecoveryAdmin`; audit actions `RecoveryKeyAdminsChanged`, `RecoveryKeyWrapsIssued`,
+   `RecoveryKeyAccessRestored`; socket event `s:change-recovery-key-admins`.
+2. Password confirmation: `passwordHash` in the request (decision 14). Decided by the plan owner on 2026-12-14.
+3. The replacement of the key and files outside the rooms: the first variant with the deletion of decision 4.
+4. The file key writes: 500 entries, 4096 characters (decision 10); a manager is whoever may change the room's
+   access (decision 7).
+5. The pin record format: the client team's.
+6. Handing wraps out: one call per room, up to 200 files (decision 17).
+7. No socket event tells the user that their keys were written: the client learns it on its next read of the file's
+   keys. To confirm with the client team.
+8. A recovery administrator who stops being a DocSpace admin loses the routes at once and leaves the stored list no
+   later than its next read or save; a later promotion does not bring them back (decision 12). Decided by the plan
+   owner on 2026-12-14.
