@@ -341,12 +341,13 @@ public sealed class ClientService(
         application.ModifiedBy = caller.UserId;
     }
 
-    // The MySQL columns keep whole seconds and round the rest; cut here, the answer of a write is what a read returns.
+    // The MySQL columns keep microseconds, as the Java ones: clients made in one second keep their order. Cut here,
+    // the answer of a write is what a read returns.
     private static DateTime Now()
     {
         var now = DateTime.UtcNow;
 
-        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        return new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
     }
 
     private static void Require(bool hasBody)

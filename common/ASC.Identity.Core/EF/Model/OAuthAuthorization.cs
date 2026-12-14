@@ -138,11 +138,11 @@ public static class OAuthAuthorizationExtension
 
                 entity.Property(e => e.CreationDate)
                     .HasColumnName("creation_date")
-                    .HasColumnType("datetime");
+                    .HasColumnType("datetime(6)");
 
                 entity.Property(e => e.ModifiedOn)
                     .HasColumnName("modified_on")
-                    .HasColumnType("datetime");
+                    .HasColumnType("datetime(6)");
 
                 entity.Property(e => e.ConcurrencyToken)
                     .HasColumnName("concurrency_token")

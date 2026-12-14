@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -65,10 +65,12 @@ public static class Constants
     public const int IdentityPort = 5028;
 
     /// <summary>
-    /// IDENTITY_DOTNET=true starts the .NET identity service under the name of the Java registration container,
-    /// so the tests and the router reach it where they reached the container. Not for the Docker mode.
+    /// Whether the identity service is the .NET one, started under the name of the Java registration container so
+    /// the tests and the router reach it where they reached the container. IDENTITY_JAVA=true starts the two Java
+    /// containers instead, for a run to compare with; the Docker mode always does.
     /// </summary>
-    public static bool IsDotNetIdentity => string.Equals(Environment.GetEnvironmentVariable("IDENTITY_DOTNET"), "true", StringComparison.OrdinalIgnoreCase);
+    public static bool IsDotNetIdentity(bool isDocker) =>
+        !isDocker && !string.Equals(Environment.GetEnvironmentVariable("IDENTITY_JAVA"), "true", StringComparison.OrdinalIgnoreCase);
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;

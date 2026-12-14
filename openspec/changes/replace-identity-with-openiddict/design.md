@@ -319,15 +319,20 @@ count is read before the insert without a lock, so requests that arrive together
 A page is read with one row more than asked for; when that row exists, `last_client_id` and `last_created_on`
 are those of the page's last client, otherwise both are null. The order is `created_on`, then `client_id`,
 both descending, and the next page continues after both values. Java continues after `created_on` alone and
-ignores `last_client_id`; here the stored moments have whole seconds on MySQL, so clients of one second
-would be skipped (`List_PagesByKeyset_NewestFirst_AlsoThroughClientsOfOneSecond`). For the same reason
-`ClientService` cuts the moments it writes to whole seconds (CODE-ONLY: `ClientService.cs::Now`). An
+ignores `last_client_id`. The moments are kept in microseconds, as the Java columns (`datetime(6)`,
+`MigrationContext_Upgrade118`), so clients made in one second are listed in the order they were made; until
+2026-12-14 they were kept in whole seconds and such clients went by their ids, which `08_OAuth2` found
+(`List_PagesByKeyset_NewestFirst_InTheOrderTheyWereMade`). `ClientService` cuts the moments it writes to
+microseconds, so the answer of a write is what a read returns. An
 administrator lists the portal, a user their own, a guest gets 403
 (`Lists_ShowAUserTheirOwn_AnAdminThePortal_AndOnlyTheFullOneCarriesSecrets`).
 
 **Consents.** A consent is a valid permanent authorization of the caller in the caller's portal, with the user
 id as subject. `getConsents` and `revokeUserClient` are open to every role, a guest included; the list pages
 by `last_modified_on` alone, as Java does (`Consents_AreTheCallersOwn_LastChangedFirst_InPages_ForAGuestToo`).
+The creation and change moments of an authorization are kept in microseconds as well (`Upgrade118`), and a
+consent stores its moment so (`Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst`);
+the same cut on the authorization of a developer token is CODE-ONLY (`AuthorizeService.cs::CreateDeveloperAuthorizationAsync`).
 Revoking deletes every authorization the caller holds for the client, tokens by cascade, and answers 200
 when there is none or no such client (`Revoke_DeletesTheCallersConsentForTheClient_AndNothingElse`). The two
 calls no longer cross a service boundary, so the 503 of an unreachable authorization service has no
@@ -416,12 +421,17 @@ initiator.
 
 ### 16. The test stack and the real host
 
-`IDENTITY_DOTNET=true` makes the AppHost start `ASC.Identity` as a project under the resource name
-`onlyoffice-identity-registration` and send the router's `SERVICE_IDENTITY_API` to its port; the Java
-authorization container still starts. The `08_OAuth2` suite finds the service by that name, so it runs
-unchanged. Without the variable, and in the Docker mode, nothing changes. CODE-ONLY: the AppHost builds, the
-switch has not run (no Docker on 2026-12-11). Open: whether the Java authorization container becomes
-healthy without the registration container; the fixture waits for it.
+The AppHost starts `ASC.Identity` as a project under the resource name `onlyoffice-identity-registration`
+and sends both router variables, `SERVICE_IDENTITY_API` (`clients`, `scopes`) and `SERVICE_IDENTITY`
+(`oauth2/*`, `.well-known`), to its port (`Constants.IsDotNetIdentity`); no Java container starts.
+`IDENTITY_JAVA=true` starts the two Java containers instead, for a run to compare with, and the Docker mode
+always does. The `08_OAuth2` suite finds the service by the registration name, so it runs unchanged; the
+Web.Api fixture waits for `onlyoffice-identity-authorization` only when the stack has it
+(`AspireAppFixture.Resources`). Until 2026-12-14 the switch went the other way: `IDENTITY_DOTNET=true`
+replaced the registration container alone and the Java authorization container still ran; the runs of 3.7
+were made so. CODE-ONLY: the AppHost and the suite build; the default has not run yet (7.1). Not checked
+on the stack: a token of the flow at the portal API, whose `core:oidc:authority` of the test stack points
+at `api/2.0/oauth2` behind the router (4.11).
 
 One manual run on the real host (`BaseStartup`, the service started with `dotnet run` next to the local
 stand, 2026-12-11; no test keeps it): `/health` 200; no signature 403 with an empty body on both prefixes;

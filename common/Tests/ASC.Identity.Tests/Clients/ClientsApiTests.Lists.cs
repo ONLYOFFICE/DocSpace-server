@@ -31,6 +31,7 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -52,7 +53,7 @@ public sealed partial class ClientsApiTests
     [Theory]
     [InlineData("")]
     [InlineData("/info")]
-    public async Task List_PagesByKeyset_NewestFirst_AlsoThroughClientsOfOneSecond(string list)
+    public async Task List_PagesByKeyset_NewestFirst_InTheOrderTheyWereMade(string list)
     {
         IdentityDatabase.SkipWithoutDatabase();
         var user = NewUser();
@@ -87,8 +88,9 @@ public sealed partial class ClientsApiTests
         }
 
         pages.Should().Be(3);
-        seen.Select(c => c.Id).Should().BeEquivalentTo(created);
-        seen.Should().Equal(seen.OrderByDescending(c => c.CreatedOn, StringComparer.Ordinal).ThenByDescending(c => c.Id, StringComparer.Ordinal));
+        // made within a second or so: the Java service orders them by microseconds, not by their ids
+        seen.Select(c => c.Id).Should().Equal(Enumerable.Reverse(created));
+        seen.Should().Contain(c => DateTimeOffset.Parse(c.CreatedOn, CultureInfo.InvariantCulture).Ticks % TimeSpan.TicksPerSecond != 0);
     }
 
     [Fact]
@@ -203,6 +205,8 @@ public sealed partial class ClientsApiTests
         }
 
         await ConsentAsync(other, clients[0], moment, _scope);
+        var withinASecond = (await CreateAsync(owner)).Id;
+        await ConsentAsync(member, withinASecond, moment.AddMilliseconds(250), _scope);
 
         using var firstResponse = await Send(HttpMethod.Get, $"{Clients}/consents?limit=2", member, isGuest: true);
         var first = await Json(firstResponse);
@@ -222,7 +226,8 @@ public sealed partial class ClientsApiTests
         consent.GetProperty("client").GetProperty("client_id").GetString().Should().Be(clients[2]);
         consent.GetProperty("client").GetProperty("name").GetString().Should().Be("Test client");
         consent.GetProperty("client").TryGetProperty("client_secret", out _).Should().BeFalse();
-        second.GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(clients[0]);
+        second.GetProperty("data").EnumerateArray().Select(c => c.GetProperty("registered_client_id").GetString()).Should().Equal(withinASecond, clients[0]);
+        second.GetProperty("data")[0].GetProperty("modified_at").GetString().Should().Be("2026-12-01T10:00:00.25Z");
         second.GetProperty("last_modified_on").ValueKind.Should().Be(JsonValueKind.Null);
         noneResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         (await Json(noneResponse)).GetProperty("data").GetArrayLength().Should().Be(0);

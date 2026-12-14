@@ -582,16 +582,17 @@ public class ProjectConfigurator(
 
     public ProjectConfigurator AddIdentity()
     {
+        if (Constants.IsDotNetIdentity(isDocker))
+        {
+            // one service for both containers: the application API and the OAuth2 server
+            AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
+
+            return this;
+        }
+
         var path = Path.Combine("..", "ASC.Identity");
 
-        if (Constants.IsDotNetIdentity && !isDocker)
-        {
-            AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
-        }
-        else
-        {
-            AddJavaIdentityRegistration(path);
-        }
+        AddJavaIdentityRegistration(path);
 
         var authorizationBuilder = builder
             .AddDockerfile(Constants.IdentityAuthorizationContainer, path)

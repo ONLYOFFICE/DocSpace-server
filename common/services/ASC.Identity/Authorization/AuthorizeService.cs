@@ -85,7 +85,7 @@ public class AuthorizeService(
     {
         var applicationId = await applicationManager.GetIdAsync(application, cancellationToken);
         var now = DateTime.UtcNow;
-        now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
 
         OAuthAuthorization consent = null;
 
@@ -134,7 +134,7 @@ public class AuthorizeService(
     public async Task<OAuthAuthorization> CreateDeveloperAuthorizationAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
 
         var descriptor = new OpenIddictAuthorizationDescriptor
         {

@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212195211_MigrationContext_Upgrade117";
+    public override string LastMigrationId => "20261214105639_MigrationContext_Upgrade118";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6077,7 +6077,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("MySql:CharSet", "utf8");
 
                 b.Property<DateTime>("CreatedOn")
-                    .HasColumnType("datetime")
+                    .HasColumnType("datetime(6)")
                     .HasColumnName("created_on");
 
                 b.Property<string>("Description")
@@ -6132,7 +6132,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("MySql:CharSet", "utf8");
 
                 b.Property<DateTime?>("ModifiedOn")
-                    .HasColumnType("datetime")
+                    .HasColumnType("datetime(6)")
                     .HasColumnName("modified_on");
 
                 b.Property<string>("Permissions")
@@ -6234,11 +6234,11 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("MySql:CharSet", "utf8");
 
                 b.Property<DateTime?>("CreationDate")
-                    .HasColumnType("datetime")
+                    .HasColumnType("datetime(6)")
                     .HasColumnName("creation_date");
 
                 b.Property<DateTime>("ModifiedOn")
-                    .HasColumnType("datetime")
+                    .HasColumnType("datetime(6)")
                     .HasColumnName("modified_on");
 
                 b.Property<string>("Properties")

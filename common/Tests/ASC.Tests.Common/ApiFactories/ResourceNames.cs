@@ -79,7 +79,10 @@ public static class ResourceNames
     /// </summary>
     public const string DocSpaceMcp = "onlyoffice-docspace-mcp";
 
-    /// <summary>The identity (OAuth2) containers — Spring services built from common/ASC.Identity.</summary>
+    /// <summary>
+    /// The identity (OAuth2) service: by default the .NET one (common/services/ASC.Identity) under the registration
+    /// name alone; with IDENTITY_JAVA=true the two Spring containers built from common/ASC.Identity.
+    /// </summary>
     public const string IdentityRegistration = "onlyoffice-identity-registration";
     public const string IdentityAuthorization = "onlyoffice-identity-authorization";
 

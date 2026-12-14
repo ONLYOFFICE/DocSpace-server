@@ -35,15 +35,19 @@ namespace ASC.Web.Api.Tests.ApiFactories;
 
 /// <summary>
 /// The Web.Api suite's Aspire host: Web.Api itself is always started by the base fixture, plus
-/// People (members and guests a test invites) and the two identity containers the OAuth2 suites
-/// talk to; Web.Studio and Files only for the webhook tests, which wait for them themselves.
+/// People (members and guests a test invites) and the identity service the OAuth2 suites talk to;
+/// Web.Studio and Files only for the webhook tests, which wait for them themselves.
 /// </summary>
 public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
     // Web.Studio hosts the only subscriber that persists audit events published to the event bus,
     // which the Apps audit trail suite reads back.
+    // The .NET identity service runs under the registration container's name; the authorization container is
+    // there only when the AppHost starts the Java service (IDENTITY_JAVA=true).
     protected override IEnumerable<string> Resources =>
-        [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+        HasResource(ResourceNames.IdentityAuthorization)
+            ? [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization]
+            : [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration];
 
     // the webhook tests (NeedsLazyResources) wait for these themselves. Web.Studio runs the sender, and Files publishes
     // the file events of the payload tests; Files is the slowest service to come up, and the rest of the suite does

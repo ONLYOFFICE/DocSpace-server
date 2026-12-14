@@ -317,11 +317,15 @@ public static class NginxConfiguration
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
             {
-                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity && !isDocker
+                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity(isDocker)
                     ? HostUrl(Constants.IdentityPort, isDocker: false)
                     : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
             },
-            { "SERVICE_IDENTITY", $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}" },
+            {
+                "SERVICE_IDENTITY", Constants.IsDotNetIdentity(isDocker)
+                    ? HostUrl(Constants.IdentityPort, isDocker: false)
+                    : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
+            },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
             { "SERVICE_AI_CHAT", HostUrl(Constants.AiChatPort, isDocker) },
             { "SERVICE_SOCKET", HostUrl(Constants.SocketIoPort, isDocker) },

@@ -139,7 +139,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         IdentityDatabase.SkipWithoutDatabase();
         var createdOn = new DateTime(2025, 3, 4, 5, 6, 7, DateTimeKind.Utc);
         var consentedOn = DateTime.UtcNow.AddDays(-10);
-        consentedOn = new DateTime(consentedOn.Ticks - consentedOn.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        consentedOn = new DateTime(consentedOn.Ticks - consentedOn.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
 
         var client = await InsertClientAsync(_userId, EncryptedClientSecret, createdOn, isPublic: true, isEnabled: false);
         await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback", "https://app.example/second");

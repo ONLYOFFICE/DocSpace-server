@@ -31,6 +31,7 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Net;
 using System.Text;
 
@@ -348,6 +349,9 @@ public sealed partial class ClientsApiTests
         var consents = (await Json(listed)).GetProperty("data").EnumerateArray().ToList();
         consents.Should().HaveCount(1);
         consents[0].GetProperty("scopes").GetString()!.Split(' ').Should().BeEquivalentTo(_scope, _secondScope);
+        // kept in microseconds, as the Java column; a whole second is one chance in a million
+        var modifiedAt = DateTimeOffset.Parse(consents[0].GetProperty("modified_at").GetString()!, CultureInfo.InvariantCulture);
+        (modifiedAt.Ticks % TimeSpan.TicksPerSecond).Should().NotBe(0);
     }
 
     [Fact]

@@ -248,7 +248,7 @@ public static class OAuthApplicationExtension
 
                 entity.Property(e => e.CreatedOn)
                     .HasColumnName("created_on")
-                    .HasColumnType("datetime");
+                    .HasColumnType("datetime(6)");
 
                 entity.Property(e => e.CreatedBy)
                     .HasColumnName("created_by")
@@ -258,7 +258,7 @@ public static class OAuthApplicationExtension
 
                 entity.Property(e => e.ModifiedOn)
                     .HasColumnName("modified_on")
-                    .HasColumnType("datetime");
+                    .HasColumnType("datetime(6)");
 
                 entity.Property(e => e.ModifiedBy)
                     .HasColumnName("modified_by")

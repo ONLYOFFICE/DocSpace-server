@@ -36,7 +36,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
       `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
       The keys table of 2.4 is `MigrationContext_Upgrade117`, generated and applied to the local stand's MySQL
-      on 2026-12-12.
+      on 2026-12-12. `MigrationContext_Upgrade118` keeps the moments of clients and authorizations in
+      microseconds, as the Java columns; applied to the local stand's MySQL on 2026-12-14.
 - [x] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
       `BackupCoverageTests`
       `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
@@ -110,7 +111,7 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       decision 16).
 - [x] 3.7 Run `08_OAuth2` unchanged against the new service; every test green or its failure
       explained against the baseline run of the Java service. Run on 2026-12-14, 159 tests each: the Java
-      service 158 passed and 1 failed, the new service (`IDENTITY_DOTNET=true`, design decision 16) the same.
+      service 158 passed and 1 failed, the new service (then `IDENTITY_DOTNET=true`, design decision 16) the same.
       The one failure is the same test on both, `GetConsentsTests.cs::GetConsents_Guest_ThrowsForbidden`, the
       red test of bug 81729 that deviation OA3 keeps open. With the switch only the registration container is
       replaced; the Java authorization container still runs, and `08_OAuth2` does not use it (7.1).
@@ -207,9 +208,16 @@ are the comparison with the Java service through the router.
 
 ## 7. Hosting
 
-- [ ] 7.1 AppHost: the service as a project in place of the two containers; resource names of the test
-      harness
-- [ ] 7.2 nginx: one upstream in place of two, the path rules kept
+- [x] 7.1 AppHost: the service as a project in place of the two containers; resource names of the test
+      harness. Done (design decision 16): the .NET service is the default, `IDENTITY_JAVA=true` starts the Java
+      containers. Run on 2026-12-14: with no variable the stack came up without a Java container; after
+      `Upgrade118` (two list-order tests had found clients of one second ordered by their ids) `08_OAuth2`
+      passed 156 of 159. Failed: the OA3 test, and the two tests of a member's deletion, which failed the same
+      with `IDENTITY_JAVA=true`: People got a refused connection to the test router (`core:oidc:authority`),
+      whose container Docker never created in these runs (docker events of the 14:30 and 14:36 runs). Not a
+      change of this task; the cause is not established
+- [ ] 7.2 nginx: one upstream in place of two, the path rules kept. The AppHost's router sends both maps to the
+      one service (7.1); the template in buildtools and the installation configurations still name two
 - [x] 7.3 ASC.Monolith: add the service (design.md decision 24)
 - [x] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
       `sdk/docspace-api-spec/docspace-backend.yaml`. Compared (decision 24); the SDK spec still takes the
