@@ -264,8 +264,11 @@ are recorded on the coordination page, not in the repository.
   webhook probe of `PrivateRoomCreateTests`, two presigned addresses through the stand's host, the owner's own id in
   `PrivateRoomInviteTests` and the twice-sent changes of `PrivateRoomMemberChangesTests`) failed on the base of the
   stages as well. Outside those two places only `PrivacyRoomTestBase.cs` changed: a helper for the replacement
-- [ ] 8.4 Run the client of stage 1 against the branch together with the client team: it sends none of the new
-  requests and its existing suites pass. Verify: the result is on the coordination page. Waiting for the client team
+- [x] 8.4 Run the client of stage 1 against the branch together with the client team: it sends none of the new
+  requests and its existing suites pass. Verify: the result is on the coordination page. Done on 2026-12-14 by the
+  client team on the developer's stand (server `095a38daae`, the client of `release/v4.1.0`): upload, preview,
+  invitation, a link with a password work as before, no new request is sent and no wrap for the key is written; the
+  same client opens the files the client of the branch covered
 - [x] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
   in the code, the commits, the limits of 7.4, the refusals of each route, and what a mock has to mirror. Verify: the
   log of the page holds the entry
