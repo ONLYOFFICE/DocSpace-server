@@ -125,13 +125,14 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
             status.Should().Be(200);
             ErrorStatus(items[0]).Should().BeNull();
             ErrorStatus(items[1]).Should().Be(500);
+            items[1].GetProperty("error").GetProperty("message").GetString().Should().Be("The file keys could not be stored. Try again later.");
             ErrorStatus(items[2]).Should().BeNull();
             (await FileKeyValues(first)).Should().Equal("key-1");
             (await FileKeyValues(third)).Should().Equal("key-3");
 
-            using var single = await new RawApiClient(_filesClient).PutAsync(
-                $"api/2.0/files/{failing}/access", new[] { new { userId = member.Id, publicKeyId = member.Id, privateKeyEnc = "key-2" } }, TestContext.Current.CancellationToken);
-            ((int)single.StatusCode).Should().Be(500);
+            var single = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.SetEncryptionInfoAsync(
+                failing, [new AccessRequestKeyDto(member.Id, member.Id, "key-2")], TestContext.Current.CancellationToken));
+            single.ErrorCode.Should().Be(500);
         }
         finally
         {

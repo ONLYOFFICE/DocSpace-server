@@ -51,3 +51,9 @@ public class RecoveryKeyMissingFilesDto
     /// <example>true</example>
     public required bool HasMore { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyMissingFilesDtoMapper
+{
+    public static partial RecoveryKeyMissingFilesDto Map(this RecoveryKeyMissingFiles source);
+}

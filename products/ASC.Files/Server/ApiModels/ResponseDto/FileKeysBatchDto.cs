@@ -40,14 +40,14 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class FileKeysBatchErrorDto
 {
     /// <summary>
-    /// The HTTP status code of the refusal, as the call for this file alone answers it. 500 when storing the keys of
-    /// this file failed.
+    /// The HTTP status code of the refusal, as the call for this file alone answers it, or 400 when the item has too many
+    /// keys. 500 when the data store failed for this file.
     /// </summary>
     /// <example>403</example>
     public required int StatusCode { get; set; }
 
     /// <summary>
-    /// The text of the refusal, as the call for this file alone answers it. For 500, a fixed text without detail.
+    /// The text of the refusal. For 500, a fixed text without detail.
     /// </summary>
     /// <example>Access denied</example>
     public required string Message { get; set; }
@@ -65,7 +65,8 @@ public class FileKeysBatchWrittenDto
     public required int FileId { get; set; }
 
     /// <summary>
-    /// The recipients whose key was not stored, because they cannot read the file. Empty when the file was refused.
+    /// The recipients whose key was not stored: they cannot read the file, or the id is no longer the recovery key of
+    /// the portal. Empty when the file was refused.
     /// </summary>
     /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
     public required List<Guid> SkippedUserIds { get; set; }

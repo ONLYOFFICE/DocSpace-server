@@ -105,6 +105,10 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         var first = await CreateRecoveryKeyAsOwner();
         (await ReplaceRecoveryKey(new { publicKey = Convert.ToBase64String(new byte[32]) })).Status.Should().Be(400);
 
+        var fileId = await UploadEncryptedFile(await OwnerRoom(), "covered.docx");
+        (await WriteFileKeys(fileId, (first.GetProperty("id").GetGuid(), Wrap(Owner.Id)))).Status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+
         // The creation that went through is the marker that the records of the refused calls would be in by now.
         await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, first.GetProperty("id").GetGuid()), count => count > 0);
         (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);

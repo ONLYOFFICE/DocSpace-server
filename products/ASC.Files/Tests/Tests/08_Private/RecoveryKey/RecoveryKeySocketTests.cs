@@ -106,20 +106,42 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
-        var current = await CreateRecoveryKeyAsOwner();
+        var fileId = await UploadEncryptedFile(await OwnerRoom(), "covered.docx");
         await using var socket = await ConnectSocket(Owner);
         await socket.SubscribeAsync(false, cancellationToken, "quota");
+
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(404);
+        var current = await CreateRecoveryKeyAsOwner();
+        var currentId = current.GetProperty("id").GetGuid();
+        await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == currentId.ToString(), cancellationToken: cancellationToken);
 
         await _filesClient.Authenticate(admin);
         (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(403);
         await _filesClient.Authenticate(Owner);
         (await ReplaceRecoveryKey(new { publicKey = current.GetProperty("publicKey").GetString() })).Status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = Convert.ToBase64String(new byte[32]) })).Status.Should().Be(400);
+        (await WriteFileKeys(fileId, (currentId, Wrap(Owner.Id)))).Status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+        await DeleteWrapsOf(currentId);
 
         // The owner's replacement is the marker: once its event is in, an event of the calls before it would be too.
         var (_, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
         var id = replaced.GetProperty("id").GetString();
         await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == id, cancellationToken: cancellationToken);
 
-        socket.CountOf(Event, _ => true).Should().Be(1);
+        socket.CountOf(Event, _ => true).Should().Be(2, "the creation and the last replacement");
+    }
+
+    /// <summary>Takes the wrap out of the database again: no route deletes a wrap for the key.</summary>
+    private async Task DeleteWrapsOf(Guid keyId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "DELETE FROM files_file_keys WHERE tenant_id = @tenant AND user_id = @user;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@user", keyId.ToString());
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 }

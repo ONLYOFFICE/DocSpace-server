@@ -711,6 +711,17 @@ module.exports = (io) => {
     filesIO.to(room).emit("s:change-recovery-key", { id, state });
   }
 
+  // The pin record is the user's own: all of that user's connections, and no value; the client re-reads it.
+  function changeRecoveryKeyPin({ tenantId, userId } = {}) {
+    if (!Number.isInteger(tenantId) || tenantId <= 0 || !guid.test(userId ?? "")) {
+      logger.warn(`change-recovery-key-pin skipped: tenantId=${tenantId}`);
+      return;
+    }
+
+    logger.info(`change recovery key pin of user ${userId} in tenant ${tenantId}`);
+    filesIO.to(`${tenantId}-private-${userId}`).emit("s:change-recovery-key-pin");
+  }
+
   function changeExternalSharingSettings({
     room,
     externalShare,
@@ -843,6 +854,7 @@ module.exports = (io) => {
     changeAiAccessSettings,
     changePrivateRoomLinksSettings,
     changeRecoveryKey,
+    changeRecoveryKeyPin,
     changeExternalSharingSettings,
     externalDbSettings,
     formSuggestedQuestions,

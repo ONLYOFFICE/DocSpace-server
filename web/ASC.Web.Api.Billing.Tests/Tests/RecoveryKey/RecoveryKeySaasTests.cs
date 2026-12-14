@@ -93,7 +93,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
             ((int)created.StatusCode).Should().Be(403);
         }
 
-        foreach (var (method, path, body) in new[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes))
+        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes))
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
@@ -131,6 +131,16 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
+    }
+
+    /// <summary>A query value out of range is refused by the validation of the request before the route runs.</summary>
+    [Fact]
+    public async Task AnOutOfRangeCount_Is400BeforeThe403()
+    {
+        var files = await FilesAsOwner();
+
+        (await Send(files, "GET", "api/2.0/privacyroom/1/recoveryKey/missing?count=0", null)).Should().Be(400);
+        (await Send(files, "GET", "api/2.0/privacyroom/recoveryKey/coverage?count=0", null)).Should().Be(400);
     }
 
     private async Task StoreRecoveryKeyRecord(Guid keyId)

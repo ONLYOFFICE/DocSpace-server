@@ -314,6 +314,11 @@ module.exports = (files) => {
     res.end();
   });
 
+  router.post("/change-recovery-key-pin", (req, res) => {
+    files.changeRecoveryKeyPin(req.body);
+    res.end();
+  });
+
   router.post("/change-external-sharing-settings", (req, res) => {
     files.changeExternalSharingSettings(req.body);
     res.end();

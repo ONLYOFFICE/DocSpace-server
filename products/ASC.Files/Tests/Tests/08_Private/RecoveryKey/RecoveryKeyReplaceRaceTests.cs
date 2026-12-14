@@ -34,13 +34,15 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// No wrap stays under the id of a replaced recovery key: a write after the replacement skips the former id, and a
-/// write that runs while the key is replaced leaves no row under it, whichever call comes first.
+/// No wrap stays under the id of a replaced recovery key: a write after the replacement skips the former id, and a write
+/// that comes while the key is being replaced waits for it and skips the former id too.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
+    private const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
+
     [Fact]
     public async Task AWriteUnderTheFormerId_AfterTheReplacement_IsSkipped()
     {
@@ -51,89 +53,85 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         await _filesClient.Authenticate(scene.Creator);
         var written = await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)));
 
+        written.Status.Should().Be(200);
         written.Skipped.Should().Equal(scene.KeyId);
+        written.AlreadyWritten.Should().BeEmpty();
         (await RowsUnder(scene.KeyId)).Should().Be(0);
     }
 
     /// <summary>
-    /// The owner writes a wrap under the current id and replaces the key at once, again and again. A replacement that
-    /// went through leaves no row under the former id; one that met the wrap first answers 409, and the test removes
-    /// that wrap from the database to go on.
-    /// </summary>
-    [Fact]
-    public async Task WritesWhileTheKeyIsReplaced_LeaveNoRowUnderTheFormerId()
-    {
-        var roomId = await OwnerRoom();
-        await CreateRecoveryKeyAsOwner();
-        var outcomes = new List<(int Replace, int Write)>();
-
-        for (var i = 0; i < 12; i++)
-        {
-            var fileId = await UploadEncryptedFile(roomId, $"raced-{i}.docx");
-            var former = (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid();
-
-            var write = WriteFileKeys(fileId, (former, Wrap(Owner.Id)));
-            var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
-            await Task.WhenAll(write, replace);
-            outcomes.Add(((await replace).Status, (await write).Status));
-
-            if ((await replace).Status == 200)
-            {
-                (await RowsUnder(former)).Should().Be(0, $"round {i}: the key was replaced, so no wrap stays under its former id");
-            }
-            else
-            {
-                (await replace).Status.Should().Be(409);
-                await DeleteRowsUnder(former);
-            }
-        }
-
-        outcomes.Should().Contain(o => o.Replace == 200, string.Join(", ", outcomes));
-    }
-
-    /// <summary>
-    /// The replacement lands between the write's read of the key and its insert: a trigger of the test database points
-    /// the key's record at a new id when the wrap row of that file is inserted, as a replacement on another instance
-    /// would at that moment. The trigger names one file, so parallel tests are not touched; it is dropped after the test.
+    /// The write comes after the replacement found no wrap and while it saves the new key: a trigger of the test database
+    /// holds the save of the key's record for a few seconds and holds a named lock of the database server meanwhile,
+    /// which the test sees from its own connection. The write then has to wait for the replacement and skip the former id; a write that went ahead
+    /// would store a wrap under it. The owner makes both calls, so neither switches the identity of the other. The trigger
+    /// and the lock name one portal, so parallel tests are not touched; the trigger is dropped after the test.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AWrapStoredWhileTheKeyIsReplaced_IsDeleted_AndAnsweredAsSkipped(bool batch)
+    public async Task AWriteWhileTheKeyIsReplaced_WaitsForIt_AndSkipsTheFormerId(bool batch)
     {
-        var scene = await SceneWithRecoveryKey();
-        var trigger = $"test_replace_key_{scene.FileId}";
-        var record = JsonSerializer.Serialize(new { Id = Guid.NewGuid(), PublicKey = NewPublicKey(), State = "active" });
+        var roomId = await OwnerRoom();
+        var fileId = await UploadEncryptedFile(roomId, "raced.docx");
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var trigger = $"test_hold_key_save_{TenantId}";
+        var marker = $"test_key_save_started_{TenantId}";
         await ExecuteSql($"""
-            CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
+            CREATE TRIGGER {trigger} BEFORE UPDATE ON webstudio_settings FOR EACH ROW
             BEGIN
-                IF NEW.file_id = {scene.FileId} THEN
-                    UPDATE webstudio_settings SET Data = '{record}'
-                    WHERE TenantID = {TenantId} AND ID = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a' AND UserID = '{Guid.Empty}';
+                IF NEW.TenantID = {TenantId} AND NEW.ID = '{RecoveryKeySettingsId}' AND NEW.UserID = '{Guid.Empty}' THEN
+                    DO GET_LOCK('{marker}', 0);
+                    DO SLEEP(4);
+                    DO RELEASE_LOCK('{marker}');
                 END IF;
             END
             """);
         try
         {
-            await _filesClient.Authenticate(scene.Creator);
+            var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+            await SaveStarted(marker);
+
             List<Guid> skipped;
             if (batch)
             {
-                var (status, items) = await WriteBatch(new[] { Item(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id))) });
+                var (status, items) = await WriteBatch(new[] { Item(fileId, (former, Wrap(Owner.Id))) });
                 status.Should().Be(200);
                 skipped = Ids(items[0], "skippedUserIds");
             }
             else
             {
-                skipped = (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Skipped;
+                skipped = (await WriteFileKeys(fileId, (former, Wrap(Owner.Id)))).Skipped;
             }
 
-            skipped.Should().Equal(scene.KeyId);
-            (await RowsUnder(scene.KeyId)).Should().Be(0);
+            (await replace).Status.Should().Be(200);
+            skipped.Should().Equal(former);
+            (await RowsUnder(former)).Should().Be(0);
         }
         finally
         {
             await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
+    /// <summary>Waits on a deadline until the trigger holds the named lock: the save of the key's record has started.</summary>
+    private async Task SaveStarted(string marker)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT IS_USED_LOCK('{marker}') IS NOT NULL;";
+            var started = Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture) > 0;
+
+            if (started)
+            {
+                return;
+            }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the replacement starts to save the key's record");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
     }
 
@@ -156,17 +154,5 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         command.Parameters.AddWithValue("@user", keyId.ToString());
 
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
-    }
-
-    private async Task DeleteRowsUnder(Guid keyId)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = "DELETE FROM files_file_keys WHERE tenant_id = @tenant AND user_id = @user;";
-        command.Parameters.AddWithValue("@tenant", TenantId);
-        command.Parameters.AddWithValue("@user", keyId.ToString());
-
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 }

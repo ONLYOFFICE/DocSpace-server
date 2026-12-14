@@ -925,6 +925,9 @@ public class FileSharingAceHelper(
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
+        // Read once for all the links of the request, and only when a new one comes.
+        Task<RecoveryKeySettings> recoveryKey = null;
+
         foreach (var w in links)
         {
             var existedShare = shares.Get(w.Id);
@@ -941,7 +944,7 @@ public class FileSharingAceHelper(
             // A new link takes an id nobody holds: another link would lose its key material or its record to this one,
             // and a user or a group would have their file keys deleted with the link.
             if (existedShare == null && (storedKey != null || await IsUserOrGroupAsync(w.Id) || await IsShareSubjectAsync<T>(w.Id) ||
-                                         await IsRecoveryKeyAsync(w.Id)))
+                                         (await (recoveryKey ??= recoveryKeyManager.ReadAsync()))?.Id == w.Id))
             {
                 throw new ArgumentException(null, "linkId");
             }

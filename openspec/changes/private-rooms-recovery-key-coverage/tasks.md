@@ -54,8 +54,8 @@ target behaviour only.
   `verification.md` is CODE-ONLY for that scenario and the task says so. Verify: green and proven red; the limit test is
   red under `--mutate` one step on each side. Done: the test creates a trigger on `files_file_keys` in the test database
   that refuses each new row of the second file, and drops it after the test; the stack can make the store fail, so no
-  row is CODE-ONLY. A store failure of a type that reads as a refusal (an InvalidOperationException) is wrapped by the
-  write; no test reaches that type
+  row is CODE-ONLY. The write wraps every failure of its reads, writes and lock, whatever its type; MySQL has no
+  trigger on a read, so the test reaches the wrapping of a write only
 - [x] 1.8 Add the ids of the files to the description of `RecoveryKeyWrapsStored`, for the single write and for the
   batch. "The recovery key leaves a record in the audit trail" (modified): update
   `RecoveryKeyAuditTests.cs::OneWrapStored_IsRecordedOnce_NamingTheMemberTheKeyAndOneFile` and
@@ -95,24 +95,23 @@ target behaviour only.
 - [x] 3.1 `PUT privacyroom/recoveryKey`: portal owner only, self-hosted only, under the lock of the creation; 404
   without a key, 400 for a public key of another shape or with an all-zero exchange, 200 with the current record and
   no other effect for a public key equal to the current one, 409 when a file key row exists under the current `id`;
-  then a record with a new `id` by the rules of the creation, the rows under the former `id` deleted after the save.
-  Verify: the tests of 3.3
-- [x] 3.2 In the file key write, read the record again after a wrap for the key was inserted; when the `id` is no
-  longer the current one, delete the inserted rows and return the id in `skippedUserIds`, and leave those files out of
-  `RecoveryKeyWrapsStored`. The batch write does it once, after its last item. Verify: the tests of 3.4
+  then a record with a new `id` by the rules of the creation, the check and the save under the lock under which a wrap
+  for the key is stored (3.2). Verify: the tests of 3.3
+- [x] 3.2 In the file key write, store a wrap for the key under the lock of the replacement, after reading the record
+  from the store under that lock; when the `id` is no longer the current one, store nothing, return the id in
+  `skippedUserIds` and leave the file out of `RecoveryKeyWrapsStored` (decision 3). Verify: the tests of 3.4
 - [x] 3.3 Integration tests for "The portal owner replaces a recovery key that has no wraps" and the replacement part
   of "The public key of the recovery key gives a usable exchange": `RecoveryKeyReplaceTests.cs` (a key without wraps:
   200 with a new `id`, and the settings report it; a key with a wrap: 409 and the former key kept; no key: 404; the
   same public key: 200 with the same `id`, with and without wraps, no announcement and no audit record; 31 and 33
   bytes, not base64, empty, missing and 32 zero bytes: 400 each; DocSpace admin, user and guest: 403; anonymous: 401).
   Verify: green and proven red
-- [x] 3.4 Integration tests for "No wrap stays under the id of a replaced key": `RecoveryKeyReplaceRaceTests.cs` (a
-  write under the former `id` after the replacement is answered in `skippedUserIds`; writes that run while the key is
-  replaced leave no row under the former `id`, read from the database after both calls, repeated enough times to meet
-  both orders). Verify: green and proven red with the second read of 3.2 removed. Done: the timed rounds did not meet
-  the window between the read and the insert, so they stay green without the second read;
-  `AWrapStoredWhileTheKeyIsReplaced_IsDeleted_AndAnsweredAsSkipped` puts the replacement there with a trigger of the
-  test database (single write and batch) and is proven red for each
+- [x] 3.4 Integration tests for "No wrap stays under the id of a replaced key": `RecoveryKeyReplaceRaceTests.cs`
+  (`AWriteUnderTheFormerId_AfterTheReplacement_IsSkipped`: 200, the former `id` in `skippedUserIds`, nothing in
+  `alreadyWrittenUserIds`, no row under it; `AWriteWhileTheKeyIsReplaced_WaitsForIt_AndSkipsTheFormerId`, single
+  write and batch: a trigger of the test database holds the save of the new record, the write comes meanwhile and is
+  answered with the former `id` in `skippedUserIds`, and no row is under it). Verify: green and proven red with the
+  lock of 3.2 taken out
 - [x] 3.5 Send `s:change-recovery-key` with the new `id` and `state` after the replacement, awaited, its failure logged
   and not returned, and record `RecoveryKeyReplaced` with the former and the new `id`. Integration tests for "Replacing
   the recovery key is announced and recorded": `RecoveryKeySocketTests.cs::AReplacedKey_ReachesAMembersClient_WithItsNewId`,
@@ -127,8 +126,8 @@ target behaviour only.
 - [x] 4.1 `GET privacyroom/{roomId}/recoveryKey/missing`: the checks of decision 12 in their order, then one
   precompiled query (`.claude/rules/ef-compiled-queries.md`) for the encrypted current files of the room at any depth
   that have a row of the caller and none under the current `id`, greater than `afterFileId`, ascending, one row more
-  than `count`. Verify: the tests of 4.2 and 4.3, and the query plan on the test database uses the key of the file
-  keys table for both lookups. The query plan was read during the load measurement on 2026-12-14, on the stand of 7.2,
+  than `count`. Verify: the tests of 4.2 and 4.3, and the query plan uses the key of the file keys table for both
+  lookups. The query plan was read during the load measurement on 2026-12-14, on the stand of 7.2,
   for an equivalent hand-written query: both lookups are single-row lookups by the key of the file keys table, and the
   files of the room are sorted by id before the limit
 - [x] 4.2 Integration tests for "Files of a room without a wrap for the recovery key" and "Who may ask for the files
@@ -193,6 +192,12 @@ target behaviour only.
   `RecoveryKeySaasTests.cs::AStoredKeyRecord_ChangesNothingOnSaas` of task 1.9 with the five routes. Verify: green and
   proven red
 - [x] 6.6 Record on the coordination page that the pin routes hold logic, with the commit
+- [x] 6.7 Send `s:change-recovery-key-pin` to every connection of the caller after a stored pin record, without the
+  value, in the user's private room, awaited and its failure logged (C# notifier and the route and emit of the socket
+  service); a deletion of the pin record the store refuses fails the deletion of the personal data. Integration tests
+  for "Storing a pin record is announced to the user's connections": `RecoveryKeyPinSocketTests.cs` (the user's
+  connection gets it without a payload, another user's does not, a refused value sends none). Verify: green and proven
+  red
 
 ## 7. Load measurement
 
@@ -220,7 +225,8 @@ are recorded on the coordination page, not in the repository.
   the size of a batch, the size of a report page, the pauses, the limit of `keys`, and the number of files above which
   the pass starts by a button and not in the background. Verify: the coordination page holds each value with its date.
   Done on 2026-12-14: a batch of 200 files, a report page of 1000 ids, no pauses, 500 entries of `keys`; no button,
-  the client shows a pass that has work in its existing operations panel
+  the client shows a pass that has work in its existing operations panel; the coverage summary keeps its paging in
+  memory
 - [x] 7.5 Write the decided limits into the delta and the code where they differ from the provisional ones: "The batch
   write is limited to 200 files" and "The batch read is limited to 200 files" (each then becomes a modified requirement
   of this change, with the task to update the tests its row of `verification.md` cites,
@@ -259,7 +265,7 @@ are recorded on the coordination page, not in the repository.
   `PrivateRoomInviteTests` and the twice-sent changes of `PrivateRoomMemberChangesTests`) failed on the base of the
   stages as well. Outside those two places only `PrivacyRoomTestBase.cs` changed: a helper for the replacement
 - [ ] 8.4 Run the client of stage 1 against the branch together with the client team: it sends none of the new
-  requests and its existing suites pass. Verify: the result is on the coordination page
+  requests and its existing suites pass. Verify: the result is on the coordination page. Waiting for the client team
 - [x] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
   in the code, the commits, the limits of 7.4, the refusals of each route, and what a mock has to mirror. Verify: the
   log of the page holds the entry
@@ -267,7 +273,8 @@ are recorded on the coordination page, not in the repository.
   Server carries the encryption library. On a portal with a recovery key in `state` `active`: create a file in a
   private room, open it in the editor, edit it, save it and open it again. Then the same on a portal without a
   recovery key. This is an acceptance condition of the stage: it is not closed without it. Verify: the coordination
-  page holds the result of both runs with the date and the versions of the stand
+  page holds the result of both runs with the date and the versions of the stand. Waiting for the stand the developer
+  provides
 - [ ] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the editor check of 8.7
   recorded as passed, the status table of the coordination page complete. Verify: `openspec validate --all --strict`
   passes

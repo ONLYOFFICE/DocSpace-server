@@ -38,8 +38,7 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class SetRecoveryKeyPinRequestDto
 {
     /// <summary>
-    /// The record as the caller's browser encrypted it for the caller, in canonical base64, from 1 to 1024 bytes. The
-    /// server cannot read it.
+    /// The record the caller's browser keeps on the server, in canonical base64, from 1 to 1024 bytes.
     /// </summary>
     /// <example>AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=</example>
     public string Value { get; set; }

@@ -459,7 +459,7 @@ public class EncryptionKeyPairDtoHelper(
     /// wrap for the recovery key in state active, after <paramref name="afterFileId"/>, ascending. The caller is admitted
     /// as the file key write admits it: who may add content to the room.
     /// </summary>
-    public async Task<(List<int> FileIds, bool HasMore)> GetRecoveryKeyMissingFilesAsync(int roomId, int afterFileId, int count)
+    public async Task<RecoveryKeyMissingFiles> GetRecoveryKeyMissingFilesAsync(int roomId, int afterFileId, int count)
     {
         if (!coreBaseSettings.Standalone)
         {
@@ -489,13 +489,13 @@ public class EncryptionKeyPairDtoHelper(
 
         if (await recoveryKeyManager.ReadAsync() is not { State: RecoveryKeyState.Active } key)
         {
-            return ([], false);
+            return new RecoveryKeyMissingFiles { FileIds = [], HasMore = false };
         }
 
         // One more than asked tells whether a next page exists.
         var fileIds = await daoFactory.GetFileDao<int>().GetFilesWithoutKeyOfAsync(roomId, authContext.CurrentAccount.ID, key.Id, afterFileId, count + 1);
 
-        return fileIds.Count > count ? (fileIds[..count], true) : (fileIds, false);
+        return new RecoveryKeyMissingFiles { FileIds = fileIds.Count > count ? fileIds[..count] : fileIds, HasMore = fileIds.Count > count };
     }
 
     /// <summary>Finds a private room and checks that the current user may change who has access to it.</summary>

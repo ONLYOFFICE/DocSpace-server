@@ -70,7 +70,7 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The u-coordinates of the points of small order of Curve25519 and its twist: 0, 1, p - 1 and the two points of
-    /// order 8 (the list libsodium refuses). The X25519 exchange with any of them is all zero for every private key.
+    /// order 8.
     /// </summary>
     private static readonly FrozenSet<BigInteger> _smallOrderPoints = new[]
     {
@@ -116,13 +116,14 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file has a wrap for the
-    /// current key. The same public key returns the current key and changes nothing.
+    /// current key. The same public key returns the current key and changes nothing. The check and the save hold the
+    /// lock under which <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap is stored under the former id.
     /// </summary>
     public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey)
     {
         DemandOwnerAndUsableKey(publicKey);
 
-        RecoveryKeySettings former = null;
+        RecoveryKeySettings former;
         RecoveryKeySettings key;
         var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
 
@@ -152,21 +153,32 @@ public class RecoveryKeyManager(
             }
         }
 
-        // After the save: a wrap that a write stored under the former id while it was replaced goes with the others.
-        try
-        {
-            await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(former.Id);
-        }
-        catch (Exception exception)
-        {
-            // The key is replaced either way, and the answer has to say so; rows under the former id open nothing new.
-            logger.WarningRecoveryKeyFormerWrapsNotDeleted(former.Id, exception);
-        }
-
         messageService.Send(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
         await AnnounceAsync(key);
 
         return key;
+    }
+
+    /// <summary>
+    /// Stores a wrap for the key <paramref name="keyId"/> with <paramref name="store"/> under the lock of the replacement,
+    /// if that key is still the active key of the portal as stored. Returns what <paramref name="store"/> returned, or null
+    /// when the key is another one now: a replacement either sees the wrap and refuses, or came first.
+    /// </summary>
+    public async Task<bool?> StoreWrapIfCurrentAsync(Guid keyId, Func<Task<bool>> store)
+    {
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
+
+        try
+        {
+            return await ReadAsync() is { State: RecoveryKeyState.Active } key && key.Id == keyId ? await store() : null;
+        }
+        finally
+        {
+            if (handle != null)
+            {
+                await handle.ReleaseAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -180,8 +192,8 @@ public class RecoveryKeyManager(
 
         var key = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
-        // shortcut: every private room is read with its counts and paged here; the load measurement of the stage decides
-        // whether the paging moves into the query.
+        // shortcut: every private room is read with its counts and paged here, kept after the load measurement of the
+        // stage (task 7.4); move the paging into the query when a portal has far more private rooms than the stand had.
         var rooms = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoverageAsync(key.Id);
         var page = rooms.Where(r => r.UncoveredFiles > 0).OrderBy(r => r.RoomId).Skip(startIndex).Take(count).ToList();
 
@@ -220,13 +232,18 @@ public class RecoveryKeyManager(
             throw new Exception("The pin record could not be saved.");
         }
 
+        await AnnouncePinAsync(authContext.CurrentAccount.ID);
+
         return pin;
     }
 
     /// <summary>Deletes the pin record of a user whose personal data is deleted.</summary>
     public async Task DeletePinAsync(Guid userId)
     {
-        await settingsManager.SaveAsync(new RecoveryKeyPinSettings(), userId);
+        if (!await settingsManager.SaveAsync(new RecoveryKeyPinSettings(), userId))
+        {
+            throw new Exception("The pin record could not be deleted.");
+        }
     }
 
     private void DemandStandalone()
@@ -264,6 +281,18 @@ public class RecoveryKeyManager(
         catch (Exception exception)
         {
             logger.WarningRecoveryKeySocketFailed(exception);
+        }
+    }
+
+    private async Task AnnouncePinAsync(Guid userId)
+    {
+        try
+        {
+            await quotaSocketManager.ChangeRecoveryKeyPinAsync(userId);
+        }
+        catch (Exception exception)
+        {
+            logger.WarningRecoveryKeyPinSocketFailed(exception);
         }
     }
 

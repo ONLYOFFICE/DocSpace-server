@@ -53,9 +53,8 @@ public class PrivacyRoomControllerCommon(
     /// Clients then wrap the keys of files of private rooms for this key. Only the portal owner can call it. Other
     /// callers get 403. The key exists on a self-hosted installation only. On other installations, every caller gets
     /// 403. The call changes data. A portal holds one recovery key, so a repeated call returns 409. The call returns
-    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns 400,
-    /// since every X25519 exchange with it gives all zeros. To read the key later, use the `recoveryKey` field of
-    /// `GET api/2.0/files/settings`.
+    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns 400. To
+    /// read the key later, use the `recoveryKey` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>
     /// Create the recovery key
@@ -119,9 +118,7 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("{roomId:int}/recoveryKey/missing")]
     public async Task<RecoveryKeyMissingFilesDto> GetRoomRecoveryKeyMissingFiles(GetRoomRecoveryKeyMissingFilesRequestDto inDto)
     {
-        var (fileIds, hasMore) = await encryptionKeyPairHelper.GetRecoveryKeyMissingFilesAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count);
-
-        return new RecoveryKeyMissingFilesDto { FileIds = fileIds, HasMore = hasMore };
+        return (await encryptionKeyPairHelper.GetRecoveryKeyMissingFilesAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count)).Map();
     }
 
     /// <remarks>
@@ -148,8 +145,8 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the pin record of the recovery key that the caller's browser stored on the server. The browser encrypted
-    /// the record for the caller, so the server cannot read it. Any signed-in user can call it, a guest included. On an
+    /// Returns the pin record of the recovery key that the caller's browser stored on the server. The server keeps the
+    /// value as sent and checks only its size and form. Any signed-in user can call it, a guest included. On an
     /// installation that is not self-hosted, every caller gets 403. It works without a recovery key and without the
     /// private rooms app. The call is read-only. If the caller has stored no record, the answer has no `value`. To
     /// store one, use `PUT api/2.0/privacyroom/recoveryKey/pin`.
@@ -167,12 +164,13 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Stores the pin record of the recovery key for the calling user and replaces an earlier one. The browser encrypts
-    /// the record for the caller, so the server cannot read it. Any signed-in user can call it, a guest included. On an
+    /// Stores the pin record of the recovery key for the calling user and replaces an earlier one. The server keeps the
+    /// value as sent and checks only its size and form. Any signed-in user can call it, a guest included. On an
     /// installation that is not self-hosted, every caller gets 403. It works without a recovery key and without the
     /// private rooms app. The call changes data. You can repeat it with the same body. It returns the stored value. The
     /// call returns 400 if `value` is missing, empty, not canonical base64, or longer than 1024 bytes. A refused call
-    /// keeps the stored record. To read the record, use `GET api/2.0/privacyroom/recoveryKey/pin`.
+    /// keeps the stored record. If the record cannot be saved, the call returns 500. To read the record, use
+    /// `GET api/2.0/privacyroom/recoveryKey/pin`.
     /// </remarks>
     /// <summary>
     /// Set the recovery key pin
@@ -181,6 +179,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(200, "The pin record is stored", typeof(RecoveryKeyPinDto))]
     [SwaggerResponse(400, "`value` is missing, empty, not canonical base64, or longer than 1024 bytes")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
+    [SwaggerResponse(500, "The record could not be saved; the stored record may be the earlier one")]
     [HttpPut("recoveryKey/pin")]
     public async Task<RecoveryKeyPinDto> SetRecoveryKeyPin([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyPinRequestDto inDto)
     {

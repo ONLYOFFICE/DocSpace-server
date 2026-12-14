@@ -47,9 +47,9 @@ change nothing. A portal without a key answers 404; the current `publicKey` answ
 ### Requirement: No wrap stays under the id of a replaced key
 
 Once `PUT privacyroom/recoveryKey` has answered 200, the former `id` is no recovery key: `setEncryptionInfo` and
-`PUT files/access` SHALL return it in `skippedUserIds`. A write for the former `id` that runs at the same time as the
-replacement is either stored and then deleted by the replacement, or answered in `skippedUserIds`; when both calls have
-answered, no file MUST hold a wrap under the former `id`.
+`PUT files/access` SHALL return it in `skippedUserIds`. A wrap for the key and a replacement SHALL NOT overlap: a wrap
+stored first makes the replacement answer 409, and a write that comes while the key is being replaced waits for it and
+answers the former `id` in `skippedUserIds`. No file SHALL hold a wrap under the former `id`.
 
 #### Scenario: Write after the replacement
 
@@ -58,9 +58,10 @@ answered, no file MUST hold a wrap under the former `id`.
 
 #### Scenario: Write during the replacement
 
-- **WHEN** the key is replaced after a member's write read the key and before it stored the member's wrap for it, through
-  `setEncryptionInfo` or `PUT files/access`
-- **THEN** the member's answer names the former `id` in `skippedUserIds`, and the store holds no wrap under it
+- **WHEN** a write of a wrap for the key, through `setEncryptionInfo` or `PUT files/access`, comes after the replacement
+  found no wrap and before it saved the new key
+- **THEN** the replacement answers 200, the write's answer names the former `id` in `skippedUserIds`, and the store holds
+  no wrap under it
 
 ### Requirement: Replacing the recovery key is announced and recorded
 
@@ -366,9 +367,26 @@ is. The server checks nothing else of the value and returns it as sent.
 - **WHEN** `value` is empty, the body has no `value`, `value` is not valid base64, or it has spaces around it
 - **THEN** each answer is 400
 
+### Requirement: Storing a pin record is announced to the user's connections
+
+After `PUT privacyroom/recoveryKey/pin` answers 200, every connection of the calling user SHALL get
+`s:change-recovery-key-pin` without the value, and no other user SHALL get it. While the socket service does not
+answer, the call still answers 200 and no event arrives. A refused call sends no event.
+
+#### Scenario: Pin stored
+
+- **WHEN** a user stores a `value` while a client of that user and a client of another user listen
+- **THEN** the user's client gets `s:change-recovery-key-pin` without a payload, and the other user's client gets nothing
+
+#### Scenario: Refused value
+
+- **WHEN** a user sends a `value` that is not base64
+- **THEN** the answer is 400 and no `s:change-recovery-key-pin` arrives
+
 ### Requirement: The pin record is deleted with its user
 
-Deleting a user's personal data SHALL delete their pin record.
+Deleting a user's personal data SHALL delete their pin record; when the store refuses the deletion, the deletion of the
+personal data fails as it does when the user's file keys cannot be deleted.
 
 #### Scenario: User deleted
 
@@ -379,8 +397,15 @@ Deleting a user's personal data SHALL delete their pin record.
 
 On an installation that is not self-hosted, `PUT privacyroom/recoveryKey`, `GET privacyroom/recoveryKey/coverage`,
 `GET privacyroom/{roomId}/recoveryKey/missing` and `GET` and `PUT privacyroom/recoveryKey/pin` MUST answer 403 to every
-signed-in caller, the portal owner included. A recovery key record already in the portal's settings changes nothing
-there: the routes still answer 403 and `getFilesSettings` reports no `recoveryKey`.
+signed-in caller, the portal owner included; a query value out of range is refused with 400 first. A recovery key
+record already in the portal's settings changes nothing there: the routes still answer 403 and `getFilesSettings`
+reports no `recoveryKey`.
+
+#### Scenario: Query value out of range on SaaS
+
+- **WHEN** the portal owner of a SaaS portal calls `GET privacyroom/recoveryKey/coverage` or
+  `GET privacyroom/{roomId}/recoveryKey/missing` with `count` 0
+- **THEN** each answer is 400
 
 #### Scenario: New routes on SaaS
 
@@ -395,6 +420,49 @@ there: the routes still answer 403 and `getFilesSettings` reports no `recoveryKe
 - **THEN** `getFilesSettings` has no `recoveryKey` field and every route answers 403
 
 ## MODIFIED Requirements
+
+### Requirement: File keys of several files are written in one call
+
+`PUT files/access` SHALL take a list of `{ fileId, keys }` and check and handle each item as `setEncryptionInfo` handles
+that file, besides the limit of 500 keys of an item and the `error` 500 of a store failure. It answers 200 with one item
+per file in the order sent. An item the single call would refuse MUST carry `error` with the `statusCode` and `message`
+of that refusal, store nothing for its file and leave the other items as they are.
+
+#### Scenario: Files of two rooms
+
+- **WHEN** a member of two private rooms sends keys for a file of each
+- **THEN** the answer is 200 with two items without `error`, and each recipient reads their file key
+
+#### Scenario: One file refused
+
+- **WHEN** the list names a file the caller may issue keys for and a file of a room where the caller is a Read member
+- **THEN** the second item carries `error` with `statusCode` 403, and the keys of the first file are stored
+
+#### Scenario: File of an archived room
+
+- **WHEN** the list names a file of an archived private room
+- **THEN** its item carries `error` with `statusCode` 403 and nothing is stored for it
+
+#### Scenario: Recovery key in a batch
+
+- **WHEN** an item holds a wrap for the recovery key for a file that already has one, and another item a wrap of version 2
+  for the recovery key
+- **THEN** the first item reports the `id` in `alreadyWrittenUserIds`, and the second carries `error` with `statusCode` 400
+
+#### Scenario: Anonymous
+
+- **WHEN** the route is called without signing in
+- **THEN** the answer is 401
+
+### Requirement: Revoking a link deletes its key material
+
+Revoking a link of a private item SHALL delete its `linkPrivateKeyEnc`, `linkProofHash`, the wraps made for it and the
+wraps of its secret, and end the sessions opened with it. A wrap stored under the `id` of the recovery key stays.
+
+#### Scenario: Link revoked
+
+- **WHEN** a room manager revokes a link and a visitor of it asks for a file key
+- **THEN** the store holds no material of the link and the visitor is answered as for an invalid link
 
 ### Requirement: Membership decides who sees a private room
 

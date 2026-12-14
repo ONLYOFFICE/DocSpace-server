@@ -1347,9 +1347,9 @@ public abstract class FilesController<T>(
     /// and links of other items or revoked links. It returns them in `skippedUserIds`. On a self-hosted installation, a
     /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
-    /// `alreadyWrittenUserIds`. If the key is replaced during the call, its former `id` is in `skippedUserIds`. Its
-    /// `publicKeyId` is that `id` too. A key of the wrong size, version, maker, or
-    /// `publicKeyId` returns 400. Then nothing is stored for any recipient. To read the keys, use
+    /// `alreadyWrittenUserIds`. If the key is replaced during the call, its former `id` is in `skippedUserIds`. A key
+    /// of the wrong size, version, maker, or `publicKeyId` returns 400. Then nothing is stored for any recipient. If the
+    /// data store fails, the call returns 500. Some keys may then be stored. To read the keys, use
     /// `GET api/2.0/files/{fileId}/access`.
     /// </remarks>
     /// <summary>
@@ -1361,6 +1361,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(400, "The key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
+    [SwaggerResponse(500, "The data store failed while the keys were checked or stored; some keys may be stored, so repeat the call")]
     [HttpPut("{fileId}/access")]
     public async Task<FileKeysWrittenDto> SetEncryptionInfoAsync(AccessRequestDto<T> inDto)
     {
@@ -1396,9 +1397,9 @@ public class FilesControllerCommon(
     /// Stores the file keys of several files of private rooms in one call. Each item handles one file as
     /// `PUT api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in
     /// the order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored
-    /// for that file, and the other files are not affected. An item with more than 500 keys gets `error` with 400. If
-    /// storing fails for a file, its item gets `error` with 500, and the other files go on. Some keys of that file
-    /// may be stored, so repeat the item. Any signed-in user can call it. Each file requires read
+    /// for that file, and the other files are not affected. Unlike the single call, an item with more than 500 keys
+    /// gets `error` with 400. If the data store fails for a file, its item gets `error` with 500. The other files go
+    /// on. Some keys of that file may be stored, so repeat the item. Any signed-in user can call it. Each file requires read
     /// access and the right to create content in its room. The call exists on a self-hosted installation only. On
     /// other installations, every caller gets 403. The call changes data, and you can repeat it with the same body.
     /// The call returns 400 if the list has more than 200 items or names a file twice. A file id that is not a number
@@ -1429,7 +1430,7 @@ public class FilesControllerCommon(
 
         var result = new List<FileKeysBatchWrittenDto>(inDto.Count);
         // Read from the store once for the whole call, so every item decides on the same key.
-        var recoveryKey = await recoveryKeyManager.ReadAsync();
+        var recoveryKey = await fileStorageService.ReadRecoveryKeyAsync();
         Guid? recoveryKeyId = null;
         var recoveryFiles = new List<int>();
 
@@ -1466,21 +1467,10 @@ public class FilesControllerCommon(
                     result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
                 }
             }
-
-            // Once after the last item: the key may have been replaced while the wraps were written.
-            if (recoveryKeyId is { } writtenKeyId && !await fileStorageService.KeepRecoveryWrapsIfKeyIsCurrentAsync(writtenKeyId, recoveryFiles))
-            {
-                foreach (var item in result.Where(r => recoveryFiles.Contains(r.FileId)))
-                {
-                    item.SkippedUserIds.Add(writtenKeyId);
-                }
-
-                recoveryFiles.Clear();
-            }
         }
         finally
         {
-            // Also when a later file fails the whole call: the wraps stored before it stay, so their record does too.
+            // Also when the call is cancelled after some files: the wraps stored before it stay, so their record does too.
             if (recoveryKeyId is { } storedKeyId)
             {
                 recoveryKeyManager.RecordWrapsStored(storedKeyId, recoveryFiles);

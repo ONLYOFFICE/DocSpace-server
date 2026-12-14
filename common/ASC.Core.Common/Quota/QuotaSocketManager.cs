@@ -189,6 +189,18 @@ public class QuotaSocketManager(
         await MakeRequest("change-recovery-key", new { room, id, state });
     }
 
+    /// <summary>
+    /// The user stored their pin record of the recovery key (<c>PUT api/2.0/privacyroom/recoveryKey/pin</c>). The record
+    /// is the user's own, so the event goes to all of that user's connections in the private room
+    /// <c>{tenantId}-private-{userId}</c>. It carries no value: a client re-reads <c>GET api/2.0/privacyroom/recoveryKey/pin</c>.
+    /// </summary>
+    public async Task ChangeRecoveryKeyPinAsync(Guid userId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await MakeRequest("change-recovery-key-pin", new { tenantId, userId }, tenantId);
+    }
+
     public async Task ChangeExternalSharingSettingsAsync(
         bool externalShare,
         bool defaultShareLinkInternal,
