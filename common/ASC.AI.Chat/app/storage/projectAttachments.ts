@@ -57,6 +57,7 @@ import logger from "../log.js";
 import { UpstreamShapeError } from "./upstreamShape.js";
 import { pooled, UPSTREAM_CONCURRENCY } from "./pooled.js";
 import { writeWasRefused } from "./writeOutcome.js";
+import { blobBytes } from "./blobBytes.js";
 
 /** The largest file copied: its bytes are held in memory on the way. */
 export const MAX_COPY_BYTES = 50 * 1024 * 1024;
@@ -146,7 +147,7 @@ export async function uploadInChunks(
       const form = new FormData();
       form.append(
         "file",
-        new Blob([bytes.subarray(index * size, (index + 1) * size)], { type: mediaType }),
+        new Blob([blobBytes(bytes.subarray(index * size, (index + 1) * size))], { type: mediaType }),
         name,
       );
       last = await postFiles(`${folder}/session/${encodeURIComponent(sessionId)}`, { form });

@@ -42,6 +42,7 @@ import { getBoolean, getObject, getString, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import { errorBodyText } from "./errorBody.js";
 import { jsonAnswer, mapped } from "./upstreamShape.js";
+import { blobBytes } from "./blobBytes.js";
 
 export interface DocspaceSelf {
   /** The caller's id (a GUID); undefined when the answer has none. */
@@ -229,7 +230,7 @@ export async function addWebPlugin(
 ): Promise<WebPluginInstall> {
   const url = `${proxyBaseUrl}/api/2.0/settings/webplugins${personal ? "?personal=true" : ""}`;
   const form = new FormData();
-  form.append("file", new Blob([bytes], { type: "application/zip" }), title);
+  form.append("file", new Blob([blobBytes(bytes)], { type: "application/zip" }), title);
   const { signal, cancel } = withTimeout(undefined);
   try {
     // No Content-Type here: `fetch` derives the multipart boundary from the body.
