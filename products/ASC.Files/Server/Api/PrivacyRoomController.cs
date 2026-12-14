@@ -143,13 +143,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The portal has no recovery key")]
     [HttpGet("recoveryKey/coverage")]
-    public RecoveryKeyCoverageDto GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
+    public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
     {
-        DemandStandalone();
-        ArgumentNullException.ThrowIfNull(inDto);
-
-        // shortcut: shape only, empty totals; the summary lands with group 5 of the stage.
-        return new RecoveryKeyCoverageDto { TotalFiles = 0, UncoveredFiles = 0, Rooms = [] };
+        return (await recoveryKeyManager.GetCoverageAsync(inDto.StartIndex, inDto.Count)).Map();
     }
 
     /// <remarks>

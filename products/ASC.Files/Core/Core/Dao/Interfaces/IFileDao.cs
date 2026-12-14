@@ -564,6 +564,12 @@ public interface IFileDao<T>
     /// </summary>
     Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count);
 
+    /// <summary>
+    /// Every private room of the portal, active or archived, with its encrypted current files at any depth and those of
+    /// them that hold no key for <paramref name="recipientId"/>.
+    /// </summary>
+    Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

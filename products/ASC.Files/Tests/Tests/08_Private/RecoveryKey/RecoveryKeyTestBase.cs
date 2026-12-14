@@ -170,6 +170,40 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return (roomId, fileIds, keyId, creator);
     }
 
+    /// <summary><c>getRecoveryKeyCoverage</c> as the current caller: the status and, on 200, the answer.</summary>
+    protected async Task<(int Status, JsonElement Coverage)> Coverage(string query = "")
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync($"api/2.0/privacyroom/recoveryKey/coverage{query}", TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, default);
+        }
+
+        return (200, await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A private room of the owner with <paramref name="files"/> encrypted files, <paramref name="covered"/> of them wrapped for the key.</summary>
+    protected async Task<(int RoomId, string Title, List<int> FileIds)> OwnerRoomWithFiles(Guid keyId, int files, int covered)
+    {
+        await _filesClient.Authenticate(Owner);
+        var title = "Autotest Coverage " + Guid.NewGuid().ToString("N")[..6];
+        var roomId = (await CreatePrivateRoom(title, RoomType.CustomRoom)).Id;
+        var fileIds = new List<int>();
+        for (var i = 0; i < files; i++)
+        {
+            var fileId = await UploadEncryptedFile(roomId, $"file-{i}.docx");
+            if (i < covered)
+            {
+                (await WriteFileKeys(fileId, (keyId, Wrap(Owner.Id)))).Status.Should().Be(200);
+            }
+
+            fileIds.Add(fileId);
+        }
+
+        return (roomId, title, fileIds);
+    }
+
     /// <summary>The audit records of this portal with the action, of the user when one is named.</summary>
     protected async Task<long> AuditRecordsOf(int action, Guid? userId = null)
     {

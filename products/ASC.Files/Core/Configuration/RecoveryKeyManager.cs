@@ -166,12 +166,42 @@ public class RecoveryKeyManager(
         return key;
     }
 
-    private void DemandOwnerAndUsableKey(string publicKey)
+    /// <summary>
+    /// How many encrypted files of the private rooms of the portal have a wrap for the key, over every private room, and
+    /// the page of rooms with files without one, in ascending order of the room id. For the portal owner only; it names
+    /// a room the owner is not a member of by its title and opens nothing of it.
+    /// </summary>
+    public async Task<RecoveryKeyCoverage> GetCoverageAsync(int startIndex, int count)
+    {
+        DemandOwner();
+
+        var key = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+
+        // shortcut: every private room is read with its counts and paged here; the load measurement of the stage decides
+        // whether the paging moves into the query.
+        var rooms = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoverageAsync(key.Id);
+        var page = rooms.Where(r => r.UncoveredFiles > 0).OrderBy(r => r.RoomId).Skip(startIndex).Take(count).ToList();
+
+        if (page.Count > 0)
+        {
+            var accounts = (await userManager.GetUsersAsync(EmployeeStatus.All)).Select(u => u.Id).ToHashSet();
+            page.ForEach(r => r.OwnerRemoved = !accounts.Contains(r.OwnerId));
+        }
+
+        return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page };
+    }
+
+    private void DemandOwner()
     {
         if (!coreBaseSettings.Standalone || tenantManager.GetCurrentTenant().OwnerId != authContext.CurrentAccount.ID)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
+    }
+
+    private void DemandOwnerAndUsableKey(string publicKey)
+    {
+        DemandOwner();
 
         if (!IsCanonicalBase64Of(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {

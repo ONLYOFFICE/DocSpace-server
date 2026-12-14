@@ -610,6 +610,11 @@ internal class SharePointFileDao(
         return Task.FromResult(new List<int>());
     }
 
+    public Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId)
+    {
+        return Task.FromResult(new List<RecoveryKeyRoomCoverage>());
+    }
+
     public IAsyncEnumerable<string> GetFileIdsWithKeyAsync(IEnumerable<string> fileIds, Guid userId)
     {
         return AsyncEnumerable.Empty<string>();

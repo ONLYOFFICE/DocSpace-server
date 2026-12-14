@@ -146,19 +146,19 @@ target behaviour only.
 
 ## 5. The coverage summary
 
-- [ ] 5.1 `GET privacyroom/recoveryKey/coverage`: portal owner only, 404 without a key, the two totals over the
+- [x] 5.1 `GET privacyroom/recoveryKey/coverage`: portal owner only, 404 without a key, the two totals over the
   encrypted current files of every private room, and the rooms that have uncovered files in ascending order of
   `roomId` with `title`, `archived`, `ownerId` and `ownerRemoved`, `count` from `startIndex`; precompiled queries. The
   title is read by the summary's own query for the portal owner, a member of the room or not; no room listing and no
   other route changes. Verify: the tests of 5.2 and 5.4
-- [ ] 5.2 Integration tests for "Coverage of the portal by the recovery key" and "The rooms of the coverage summary are
+- [x] 5.2 Integration tests for "Coverage of the portal by the recovery key" and "The rooms of the coverage summary are
   read in pages": `RecoveryKeyCoverageTests.cs` (two rooms, one covered: the totals and the one room with its `title`;
   a room the owner is not a member of, with its `title`; an archived room; DocSpace admin and a member 403; anonymous
   401; a portal without a key 404) and
   `RecoveryKeyCoveragePagingTests.cs` (the second page of three rooms with the totals of the first; `count` 100 and
   101; `count` 0 and -1, `startIndex` -1, a value that is not a number). Verify: green and proven red; the limit test
   is red under `--mutate` one step on each side
-- [ ] 5.4 "Membership decides who sees a private room" (modified): add
+- [x] 5.4 "Membership decides who sees a private room" (modified): add
   `RecoveryKeyCoverageTests.cs::OwnerOutsideTheRoom_ReadsItsTitleInTheSummary_AndNothingElseOfIt` (the summary names the
   room with its `title`; the PrivateRooms area still does not list it to the owner; `getUserKeysForRoom` and the
   report of the room answer 403) and

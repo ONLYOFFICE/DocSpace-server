@@ -179,6 +179,16 @@ public partial class FilesDbContext
     {
         return AbstractQueries.FilesWithoutKeyOfAsync(this, tenantId, roomId, holderId, recipientId, afterFileId, count);
     }
+
+    /// <summary>
+    /// Every private room of the portal in Rooms or in the archive, with its encrypted current files at any depth and
+    /// those of them without a key of the recipient. The title is read here, not through the room listing.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<RecoveryKeyRoomCoverage> PrivateRoomsCoverageAsync(int tenantId, Guid recipientId)
+    {
+        return AbstractQueries.PrivateRoomsCoverageAsync(this, tenantId, recipientId);
+    }
 }
 
 static file class AbstractQueries
@@ -230,6 +240,27 @@ static file class AbstractQueries
                     .OrderBy(f => f.Id)
                     .Select(f => f.Id)
                     .Take(count));
+
+    public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<RecoveryKeyRoomCoverage>> PrivateRoomsCoverageAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid recipientId) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
+                    .Where(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                     (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))
+                    .Select(r => new RecoveryKeyRoomCoverage
+                    {
+                        RoomId = r.Id,
+                        Title = r.Title,
+                        OwnerId = r.CreateBy,
+                        Archived = ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.Archive),
+                        TotalFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
+                                                          ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id)),
+                        UncoveredFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
+                                                              ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
+                                                              !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recipientId))
+                    }));
 
     public static readonly Func<FilesDbContext, int, Guid, Task> DeleteAllFileKeysOfUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId) =>
