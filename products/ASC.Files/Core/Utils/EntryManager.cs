@@ -648,13 +648,12 @@ public class EntryManager(IDaoFactory daoFactory,
                 {
                     (websites, websitesTotal) = await GetKnowledgeWebsitesPageAsync(knowledgeRoom.Id, from, count, filterType, searchText, extension, subjectId,
                         excludeSubject, metadataFilter, orderBy);
+                    from = websites.Count > 0 ? 0 : Math.Max(from - websitesTotal, 0);
+                    count -= websites.Count;
                 }
 
-                var foldersFrom = websites is { Count: > 0 } ? 0 : Math.Max(from - websitesTotal, 0);
-                var foldersCount = count - (websites?.Count ?? 0);
-
                 var foldersTask = folderDao.GetFoldersAsync(parent.Id, orderBy, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders,
-                    excludeSubject, foldersFrom, foldersCount, roomId, containingMyFiles, parent.FolderType, folderType: trashFolderType, metadataFilter: metadataFilter);
+                    excludeSubject, from, count, roomId, containingMyFiles, parent.FolderType, folderType: trashFolderType, metadataFilter: metadataFilter);
 
                 var folders = await foldersTask.ToListAsync();
 
@@ -684,8 +683,8 @@ public class EntryManager(IDaoFactory daoFactory,
                     containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
                     containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
 
-                var filesCount = foldersCount - folders.Count;
-                var filesOffset = Math.Max(folders.Count > 0 ? 0 : foldersFrom - await allFoldersCountTask, 0);
+                var filesCount = count - folders.Count;
+                var filesOffset = Math.Max(folders.Count > 0 ? 0 : from - await allFoldersCountTask, 0);
 
                 var filesParentType = room is { FolderType: FolderType.KnowledgeRoom } ? FolderType.KnowledgeRoom : parent.FolderType;
                 var filesTask = fileDao.GetFilesAsync(parent.Id, orderBy, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders,
