@@ -216,10 +216,12 @@ are recorded on the coordination page, not in the repository.
   coordination page. Verify: the coordination page holds the numbers with a date, and the task if one was opened. Done:
   the numbers are on the page with 2026-12-14; no task was opened (the developer's decision: the team works on the
   tasks of the recovery key only)
-- [ ] 7.4 Decide with the client team from 7.3 and from the client's measurement of the encryption in the browser:
+- [x] 7.4 Decide with the client team from 7.3 and from the client's measurement of the encryption in the browser:
   the size of a batch, the size of a report page, the pauses, the limit of `keys`, and the number of files above which
-  the pass starts by a button and not in the background. Verify: the coordination page holds each value with its date
-- [ ] 7.5 Write the decided limits into the delta and the code where they differ from the provisional ones: "The batch
+  the pass starts by a button and not in the background. Verify: the coordination page holds each value with its date.
+  Done on 2026-12-14: a batch of 200 files, a report page of 1000 ids, no pauses, 500 entries of `keys`; no button,
+  the client shows a pass that has work in its existing operations panel
+- [x] 7.5 Write the decided limits into the delta and the code where they differ from the provisional ones: "The batch
   write is limited to 200 files" and "The batch read is limited to 200 files" (each then becomes a modified requirement
   of this change, with the task to update the tests its row of `verification.md` cites,
   `FileKeysBatchWriteLimitsTests.cs::TwoHundredItems_AreAnswered_OneEach`,
@@ -228,7 +230,9 @@ are recorded on the coordination page, not in the repository.
   `FileKeysBatchReadLimitsTests.cs::TwoHundredAndOneIds_Are400`), "An item of the batch write holds at most 500 keys",
   "The report of files without a wrap is read in pages" and "The rooms of the coverage summary are read in pages".
   Verify: every limit of the delta equals its constant and its boundary test; if no value changed, this task says so
-  with the date
+  with the date. No value changed (2026-12-14): 200 (`FilesControllerCommon.BatchLimit`), 1000
+  (`GetRoomRecoveryKeyMissingFilesRequestDto.MaxCount`), 500 (`FilesControllerCommon.BatchItemKeysLimit`) and 100
+  (`GetRecoveryKeyCoverageRequestDto.MaxCount`) stay, each with its boundary test
 
 ## 8. Documents and gate
 
