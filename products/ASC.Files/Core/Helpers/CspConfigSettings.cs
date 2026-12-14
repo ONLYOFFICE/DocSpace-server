@@ -40,6 +40,38 @@ public class CspConfigSettings(IConfiguration configuration, ILogger<CspConfigSe
     // not set or 0; a negative value is raised to 1024
     public int MaxSize { get; } = ReadMaxSize(configuration, logger);
 
+    // the sections the header is built from; a section that is not listed is bound on every call
+    private static readonly string[] _sectionKeys = ["csp:default", "csp:firebase", "csp:zendesk", "csp:oform", "csp:websearch", "csp:analytics", "csp:captcha"];
+    private readonly BoundSection[] _sections = new BoundSection[_sectionKeys.Length];
+
+    /// <summary>
+    /// The lists of a <c>csp:*</c> section. A listed section is bound once per loaded configuration and bound again
+    /// after the configuration is reloaded, so an edited file is followed as it was when every header bound it.
+    /// </summary>
+    /// <returns>A copy the caller may change; null when the configuration has no such section.</returns>
+    public CspOptions GetOptions(string key)
+    {
+        var index = Array.IndexOf(_sectionKeys, key);
+        if (index < 0)
+        {
+            return configuration.GetSection(key).Get<CspOptions>();
+        }
+
+        var bound = Volatile.Read(ref _sections[index]);
+        if (bound == null || bound.ReloadToken.HasChanged)
+        {
+            // The token is taken before the section is read: after a reload in between it says "changed", and the
+            // next call binds the section again.
+            var reloadToken = configuration.GetReloadToken();
+            bound = new BoundSection(reloadToken, configuration.GetSection(key).Get<CspOptions>());
+            Volatile.Write(ref _sections[index], bound);
+        }
+
+        return bound.Options?.Copy();
+    }
+
+    private sealed record BoundSection(IChangeToken ReloadToken, CspOptions Options);
+
     private static int ReadMaxSize(IConfiguration configuration, ILogger logger)
     {
         const string key = "csp:default:maxSize";

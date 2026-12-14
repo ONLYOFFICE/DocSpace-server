@@ -488,6 +488,12 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
         var newId = dao.MakeId(dao.GetId(renamedThirdFolder));
 
+        if (!ReferenceEquals(renamedThirdFolder, thirdFolder))
+        {
+            // The caller reads the renamed folder by its new id right after.
+            await _providerInfo.CacheFolderAsync(renamedThirdFolder, dao.GetId(renamedThirdFolder));
+        }
+
         if (_providerInfo.MutableEntityId)
         {
             await dao.UpdateIdAsync(dao.MakeId(thirdFolder), newId);

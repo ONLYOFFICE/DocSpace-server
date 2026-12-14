@@ -65,7 +65,7 @@ public class CountPaidUserStatistic(IServiceProvider serviceProvider) : ITenantQ
     public async Task<int> GetValueAsync()
     {
         var userManager = serviceProvider.GetService<UserManager>();
-        var adminsCount = (await userManager.GetUsersByGroupAsync(Constants.GroupRoomAdmin.ID)).Length;
+        var adminsCount = await userManager.GetRoomAdminsCountAsync();
 
         return adminsCount;
     }

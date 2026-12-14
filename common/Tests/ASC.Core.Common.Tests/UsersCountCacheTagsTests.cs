@@ -1,0 +1,96 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// How the entry <c>CachedUserService.GetUsersOutsideGroupsCountAsync</c> keeps behaves on the <c>"memory"</c> FusionCache
+/// that <c>ServiceCollectionExtension.AddMemoryCache</c> registers: the entry gets its two tags inside the factory, and the
+/// count is right only while a removal by either of them makes the next read run the factory again.
+/// </summary>
+[Trait("Category", "Caching")]
+public class UsersCountCacheTagsTests
+{
+    private const int TenantId = 1;
+    private static readonly TimeSpan _duration = TimeSpan.FromMinutes(20);
+
+    private static ServiceProvider CreateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMemoryCache((IConnectionMultiplexer)null!);
+
+        return services.BuildServiceProvider();
+    }
+
+    private static async Task<int> ReadAsync(IFusionCache cache, Func<int> count)
+    {
+        var key = CachedUserService.GetUsersOutsideGroupsCountCacheKey(TenantId, Constants.GroupGuest.ID, Constants.GroupUser.ID);
+
+        return await cache.GetOrSetAsync<int>(key, (ctx, _) =>
+        {
+            ctx.Tags = [CacheExtention.GetUserTag(TenantId, Guid.Empty), CacheExtention.GetGroupRefsTag(TenantId)];
+
+            return Task.FromResult(ctx.Modified(count()));
+        }, _duration, token: TestContext.Current.CancellationToken);
+    }
+
+    public static TheoryData<string> EntryTags => [CacheExtention.GetUserTag(TenantId, Guid.Empty), CacheExtention.GetGroupRefsTag(TenantId)];
+
+    [Theory]
+    [MemberData(nameof(EntryTags))]
+    public async Task RemoveByTag_OfEitherTagSetInTheFactory_MakesTheNextReadCountAgain(string tag)
+    {
+        await using var provider = CreateServices();
+        var cache = provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        var count = 3;
+
+        (await ReadAsync(cache, () => count)).Should().Be(3);
+        count = 4;
+        (await ReadAsync(cache, () => count)).Should().Be(3, "the entry is kept until one of its tags is removed");
+
+        await cache.RemoveByTagAndNotifyAsync(tag, TestContext.Current.CancellationToken);
+
+        (await ReadAsync(cache, () => count)).Should().Be(4);
+    }
+
+    [Fact]
+    public async Task RemoveByTag_OfAnotherTenantsOrAnotherUsersTag_KeepsTheEntry()
+    {
+        await using var provider = CreateServices();
+        var cache = provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        var count = 3;
+
+        (await ReadAsync(cache, () => count)).Should().Be(3);
+        count = 4;
+
+        await cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(TenantId + 1, Guid.Empty), TestContext.Current.CancellationToken);
+        await cache.RemoveByTagAndNotifyAsync(CacheExtention.GetGroupRefsTag(TenantId + 1), TestContext.Current.CancellationToken);
+        await cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(TenantId, Guid.NewGuid()), TestContext.Current.CancellationToken);
+
+        (await ReadAsync(cache, () => count)).Should().Be(3);
+    }
+}

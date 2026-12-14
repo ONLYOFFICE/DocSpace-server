@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ImageMagick;
-
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
@@ -331,6 +329,7 @@ public class FileDtoHelper(
     FileTrackerHelper fileTracker,
     MetadataTemplatesCache metadataTemplatesCache,
     ShareLinkKeyDao shareLinkKeyDao,
+    ImageDimensionsReader imageDimensionsReader,
     ILogger<FileEntryDtoHelper> logger)
     : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
 {
@@ -465,14 +464,7 @@ public class FileDtoHelper(
         {
             try
             {
-                await using var stream = await _daoFactory.GetFileDao<T>().GetFileStreamAsync(file);
-                using var image = new MagickImage();
-                image.Ping(stream);
-                result.Dimensions = new ImageSizeDto
-                {
-                    Height = image.Height,
-                    Width = image.Width
-                };
+                result.Dimensions = await imageDimensionsReader.GetAsync(file);
             }
             catch (Exception)
             {

@@ -673,11 +673,33 @@ public class UserManager(
     /// <summary>
     /// How many active and pending members a group that is not a system group has, counted by one uncached SQL query
     /// over the membership rows and users of the tenant (the user cache passes it straight through). The members of a
-    /// system group follow from the user types: count those with <see cref="GetUsersByGroupAsync"/>.
+    /// system group follow from the user types: count those with <see cref="GetUsersByGroupAsync"/>, the guests and
+    /// the room administrators with <see cref="GetGuestsCountAsync"/> and <see cref="GetRoomAdminsCountAsync"/>.
     /// </summary>
     public Task<int> GetGroupMembersCountAsync(Guid groupId)
     {
         return userService.GetGroupMembersCountAsync(Tenant.Id, groupId);
+    }
+
+    /// <summary>
+    /// How many members <see cref="GetUsersByGroupAsync"/> finds in the guests' group with
+    /// <see cref="EmployeeStatus.Default"/>, counted by one uncached SQL query over the membership rows instead of the
+    /// list of all users: a user save drops that list from the cache, so a count taken from it after a save loaded
+    /// every user of the portal.
+    /// </summary>
+    public Task<int> GetGuestsCountAsync()
+    {
+        return userService.GetGroupMembersCountAsync(Tenant.Id, Constants.GroupGuest.ID);
+    }
+
+    /// <summary>
+    /// How many members <see cref="GetUsersByGroupAsync"/> finds in the room administrators' group with
+    /// <see cref="EmployeeStatus.Default"/>: the users that are neither guests nor users, counted by one SQL query
+    /// whose answer the user cache keeps until a user or a membership of the tenant changes.
+    /// </summary>
+    public Task<int> GetRoomAdminsCountAsync()
+    {
+        return userService.GetUsersOutsideGroupsCountAsync(Tenant.Id, Constants.GroupGuest.ID, Constants.GroupUser.ID);
     }
 
     public async Task<UserInfo[]> GetUsersByGroupAsync(Guid groupId, EmployeeStatus employeeStatus = EmployeeStatus.Default)

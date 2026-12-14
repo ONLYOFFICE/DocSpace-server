@@ -92,6 +92,11 @@ public class CachedUserService : IUserService
         return tenant + Users + userId;
     }
 
+    public static string GetUsersOutsideGroupsCountCacheKey(int tenant, Guid firstGroupId, Guid secondGroupId)
+    {
+        return tenant + Users + "outside" + firstGroupId + secondGroupId;
+    }
+
     public static string GetRelationCacheKey(int tenant, string sourceUserId)
     {
         return tenant + Relations + sourceUserId;
@@ -159,10 +164,18 @@ public class CachedUserService : IUserService
     public async Task<UserInfo> SaveUserAsync(int tenant, UserInfo user)
     {
         var tag = CacheExtention.GetUserTag(tenant, user.Id);
+        var tenantTag = CacheExtention.GetUserTag(tenant, Guid.Empty);
 
         user = await _service.SaveUserAsync(tenant, user);
 
         await _cache.RemoveByTagAndNotifyAsync(tag);
+
+        // A save can change the status of a user that exists already: the count GetUsersOutsideGroupsCountAsync keeps
+        // carries the tag of the tenant's users only, not the tag of each of them.
+        if (tag != tenantTag)
+        {
+            await _cache.RemoveByTagAndNotifyAsync(tenantTag);
+        }
 
         return user;
     }
@@ -173,6 +186,7 @@ public class CachedUserService : IUserService
 
         var tag = CacheExtention.GetUserTag(tenant, id);
         await _cache.RemoveByTagAndNotifyAsync(tag);
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetUserTag(tenant, Guid.Empty));
     }
 
     public async Task<byte[]> GetUserPhotoAsync(int tenant, Guid id)
@@ -375,6 +389,23 @@ public class CachedUserService : IUserService
     public Task<int> GetGroupMembersCountAsync(int tenant, Guid groupId)
     {
         return _service.GetGroupMembersCountAsync(tenant, groupId);
+    }
+
+    // Kept like the list of the tenant's users this count used to be taken from, for the same time, and dropped by a
+    // save or a removal of a user and by a change of a membership. The quota reads it on every answer of the portal's
+    // quota, and the query behind it reads the row of every user of the tenant.
+    public async Task<int> GetUsersOutsideGroupsCountAsync(int tenant, Guid firstGroupId, Guid secondGroupId)
+    {
+        var key = GetUsersOutsideGroupsCountCacheKey(tenant, firstGroupId, secondGroupId);
+
+        return await _cache.GetOrSetAsync<int>(key, async (ctx, token) =>
+        {
+            var count = await _service.GetUsersOutsideGroupsCountAsync(tenant, firstGroupId, secondGroupId);
+
+            ctx.Tags = [CacheExtention.GetUserTag(tenant, Guid.Empty), CacheExtention.GetGroupRefsTag(tenant)];
+
+            return ctx.Modified(count);
+        }, _cacheExpiration);
     }
 
     public async Task<UserInfo> GetUserAsync(int tenant, Guid id, Expression<Func<User, UserInfo>> exp)

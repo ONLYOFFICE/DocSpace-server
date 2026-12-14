@@ -64,6 +64,7 @@ global using ASC.Common.Threading.DistributedLock.InMemoryLock;
 global using ASC.Common.Utils;
 global using ASC.Common.Web;
 global using ASC.Core.Billing;
+global using ASC.Core.Caching;
 global using ASC.Core.Common.Configuration;
 global using ASC.Core.Common.Security;
 global using ASC.Core.Data;
@@ -104,6 +105,8 @@ global using Autofac;
 global using Autofac.Configuration;
 global using Autofac.Extensions.DependencyInjection;
 
+global using CommonChunkedUploadSession = ASC.Core.ChunkedUploader.CommonChunkedUploadSession;
+global using CommonChunkedUploadSessionHolder = ASC.Core.ChunkedUploader.CommonChunkedUploadSessionHolder;
 global using IChangeToken = Microsoft.Extensions.Primitives.IChangeToken;
 global using FluentAssertions;
 
@@ -129,6 +132,9 @@ global using Polly;
 global using Polly.Registry;
 global using Polly.Retry;
 global using Polly.Telemetry;
+
+global using Textile;
+global using Textile.Blocks;
 
 global using WireMock;
 global using WireMock.Matchers;
@@ -216,9 +222,11 @@ global using IAuthorizationPolicyProvider = Microsoft.AspNetCore.Authorization.I
 global using IAuthorizationService = Microsoft.AspNetCore.Authorization.IAuthorizationService;
 global using IConnectionMultiplexer = StackExchange.Redis.IConnectionMultiplexer;
 global using IDatabase = StackExchange.Redis.IDatabase;
+global using IDataWriteOperator = ASC.Data.Storage.DataOperators.IDataWriteOperator;
 global using IdleMemoryTrim = ASC.Api.Core.Core.IdleMemoryTrim;
 global using IFileProvider = Microsoft.Extensions.FileProviders.IFileProvider;
 global using IHttpConnectionFeature = Microsoft.AspNetCore.Http.Features.IHttpConnectionFeature;
+global using ImageSizeDto = ASC.Files.Core.ApiModels.ResponseDto.ImageSizeDto;
 global using InstanceCrypto = ASC.Security.Cryptography.InstanceCrypto;
 global using IOpenApiExtension = Microsoft.OpenApi.IOpenApiExtension;
 global using IOpenApiMediaType = Microsoft.OpenApi.IOpenApiMediaType;
@@ -234,6 +242,7 @@ global using JsonSchemaType = Microsoft.OpenApi.JsonSchemaType;
 global using LegacyAiProvidersMigrationEntry = ASC.AI.Migration.LegacyAiProvidersMigrationEntry;
 global using LegacyAiProvidersMigrationGate = ASC.AI.Migration.LegacyAiProvidersMigrationGate;
 global using MachinePseudoKeys = ASC.Security.Cryptography.MachinePseudoKeys;
+global using MockLoginProvider = ASC.FederatedLogin.LoginProviders.MockLoginProvider;
 global using MySqlServerVersionCache = ASC.Core.Common.EF.MySqlServerVersionCache;
 global using NullFileProvider = Microsoft.Extensions.FileProviders.NullFileProvider;
 global using OpenApiComponents = Microsoft.OpenApi.OpenApiComponents;

@@ -319,6 +319,15 @@ public partial class UserDbContext
     {
         return Queries.GroupMembersCountAsync(this, tenantId, groupId);
     }
+
+    // The users that hold neither of two groups, not removed and not terminated. With the guests' and the users'
+    // groups these are the members UserManager.GetUsersByGroupAsync finds in the room administrators' group with
+    // EmployeeStatus.Default: a member of that group is whoever is neither a guest nor a user.
+    [PreCompileQuery]
+    public Task<int> UsersOutsideGroupsCountAsync(int tenantId, Guid firstGroupId, Guid secondGroupId)
+    {
+        return Queries.UsersOutsideGroupsCountAsync(this, tenantId, firstGroupId, secondGroupId);
+    }
 }
 
 static file class Queries
@@ -329,6 +338,15 @@ static file class Queries
                 ctx.UserGroups.Count(ug =>
                     ug.TenantId == tenantId && ug.UserGroupId == groupId && ug.RefType == UserGroupRefType.Contains && !ug.Removed &&
                     ctx.Users.Any(u => u.TenantId == tenantId && u.Id == ug.Userid && !u.Removed && u.Status != EmployeeStatus.Terminated)));
+
+    public static readonly Func<UserDbContext, int, Guid, Guid, Task<int>> UsersOutsideGroupsCountAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (UserDbContext ctx, int tenantId, Guid firstGroupId, Guid secondGroupId) =>
+                ctx.Users.Count(u =>
+                    u.TenantId == tenantId && !u.Removed && u.Status != EmployeeStatus.Terminated &&
+                    !ctx.UserGroups.Any(ug =>
+                        ug.TenantId == tenantId && ug.Userid == u.Id && ug.RefType == UserGroupRefType.Contains && !ug.Removed &&
+                        (ug.UserGroupId == firstGroupId || ug.UserGroupId == secondGroupId))));
 
     public static readonly Func<UserDbContext, int, Guid, Task<DateTime?>> LastModifiedAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

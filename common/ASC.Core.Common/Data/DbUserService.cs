@@ -280,6 +280,13 @@ public class EFUserService(
         return await userDbContext.GroupMembersCountAsync(tenant, groupId);
     }
 
+    public async Task<int> GetUsersOutsideGroupsCountAsync(int tenant, Guid firstGroupId, Guid secondGroupId)
+    {
+        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await userDbContext.UsersOutsideGroupsCountAsync(tenant, firstGroupId, secondGroupId);
+    }
+
     public async Task<int> GetUsersCountAsync(UserQueryFilter filter)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
