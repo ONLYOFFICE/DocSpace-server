@@ -158,15 +158,8 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        var sortColumn = orderBy.SortedBy switch
-        {
-            SortedByType.AZ => KnowledgeWebsiteSortColumn.Url,
-            SortedByType.Author => KnowledgeWebsiteSortColumn.Creator,
-            _ => KnowledgeWebsiteSortColumn.Created
-        };
-
         return await filesDbContext
-            .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator, sortColumn, orderBy.IsAsc, offset, count)
+            .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator, orderBy, offset, count)
             .Select(ToKnowledgeWebsite)
             .ToListAsync();
     }

@@ -35,11 +35,36 @@ namespace ASC.Files.Core.EF;
 
 public partial class FilesDbContext
 {
-    [PreCompileQuery]
+    // Not precompiled on purpose: the ORDER BY is chosen per call (address, creator or creation time, in either
+    // direction), and a compiled query has one fixed ORDER BY.
     public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
-        KnowledgeWebsiteSortColumn sortColumn, bool isAsc, int offset, int count)
+        OrderBy orderBy, int offset, int count)
     {
-        return KnowledgeWebsiteQueries.KnowledgeWebsitesAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, sortColumn, isAsc, offset, count);
+        var query = KnowledgeWebsites.Where(r => r.TenantId == tenantId && r.RoomId == roomId);
+
+        if (lowerText != null)
+        {
+            query = query.Where(r => r.Url.ToLower().Contains(lowerText));
+        }
+
+        if (createBy != null)
+        {
+            query = excludeCreator
+                ? query.Where(r => r.CreateBy != createBy)
+                : query.Where(r => r.CreateBy == createBy);
+        }
+
+        var ordered = (orderBy.SortedBy, orderBy.IsAsc) switch
+        {
+            (SortedByType.AZ, true) => query.OrderBy(r => r.Url).ThenBy(r => r.Id),
+            (SortedByType.AZ, false) => query.OrderByDescending(r => r.Url).ThenByDescending(r => r.Id),
+            (SortedByType.Author, true) => query.OrderBy(r => r.CreateBy).ThenBy(r => r.Id),
+            (SortedByType.Author, false) => query.OrderByDescending(r => r.CreateBy).ThenByDescending(r => r.Id),
+            (_, true) => query.OrderBy(r => r.CreateOn).ThenBy(r => r.Id),
+            (_, false) => query.OrderByDescending(r => r.CreateOn).ThenByDescending(r => r.Id)
+        };
+
+        return ordered.Skip(offset).Take(count).AsAsyncEnumerable();
     }
 
     [PreCompileQuery]
@@ -49,33 +74,8 @@ public partial class FilesDbContext
     }
 }
 
-public enum KnowledgeWebsiteSortColumn
-{
-    Created,
-    Url,
-    Creator
-}
-
 static file class KnowledgeWebsiteQueries
 {
-    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, KnowledgeWebsiteSortColumn, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, KnowledgeWebsiteSortColumn sortColumn, bool isAsc, int offset, int count) =>
-                ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
-                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
-                    .OrderBy(r => sortColumn == KnowledgeWebsiteSortColumn.Url && isAsc ? r.Url : null)
-                    .ThenByDescending(r => sortColumn == KnowledgeWebsiteSortColumn.Url && !isAsc ? r.Url : null)
-                    .ThenBy(r => sortColumn == KnowledgeWebsiteSortColumn.Creator && isAsc ? (Guid?)r.CreateBy : null)
-                    .ThenByDescending(r => sortColumn == KnowledgeWebsiteSortColumn.Creator && !isAsc ? (Guid?)r.CreateBy : null)
-                    .ThenBy(r => sortColumn == KnowledgeWebsiteSortColumn.Created && isAsc ? (DateTime?)r.CreateOn : null)
-                    .ThenByDescending(r => sortColumn == KnowledgeWebsiteSortColumn.Created && !isAsc ? (DateTime?)r.CreateOn : null)
-                    .ThenBy(r => isAsc ? r.Id : 0)
-                    .ThenByDescending(r => isAsc ? 0 : r.Id)
-                    .Skip(offset)
-                    .Take(count));
-
     public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, Task<int>> KnowledgeWebsitesTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator) =>
