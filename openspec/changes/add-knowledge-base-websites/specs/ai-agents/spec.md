@@ -1,0 +1,370 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Adding a website to a Knowledge room
+
+`addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `createdBy` and
+`created`. The address SHALL be an absolute `http` or `https` URL with a host, at most 2 048 characters after
+trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
+the room (403) and answer 404 for any id that is no Knowledge room. The server SHALL NOT request the address.
+
+#### Scenario: Website added
+
+- **WHEN** the owner adds `https://partner-portal.example.com/help` to a Knowledge room
+- **THEN** the answer holds a positive `id`, that `url`, the owner as `createdBy` and the time of the call as `created`
+
+#### Scenario: Address with surrounding spaces
+
+- **WHEN** the owner adds ` https://example.com/pricing ` to a Knowledge room
+- **THEN** the stored `url` is `https://example.com/pricing`
+
+#### Scenario: Longest address
+
+- **WHEN** the owner adds an `https` address of 2 048 characters
+- **THEN** the system answers 200 with that address
+
+#### Scenario: Address above the maximum
+
+- **WHEN** the owner adds an `https` address of 2 049 characters
+- **THEN** the system answers 400 and nothing is added
+
+#### Scenario: Address that is no web address
+
+- **WHEN** the owner adds an empty address, a missing `url`, `example.com/pricing`, `/help`, `ftp://example.com/file` or `mailto:a@example.com`
+- **THEN** each call answers 400 and nothing is added
+
+#### Scenario: Same address twice
+
+- **WHEN** the owner adds `https://example.com/pricing` to a Knowledge room that already holds it
+- **THEN** the system answers 409 and the room still holds one such website
+
+#### Scenario: Same address in two rooms
+
+- **WHEN** the owner adds `https://example.com/pricing` to two Knowledge rooms
+- **THEN** both calls answer 200
+
+#### Scenario: Who may add
+
+- **WHEN** a Content creator and a Room manager of a Knowledge room add a website, and a Viewer of it tries
+- **THEN** the first two answer 200 and the Viewer 403
+
+#### Scenario: Id that is no Knowledge room
+
+- **WHEN** the owner calls `addKnowledgeWebsite` with the id of an Instructions room, of an AI project, of a Custom room, of a folder and with an id no room has
+- **THEN** each call answers 404
+
+#### Scenario: Vectorization switched off after the room was made
+
+- **WHEN** vectorization is switched off and the owner adds a website to an existing Knowledge room
+- **THEN** the system answers 403, as adding a file there does
+
+### Requirement: Listing the websites of a Knowledge room
+
+`getKnowledgeWebsites` SHALL answer one page of a Knowledge room's websites with the number that match as the
+total; `filterValue` SHALL keep those whose address holds it, case-insensitive. Read access to the room SHALL
+be needed (403), 404 for any other id. `count` SHALL be 1 to 100, 100 when omitted, `startIndex` 0 or more,
+else 400.
+
+#### Scenario: Filtered by address
+
+- **WHEN** the owner lists the same websites with `filterValue` `B.EXAMPLE`
+- **THEN** the page holds b only and the total is 1
+
+#### Scenario: Room without websites
+
+- **WHEN** the owner lists the websites of a Knowledge room that holds files only
+- **THEN** the page is empty and the total is 0
+
+#### Scenario: Reader of the room
+
+- **WHEN** a Viewer of a Knowledge room lists its websites, and a User with no role in it tries
+- **THEN** the Viewer gets the page and the User 403
+
+#### Scenario: One page
+
+- **WHEN** the owner lists the three websites with `count` 1 and `startIndex` 1
+- **THEN** the page holds the second one in the order and the total is 3
+
+#### Scenario: Start index past the end
+
+- **WHEN** the owner lists the three websites with `startIndex` 3
+- **THEN** the page is empty and the total is 3
+
+#### Scenario: Count of zero
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `count` 0
+- **THEN** the system answers 400
+
+#### Scenario: Negative count
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `count` -1
+- **THEN** the system answers 400
+
+#### Scenario: Count above the maximum
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `count` 101
+- **THEN** the system answers 400
+
+#### Scenario: Empty count
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `count` sent without a value
+- **THEN** the system answers 400
+
+#### Scenario: Largest count
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `count` 100 and `startIndex` 0 for a room with three websites
+- **THEN** the system answers 200 with the three websites
+
+#### Scenario: Negative start index
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with `startIndex` -1
+- **THEN** the system answers 400
+
+#### Scenario: Id that is no Knowledge room
+
+- **WHEN** the owner calls `getKnowledgeWebsites` with the id of an Instructions room, of a Custom room and with an id no room has
+- **THEN** each call answers 404
+
+### Requirement: Order of the websites of a Knowledge room
+
+The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by address, `Author` by creator, any other value
+or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
+
+#### Scenario: Newest first
+
+- **WHEN** the owner adds `https://a.example.com`, `https://b.example.com` and `https://c.example.com` in that order and lists the websites with no sort
+- **THEN** the page holds c, b and a in that order and the total is 3
+
+#### Scenario: Sorted by address
+
+- **WHEN** the owner lists the same websites with `sortBy` `AZ` and `sortOrder` ascending
+- **THEN** the page holds a, b and c in that order
+
+#### Scenario: Sort that does not apply
+
+- **WHEN** the owner lists the same websites with `sortBy` `Size` and `sortOrder` descending
+- **THEN** the page holds c, b and a in that order
+
+### Requirement: Deleting a website of a Knowledge room
+
+`deleteKnowledgeWebsite` SHALL remove one website of a Knowledge room. The creator of the website and whoever
+may delete any file of the room SHALL be allowed; others SHALL get 403. A website id that the room does not
+hold, and a room id that is no Knowledge room, SHALL answer 404.
+
+#### Scenario: Creator deletes
+
+- **WHEN** a Content creator deletes a website they added
+- **THEN** the system answers 200 and `getKnowledgeWebsites` no longer lists it
+
+#### Scenario: Room manager deletes another's website
+
+- **WHEN** a Room manager deletes a website a Content creator added
+- **THEN** the system answers 200
+
+#### Scenario: Content creator deletes another's website
+
+- **WHEN** a Content creator deletes a website another Content creator added
+- **THEN** the system answers 403 and the website stays
+
+#### Scenario: Website of another room
+
+- **WHEN** the owner deletes, through Knowledge room A, the id of a website of Knowledge room B
+- **THEN** the system answers 404 and the website of room B stays
+
+#### Scenario: Website already deleted
+
+- **WHEN** the owner deletes the same website twice
+- **THEN** the second call answers 404
+
+### Requirement: Websites in the listing of a Knowledge room
+
+`getFolderByFolderId` of a Knowledge room SHALL answer `websites` beside `files` and `folders`, and page them
+as one list with the websites first: `startIndex` and `count` run over the websites and then the files, and
+`total` and `count` SHALL include the websites. The websites SHALL keep their own order (as in
+`getKnowledgeWebsites` for the same `sortBy` and `sortOrder`) and the files theirs. Other folders and rooms
+SHALL answer no `websites`.
+
+#### Scenario: Websites before the files
+
+- **WHEN** the owner lists a Knowledge room with two websites and three files with `count` 4 and `startIndex` 0
+- **THEN** `websites` holds the two websites, `files` the first two files, `count` is 4 and `total` is 5
+
+#### Scenario: Page past the websites
+
+- **WHEN** the owner lists the same room with `count` 4 and `startIndex` 4
+- **THEN** `websites` is empty and `files` holds the third file only, and `total` is 5
+
+#### Scenario: Page that starts inside the websites
+
+- **WHEN** the owner lists the same room with `count` 2 and `startIndex` 1
+- **THEN** `websites` holds the second website and `files` the first file
+
+#### Scenario: Room without websites
+
+- **WHEN** the owner lists a Knowledge room that holds three files and no website
+- **THEN** `websites` is empty and `files`, `count` and `total` are those of the files alone
+
+#### Scenario: Other rooms
+
+- **WHEN** the owner lists a Custom room, an Instructions room and My documents
+- **THEN** none of the answers carries `websites`
+
+### Requirement: Filters of a Knowledge room listing and its websites
+
+In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None, `searchInContent`, `extension` and
+a metadata filter SHALL leave the websites out of the page and of `total`. `filterValue` SHALL keep the
+websites whose address holds it, case-insensitive, and `subjectId` with `excludeSubject` SHALL select them by
+their creator as it selects files by theirs.
+
+#### Scenario: Filter by type
+
+- **WHEN** the owner lists a Knowledge room with two websites and three documents with `filterType` Documents
+- **THEN** `websites` is empty and `total` is 3
+
+#### Scenario: Search text
+
+- **WHEN** the owner lists a Knowledge room holding `https://example.com/pricing` and a file `pricing.docx` with `filterValue` `pricing`
+- **THEN** the page holds that website and that file and `total` is 2
+
+#### Scenario: Creator filter
+
+- **WHEN** the owner lists a Knowledge room with `subjectId` of a Content creator who added one of its two websites
+- **THEN** `websites` holds that one website
+
+### Requirement: Websites go with their Knowledge room
+
+Deleting a Knowledge room SHALL delete its websites. A portal backup SHALL hold the websites of its Knowledge
+rooms, and a restore SHALL bring them back in the restored rooms with their creators.
+
+#### Scenario: Room deleted
+
+- **WHEN** the owner deletes a Knowledge room that holds websites and creates a new Knowledge room
+- **THEN** `getKnowledgeWebsites` of the deleted room's id answers 404 and the new room holds no website
+
+#### Scenario: Backup and restore
+
+- **WHEN** a portal with a Knowledge room that holds two websites is backed up and restored
+- **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators
+
+### Requirement: Clients are told when a website is added or deleted
+
+After `addKnowledgeWebsite` or `deleteKnowledgeWebsite` stores its change, the clients of the accounts that may
+read the room SHALL receive the event that reports a created or a deleted website of that room, with the
+website for a creation and its id for a deletion. A call that changes nothing SHALL send no such event.
+
+#### Scenario: Website added
+
+- **WHEN** a Content creator adds a website while a Viewer of the room listens to it
+- **THEN** the Viewer's client receives the created-website event with the website
+
+#### Scenario: Website deleted
+
+- **WHEN** a Room manager deletes a website while a Viewer of the room listens to it
+- **THEN** the Viewer's client receives the deleted-website event with its id
+
+#### Scenario: Refused call
+
+- **WHEN** the owner adds an address the room already holds
+- **THEN** the system answers 409 and no event is sent
+
+### Requirement: Adding and deleting websites are audited
+
+The portal audit trail SHALL record each website added and each one deleted, with the room and the address,
+after the change is stored. A refused call SHALL record nothing.
+
+#### Scenario: Add and delete recorded
+
+- **WHEN** the owner adds a website and deletes it
+- **THEN** the audit trail holds an added-website and a deleted-website event naming the room and the address
+
+#### Scenario: Refused call
+
+- **WHEN** a Viewer tries to add a website
+- **THEN** the system answers 403 and the audit trail records nothing for it
+
+### Requirement: Websites of the Knowledge rooms in a chat
+
+A round with Knowledge rooms (the connected ones or those linked to its project, limited to the rooms the
+caller can read) and with the web crawling tool in its tool set SHALL get their websites. With 30 or fewer
+across those rooms the prompt SHALL list every address by room; with more it SHALL name each room with its
+number of websites and the round SHALL get the websites tool. This SHALL NOT depend on vectorization.
+
+#### Scenario: Few websites
+
+- **WHEN** a chat round with two connected Knowledge rooms holding 30 websites together runs with the crawling tool
+- **THEN** the prompt lists the 30 addresses and the websites tool is not offered
+
+#### Scenario: More than the budget
+
+- **WHEN** the same rooms hold 31 websites together
+- **THEN** the prompt names each room with its number of websites, lists no address, and the websites tool is offered
+
+#### Scenario: Rooms without websites
+
+- **WHEN** a chat round with connected Knowledge rooms that hold files only runs with the crawling tool
+- **THEN** the prompt and the tools are those of a round before this change
+
+#### Scenario: Room the caller cannot read
+
+- **WHEN** a user chats with a connected Knowledge room they may not read
+- **THEN** none of its addresses reaches the prompt or the websites tool
+
+#### Scenario: Vectorization off
+
+- **WHEN** vectorization is switched off and a chat round with a connected Knowledge room holding websites runs with the crawling tool
+- **THEN** the prompt lists its addresses although the knowledge search is not offered
+
+### Requirement: No websites without the web crawling tool
+
+A round whose tool set has no web crawling tool SHALL get no address and no websites tool, whatever its
+Knowledge rooms hold: no web-search provider on the portal, the tool switched off for the portal, the user or
+the agent, or a context that leaves the web tools out. A round whose tool context does not say whether it has
+the crawling tool SHALL be treated as one without it.
+
+#### Scenario: No provider
+
+- **WHEN** a portal with no web-search provider runs a chat round with a connected Knowledge room holding websites
+- **THEN** the prompt lists no address and the websites tool is not offered
+
+#### Scenario: Crawling switched off by the user
+
+- **WHEN** the user switched `docspace_web_crawling` off and chats with a connected Knowledge room holding websites
+- **THEN** the prompt lists no address and the websites tool is not offered
+
+### Requirement: The websites tool
+
+The websites tool SHALL answer one page of the addresses of one round room with that room's total, newest
+first; `query` SHALL keep the addresses that hold it, case-insensitive. `limit` SHALL be 20 when omitted and
+taken as 1 below 1 and as 50 above 50; `offset` below 0 SHALL be taken as 0. A room that is not one of the
+round's rooms SHALL get an error result and no address.
+
+#### Scenario: One page
+
+- **WHEN** the model calls the tool for a room with 40 websites with no `limit` and no `offset`
+- **THEN** the result holds the 20 newest addresses and the total 40
+
+#### Scenario: Limit above the maximum
+
+- **WHEN** the model calls the tool with `limit` 100
+- **THEN** the result holds at most 50 addresses
+
+#### Scenario: Limit below the minimum
+
+- **WHEN** the model calls the tool with `limit` 0
+- **THEN** the result holds one address
+
+#### Scenario: Negative offset
+
+- **WHEN** the model calls the tool with `offset` -5
+- **THEN** the result starts at the newest address
+
+#### Scenario: Search by address
+
+- **WHEN** the model calls the tool with `query` `pricing`
+- **THEN** the result holds only addresses that contain `pricing` and their total
+
+#### Scenario: Room outside the round
+
+- **WHEN** the model calls the tool with the id of a Knowledge room that is not one of the round's rooms
+- **THEN** the result is an error and holds no address

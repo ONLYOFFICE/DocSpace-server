@@ -1,0 +1,82 @@
+# Tasks
+
+Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
+and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
+Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing.
+
+## 1. Storage
+
+Depends on: nothing.
+
+- [ ] 1.1 Add the EF entity of a Knowledge room website (id, tenant, room, url up to 2 048, creator, creation time) with the unique key `(tenant, room, url)`, the index `(tenant, room, created)` and the cascading foreign key to the room, for MySQL and PostgreSQL; verify a `--no-dependencies --no-incremental` build of the project that holds it shows no new warning
+- [ ] 1.2 Generate the migrations (MySQL and PostgreSQL, SaaS and Standalone) with the `db-migrations` skill; verify `ASC.Migration.Runner` applies them on a clean database and that deleting a room row by hand removes its website rows
+- [ ] 1.3 Declare the table for backup and restore per `.claude/rules/backup-tables.md` (room mapped to the restored folder, creator to the restored user, after `files_folder`); verify the declaration tests of the backup suites pass
+
+## 2. Adding a website
+
+Depends on: 1.
+
+- [ ] 2.1 Add to the DAO (precompiled queries, `.claude/rules/ef-compiled-queries.md`) the insert, with the duplicate key turned into a conflict, also when two requests race
+- [ ] 2.2 Add `AiHubService.AddKnowledgeWebsiteAsync`: 404 for an id that is no Knowledge room, the room's Create right through `FileSecurity` on the stored room, address validation (absolute, `http`/`https`, a host, at most 2 048 after trimming), 409 on the conflict; then the audit record (new `MessageAction`) and the socket event, each best effort after the commit
+- [ ] 2.3 Add the socket event of a created website: the `SocketManager` method (readers of the room, awaited, own try/catch), the Node route in `common/ASC.Socket.IO/app/controllers/files.js` and the emit `s:modify-knowledge-website` with `cmd: "create"` in `app/hubs/files.js`
+- [ ] 2.4 Add the `addKnowledgeWebsite` action (`POST files/rooms/{id}/websites`) in `AiHubController`, its request and response DTOs in `ApiModels` with a Mapperly mapper, documented per `openapi-endpoint-docs.md` and `openapi-dto-docs.md`; verify `--no-dependencies --no-incremental` builds of ASC.Files.Core and ASC.Files.Server show no new warning
+- [ ] 2.5 Integration tests of "Adding a website to a Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/` following `.claude/rules/tests.md`: every scenario, the 2 048 and 2 049 boundaries proven red with `prove-red.sh --mutate`, the role matrix, the 404 ids, vectorization off, two concurrent adds of one address leaving one row; plus the add scenarios of "Clients are told when a website is added or deleted" and "Adding and deleting websites are audited" (event received, no event and no audit on 409 and 403)
+
+## 3. Listing the websites
+
+Depends on: 2.
+
+- [ ] 3.1 Add to the DAO the page with total of one room: filter by address substring (case-insensitive) and by creator, sort by address, creator or creation time, ties by id
+- [ ] 3.2 Add `AiHubService.GetKnowledgeWebsitesAsync` (404 for an id that is no Knowledge room, read right on the room) and the `getKnowledgeWebsites` action (`GET files/rooms/{id}/websites`, `count` 1-100 with 100 by default, `startIndex` 0 or more, `sortBy`, `sortOrder`, `filterValue`), with the creators of the page resolved in one batch; verify the builds of 2.4 show no new warning
+- [ ] 3.3 Integration tests of "Listing the websites of a Knowledge room" and "Order of the websites of a Knowledge room": every scenario, `count` 0, -1, 101, empty and 100, `startIndex` -1 and past the end, the sort that does not apply
+
+## 4. Deleting a website
+
+Depends on: 2.
+
+- [ ] 4.1 Add to the DAO the delete of one website by room and id, answering whether a row went
+- [ ] 4.2 Add `AiHubService.DeleteKnowledgeWebsiteAsync` (404 for an id that is no Knowledge room or a website the room does not hold; allowed to the creator of the website and to whoever may delete any file of the room), the audit record and the socket event with `cmd: "delete"` (C# method, Node route and emit) only when a row went, and the `deleteKnowledgeWebsite` action (`DELETE files/rooms/{id}/websites/{websiteId}`); verify the builds of 2.4 show no new warning
+- [ ] 4.3 Integration tests of "Deleting a website of a Knowledge room" and the delete scenarios of "Clients are told when a website is added or deleted" and "Adding and deleting websites are audited": creator, Room manager, another Content creator, a website of another room, a second delete, the event and the audit row only for the delete that removed something
+
+## 5. Listing of a Knowledge room
+
+Depends on: 3.
+
+- [ ] 5.1 Extend the internal-folder branch of `EntryManager.GetEntriesAsync` for a Knowledge room with the websites part in front of folders and files (offsets, takes and total as in design.md §2, the websites total read only for a page past them), the filters (`filterType` other than None, `searchInContent`, `extension` and the metadata filter leave websites out; `filterValue` by address; `subjectId`/`excludeSubject` by creator) and the sort mapping of 3.1; no other branch changes
+- [ ] 5.2 Add `websites` to `FolderContentDto` (set for a Knowledge room, null elsewhere) through `FolderContentDtoHelper`, the creators resolved in one batch; update the descriptions of `count` and `total`; verify a `--no-incremental` build of ASC.Files.Server shows no API005/API006 warning
+- [ ] 5.3 Integration tests of "Websites in the listing of a Knowledge room" and "Filters of a Knowledge room listing and its websites": a page inside the websites, across them and past them, a room without websites, other rooms and My documents with no `websites`, each filter; verify that `RoomsFolderPaginationTests` and the `03_Rooms/Listing` tests still pass unchanged
+
+## 6. Websites go with their room
+
+Depends on: 2.
+
+- [ ] 6.1 Integration test of the "Room deleted" scenario of "Websites go with their Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`; prove it red by removing the cascade from a local migration
+- [ ] 6.2 Test of the "Backup and restore" scenario in `common/Tests/ASC.Data.Backup.Tests`: the restored room lists the same addresses with the same creators
+
+## 7. Crawling flag in the AI chat service
+
+Depends on: nothing.
+
+- [ ] 7.1 In `common/ASC.AI.Chat`, send `webCrawlingAvailable` in the tool context, true only when `docspace_web_crawling` is in the round's tool set after the tool preferences and the context are applied; unit tests per `.claude/rules/ts-ai-tests.md`: provider missing, the tool switched off for the portal, the user and the agent, the editor context, the tool present
+
+## 8. Websites in a chat
+
+Depends on: 3 (the DAO page); 7 for the end-to-end check (without it the flag is missing and reads as false).
+
+- [ ] 8.1 Add to the DAO the number of websites per room for a list of rooms, in one query
+- [ ] 8.2 Read `WebCrawlingAvailable` in the server's tool context (missing reads as false) and add `KnowledgeWebsitesToolFactory`: the rooms of the knowledge search without the vectorization condition, Knowledge rooms only; up to 30 websites the prompt part lists the addresses by room, above it the counts and `onlyoffice_knowledge_websites` (`limit` 20 by default, clamped to 1-50, `offset` below 0 as 0, `query` by address, refusal of a room outside the round); verify a `--no-dependencies --no-incremental` build of ASC.AI shows no new warning
+- [ ] 8.3 Tests of "Websites of the Knowledge rooms in a chat", "No websites without the web crawling tool" and "The websites tool" in `products/ASC.AI/ASC.AI.Tests/Tests/KnowledgeWebsitesTests/`: 30 and 31 websites (the budget proven red with `prove-red.sh --mutate`), rooms without websites, an unreadable room, vectorization off, the flag false and missing, `limit` 0, 100 and omitted, `offset` -5, `query`, a room outside the round
+
+## 9. Contract and specs
+
+Depends on: 2, 3, 4, 5, 8.
+
+- [ ] 9.1 Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill; verify the three operations and the `websites` field appear in `sdk/docspace-api-spec/docspace-backend.yaml`
+- [ ] 9.2 Re-check the touched spec with `openspec validate --specs --no-interactive` and run `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec ai-agents`; until the published document holds the new operations, check against this list instead: `addKnowledgeWebsite` (tests of 2.5), `getKnowledgeWebsites` (3.3), `deleteKnowledgeWebsite` (4.3), each called by a named test (raw HTTP until the SDK has the method)
+
+## Workflow follow-up
+
+- Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
+- Offer the `review-branch` hand-over check when the branch is finished.
+- Archive the change after the review requirements are satisfied.

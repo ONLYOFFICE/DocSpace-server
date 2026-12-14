@@ -1,0 +1,185 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. The parts of today's server the design builds on:
+
+- **Listing.** `EntryManager.GetEntriesAsync`, branch of an internal folder (not the VDR-with-index one), pages
+  two parts in a row: folders with `offset = from, take = count`, then files with
+  `take = count - folders.Count` and `offset = folders.Count > 0 ? 0 : from - foldersTotal`; `total` is the sum
+  of both counts. `FileDao.GetFilesAsync` reads nothing for `count == 0`. A Knowledge room takes the same branch
+  (its files are read with the parent type `KnowledgeRoom`).
+- **Knowledge rooms** (`ai-agents`, "The AI rooms section", "Prerequisites and settings of the AI rooms"):
+  rooms of the AI rooms section, created only while vectorization is on, deleted outright, never archived. A
+  file in one allows only Read, Download, Delete, Vectorization, Copy and AskAi ("Vectorization of knowledge",
+  scenario "Rights on a Knowledge room's files"); creating in the room is refused while vectorization is off.
+- **Per-type routes of the section** live in `AiHubController` over `AiHubService` (`sources`, `skills`,
+  `projects`, `model`): any id that is not a room of the right type answers 404 ("Listing the projects that use
+  a room"), a caller who may not read the room 403, AI off 403, `count` 1-100 (100 by default) and
+  `startIndex` 0 or more, other values 400.
+- **Chat knowledge** ("Searching knowledge in a chat"): the AI chat service (Node) sends a tool context
+  (`FolderId`, `KnowledgeRoomIds`, ...) to the server, whose `IAiToolFactory` implementations return a
+  `ToolBundle` (a prompt part and tools). `KnowledgeSearchToolFactory` resolves the connected rooms, keeps the
+  readable ones and is offered only while vectorization is on.
+- **Web pages in a chat**: `docspace_web_crawling` is a tool of the AI chat service, backed by the portal's
+  web-search provider (`aiWebSearchPassthroughContents`, "Web-search passthrough"). Whether a round has it
+  depends on the provider, the tool preferences of the portal, the user and the agent or project ("Switching
+  tools off"), and the context (the editor excludes the web tools). Only the AI chat service combines these.
+- **Room groups** (`files_room_group_ref`) are the precedent for a table owned by a room: `internal_room_id`
+  with a cascading foreign key to `files_folder`, and a separate string column for third-party rooms.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Websites of a Knowledge room: add, list, delete, with the rights of the room's files.
+- The listing of a Knowledge room shows them above the files without making any other listing slower or
+  different.
+- A chat round with Knowledge rooms can open their websites through the crawling tool.
+
+**Non-Goals:**
+
+- A title, a description, a fetched page title or a preview of a website (a product decision).
+- Fetching, storing or vectorizing page content; `onlyoffice_knowledge_search` does not find websites.
+- Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
+- A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
+  outside a Knowledge room.
+- Entries in the room history (`log` of the room); only the portal audit trail records websites.
+- A websites counter in the room's DTO.
+
+## Decisions
+
+### 1. Storage: own table, cascade on the room
+
+`files_knowledge_website`: `id` (auto), `tenant_id`, `room_id` (FK to `files_folder.id`, `ON DELETE CASCADE`),
+`url` (up to 2 048 characters), `create_by`, `create_on`; unique `(tenant_id, room_id, url)`, index
+`(tenant_id, room_id, create_on)`.
+
+- **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
+  every file code path; a website has none of that.
+- **Why the cascade.** Every path that removes a room row removes its websites, including ones that do not go
+  through `FolderDao.DeleteFolderAsync` (tenant data removal). The explicit cleanup list in
+  `DeleteFolderAsync` does not need a new call; `files_room_group_ref` keeps both, for no documented reason, and
+  this table follows the cascade alone. To check during implementation: the backup restores the table after
+  `files_folder` (the foreign key orders it), as it does for `files_room_group_ref`.
+- **Third party later.** A third-party Knowledge room would get a nullable string column and a nullable
+  foreign key, as `files_room_group_ref` has; nothing is added now.
+- **Unique address.** The address is stored as sent, trimmed; a second add of the same string answers 409.
+  No normalization (case of the host, a trailing slash): two spellings are two websites.
+
+### 2. Listing: a third part in front of the paged list, Knowledge rooms only
+
+In the internal-folder branch, when the room is a Knowledge room, the page is built from three parts with the
+existing arithmetic extended by one step:
+
+```
+websites  offset = from                                  take = count
+folders   offset = websites.Count > 0 ? 0 : from - websitesTotal   take = count - websites.Count
+files     offset = (websites.Count + folders.Count) > 0 ? 0 : from - websitesTotal - foldersTotal
+          take   = count - websites.Count - folders.Count
+total = websitesTotal + foldersTotal + filesTotal
+```
+
+- The websites total is read only when the page starts past the websites (`websites.Count == 0`, `from > 0`),
+  as the folders total is today. A Knowledge room has no folders; the folder query stays and returns nothing.
+- Every other folder, room and section keeps its code path; the new part is behind the room type check.
+- **Filters.** `filterType` other than `None` leaves the websites part empty and uncounted. `filterValue`
+  (with or without `withSubFolders`, the room is flat) matches a substring of the address, case-insensitive,
+  in SQL. `applyFilterOption`, `subjectId`/`excludeSubject` (the creator), `searchInContent`, `extension` and the
+  metadata filter: `subjectId` filters websites by creator like files; `searchInContent` and `extension` leave
+  websites out (they select files by content or type); the metadata filter leaves websites out.
+- **Sort.** The websites part is sorted by its own column for the listing's `sortBy`: `AZ` by address,
+  `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by creation
+  time. Ties by id. The order of the files does not change.
+- **DTO.** `FolderContentDto.Websites` (list of `KnowledgeWebsiteDto`: `id`, `url`, `createdBy` as an employee,
+  `created`), set for a Knowledge room (empty when none), absent (null) elsewhere. `Count` and `Total` and their
+  descriptions now include websites.
+- **Alternative rejected: the client pages two lists.** No server change in the listing, but every client
+  merges two paged sources, keeps two totals and two offsets, and the selection and counters get it wrong.
+
+### 3. API: `files/rooms/{id}/websites` in `AiHubController`
+
+`getKnowledgeWebsites` (GET, `count`, `startIndex`, `sortBy`, `sortOrder`, `filterValue`),
+`addKnowledgeWebsite` (POST, body `{ url }`, answers the new website) and `deleteKnowledgeWebsite`
+(DELETE `{id}/websites/{websiteId}`). Same section conventions as `getRoomProjects`: 404 for an id that is not a
+Knowledge room, 403 without the right, 403 while AI is off, `count` 1-100 (100 by default), `startIndex` 0 or
+more.
+
+- **Route.** `files/rooms/{id}/links` is taken by the external links of a room; `files/rooms/{id}/knowledgeBase`
+  already means "make a knowledge base out of room `{id}`", so a `knowledgeBase/websites` segment would read as
+  the websites of the source room. The section precedent is a plain noun under the room.
+- **Rights**, decided on the stored room, through `FileSecurity`: read the room to list; add with the room's
+  Create right (Room manager, Content creator, owner and admins as for files; refused while vectorization is off,
+  as creating a file there is); delete: the creator of the website or whoever may delete any file of the room
+  (Room manager, owner, DocSpace admin with a share).
+- **Validation.** Absolute URI, scheme `http` or `https`, a host, at most 2 048 characters after trimming;
+  otherwise 400. No request to the address is made.
+- **Audit.** New `MessageAction` values for add and delete, written after the change.
+- **No webhook.** The webhook triggers describe files, folders and rooms; none is added.
+
+### 4. Socket: a new event, not `s:modify-folder`
+
+`SocketManager.CreateKnowledgeWebsiteAsync` / `DeleteKnowledgeWebsiteAsync` send `create-knowledge-website` and
+`delete-knowledge-website` to `{tenant}-DIR-{roomId}` for the readers of the room (`WhoCanRead`), after the
+commit, awaited, best effort. Node: routes in `controllers/files.js`, emits `s:modify-knowledge-website`
+`{ cmd: "create" | "delete", id, roomId, data }` in `hubs/files.js`. The payload is the website DTO for create
+and the id for delete.
+
+- **Why not `s:modify-folder` with a new `type`.** The web client chooses the list by
+  `opt.type === "file" ? files : folders`; a website would be taken for a folder, and with ids from its own
+  sequence an old client would remove or replace the folder that has the same id.
+- **Why not `update-folder` of the room.** It refreshes the room's own card, not the list.
+- The room's deletion already notifies its readers; websites deleted by the cascade send no event.
+
+### 5. AI: hybrid prompt and tool, gated by the crawling tool
+
+A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearchToolFactory`:
+
+1. Returns nothing when the context says the round has no crawling tool, or for the form-analysis sub-agent.
+2. Takes the same rooms as the knowledge search (the connected ones or the project's linked ones, filtered by
+   read access; the agent's Knowledge folder has no websites), Knowledge rooms only, **without** the
+   vectorization condition.
+3. Reads the number of websites per room in one query. None: nothing. Total up to **30**: the prompt part lists
+   every address, grouped by room, newest first, with the instruction to open the relevant ones with the
+   crawling tool and to cite the address. Above 30: the prompt part names each room with its count, and the
+   bundle has `onlyoffice_knowledge_websites(roomId, query?, offset?, limit?)`, which answers one page of
+   addresses of that room (newest first, `query` a case-insensitive substring of the address; `limit` 20 by
+   default, clamped to 1-50, `offset` below 0 taken as 0) plus the room's total, and refuses a room that is not
+   one of the round's rooms.
+
+- **All or nothing above the budget.** A partial list makes the model page anyway, since it cannot tell
+  whether the website it needs was cut.
+- **Clamped tool arguments.** The caller is the model; a 400 would cost a round, a clamp does not.
+- **The crawling flag.** The AI chat service adds `WebCrawlingAvailable` to the tool context, true only when
+  `docspace_web_crawling` is in the tool set of the round after the preferences and the context are applied.
+  Alternatives: the server checks the portal's provider only (cheaper, but a user who switched crawling off
+  still gets addresses the model cannot open), or repeats the preference merge of the AI chat engine (a second
+  copy of a rule that lives in an external package).
+- **Why not only a tool.** Two steps (list, then open) in every round, and the model has to guess that
+  websites exist; most knowledge bases hold a few dozen addresses at most.
+
+### 6. Backup
+
+The table is declared for backup and restore per `.claude/rules/backup-tables.md`, with `room_id` mapped to the
+restored folder ids and `create_by` to the users.
+
+## Risks / Trade-offs
+
+- [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
+  over `(tenant_id, room_id, ...)`, and the count query runs only for pages past the websites.
+- [Clients that page by `files.length + folders.length`] → The web client is changed with the feature; the
+  OpenAPI texts of `count` and `total` say that websites are included; existing rooms hold no websites until a
+  client that can add them exists.
+- [The address is not checked against internal hosts] → The server never requests it; the crawling goes through
+  the portal's web-search provider, outside the server.
+- [No cap on websites per room] → The prompt has the budget of 30 and the tool pages; a cap can be added if a
+  room grows unreasonably.
+- [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
+  false: no websites in the chat until it is updated, never addresses the model cannot open.
+- [Two spellings of one address are two websites] → Accepted for now (no normalization).
+
+## Migration Plan
+
+- EF migrations for MySQL and PostgreSQL, SaaS and Standalone, creating the table, the unique key, the index and
+  the foreign key. No data migration. Rollback: drop the table; nothing else refers to it.
+- Deploy the server before or with the AI chat service: the server reads a missing flag as false.
