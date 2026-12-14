@@ -252,9 +252,12 @@ are recorded on the coordination page, not in the repository.
   `getRecoveryKeyCoverage` by `RecoveryKeyCoverageTests.cs`, `getRecoveryKeyPin` and `setRecoveryKeyPin` by
   `RecoveryKeyPinTests.cs` (raw HTTP), and `createRecoveryKey`, `setEncryptionInfo`, `setEncryptionInfoBatch` and
   `getFilesSettings` by the tests of group 1
-- [ ] 8.3 Run the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and compare
+- [x] 8.3 Run the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and compare
   with the run before the change. Verify: no test outside `08_Private/RecoveryKey` and `PrivateLinkIdTests.cs` needed
-  an edit
+  an edit. Done on 2026-12-14: 1 329 of 1 337 passed; the 8 that failed (three of `QuotaEnforcementTests`, the
+  webhook probe of `PrivateRoomCreateTests`, two presigned addresses through the stand's host, the owner's own id in
+  `PrivateRoomInviteTests` and the twice-sent changes of `PrivateRoomMemberChangesTests`) failed on the base of the
+  stages as well. Outside those two places only `PrivacyRoomTestBase.cs` changed: a helper for the replacement
 - [ ] 8.4 Run the client of stage 1 against the branch together with the client team: it sends none of the new
   requests and its existing suites pass. Verify: the result is on the coordination page
 - [ ] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
