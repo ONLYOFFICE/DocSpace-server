@@ -1,0 +1,107 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
+
+/// <summary>
+/// Helpers for the websites of a Knowledge room. The website calls are made over raw HTTP, since the pinned SDK
+/// predates them; the rooms, the invitations and the audit trail go through the SDK. A Knowledge room needs
+/// vectorization, so a test calls <see cref="AiHubTestBase.SetUpVectorizationAsync"/> before its first request.
+/// </summary>
+public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHubTestBase(fixture)
+{
+    protected const string ModifyKnowledgeWebsite = "s:modify-knowledge-website";
+
+    protected const string NoRightMessage = "Access denied";
+
+    protected const string NoRoomMessage = "The required folder was not found";
+
+    protected const string ExistsMessage = "The knowledge base already holds this website";
+
+    protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host, at most 2048 characters long (Parameter 'url')";
+
+    protected async Task<int> CreateKnowledgeRoomAsync()
+    {
+        return (await CreateSectionRoomAsync(RoomType.KnowledgeRoom)).Id;
+    }
+
+    protected Task<HttpResponseMessage> AddWebsiteResponseAsync(int roomId, object body)
+    {
+        return Files.PostAsync($"api/2.0/files/rooms/{roomId}/websites", body, TestContext.Current.CancellationToken);
+    }
+
+    protected Task<HttpResponseMessage> AddWebsiteResponseAsync(int roomId, string url)
+    {
+        return AddWebsiteResponseAsync(roomId, new { url });
+    }
+
+    protected async Task<Website> AddWebsiteAsync(int roomId, string url)
+    {
+        using var response = await AddWebsiteResponseAsync(roomId, url);
+
+        return await Files.ReadAsync<Website>(response, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The addresses the room holds, read from the table in the order they were added.</summary>
+    protected async Task<List<string>> StoredUrlsAsync(int roomId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT url FROM files_knowledge_website WHERE tenant_id = @tenantId AND room_id = @roomId ORDER BY id;";
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@roomId", roomId);
+
+        var urls = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            urls.Add(reader.GetString(0));
+        }
+
+        return urls;
+    }
+
+    /// <summary>An address of exactly <paramref name="length"/> characters.</summary>
+    protected static string UrlOfLength(int length)
+    {
+        const string prefix = "https://example.com/";
+
+        return prefix + new string('a', length - prefix.Length);
+    }
+
+    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created);
+
+    protected record Creator(Guid Id);
+}

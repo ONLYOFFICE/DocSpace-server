@@ -1161,6 +1161,9 @@ public enum MessageAction
     [Description("Personal web plugin of a user deleted")]
     PersonalWebPluginDeleted = 6131,
 
+    [Description("Website added to knowledge base")]
+    KnowledgeWebsiteAdded = 6132,
+
     #endregion
 
     #region others

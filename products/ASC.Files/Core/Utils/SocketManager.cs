@@ -96,6 +96,22 @@ public class SocketManager(
         });
     }
 
+    public async Task CreateKnowledgeWebsiteAsync(Folder<int> room, KnowledgeWebsite website)
+    {
+        var data = JsonSerializer.Serialize(new KnowledgeWebsiteDto
+        {
+            Id = website.Id,
+            Url = website.Url,
+            CreatedBy = new EmployeeDto
+            {
+                Id = website.CreateBy
+            },
+            Created = ApiDateTime.FromDate(_tenantManager, website.CreateOn)
+        }, _jsonSerializerOptions);
+
+        await MakeKnowledgeWebsiteRequest("create-knowledge-website", room, website.Id, data);
+    }
+
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
     {
         await MakeRequest("update-file", file, true, users: users);
@@ -368,6 +384,24 @@ public class SocketManager(
         }
 
         entry.ParentId = parentId;
+    }
+
+    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, string data)
+    {
+        var (users, sharedUsers) = await WhoCanRead(room, room.Id);
+        var socketRoom = FolderRoom(room.Id);
+
+        foreach (var userIds in users.Concat(sharedUsers).Chunk(1000))
+        {
+            await base.MakeRequest(method, new
+            {
+                room = socketRoom,
+                id = websiteId,
+                roomId = room.Id,
+                data,
+                userIds
+            });
+        }
     }
 
     private string FileRoom<T>(T fileId)

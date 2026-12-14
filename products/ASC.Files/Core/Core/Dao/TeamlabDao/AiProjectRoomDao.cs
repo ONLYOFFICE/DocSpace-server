@@ -114,4 +114,46 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
         await filesDbContext.DeleteAiProjectRoomsAsync(tenantId, projectId, roomIds);
     }
+
+    /// <summary>
+    /// Stores the address in the Knowledge room and returns the stored website, or null when the room already holds this
+    /// address. The unique key decides, so of two requests that add one address at the same time only one stores it.
+    /// </summary>
+    public async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int tenantId, int roomId, string url, Guid createBy)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var row = new DbFilesKnowledgeWebsite
+        {
+            TenantId = tenantId,
+            RoomId = roomId,
+            Url = url,
+            UrlHash = KnowledgeWebsiteUrlHash(url),
+            CreateBy = createBy,
+            CreateOn = DateTime.UtcNow
+        };
+
+        filesDbContext.KnowledgeWebsites.Add(row);
+
+        try
+        {
+            await filesDbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
+        {
+            return null;
+        }
+
+        return ToKnowledgeWebsite(row);
+    }
+
+    private static string KnowledgeWebsiteUrlHash(string url)
+    {
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)));
+    }
+
+    private static KnowledgeWebsite ToKnowledgeWebsite(DbFilesKnowledgeWebsite row)
+    {
+        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc));
+    }
 }

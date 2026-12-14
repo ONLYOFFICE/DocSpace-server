@@ -56,7 +56,8 @@ public class AiChatAuditTrailTests
         { ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCreated, ASC.AuditTrail.Types.ActionType.Create },
         { ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseRenamed, ASC.AuditTrail.Types.ActionType.Update },
         { ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseCopied, ASC.AuditTrail.Types.ActionType.Copy },
-        { ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseDeleted, ASC.AuditTrail.Types.ActionType.Delete }
+        { ASC.MessagingSystem.Core.MessageAction.KnowledgeBaseDeleted, ASC.AuditTrail.Types.ActionType.Delete },
+        { ASC.MessagingSystem.Core.MessageAction.KnowledgeWebsiteAdded, ASC.AuditTrail.Types.ActionType.Update }
     };
 
     [Theory]

@@ -330,6 +330,13 @@ module.exports = (io) => {
     );
   }
 
+  function createKnowledgeWebsite({ id, roomId, room, data, userIds } = {}) {
+    logger.info(`create knowledge website ${id} in room ${room}`);
+    userIds?.forEach((userId) =>
+      filesIO.to(`${room}-${userId}`).emit("s:modify-knowledge-website", { cmd: "create", id, roomId, data })
+    );
+  }
+
   function createFolder({ id, room, data, userIds } = {}) {
     logger.info(`create new folder ${id} in room ${room}`);
     if(userIds)
@@ -786,6 +793,7 @@ module.exports = (io) => {
     stopEdit,
     createFile,
     createThreadFile,
+    createKnowledgeWebsite,
     createForm,
     createFolder,
     deleteFile,

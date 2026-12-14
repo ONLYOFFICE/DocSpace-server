@@ -38,4 +38,10 @@ public static partial class AiHubServiceLogger
 {
     [LoggerMessage(LogLevel.Warning, "The update event of room {roomId} was not sent")]
     public static partial void WarningRoomUpdateEventNotSent(this ILogger logger, Exception exception, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "The audit record of website {websiteId} added to room {roomId} was not written")]
+    public static partial void WarningKnowledgeWebsiteAuditNotWritten(this ILogger logger, Exception exception, int roomId, int websiteId);
+
+    [LoggerMessage(LogLevel.Warning, "The event of website {websiteId} of room {roomId} was not sent")]
+    public static partial void WarningKnowledgeWebsiteEventNotSent(this ILogger logger, Exception exception, int roomId, int websiteId);
 }

@@ -308,6 +308,48 @@ public class AiHubService(
         return new ThreadFiles(folder, listed, total);
     }
 
+    /// <summary>
+    /// Adds the address to the Knowledge room and returns the stored website, or null when the room already holds it.
+    /// </summary>
+    public async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int roomId, string url)
+    {
+        var room = await GetKnowledgeRoomAsync(roomId);
+
+        if (!await fileSecurity.CanCreateAsync(room))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
+        }
+
+        var address = KnowledgeWebsite.NormalizeUrl(url)
+            ?? throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_KnowledgeWebsiteInvalidUrl, KnowledgeWebsite.MaxUrlLength), nameof(url));
+
+        var website = await aiProjectRoomDao.AddKnowledgeWebsiteAsync(tenantManager.GetCurrentTenantId(), room.Id, address, authContext.CurrentAccount.ID);
+        if (website is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteAdded, room, room.Title, website.Url);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteAuditNotWritten(e, room.Id, website.Id);
+        }
+
+        try
+        {
+            await socketManager.CreateKnowledgeWebsiteAsync(room, website);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+        }
+
+        return website;
+    }
+
     private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
     {
         foreach (var room in rooms)
@@ -355,6 +397,17 @@ public class AiHubService(
         }
 
         return project;
+    }
+
+    private async Task<Folder<int>> GetKnowledgeRoomAsync(int roomId)
+    {
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+        if (room is not { FolderType: FolderType.KnowledgeRoom, RootFolderType: FolderType.AiHub })
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        return room;
     }
 
     private async Task<Folder<int>> GetProjectForEditAsync(int projectId)

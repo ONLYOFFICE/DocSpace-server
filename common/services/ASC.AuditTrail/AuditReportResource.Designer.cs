@@ -1195,6 +1195,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Website added to knowledge base {0}: {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteAdded {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteAdded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {

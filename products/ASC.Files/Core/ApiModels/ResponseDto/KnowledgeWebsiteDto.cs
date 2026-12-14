@@ -1,0 +1,81 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Core.ApiModels.ResponseDto;
+
+/// <summary>
+/// A public web page added to a knowledge base, which an AI chat that uses the knowledge base can open.
+/// </summary>
+public class KnowledgeWebsiteDto
+{
+    /// <summary>
+    /// ID of the website within the portal, the `websiteId` that the website calls of a knowledge base take.
+    /// </summary>
+    /// <example>42</example>
+    public required int Id { get; set; }
+
+    /// <summary>
+    /// The address of the page as it was added, without the surrounding spaces.
+    /// </summary>
+    /// <example>https://partner-portal.example.com/help</example>
+    public required string Url { get; set; }
+
+    /// <summary>
+    /// The account that added the website.
+    /// </summary>
+    public EmployeeDto CreatedBy { get; set; }
+
+    /// <summary>
+    /// When the website was added, with the offset of the portal's time zone.
+    /// </summary>
+    /// <example>2026-12-14T16:39:57.0000000+03:00</example>
+    public ApiDateTime Created { get; set; }
+}
+
+[Scope]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public partial class KnowledgeWebsiteDtoMapper(EmployeeDtoHelper employeeDtoHelper, ApiDateTimeHelper apiDateTimeHelper)
+{
+    public async Task<KnowledgeWebsiteDto> MapAsync(KnowledgeWebsite website)
+    {
+        var dto = Map(website);
+        dto.CreatedBy = await employeeDtoHelper.GetAsync(website.CreateBy);
+        dto.Created = apiDateTimeHelper.Get(website.CreateOn);
+
+        return dto;
+    }
+
+    [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.CreatedBy))]
+    [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.Created))]
+    private partial KnowledgeWebsiteDto Map(KnowledgeWebsite website);
+}

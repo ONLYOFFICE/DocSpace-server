@@ -646,6 +646,24 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The knowledge base already holds this website.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteExists {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteExists", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The website must be an absolute http or https address with a host, at most {0} characters long.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteInvalidUrl {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteInvalidUrl", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The required folder was not found.
         /// </summary>
         public static string ErrorMessage_FolderNotFound {
