@@ -50,8 +50,11 @@ public static partial class IdentitySettingsLogger
     [LoggerMessage(LogLevel.Warning, "identity:clients:store '{value}' is neither 'database' nor 'dynamodb'; using 'database'")]
     public static partial void WarningClientStoreInvalid(this ILogger logger, string value);
 
-    [LoggerMessage(LogLevel.Warning, "identity:clients:store 'dynamodb' is not available in this version; using 'database'")]
-    public static partial void WarningClientStoreNotAvailable(this ILogger logger);
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:encryption '{value}' is neither 'aes' nor 'noop'; using 'aes'")]
+    public static partial void WarningDynamoDbEncryptionInvalid(this ILogger logger, string value);
+
+    [LoggerMessage(LogLevel.Error, "identity:clients:store is 'dynamodb' but identity:dynamodb:encryptionSecret is not set: client secrets can be neither issued nor checked")]
+    public static partial void ErrorDynamoDbEncryptionSecretMissing(this ILogger logger);
 
     [LoggerMessage(LogLevel.Warning, "identity:dynamodb:table '{value}' is not a DynamoDB table name; using '{default}'")]
     public static partial void WarningDynamoDbTableInvalid(this ILogger logger, string value, string @default);

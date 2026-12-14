@@ -138,16 +138,42 @@ public class IdentitySettingsTests
     }
 
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("database", false)]
-    [InlineData("Database", false)]
-    [InlineData("dynamodb", true)]
-    [InlineData("mongo", true)]
-    public void ClientStore_IsTheDatabase_UntilTheDynamoDbStoreIsBuilt_AndAnythingElseWarns(string? value, bool warned)
+    [InlineData(null, ClientStoreKind.Database, false)]
+    [InlineData("database", ClientStoreKind.Database, false)]
+    [InlineData("Database", ClientStoreKind.Database, false)]
+    [InlineData("dynamodb", ClientStoreKind.DynamoDb, false)]
+    [InlineData("DynamoDB", ClientStoreKind.DynamoDb, false)]
+    [InlineData("mongo", ClientStoreKind.Database, true)]
+    public void ClientStore_IsTheDatabaseOrDynamoDb_AndAnythingElseWarns(string? value, ClientStoreKind expected, bool warned)
     {
-        var (settings, warnings) = Read(new() { ["identity:clients:store"] = value });
+        var (settings, warnings) = Read(new() { ["identity:clients:store"] = value, ["identity:dynamodb:encryptionSecret"] = "s" });
 
-        settings.ClientStore.Should().Be(ClientStoreKind.Database);
+        settings.ClientStore.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public void ClientStore_DynamoDbWithoutTheJavaSecret_StaysDynamoDb_AndIsReported()
+    {
+        var (settings, warnings) = Read(new() { ["identity:clients:store"] = "dynamodb" });
+
+        settings.ClientStore.Should().Be(ClientStoreKind.DynamoDb, "the clients of SaaS are in the table, not in the database");
+        settings.DynamoDb.Encryption.Should().BeNull();
+        warnings.Should().ContainSingle().Which.Should().Contain("encryptionSecret");
+    }
+
+    [Theory]
+    [InlineData(null, "s", true, false)]
+    [InlineData("aes", "s", true, false)]
+    [InlineData("AES", "s", true, false)]
+    [InlineData("noop", null, false, false)]
+    [InlineData("rsa", "s", true, true)]
+    public void DynamoDbEncryption_IsTheJavaType_AesByDefault(string? type, string? secret, bool aes, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:encryption"] = type, ["identity:dynamodb:encryptionSecret"] = secret });
+
+        settings.DynamoDb.Encryption!.Aes.Should().Be(aes);
+        settings.DynamoDb.Encryption.Secret.Should().Be(aes ? secret : null);
         warnings.Count.Should().Be(warned ? 1 : 0);
     }
 

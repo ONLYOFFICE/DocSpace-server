@@ -40,7 +40,7 @@ public static class ServiceCollectionExtensions
         // Read once, when the settings are first asked for: the values and their warnings do not change under a running host.
         services.AddSingleton(provider => IdentitySettings.Read(configuration, provider.GetRequiredService<ILogger<IdentitySettings>>()));
 
-        services.AddIdentityStores()
+        services.AddIdentityStores(IdentitySettings.Read(configuration, NullLogger.Instance).ClientStore)
             .AddServer(options => ConfigureServer(options, IdentitySettings.Read(configuration, NullLogger.Instance)));
 
         services.AddSingleton<ServerKeys>();
@@ -59,6 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddClientTable(IdentitySettings.Read(configuration, NullLogger.Instance));
 
         services.TryAddSingleton<InstanceCrypto>();
+        services.AddSingleton<ClientSecrets>();
         services.TryAddScoped<IClientAudit, ClientAudit>();
         services.AddScoped<ClientDtoHelper>();
         services.AddScoped<ClientService>();
@@ -167,8 +168,24 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>The context and the OpenIddict stores, without the server: the characterization tests take them too.</summary>
-    public static OpenIddictBuilder AddIdentityStores(this IServiceCollection services)
+    /// <param name="services">The services.</param>
+    /// <param name="clientStore">Where the clients are kept; authorizations, tokens and scopes are in the database either way.</param>
+    public static OpenIddictBuilder AddIdentityStores(this IServiceCollection services, ClientStoreKind clientStore = ClientStoreKind.Database)
     {
+        if (clientStore == ClientStoreKind.DynamoDb)
+        {
+            services.TryAddSingleton(provider => provider.GetRequiredService<IdentitySettings>().DynamoDb.CreateClient());
+            services.TryAddSingleton(provider => new DynamoClients(
+                provider.GetRequiredService<IAmazonDynamoDB>(),
+                provider.GetRequiredService<IdentitySettings>().DynamoDb.TableName,
+                provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache()));
+            services.TryAddScoped<IClientDirectory, DynamoClientDirectory>();
+        }
+        else
+        {
+            services.TryAddScoped<IClientDirectory, DatabaseClientDirectory>();
+        }
+
         services.AddBaseDbContextPool<IdentityDbContext>();
 
         // The pool hands contexts out through its factory only; the OpenIddict stores take theirs from the scope.
@@ -191,8 +208,18 @@ public static class ServiceCollectionExtensions
                     .ReplaceDefaultEntities<OAuthApplication, OAuthAuthorization, OAuthScope, OAuthToken, string>();
 
                 // Authorizations and tokens hold their application by id, with no relationship to load.
-                options.ReplaceApplicationStore<OAuthApplication, IdentityApplicationStore>()
-                    .ReplaceAuthorizationStore<OAuthAuthorization, IdentityAuthorizationStore>()
+                if (clientStore == ClientStoreKind.DynamoDb)
+                {
+                    // The secret is kept as the Java service keeps it, encrypted, not as an OpenIddict hash.
+                    options.ReplaceApplicationStore<OAuthApplication, DynamoApplicationStore>()
+                        .ReplaceApplicationManager<OAuthApplication, IdentityApplicationManager>();
+                }
+                else
+                {
+                    options.ReplaceApplicationStore<OAuthApplication, IdentityApplicationStore>();
+                }
+
+                options.ReplaceAuthorizationStore<OAuthAuthorization, IdentityAuthorizationStore>()
                     .ReplaceTokenStore<OAuthToken, IdentityTokenStore>();
             });
     }

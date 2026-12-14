@@ -34,7 +34,7 @@
 namespace ASC.Identity.Clients;
 
 /// <summary>Builds the client DTOs: what OpenIddict stores in its own format is read through its manager.</summary>
-public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplication> manager, InstanceCrypto instanceCrypto)
+public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplication> manager, ClientSecrets secrets)
 {
     private const string SecretPost = "client_secret_post";
     private const string None = "none";
@@ -45,7 +45,7 @@ public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplicatio
     {
         var dto = application.Map();
 
-        dto.ClientSecret = secret ?? instanceCrypto.Decrypt(application.EncryptedSecret);
+        dto.ClientSecret = secret ?? secrets.Unprotect(application.EncryptedSecret);
         dto.AuthenticationMethods = Methods(application);
         dto.RedirectUris = [.. await manager.GetRedirectUrisAsync(application)];
         dto.LogoutRedirectUris = [.. await manager.GetPostLogoutRedirectUrisAsync(application)];

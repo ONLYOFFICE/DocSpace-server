@@ -754,17 +754,39 @@ from its own `SDK/json/oauth.json`. Replacing that file is part of the switch-ov
 The team's decision of 2026-12-14: in SaaS the clients stay in the Java service's DynamoDB table rather than
 moving to the region's database. The table scales by itself, every region reads the same client, and as long as
 the Java format is kept a rollback to the Java service needs no data moved back. A standalone installation keeps
-the EF store of decision 1. Not built yet (tasks 10.1–10.6).
+the EF store of decision 1. Built: the settings and the table (10.2), grants without a foreign key (10.3), the
+store (10.4); not yet: deletion across regions (10.5) and the API suites on this store (10.6).
 
 - **The store.** An `IOpenIddictApplicationStore` over the table, used when `identity:clients:store` is
   `dynamodb` (the default stays `database`). It reads and writes the items as `ClientDynamoEntity` does: the
   same attribute names and types, `created_on` and `modified_on` as the Java strings, the scopes, methods,
   addresses and origins as string sets. Lists go through `tenant-created-index` and `creator-created-index`,
-  newest first, with the keyset of decision 13. Lookups are cached through FusionCache, as today.
+  newest first, with the keyset of decision 13. Built (10.4): `DynamoApplicationStore` and `DynamoClients`, the
+  item format in `JavaClientItem` (`JavaClientItemTests.cs`, an item the Java mapper writes read and written
+  back unchanged); the API's lists, counts, reads and bulk deletes go through `IClientDirectory`, with
+  `DynamoClientDirectory` on this store and `DatabaseClientDirectory` on the database
+  (`DynamoClientsTests.cs`, `DynamoApplicationStoreTests.cs`, on DynamoDB local). The application's `Id` is its
+  client id: the Java item has no other. A client lookup reads the item consistently and is cached in the
+  memory FusionCache for 30 seconds, the Java service's client cache default (CODE-ONLY,
+  `DynamoClients.cs::CacheDuration`); a write through this service evicts it
+  (`Lookup_IsCached_AndAWriteThroughTheTableEvictsIt`), on the other nodes through the cache notification
+  (CODE-ONLY, `RemoveAndNotifyAsync`); a write by the Java service does not. The lists read
+  the indexes, which DynamoDB updates shortly after a write. A write to a client deleted meanwhile is a
+  concurrency failure (`Updating_AClientDeletedMeanwhile_IsAConcurrencyFailure`).
+- **The portal of a client is its `tenant_id`**, as in the Java service: the product owner's decision of
+  2026-12-14, taken while Open Question 3 is open. The API finds a client of the caller's portal by comparing
+  it (`Directory_FindsTheClientOfThePortalOnly`); the portal index, the per-portal limit and the deletion of a
+  portal's clients go by it.
 - **The secret** is stored as the Java service stores it: encrypted with the Java parameters (`JavaEncryption`,
-  decision 10). The secret check of OpenIddict is replaced for this store: it decrypts the stored value and
-  compares in constant time. The service therefore needs the Java encryption type and secret of each
-  environment at run time.
+  decision 10). The secret check of OpenIddict is replaced for this store (`IdentityApplicationManager`): it
+  decrypts the stored value and compares in constant time; a value of another key does not match
+  (`CreatedClient_KeepsItsSecretEncryptedWithTheJavaParameters_AndTheManagerChecksIt`,
+  `Secret_OfAnotherKey_DoesNotMatch`). What this service encrypts the Java `AesEncryptionService` decrypts
+  (`JavaCiphertextTests.cs::ValueThisServiceEncrypted_HasTheJavaLayout`). The service therefore needs the Java
+  encryption type and secret of each environment at run time: `identity:dynamodb:encryption` (`aes`, the
+  default, or `noop`) and `identity:dynamodb:encryptionSecret`; without the secret the service logs an error
+  (`IdentitySettingsTests.cs::ClientStore_DynamoDbWithoutTheJavaSecret_StaysDynamoDb_AndIsReported`), starts,
+  and every operation on a secret fails (CODE-ONLY, `ClientSecrets.cs`).
 - **No foreign key to the application.** The EF stores of OpenIddict load the application of an authorization or
   a token from the same database, which does not hold it here. Authorizations and tokens refer to their client by
   id with stores of the service's own, in both editions, so there is one code path; the foreign keys
@@ -796,8 +818,8 @@ the EF store of decision 1. Not built yet (tasks 10.1–10.6).
   `IDENTITY_DYNAMODB=true` on a SaaS stack; the client API and
   flow tests run on both stores; a characterization test reads an item the Java service wrote and has the Java
   mapper's format read an item the new service wrote.
-- **Before it is built**: Open Question 3 answered — the table is shared by every region and tenant ids are
-  unique across regions. If ids overlap, `tenant-created-index` mixes portals of different regions.
+- **Open**: Open Question 3 — whether the table is shared by every region and tenant ids are unique across
+  regions. If ids overlap, `tenant-created-index` mixes portals of different regions.
 
 Alternative rejected: a copy of each client in the region's database, filled from DynamoDB and kept in step by
 events. It keeps the EF stores, but two copies of a client drift, and the copy needs the secret in each region.

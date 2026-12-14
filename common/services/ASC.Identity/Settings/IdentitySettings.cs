@@ -110,6 +110,14 @@ public sealed class IdentitySettings
         // identity:limits:clientsPerUser, a count, 1 to 10000, e.g. "10"
         var clientsPerUser = configuration.ReadInt("identity:limits:clientsPerUser", DefaultClientsPerUser, 1, 10000, logger);
 
+        var clientStore = ReadClientStore(configuration["identity:clients:store"], logger);
+        var dynamoDb = DynamoDbSettings.Read(configuration, logger);
+        if (clientStore == ClientStoreKind.DynamoDb && dynamoDb.Encryption == null)
+        {
+            // Not the database instead: the clients of SaaS are in the table. Secrets cannot be read or checked until it is set.
+            logger.ErrorDynamoDbEncryptionSecretMissing();
+        }
+
         return new IdentitySettings
         {
             ClientsPerTenant = clientsPerTenant,
@@ -123,8 +131,8 @@ public sealed class IdentitySettings
             PrunePeriod = prunePeriod,
             ConsentRequestLifetime = consentRequest,
             Peers = ReadPeers(configuration, region, logger),
-            ClientStore = ReadClientStore(configuration["identity:clients:store"], logger),
-            DynamoDb = DynamoDbSettings.Read(configuration, logger)
+            ClientStore = clientStore,
+            DynamoDb = dynamoDb
         };
     }
 
@@ -138,10 +146,7 @@ public sealed class IdentitySettings
 
         if (string.Equals(value.Trim(), "dynamodb", StringComparison.OrdinalIgnoreCase))
         {
-            // The DynamoDB store comes with task 10.4.
-            logger.WarningClientStoreNotAvailable();
-
-            return ClientStoreKind.Database;
+            return ClientStoreKind.DynamoDb;
         }
 
         logger.WarningClientStoreInvalid(value);

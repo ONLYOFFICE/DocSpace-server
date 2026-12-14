@@ -40,7 +40,8 @@ namespace ASC.Identity.Clients;
 public sealed class ClientService(
     OpenIddictApplicationManager<OAuthApplication> manager,
     IDbContextFactory<IdentityDbContext> dbContextFactory,
-    InstanceCrypto instanceCrypto,
+    IClientDirectory directory,
+    ClientSecrets secrets,
     IdentitySettings settings,
     ClientDtoHelper dtoHelper,
     IClientAudit audit)
@@ -64,17 +65,17 @@ public sealed class ClientService(
         await using (var context = await dbContextFactory.CreateDbContextAsync())
         {
             await ThrowIfUnknownScopesAsync(context, request.Scopes);
+        }
 
-            // Counted before the insert, without a lock: requests that arrive together can pass the limit by their number.
-            if (await context.ApplicationsCountAsync(caller.TenantId, null) >= settings.ClientsPerTenant)
-            {
-                throw IdentityProblemException.BadRequest("Tenant has reached the maximum allowed number of clients");
-            }
+        // Counted before the insert, without a lock: requests that arrive together can pass the limit by their number.
+        if (await directory.CountAsync(caller.TenantId, null) >= settings.ClientsPerTenant)
+        {
+            throw IdentityProblemException.BadRequest("Tenant has reached the maximum allowed number of clients");
+        }
 
-            if (await context.ApplicationsCountAsync(caller.TenantId, caller.UserId) >= settings.ClientsPerUser)
-            {
-                throw IdentityProblemException.BadRequest("User has reached the maximum allowed number of clients");
-            }
+        if (await directory.CountAsync(caller.TenantId, caller.UserId) >= settings.ClientsPerUser)
+        {
+            throw IdentityProblemException.BadRequest("User has reached the maximum allowed number of clients");
         }
 
         var secret = RandomNumberGenerator.GetString(SecretCharacters, SecretLength);
@@ -86,7 +87,7 @@ public sealed class ClientService(
         application.IsPublic = true;
         application.Enabled = true;
         application.AllowedOrigins = ClientDtoHelper.WriteOrigins(request.AllowedOrigins);
-        application.EncryptedSecret = instanceCrypto.Encrypt(secret);
+        application.EncryptedSecret = secrets.Protect(secret);
 
         var descriptor = NewDescriptor(Guid.NewGuid().ToString(), request.Name);
         descriptor.PostLogoutRedirectUris.Add(new Uri(request.LogoutRedirectUri));
@@ -134,10 +135,8 @@ public sealed class ClientService(
         // The same reach as a single client: the whole portal for an administrator, their own for a user.
         Guid? createdBy = caller.Role == SignatureRole.Admin ? null : caller.UserId;
 
-        await using var context = await dbContextFactory.CreateDbContextAsync();
-
         // One row more than the page tells whether another page follows.
-        var rows = await context.ApplicationsAsync(caller.TenantId, createdBy, lastCreatedOn, lastClientId, limit + 1).ToListAsync();
+        var rows = await directory.PageAsync(caller.TenantId, createdBy, lastCreatedOn, lastClientId, limit + 1);
         var last = rows.Count > limit ? rows[limit - 1] : null;
         var data = new List<T>();
 
@@ -200,7 +199,7 @@ public sealed class ClientService(
         var application = await FindForChangeAsync(caller, clientId);
         var secret = RandomNumberGenerator.GetString(SecretCharacters, SecretLength);
 
-        application.EncryptedSecret = instanceCrypto.Encrypt(secret);
+        application.EncryptedSecret = secrets.Protect(secret);
         Touch(application, caller);
 
         await SaveAsync(clientId, "regenerate secret for client {0}", () => manager.UpdateAsync(application, secret));
@@ -224,44 +223,44 @@ public sealed class ClientService(
     /// </summary>
     public async Task DeleteUserClientsAsync(SignatureCaller caller)
     {
-        await using var context = await dbContextFactory.CreateDbContextAsync();
+        await DeleteApplicationsAsync(caller.TenantId, caller.UserId);
 
-        await DeleteApplicationsAsync(context, caller.TenantId, caller.UserId);
+        await using var context = await dbContextFactory.CreateDbContextAsync();
         await context.DeleteSubjectAuthorizationsAsync(caller.TenantId, ConsentService.Subject(caller));
     }
 
     /// <summary>Deletes every client of the caller's portal with their authorizations and tokens.</summary>
     public async Task DeleteTenantClientsAsync(SignatureCaller caller)
     {
-        await using var context = await dbContextFactory.CreateDbContextAsync();
-
-        await DeleteApplicationsAsync(context, caller.TenantId, null);
+        await DeleteApplicationsAsync(caller.TenantId, null);
     }
 
     /// <summary>
     /// Deletes the applications after their tokens and authorizations, which hold them by id: a failure in between leaves
     /// applications without grants, and the call repeated deletes them.
     /// </summary>
-    private static async Task DeleteApplicationsAsync(IdentityDbContext context, int tenantId, Guid? createdBy)
+    private async Task DeleteApplicationsAsync(int tenantId, Guid? createdBy)
     {
-        string[] ids = [.. await context.ApplicationIdsAsync(tenantId, createdBy).ToListAsync()];
+        var ids = await directory.IdsAsync(tenantId, createdBy);
         if (ids.Length == 0)
         {
             return;
         }
 
-        await context.DeleteApplicationTokensAsync(ids);
-        await context.DeleteApplicationAuthorizationsAsync(ids);
-        await context.DeleteApplicationsAsync(tenantId, ids);
+        await using (var context = await dbContextFactory.CreateDbContextAsync())
+        {
+            await context.DeleteApplicationTokensAsync(ids);
+            await context.DeleteApplicationAuthorizationsAsync(ids);
+        }
+
+        await directory.DeleteAsync(tenantId, ids);
     }
 
     private async Task<OAuthApplication> ReadAsync(SignatureCaller caller, string clientId)
     {
         clientId = NormalizeClientId(clientId);
 
-        await using var context = await dbContextFactory.CreateDbContextAsync();
-
-        return Visible(caller, clientId, await context.ApplicationAsync(caller.TenantId, clientId));
+        return Visible(caller, clientId, await directory.FindAsync(caller.TenantId, clientId));
     }
 
     // Read through the manager: it returns the instance its store tracks and can save.

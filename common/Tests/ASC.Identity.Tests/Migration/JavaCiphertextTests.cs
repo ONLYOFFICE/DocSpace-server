@@ -58,6 +58,33 @@ public class JavaCiphertextTests
         JavaCiphertext.Decrypt(cipherText, secret).Should().Be(plain);
     }
 
+    /// <summary>
+    /// Values this service encrypted, decrypted by the Java <c>AesEncryptionService</c> (common-utilities/target/classes) on
+    /// 2026-12-14: an item of the client table the new service writes is read by the Java one.
+    /// </summary>
+    [Theory]
+    [InlineData("test-encryption-secret-key", "7c8a3f0e-5b2d-4e91-9a6c-1f2e3d4c5b6a", "vWgg4eMR0W6ugn4Ubpyg4ZLqa9iNtc973Os56+qai9te4AjLekm+29/8oXH6SgtLY1wkckqPzwQKW2d3A/NHy9QLQMtpTO/MzGlReIJeOBI=")]
+    [InlineData("пароль-ключ", "секрет клиента ✓", "sUaq0lT4KJ2OfpiE1d5AXzu/dkOUWJwGthRd5CfHJnZtRK6oZAQFu/RpTBbOm3WlxwY8+w4SBiwxP8fzx6xzwWOIJ5GkRHIIjAm1")]
+    [InlineData("secret", "", "owNWHBPx/OfNGVotXo/6tmoJgBOoCm07EAA6USfLN6DtYNeOD7FaPajCi/Y=")]
+    public void ValueThisServiceEncrypted_HasTheJavaLayout(string secret, string plain, string cipherText)
+    {
+        JavaCiphertext.Decrypt(cipherText, secret).Should().Be(plain);
+    }
+
+    [Fact]
+    public void Encrypt_IsDecrypted_WithANewIvAndSaltEachTime()
+    {
+        var first = JavaCiphertext.Encrypt("a secret", Secret);
+        var second = JavaCiphertext.Encrypt("a secret", Secret);
+
+        JavaCiphertext.Decrypt(first, Secret).Should().Be("a secret");
+        var firstBytes = Convert.FromBase64String(first);
+        var secondBytes = Convert.FromBase64String(second);
+        firstBytes.Should().HaveCount(12 + 16 + "a secret".Length + 16);
+        firstBytes[..12].Should().NotEqual(secondBytes[..12], "the iv");
+        firstBytes[12..28].Should().NotEqual(secondBytes[12..28], "the salt");
+    }
+
     [Fact]
     public void WrongSecret_OrADamagedValue_IsRefused()
     {

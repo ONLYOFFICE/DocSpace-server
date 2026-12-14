@@ -50,6 +50,11 @@ public sealed record JavaEncryption(bool Aes, string Secret)
     {
         return Aes ? JavaCiphertext.Decrypt(value, Secret) : value;
     }
+
+    public string Encrypt(string value)
+    {
+        return Aes ? JavaCiphertext.Encrypt(value, Secret) : value;
+    }
 }
 
 /// <summary>What a run did: the clients and consents it created, found already there, and refused.</summary>

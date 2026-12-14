@@ -34,7 +34,7 @@
 namespace ASC.Identity.Core.Migration;
 
 /// <summary>
-/// Reads a value the Java identity service encrypted with its <c>aes</c> encryption type: Base64 of
+/// A value as the Java identity service encrypts it with its <c>aes</c> encryption type: Base64 of
 /// <c>iv(12) | salt(16) | ciphertext | tag(16)</c>, AES-128-GCM under a key derived from the service's
 /// encryption secret with PBKDF2-HMAC-SHA256, 1200 iterations.
 /// </summary>
@@ -45,6 +45,29 @@ public static class JavaCiphertext
     private const int TagLength = 16;
     private const int KeyLength = 16;
     private const int Iterations = 1200;
+
+    /// <summary>Encrypts <paramref name="plainText"/> as <c>AesEncryptionService.encrypt</c> does, with a new IV and salt.</summary>
+    public static string Encrypt(string plainText, string secret)
+    {
+        ArgumentNullException.ThrowIfNull(plainText);
+        ArgumentException.ThrowIfNullOrEmpty(secret);
+
+        var plain = Encoding.UTF8.GetBytes(plainText);
+        var bytes = new byte[IvLength + SaltLength + plain.Length + TagLength];
+        var iv = bytes.AsSpan(0, IvLength);
+        var salt = bytes.AsSpan(IvLength, SaltLength);
+        RandomNumberGenerator.Fill(iv);
+        RandomNumberGenerator.Fill(salt);
+
+        Span<byte> key = stackalloc byte[KeyLength];
+        Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(secret), salt, key, Iterations, HashAlgorithmName.SHA256);
+
+        var body = bytes.AsSpan(IvLength + SaltLength);
+        using var aes = new AesGcm(key, TagLength);
+        aes.Encrypt(iv, plain, body[..^TagLength], body[^TagLength..]);
+
+        return Convert.ToBase64String(bytes);
+    }
 
     /// <summary>Decrypts <paramref name="cipherText"/>; throws <see cref="CryptographicException"/> on a wrong secret or a damaged value.</summary>
     public static string Decrypt(string cipherText, string secret)

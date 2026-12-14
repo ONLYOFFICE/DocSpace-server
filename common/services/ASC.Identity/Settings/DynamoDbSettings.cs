@@ -65,6 +65,12 @@ public sealed partial class DynamoDbSettings
     /// <summary>Create the table with the Java schema when it is missing; only for a DynamoDB at <see cref="ServiceUrl"/>.</summary>
     public bool CreateTable { get; private init; }
 
+    /// <summary>
+    /// How the Java service encrypts the secrets of the table: identity:dynamodb:encryption (aes, the Java default, or
+    /// noop) and identity:dynamodb:encryptionSecret, its spring.application.encryption.secret. Null for aes without a secret.
+    /// </summary>
+    public JavaEncryption Encryption { get; private init; }
+
     internal static DynamoDbSettings Read(IConfiguration configuration, ILogger logger)
     {
         var tableName = configuration["identity:dynamodb:table"]?.Trim();
@@ -120,6 +126,23 @@ public sealed partial class DynamoDbSettings
             createTable = false;
         }
 
+        var encryptionType = configuration["identity:dynamodb:encryption"]?.Trim();
+        var encryptionSecret = configuration["identity:dynamodb:encryptionSecret"];
+        JavaEncryption encryption;
+        if (string.Equals(encryptionType, "noop", StringComparison.OrdinalIgnoreCase))
+        {
+            encryption = JavaEncryption.None;
+        }
+        else
+        {
+            if (!string.IsNullOrEmpty(encryptionType) && !string.Equals(encryptionType, "aes", StringComparison.OrdinalIgnoreCase))
+            {
+                logger.WarningDynamoDbEncryptionInvalid(encryptionType);
+            }
+
+            encryption = string.IsNullOrEmpty(encryptionSecret) ? null : JavaEncryption.WithAes(encryptionSecret);
+        }
+
         return new DynamoDbSettings
         {
             TableName = tableName,
@@ -127,7 +150,8 @@ public sealed partial class DynamoDbSettings
             ServiceUrl = serviceUrl,
             AccessKey = string.IsNullOrEmpty(accessKey) ? null : accessKey,
             SecretKey = string.IsNullOrEmpty(secretKey) ? null : secretKey,
-            CreateTable = createTable
+            CreateTable = createTable,
+            Encryption = encryption
         };
     }
 

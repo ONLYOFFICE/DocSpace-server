@@ -251,8 +251,7 @@ are the comparison with the Java service through the router.
       `identity:dynamodb:*` read through `ConfigurationValueExtensions`; DynamoDB local in the AppHost for the
       SaaS stacks, with the Java table schema
       Done: the package was pinned already (4.0.107.3, for `ApiSystemHelper`) and the service references it.
-      `identity:clients:store` reads `database` or `dynamodb`; until 10.4 `dynamodb` warns and the database
-      store is used. `identity:dynamodb:table` (default `RegisteredClient`), `region` (empty: the SDK's own),
+      `identity:clients:store` reads `database` or `dynamodb`. `identity:dynamodb:table` (default `RegisteredClient`), `region` (empty: the SDK's own),
       `serviceUrl` (empty: AWS), `accessKey` and `secretKey` (both or neither) and `createTable` (only with a
       `serviceUrl`), each bad value a warning and the default (`IdentitySettingsTests.cs`). The AppHost starts
       DynamoDB local 3.0.0 only with `IDENTITY_DYNAMODB=true` on a SaaS stack, not by default; the service then
@@ -268,9 +267,15 @@ are the comparison with the Java service through the router.
       consent looks the client up by its id first. Tests: `IdentityStoresTests.cs` and the query tests of
       `IdentityQueriesTests.cs`. What a portal removal through the database no longer removes: design.md,
       Known limitations.
-- [ ] 10.4 DynamoDB application store in the Java item format: lookups, keyset lists through both indexes,
+- [x] 10.4 DynamoDB application store in the Java item format: lookups, keyset lists through both indexes,
       create, update, activation, visibility, secret, deletion; the secret encrypted with the Java parameters
-      and checked by decryption; cached through FusionCache
+      and checked by decryption; cached through FusionCache. Built: `DynamoApplicationStore`, `DynamoClients`,
+      `JavaClientItem`, `IClientDirectory` (the API's lists, counts, reads and bulk deletes), the manager
+      `IdentityApplicationManager`, `ClientSecrets`; `identity:dynamodb:encryption` and `encryptionSecret`.
+      The portal of a client is its `tenant_id`, as in the Java service (decision 25). Checked on DynamoDB
+      local 3.0.0 on 2026-12-14 (`DynamoClientsTests.cs`, `DynamoApplicationStoreTests.cs`), the item format by
+      `JavaClientItemTests.cs`, a secret this service encrypted decrypted by the Java `AesEncryptionService`
+      (`JavaCiphertextTests.cs`). Not run: the client API and flow suites on this store (10.6).
 - [ ] 10.5 Deleting a client, a member's or a portal's clients deletes the consents and tokens in every region;
       removing a portal deletes its items
 - [ ] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java

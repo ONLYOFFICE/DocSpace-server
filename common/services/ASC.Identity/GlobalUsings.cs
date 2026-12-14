@@ -52,6 +52,7 @@ global using Amazon.Runtime;
 global using ASC.Api.Core;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
+global using ASC.Common.Caching;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Utils;
@@ -112,3 +113,4 @@ global using Yarp.ReverseProxy.Forwarder;
 
 global using static OpenIddict.Abstractions.OpenIddictConstants;
 global using static OpenIddict.Server.OpenIddictServerEvents;
+global using ZiggyCreatures.Caching.Fusion;
