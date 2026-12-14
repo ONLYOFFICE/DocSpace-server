@@ -25,7 +25,7 @@ See proposal.md for the motivation. The parts of today's server the design build
   web-search provider (`aiWebSearchPassthroughContents`, "Web-search passthrough"). Whether a round has it
   depends on the provider, the tool preferences of the portal, the user and the agent or project ("Switching
   tools off"), and the context (the editor excludes the web tools). Only the AI chat service combines these.
-- **Room groups** (`files_room_group_ref`) are the precedent for a table owned by a room: `internal_room_id`
+- **Room groups** (`files_roomgroup`) are the precedent for a table owned by a room: `internal_room_id`
   with a cascading foreign key to `files_folder`, and a separate string column for third-party rooms.
 
 ## Goals / Non-Goals
@@ -52,20 +52,25 @@ See proposal.md for the motivation. The parts of today's server the design build
 ### 1. Storage: own table, cascade on the room
 
 `files_knowledge_website`: `id` (auto), `tenant_id`, `room_id` (FK to `files_folder.id`, `ON DELETE CASCADE`),
-`url` (up to 2 048 characters), `create_by`, `create_on`; unique `(tenant_id, room_id, url)`, index
-`(tenant_id, room_id, create_on)`.
+`url` (up to 2 048 characters), `url_hash`, `create_by`, `create_on`; unique `(tenant_id, room_id, url_hash)`,
+index `(tenant_id, room_id, create_on)`.
 
 - **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
   every file code path; a website has none of that.
 - **Why the cascade.** Every path that removes a room row removes its websites, including ones that do not go
   through `FolderDao.DeleteFolderAsync` (tenant data removal). The explicit cleanup list in
-  `DeleteFolderAsync` does not need a new call; `files_room_group_ref` keeps both, for no documented reason, and
+  `DeleteFolderAsync` does not need a new call; `files_roomgroup` keeps both, for no documented reason, and
   this table follows the cascade alone. To check during implementation: the backup restores the table after
-  `files_folder` (the foreign key orders it), as it does for `files_room_group_ref`.
+  `files_folder` (the foreign key orders it), as it does for `files_roomgroup`.
 - **Third party later.** A third-party Knowledge room would get a nullable string column and a nullable
-  foreign key, as `files_room_group_ref` has; nothing is added now.
+  foreign key, as `files_roomgroup` has; nothing is added now.
 - **Unique address.** The address is stored as sent, trimmed; a second add of the same string answers 409.
   No normalization (case of the host, a trailing slash): two spellings are two websites.
+- **Why a hash in the key.** `url` cannot be in a unique index: 2 048 characters exceed the key limit of
+  MySQL (3 072 bytes) and of a PostgreSQL btree entry (about 2 704 bytes), and the MySQL collation would
+  compare without case. `url_hash` is the SHA-256 of the stored address (its UTF-8 bytes) in lowercase hex,
+  `char(64)`, computed by the server on insert; it serves only the unique key. The filter by address and
+  the sort by address read `url` within the rows of one room (decided 2026-12-14).
 
 ### 2. Listing: a third part in front of the paged list, Knowledge rooms only
 
@@ -180,6 +185,10 @@ restored folder ids and `create_by` to the users.
 
 ## Migration Plan
 
-- EF migrations for MySQL and PostgreSQL, SaaS and Standalone, creating the table, the unique key, the index and
-  the foreign key. No data migration. Rollback: drop the table; nothing else refers to it.
+- One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the index and the foreign
+  keys: `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
+  migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
+  projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets
+  its PostgreSQL section like every other entity. No data migration. Rollback: drop the table; nothing else
+  refers to it.
 - Deploy the server before or with the AI chat service: the server reads a missing flag as false.

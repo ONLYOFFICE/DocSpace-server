@@ -76,6 +76,11 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
             new("files_order", "tenant_id"),
             new("files_ai_project_room", "tenant_id"),
             new("files_skill", "tenant_id"),
+            new("files_knowledge_website", "tenant_id", "id")
+            {
+                UserIDColumns = ["create_by"],
+                DateColumns = new Dictionary<string, bool> {{"create_on", false}}
+            },
 
             // metadata templates: the template and field ids are autoincrement and get remapped, the link and
             // value rows carry composite keys only and follow the remapped template, field and entry ids
@@ -154,6 +159,8 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
             new("files_folder", "id", "files_ai_project_room", "room_id"),
 
             new("files_file", "id", "files_skill", "file_id"),
+
+            new("files_folder", "id", "files_knowledge_website", "room_id"),
 
             // metadata entry_id columns are int and are stored for the internal entries only, so like
             // files_order the entry type alone tells a file from a folder

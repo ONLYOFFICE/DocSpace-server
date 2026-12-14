@@ -331,6 +331,37 @@ public class FilesModuleSpecificsTests
         preparedRow["name"].Should().Be("pdf-review");
     }
 
+    [Fact]
+    public async Task TryPrepareRow_FilesKnowledgeWebsite_RemapsTenantRoomAndCreator()
+    {
+        // Arrange — a website added to a Knowledge room
+        const string url = "https://help.example.com/Pricing";
+        const string urlHash = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+        var specifics = CreateSpecifics();
+
+        var row = new DataRowInfo("files_knowledge_website");
+        row.SetValue("id", 5);
+        row.SetValue("tenant_id", OldTenantId);
+        row.SetValue("room_id", OldFolderId);
+        row.SetValue("url", url);
+        row.SetValue("url_hash", urlHash);
+        row.SetValue("create_by", _oldOwner);
+        row.SetValue("create_on", new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "files_knowledge_website"), row);
+
+        // Assert — the website follows the restored room and its creator; the address and its hash are copied as they are
+        prepared.Should().BeTrue();
+        preparedRow.Should().NotBeNull();
+        Convert.ToInt32(preparedRow!["tenant_id"]).Should().Be(NewTenantId);
+        Convert.ToInt32(preparedRow["room_id"]).Should().Be(NewFolderId);
+        preparedRow["create_by"].Should().Be(_newOwner);
+        preparedRow["url"].Should().Be(url);
+        preparedRow["url_hash"].Should().Be(urlHash);
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(2, true)]

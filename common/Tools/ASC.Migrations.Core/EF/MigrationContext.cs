@@ -124,6 +124,7 @@ public class MigrationContext : DbContext
     public DbSet<DbFilesMetadataValue> MetadataValues { get; set; }
     public DbSet<DbFilesAiProjectRoom> AiProjectRooms { get; set; }
     public DbSet<DbFilesSkill> Skills { get; set; }
+    public DbSet<DbFilesKnowledgeWebsite> KnowledgeWebsites { get; set; }
 
 
     public DbSet<IdentityAuthorization> IdentityAuthorizations { get; set; }
@@ -226,6 +227,7 @@ public class MigrationContext : DbContext
                 .AddDbFilesMetadataValue()
                 .AddDbFilesAiProjectRoom()
                 .AddDbFilesSkill()
+                .AddDbFilesKnowledgeWebsite()
                 .AddInstanceRegistration()
                 .AddAuditEvent()
                 .AddLoginEvents()

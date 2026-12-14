@@ -9,9 +9,9 @@ Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depend
 
 Depends on: nothing.
 
-- [ ] 1.1 Add the EF entity of a Knowledge room website (id, tenant, room, url up to 2 048, creator, creation time) with the unique key `(tenant, room, url)`, the index `(tenant, room, created)` and the cascading foreign key to the room, for MySQL and PostgreSQL; verify a `--no-dependencies --no-incremental` build of the project that holds it shows no new warning
-- [ ] 1.2 Generate the migrations (MySQL and PostgreSQL, SaaS and Standalone) with the `db-migrations` skill; verify `ASC.Migration.Runner` applies them on a clean database and that deleting a room row by hand removes its website rows
-- [ ] 1.3 Declare the table for backup and restore per `.claude/rules/backup-tables.md` (room mapped to the restored folder, creator to the restored user, after `files_folder`); verify the declaration tests of the backup suites pass
+- [x] 1.1 Add the EF entity of a Knowledge room website (id, tenant, room, url up to 2 048, url hash, creator, creation time) with the unique key `(tenant, room, url hash)` (design.md §1, "Why a hash in the key"), the index `(tenant, room, created)` and the cascading foreign key to the room, for MySQL and PostgreSQL; verify a `--no-dependencies --no-incremental` build of the project that holds it shows no new warning
+- [ ] 1.2 Generate the migration with the `db-migrations` skill (one MySQL SaaS migration, design.md "Migration Plan"); verify `ASC.Migration.Runner` applies it on a clean database and that deleting a room row by hand removes its website rows. Open: the migration is generated (`20261214133630_MigrationContext_Upgrade116`, the creator finds no further difference), but no MySQL ran on the machine, so neither check has run yet
+- [x] 1.3 Declare the table for backup and restore per `.claude/rules/backup-tables.md` (room mapped to the restored folder, creator to the restored user, after `files_folder`); verify the declaration tests of the backup suites pass
 
 ## 2. Adding a website
 
