@@ -77,6 +77,20 @@ public class BillingClientOpenDepositTests
         info.Status.Should().Be("refunding");
     }
 
+    [Theory]
+    [InlineData("none", OpenDepositStatus.None)]
+    [InlineData("processing", OpenDepositStatus.Processing)]
+    [InlineData("action_required", OpenDepositStatus.ActionRequired)]
+    [InlineData("Processing", null)]
+    [InlineData("actionrequired", null)]
+    [InlineData("refunding", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void GetKnownStatus_MatchesTheThreeStatusesExactly(string? status, OpenDepositStatus? expected)
+    {
+        new OpenDepositInfo { Status = status }.GetKnownStatus().Should().Be(expected);
+    }
+
     [Fact]
     public async Task GetOpenDeposit_CannotFindPortalCustomer_ThrowsBillingNotFoundException()
     {

@@ -977,6 +977,16 @@ public class TariffService(
         return await billingClient.GetInvoiceLinkAsync(await coreSettings.GetKeyAsync(tenantId), paymentRef);
     }
 
+    /// <summary>
+    /// Whether the portal has a wallet top-up the billing service has not closed yet. Not cached: the answer changes
+    /// right after a top-up. Failures are not caught: the caller tells a portal billing does not know from a check
+    /// that could not be made.
+    /// </summary>
+    public async Task<OpenDepositInfo> GetOpenDepositAsync(int tenantId)
+    {
+        return await billingClient.GetOpenDepositAsync(await coreSettings.GetKeyAsync(tenantId));
+    }
+
     public async Task<Tariff> GetBillingInfoAsync(int? tenant = null, int? id = null)
     {
         await using var coreDbContext = await coreDbContextManager.CreateDbContextAsync();

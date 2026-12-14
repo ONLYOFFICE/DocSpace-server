@@ -54,4 +54,46 @@ public class OpenDepositInfo
     /// Kept as the string the billing service sent, so a status added later reaches the caller instead of failing the call.
     /// </summary>
     public string Status { get; init; }
+
+    /// <summary>
+    /// <see cref="Status"/> as one of the statuses this version knows, matched exactly; null for any other value, a
+    /// status the billing service added later included.
+    /// </summary>
+    public OpenDepositStatus? GetKnownStatus()
+    {
+        return Status switch
+        {
+            None => OpenDepositStatus.None,
+            Processing => OpenDepositStatus.Processing,
+            ActionRequired => OpenDepositStatus.ActionRequired,
+            _ => null
+        };
+    }
+}
+
+/// <summary>
+/// Whether the portal has a wallet top-up that is not finished yet.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<OpenDepositStatus>))]
+public enum OpenDepositStatus
+{
+    /// <summary>
+    /// No top-up is open. A new top-up needs no warning.
+    /// </summary>
+    [Description("No top-up is open")]
+    None,
+
+    /// <summary>
+    /// The bank still processes the money of an earlier top-up, usually a SEPA transfer, sometimes a card payment. The
+    /// wallet shows it once the payment settles.
+    /// </summary>
+    [Description("The bank still processes the money of an earlier top-up")]
+    Processing,
+
+    /// <summary>
+    /// An earlier top-up waits for the payer: a 3-D Secure confirmation, or a payment the bank declined while its
+    /// invoice stays open. When top-ups in both states are open, this one is reported.
+    /// </summary>
+    [Description("An earlier top-up waits for the payer to confirm or fix the payment")]
+    ActionRequired
 }

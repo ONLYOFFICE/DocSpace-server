@@ -210,6 +210,26 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
+    /// <c>GET payment/deposit/open</c> over raw HTTP: the SDK package the suite pins was generated before the operation
+    /// existed. Returns the <c>status</c> of the answer as sent; a failure is thrown as the <see cref="ApiException"/> the
+    /// SDK would throw, with the status code and the body. Move to the SDK once it is regenerated.
+    /// </summary>
+    protected async Task<string> GetOpenDepositStatusAsync(CancellationToken cancellationToken)
+    {
+        using var response = await _webApiClient.GetAsync("api/2.0/portal/payment/deposit/open", cancellationToken);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ApiException((int)response.StatusCode, $"GET payment/deposit/open failed with {(int)response.StatusCode}", text);
+        }
+
+        using var json = JsonDocument.Parse(text);
+
+        return json.RootElement.GetProperty("response").GetProperty("status").GetString()!;
+    }
+
+    /// <summary>
     /// Asserts that a time of an answer carries an offset, <c>Z</c> or <c>+hh:mm</c>, and names <paramref name="utc"/>:
     /// a time without one is read in the zone of whoever reads it.
     /// </summary>
