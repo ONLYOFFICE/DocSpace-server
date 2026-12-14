@@ -236,9 +236,15 @@ are recorded on the coordination page, not in the repository.
 
 ## 8. Documents and gate
 
-- [ ] 8.1 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
-  five operations and nothing of an existing operation. Verify: the diff of `files_2.0.json` filtered to these names
-- [ ] 8.2 Run `openspec validate --specs --no-interactive` and
+- [x] 8.1 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
+  five operations and nothing of an existing operation. Verify: the diff of `files_2.0.json` filtered to these names.
+  Done on 2026-12-14, `files_2.0.json` emitted at the base of the stage (`f7204f0fed`) and at the head, compared, not
+  committed (the documents follow the regular regeneration): the five operations and their nine schemas are added;
+  nothing is removed; the operations of stage 1 the stage completes (`createRecoveryKey`, `setEncryptionInfo`,
+  `setEncryptionInfoBatch`) and `AccessRequestKeyDto`, `CreateRecoveryKeyRequestDto`, `FileKeysBatchErrorDto` and
+  `FileKeysBatchWrittenDto` changed their texts only, with the same response codes and fields; `MessageAction` gained
+  `RecoveryKeyReplaced`. No other operation of the document changed
+- [x] 8.2 Run `openspec validate --specs --no-interactive` and
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`, and
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths. The script does not know the new
   operations until the SDK is regenerated, so this task is checked against the list: `replaceRecoveryKey` is called by
