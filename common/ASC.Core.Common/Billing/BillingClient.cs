@@ -165,6 +165,17 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         return IsOk(result, "POST /billing/Deposit");
     }
 
+    /// <summary>
+    /// Asks whether the portal has a wallet top-up that is not closed yet, so a manual top-up can warn about it.
+    /// Not cached: the answer changes right after a top-up. Does not block <see cref="TopUpDepositAsync"/>.
+    /// </summary>
+    public async Task<OpenDepositInfo> GetOpenDepositAsync(string portalId)
+    {
+        EnsureConfigured();
+
+        return await billingApi.GetOpenDepositAsync(new BillingPortalRequestDto { PortalId = [portalId] });
+    }
+
     public async Task<bool> ChangePaymentAsync(string portalId, IEnumerable<string> products, IEnumerable<int> quantity,
         ProductQuantityType productQuantityType, string currency, string customerParticipantName,
         Dictionary<string, string> metadata = null)
