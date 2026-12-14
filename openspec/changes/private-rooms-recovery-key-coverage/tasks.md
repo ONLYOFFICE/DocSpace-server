@@ -200,7 +200,7 @@ are recorded on the coordination page, not in the repository.
 - [x] 7.1 Write the stand on the coordination page together with the client team before measuring: the numbers of
   rooms, files and users. At least: one room of 1 000 files, one of 20 000 and one of 100 000, with subfolders; 50
   private rooms; several users at once. Verify: the page holds the numbers with a date
-- [ ] 7.2 Fill the stand. The filling script stays out of the product code and out of the test suites. Verify: the
+- [x] 7.2 Fill the stand. The filling script stays out of the product code and out of the test suites. Verify: the
   coverage summary of the stand reports the numbers of 7.1
 - [ ] 7.3 Measure on the server: the report of a room page by page at `count` 200 and 1000 on each room size, the
   coverage summary, `POST files/access/own` and `PUT files/access` at 200 files with one wrap for the key per file,
