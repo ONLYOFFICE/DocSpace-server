@@ -272,12 +272,15 @@ are recorded on the coordination page, not in the repository.
 - [x] 8.5 Write the hand-over note for the client team on the coordination page: the routes and field names as they are
   in the code, the commits, the limits of 7.4, the refusals of each route, and what a mock has to mirror. Verify: the
   log of the page holds the entry
-- [ ] 8.7 Check the document editor together with the client team, on a stand the developer provides whose Document
+- [x] 8.7 Check the document editor together with the client team, on a stand the developer provides whose Document
   Server carries the encryption library. On a portal with a recovery key in `state` `active`: create a file in a
   private room, open it in the editor, edit it, save it and open it again. Then the same on a portal without a
   recovery key. This is an acceptance condition of the stage: it is not closed without it. Verify: the coordination
-  page holds the result of both runs with the date and the versions of the stand. Waiting for the stand the developer
-  provides
+  page holds the result of both runs with the date and the versions of the stand. Done on 2026-12-14 by the client
+  team on the developer's stand (server `095a38daae`, Document Server 10.0.5.14 with the encryption library 2.2.0):
+  on the portal with the key the created file got its wrap for the key, was edited, saved and opened again; on a
+  portal without a key, registered for the check, the same steps work as before the change and no request names
+  the recovery key
 - [ ] 8.6 Close the stage: every task above ticked or moved to the follow-up with its reason, the editor check of 8.7
   recorded as passed, the status table of the coordination page complete. Verify: `openspec validate --all --strict`
   passes
