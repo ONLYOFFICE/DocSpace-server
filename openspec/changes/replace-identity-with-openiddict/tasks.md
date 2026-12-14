@@ -165,17 +165,27 @@ Java service and then against the new one, as 3.7: the service itself already ha
 scenarios (`ASC.Identity.Tests/Clients/ClientsApiTests.Token.cs`, `.Authorize.cs`, `.Endpoints.cs`); these tasks
 are the comparison with the Java service through the router.
 
-- [ ] 4.6 Integration tests for "Refreshing an access token": valid refresh, unknown refresh token
-- [ ] 4.7 Integration tests for "Developer token": owner of a client, wrong secret
-- [ ] 4.8 Integration tests for "Contents of an access token": token from a code exchange, token after a
+- [x] 4.6 Integration tests for "Refreshing an access token": valid refresh, unknown refresh token
+      Passed 2026-12-14 on the `integration-test` stack (.NET service): `08_OAuth2/Flow/RefreshTokenTests.cs`
+- [x] 4.7 Integration tests for "Developer token": owner of a client, wrong secret
+      Passed 2026-12-14 on the `integration-test` stack (.NET service): `08_OAuth2/Flow/DeveloperTokenTests.cs`
+- [x] 4.8 Integration tests for "Contents of an access token": token from a code exchange, token after a
       refresh
-- [ ] 4.9 Integration tests for "Token request on a host other than the portal's": code exchanged on the
+      Passed 2026-12-14 on the `integration-test` stack (.NET service): `08_OAuth2/Flow/AccessTokenContentsTests.cs`, with the key set at
+      `oauth2/jwks`
+- [x] 4.9 Integration tests for "Token request on a host other than the portal's": code exchanged on the
       shared host, refresh on the shared host
-- [ ] 4.10 Integration tests for the existing flow requirements no .NET test drives today ("Authorization
+      Passed 2026-12-14 on the `integration-test` stack (.NET service): `08_OAuth2/Flow/SharedHostTests.cs`; the shared host is another `Host`
+      header without the portal's `Origin`
+- [x] 4.10 Integration tests for the existing flow requirements no .NET test drives today ("Authorization
       request", "Submitting a consent", "Exchanging an authorization code"), from the scenarios of the Java
       `AuthorizationServiceIT`, and the two consent scenarios of `AbstractRegistrationServiceIT` that need
       a consent made through the flow: the consent list with an entry and a revoke that removes it
       (`08_OAuth2` drives both only without a consent)
+      Passed 2026-12-14 on the `integration-test` stack (.NET service): `08_OAuth2/Flow/AuthorizeOAuthTests.cs`, `SubmitConsentTests.cs`,
+      `ExchangeCodeTests.cs`; `GetConsentsTests.cs::GetConsents_AfterAConsent_ListsTheClient`,
+      `RevokeUserClientTests.cs::RevokeUserClient_AfterAConsent_RemovesIt_AndTheNextAuthorizationAsksAgain`. The
+      "Invalid form answers 400" scenario is not tested: both services redirect (design.md decision 17)
 - [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
       accepted, limited by its scope, refused after revocation, CORS allows a registered origin
 

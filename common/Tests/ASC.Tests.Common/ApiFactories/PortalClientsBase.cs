@@ -103,6 +103,12 @@ public abstract class PortalClientsBase : IDisposable
         return client;
     }
 
+    /// <summary>Whether the fixture started the resource, for a suite whose services differ between stacks.</summary>
+    protected bool IsStarted(string resourceName)
+    {
+        return _context.BaseAddresses.ContainsKey(resourceName);
+    }
+
     /// <summary>The base address of a service, in the form the generated SDK's <c>BasePath</c> expects.</summary>
     protected string BasePathOf(string resourceName)
     {
