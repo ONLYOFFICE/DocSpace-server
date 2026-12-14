@@ -151,11 +151,17 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     /// Returns one page of the websites of the Knowledge room: those whose address holds <paramref name="text"/>, case-insensitive,
     /// and, with <paramref name="createBy"/>, those it added (or, with <paramref name="excludeCreator"/>, those it did not add).
     /// <see cref="SortedByType.AZ"/> sorts by address, <see cref="SortedByType.Author"/> by creator, any other value by creation
-    /// time; ties by id in the same direction.
+    /// time; ties by id in the same direction. A <paramref name="count"/> of 0 returns nothing, a negative one every website
+    /// from <paramref name="offset"/> on, as the folder and file pages do.
     /// </summary>
     public async Task<List<KnowledgeWebsite>> GetKnowledgeWebsitesAsync(int tenantId, int roomId, string text, Guid? createBy, bool excludeCreator,
         OrderBy orderBy, int offset, int count)
     {
+        if (count == 0)
+        {
+            return [];
+        }
+
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
         return await filesDbContext

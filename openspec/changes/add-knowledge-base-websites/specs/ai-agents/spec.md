@@ -212,10 +212,10 @@ SHALL answer no `websites`.
 
 ### Requirement: Filters of a Knowledge room listing and its websites
 
-In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None, `searchInContent`, `extension` and
-a metadata filter SHALL leave the websites out of the page and of `total`. `filterValue` SHALL keep the
-websites whose address holds it, case-insensitive, and `subjectId` with `excludeSubject` SHALL select them by
-their creator as it selects files by theirs.
+In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None, `extension` and a metadata filter
+SHALL leave the websites out of the page and of `total`. `filterValue` SHALL keep the websites whose address
+holds it, case-insensitive, and `userIdOrGroupId` with `excludeSubject` SHALL select them by their creator as it
+selects files by theirs.
 
 #### Scenario: Filter by type
 
@@ -229,7 +229,7 @@ their creator as it selects files by theirs.
 
 #### Scenario: Creator filter
 
-- **WHEN** the owner lists a Knowledge room with `subjectId` of a Content creator who added one of its two websites
+- **WHEN** the owner lists a Knowledge room with `userIdOrGroupId` of a Content creator who added one of its two websites
 - **THEN** `websites` holds that one website
 
 ### Requirement: Websites go with their Knowledge room

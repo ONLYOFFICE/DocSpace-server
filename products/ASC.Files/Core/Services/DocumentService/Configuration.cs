@@ -401,7 +401,7 @@ public class EditorConfiguration<T>(
         var recentId = await globalFolderHelper.FolderRecentAsync;
         var recent = await folderDao.GetFolderAsync(recentId);
 
-        var (entries, _) = await entryManager.GetEntriesAsync(recent, null, 0, 10, [filter], false, Guid.Empty, Guid.Empty, string.Empty, null, false, false, new OrderBy(SortedByType.LastOpened, false));
+        var (entries, _, _) = await entryManager.GetEntriesAsync(recent, null, 0, 10, [filter], false, Guid.Empty, Guid.Empty, string.Empty, null, false, false, new OrderBy(SortedByType.LastOpened, false));
 
         var files = entries.OfType<File<int>>().Where(file => !Equals(fileId, file.Id)).ToList();
         var thirdPartyFiles = entries.OfType<File<string>>().Where(file => !Equals(fileId, file.Id)).ToList();

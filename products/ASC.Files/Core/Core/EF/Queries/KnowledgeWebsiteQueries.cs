@@ -64,7 +64,13 @@ public partial class FilesDbContext
             (_, false) => query.OrderByDescending(r => r.CreateOn).ThenByDescending(r => r.Id)
         };
 
-        return ordered.Skip(offset).Take(count).AsAsyncEnumerable();
+        var page = ordered.Skip(offset);
+        if (count > 0)
+        {
+            page = page.Take(count);
+        }
+
+        return page.AsAsyncEnumerable();
     }
 
     [PreCompileQuery]

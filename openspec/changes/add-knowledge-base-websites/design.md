@@ -85,14 +85,19 @@ files     offset = (websites.Count + folders.Count) > 0 ? 0 : from - websitesTot
 total = websitesTotal + foldersTotal + filesTotal
 ```
 
-- The websites total is read only when the page starts past the websites (`websites.Count == 0`, `from > 0`),
-  as the folders total is today. A Knowledge room has no folders; the folder query stays and returns nothing.
+- The websites are counted only when the page does not show where they end: a page that starts past them
+  (`websites.Count == 0`, `from > 0`) or is filled by them (`websites.Count == count`). A page that holds fewer
+  than it asked for, or none from `from = 0`, gives `websitesTotal = from + websites.Count` without a query. A
+  `count` of 0 reads no website and counts them; a negative `count` (an internal caller without paging) reads all
+  of them from `from` on. A Knowledge room has no folders; the folder query stays and returns nothing.
 - Every other folder, room and section keeps its code path; the new part is behind the room type check.
 - **Filters.** `filterType` other than `None` leaves the websites part empty and uncounted. `filterValue`
   (with or without `withSubFolders`, the room is flat) matches a substring of the address, case-insensitive,
-  in SQL. `applyFilterOption`, `subjectId`/`excludeSubject` (the creator), `searchInContent`, `extension` and the
-  metadata filter: `subjectId` filters websites by creator like files; `searchInContent` and `extension` leave
-  websites out (they select files by content or type); the metadata filter leaves websites out.
+  in SQL. `subjectId`/`excludeSubject` filters websites by creator like files. `extension` and the metadata filter
+  leave websites out (they select files by type or by their values). `searchInContent` does not touch websites: it
+  only widens the text search of files to their content, and `getFolderByFolderId` always passes it as true, so
+  leaving websites out on it would leave them out of every listing (decided 2026-12-14). `applyFilterOption`
+  does not change the websites part either.
 - **Sort.** The websites part is sorted by its own column for the listing's `sortBy`: `AZ` by address,
   `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by creation
   time. Ties by id. The order of the files does not change.

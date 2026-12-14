@@ -148,6 +148,59 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         return prefix + new string('a', length - prefix.Length);
     }
 
+    /// <summary>
+    /// One page of <c>getFolderByFolderId</c>, read as raw JSON: the <c>FolderContentDto</c> of the pinned SDK predates
+    /// <c>websites</c> and drops it. <see cref="Listing.Websites"/> is null when the answer carries no such field.
+    /// </summary>
+    protected async Task<Listing> GetListingAsync(int folderId, string query = "")
+    {
+        using var response = await Files.GetAsync($"api/2.0/files/{folderId}{query}", TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        var content = await Files.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        var websites = content.TryGetProperty("websites", out var websitesElement)
+            ? websitesElement.Deserialize<List<Website>>(JsonSerializerOptions.Web)
+            : null;
+
+        List<string> files = [.. content.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("title").GetString()!)];
+
+        return new Listing(websites, files, content.GetProperty("count").GetInt32(), content.GetProperty("total").GetInt32());
+    }
+
+    /// <summary>A Knowledge room holding these websites and these files, each added in the order given.</summary>
+    protected async Task<int> CreateKnowledgeRoomAsync(string[] urls, string[] fileTitles)
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+
+        foreach (var url in urls)
+        {
+            await AddWebsiteAsync(roomId, url);
+        }
+
+        foreach (var title in fileTitles)
+        {
+            await UploadFileAsync(roomId, title);
+        }
+
+        return roomId;
+    }
+
+    /// <summary>Uploads a small file with this name: a Knowledge room refuses to create a new document, it takes uploads.</summary>
+    protected async Task UploadFileAsync(int folderId, string fileName)
+    {
+        var file = new FileParameter(fileName, "application/octet-stream", new MemoryStream(Encoding.UTF8.GetBytes($"content of {fileName}")));
+
+        await _foldersApi.UploadFileAsync(folderId, file: file, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    protected record Listing(List<Website>? Websites, List<string> Files, int Count, int Total)
+    {
+        public List<string>? WebsiteUrls => Websites?.Select(w => w.Url).ToList();
+    }
+
     protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created);
 
     protected record Creator(Guid Id);

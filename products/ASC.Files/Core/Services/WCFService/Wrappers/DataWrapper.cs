@@ -44,6 +44,11 @@ public class DataWrapper<T>
     public List<FileEntry> Entries { get; init; }
 
     /// <summary>
+    /// The websites of the page, listed in front of the entries; set for a Knowledge room only, null elsewhere.
+    /// </summary>
+    public List<KnowledgeWebsite> Websites { get; init; }
+
+    /// <summary>
     /// The total number of items in the folder.
     /// </summary>
     public int Total { get; init; }

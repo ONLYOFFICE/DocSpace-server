@@ -329,11 +329,12 @@ public class EntryManager(IDaoFactory daoFactory,
     ExternalShare externalShare,
     FileSharingAceHelper fileSharingAceHelper,
     DisplayUserSettingsHelper displayUserSettingsHelper,
-    WebhookManager webhookManager)
+    WebhookManager webhookManager,
+    AiProjectRoomDao aiProjectRoomDao)
 {
     private const string UpdateList = "filesUpdateList";
 
-    public async Task<(IEnumerable<FileEntry> Entries, int Total)> GetEntriesAsync<T>(
+    public async Task<(IEnumerable<FileEntry> Entries, int Total, List<KnowledgeWebsite> Websites)> GetEntriesAsync<T>(
         Folder<T> parent,
         Folder<T> room,
         int from,
@@ -381,7 +382,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         if (parent.FolderType == FolderType.AiProjectRoom)
         {
-            return ([], 0);
+            return ([], 0, null);
         }
 
         var entries = new List<FileEntry>();
@@ -475,7 +476,7 @@ public class EntryManager(IDaoFactory daoFactory,
                 entries.AddRange(Paginate(readable, from, count));
 
                 await entryStatusManager.SetFileStatusAsync(entries.OfType<File<T>>().ToList());
-                return (entries, total);
+                return (entries, total, null);
             }
 
             var dbFiles = await fileSecurity.CanReadAsync(fileDao.GetFilesByTagAsync(userId, [TagType.Recent], filterType, subjectGroup, subjectId, searchText, extension, searchInContent,
@@ -489,7 +490,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await SetStatusAsync(entries);
 
-            return (entries, total);
+            return (entries, total, null);
         }
         else if (parent.FolderType == FolderType.Favorites)
         {
@@ -532,7 +533,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await SetStatusAsync(entries);
 
-            return (entries, total);
+            return (entries, total, null);
         }
         else if (parent.FolderType == FolderType.Templates)
         {
@@ -575,7 +576,7 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             entries = await fileSecurity.GetAiHubRootProjectsAsync();
 
-            return (entries, entries.Count);
+            return (entries, entries.Count, null);
         }
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
@@ -591,6 +592,8 @@ public class EntryManager(IDaoFactory daoFactory,
 
             Task<int> allFoldersCountTask;
             Task<int> allFilesCountTask;
+            List<KnowledgeWebsite> websites = null;
+            var websitesTotal = 0;
 
             if (room is { FolderType: FolderType.VirtualDataRoom, SettingsIndexing: true })
             {
@@ -641,8 +644,17 @@ public class EntryManager(IDaoFactory daoFactory,
                 // Applying it to any other parent would silently empty the results, so it is ignored outside Trash.
                 var trashFolderType = parent.FolderType == FolderType.TRASH ? folderType : null;
 
+                if (parent is Folder<int> { FolderType: FolderType.KnowledgeRoom } knowledgeRoom)
+                {
+                    (websites, websitesTotal) = await GetKnowledgeWebsitesPageAsync(knowledgeRoom.Id, from, count, filterType, searchText, extension, subjectId,
+                        excludeSubject, metadataFilter, orderBy);
+                }
+
+                var foldersFrom = websites is { Count: > 0 } ? 0 : Math.Max(from - websitesTotal, 0);
+                var foldersCount = count - (websites?.Count ?? 0);
+
                 var foldersTask = folderDao.GetFoldersAsync(parent.Id, orderBy, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders,
-                    excludeSubject, from, count, roomId, containingMyFiles, parent.FolderType, folderType: trashFolderType, metadataFilter: metadataFilter);
+                    excludeSubject, foldersFrom, foldersCount, roomId, containingMyFiles, parent.FolderType, folderType: trashFolderType, metadataFilter: metadataFilter);
 
                 var folders = await foldersTask.ToListAsync();
 
@@ -672,8 +684,8 @@ public class EntryManager(IDaoFactory daoFactory,
                     containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
                     containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
 
-                var filesCount = count - folders.Count;
-                var filesOffset = Math.Max(folders.Count > 0 ? 0 : from - await allFoldersCountTask, 0);
+                var filesCount = foldersCount - folders.Count;
+                var filesOffset = Math.Max(folders.Count > 0 ? 0 : foldersFrom - await allFoldersCountTask, 0);
 
                 var filesParentType = room is { FolderType: FolderType.KnowledgeRoom } ? FolderType.KnowledgeRoom : parent.FolderType;
                 var filesTask = fileDao.GetFilesAsync(parent.Id, orderBy, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders,
@@ -725,9 +737,9 @@ public class EntryManager(IDaoFactory daoFactory,
 
             await Task.WhenAll(fileStatusTask, folderStatusTask, tagsNewTask, originsTask, formInfoTask);
 
-            total = await allFoldersCountTask + await allFilesCountTask;
+            total = websitesTotal + await allFoldersCountTask + await allFilesCountTask;
 
-            return (entries, total);
+            return (entries, total, websites);
         }
         else if (metadataFilter is { IsEmpty: false })
         {
@@ -863,7 +875,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
         await Task.WhenAll(t1, t2, t3, t4, t5, t6);
 
-        return (data, total);
+        return (data, total, null);
 
         void CalculateTotal()
         {
@@ -880,6 +892,35 @@ public class EntryManager(IDaoFactory daoFactory,
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the websites of the Knowledge room that a page of its listing starting at <paramref name="from"/> shows in front
+    /// of its files, and how many websites match the filters. A type filter, an extension and a metadata filter select files
+    /// only and leave the websites out; the search text matches their address, whether or not it searches the content of
+    /// the files. The websites are counted only when the page does not show where they end: a page that holds fewer than it
+    /// asked for, or none although it starts at the first, gives their number itself. A <paramref name="count"/> of 0 reads
+    /// none and counts them.
+    /// </summary>
+    private async Task<(List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesPageAsync(int roomId, int from, int count, FilterType filterType,
+        string searchText, string[] extension, Guid subjectId, bool excludeSubject, MetadataFilter metadataFilter, OrderBy orderBy)
+    {
+        if (filterType != FilterType.None || !extension.IsNullOrEmpty() || metadataFilter is { IsEmpty: false })
+        {
+            return ([], 0);
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+        Guid? createBy = subjectId == Guid.Empty ? null : subjectId;
+
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, roomId, searchText, createBy, excludeSubject, orderBy, from, count);
+
+        var pageShowsTheEnd = count != 0 && (websites.Count > 0 ? count < 0 || websites.Count < count : from == 0);
+        var total = pageShowsTheEnd
+            ? from + websites.Count
+            : await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, roomId, searchText, createBy, excludeSubject);
+
+        return (websites, total);
     }
 
     /// <summary>

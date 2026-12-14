@@ -43,9 +43,9 @@ Depends on: 2.
 
 Depends on: 3.
 
-- [ ] 5.1 Extend the internal-folder branch of `EntryManager.GetEntriesAsync` for a Knowledge room with the websites part in front of folders and files (offsets, takes and total as in design.md §2, the websites total read only for a page past them), the filters (`filterType` other than None, `searchInContent`, `extension` and the metadata filter leave websites out; `filterValue` by address; `subjectId`/`excludeSubject` by creator) and the sort mapping of 3.1; no other branch changes
-- [ ] 5.2 Add `websites` to `FolderContentDto` (set for a Knowledge room, null elsewhere) through `FolderContentDtoHelper`, the creators resolved in one batch; update the descriptions of `count` and `total`; verify a `--no-incremental` build of ASC.Files.Server shows no API005/API006 warning
-- [ ] 5.3 Integration tests of "Websites in the listing of a Knowledge room" and "Filters of a Knowledge room listing and its websites": a page inside the websites, across them and past them, a room without websites, other rooms and My documents with no `websites`, each filter; verify that `RoomsFolderPaginationTests` and the `03_Rooms/Listing` tests still pass unchanged
+- [x] 5.1 Extend the internal-folder branch of `EntryManager.GetEntriesAsync` for a Knowledge room with the websites part in front of folders and files (offsets, takes and total as in design.md §2, the websites counted only when the page does not show where they end), the filters (`filterType` other than None, `extension` and the metadata filter leave websites out; `searchInContent` does not touch them, design.md §2; `filterValue` by address; `userIdOrGroupId`/`excludeSubject` by creator) and the sort mapping of 3.1; no other branch changes
+- [x] 5.2 Add `websites` to `FolderContentDto` (set for a Knowledge room, null elsewhere) through `FolderContentDtoHelper`, the creators resolved in one batch; update the descriptions of `count` and `total`; verify a `--no-incremental` build of ASC.Files.Server shows no API005/API006 warning
+- [x] 5.3 Integration tests of "Websites in the listing of a Knowledge room" and "Filters of a Knowledge room listing and its websites": a page inside the websites, across them and past them, a room without websites, other rooms and My documents with no `websites`, each filter; verify that `RoomsFolderPaginationTests` and the `03_Rooms/Listing` tests still pass unchanged
 
 ## 6. Websites go with their room
 
