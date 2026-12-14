@@ -141,6 +141,19 @@ public class DocumentServiceLicense(ICache cache,
         return response ?? new LicenseValidationResult(false, $"Failure after several attempts. {errorMsg}");
     }
 
+    /// <summary>
+    /// Returns whether the editing service that <see cref="ValidateLicense"/> asks is taken to read the license file of
+    /// this installation: it is when its command address is the one the deployment configures
+    /// (<see cref="FilesLinkUtility.IsDeploymentCommandService"/>), as for the editing service installed with it. The
+    /// address is the only thing decided on: the deployment's own editing service saved by the portal under another
+    /// address text counts as another service, and an external one the deployment configures counts as the one that
+    /// reads the file, which then only means the staged file reaches the path before it is validated.
+    /// </summary>
+    public async Task<bool> ReadsLicenseFileAsync()
+    {
+        return await filesLinkUtility.IsDefaultDocServiceCommandUrlAsync();
+    }
+
     // The free Community Edition of the editors: they take no connector commands. SaaS editors are always licensed, and
     // editors that do not answer are taken for licensed.
     public async Task<bool> IsFreeEditionAsync()

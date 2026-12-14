@@ -62,12 +62,13 @@ SHALL answer 304 with an empty body when the settings did not change since `If-M
 `saveMailDomainSettings` SHALL store the trust `type`, `domains` and `inviteUsersAsVisitors` for a caller with
 the portal-settings right (others 403), write an audit event and answer 200 with a confirmation message. With
 type `Custom` each domain SHALL be trimmed and lower-cased, and an empty list or a malformed domain SHALL answer
-400. Other types SHALL not read `domains`.
+400. After a refused request the portal settings SHALL report the trust type and domains the portal had before.
+Other types SHALL not read `domains`.
 
 #### Scenario: Custom type with a malformed domain
 
 - **WHEN** an administrator posts type `Custom` with a domain holding characters a domain cannot have
-- **THEN** the system answers 400 and the portal's stored domains stay as they were
+- **THEN** the system answers 400, and the portal's settings keep reporting the domains it had before
 
 #### Scenario: Custom type without domains
 
@@ -133,6 +134,11 @@ domain or already taken SHALL be refused and change nothing.
 
 - **WHEN** an administrator of a self-hosted portal calls with `enable` false and any `dnsName`
 - **THEN** the name is ignored, the mapping is cleared and the system answers 200
+
+#### Scenario: Name mapped by another portal
+
+- **WHEN** an administrator of a self-hosted portal maps a name another portal already maps
+- **THEN** the system refuses the request, and the stored mapping and the one the portal reports stay as they were
 
 #### Scenario: Hosted portal
 

@@ -318,15 +318,20 @@ entry inside it, for every recipient, the project's owner and DocSpace admins in
 
 `getSmtpSettings`, `saveSmtpSettings` and `resetSmtpSettings` SHALL require the portal-settings
 right: owner and DocSpace admin 200, Room admin, User and Guest 403 "Access denied", anonymous
-401, hidden SMTP section 402. `credentialsUserPassword` SHALL always come back empty. Saving
-SHALL persist without connecting, default `port` to 25 and keep credentials only with
-`enableAuth`. Reset SHALL answer `isDefaultSettings: true` with the installation's values
+401, hidden section 402. `credentialsUserPassword` SHALL come back empty. Saving
+SHALL persist without connecting, default `port` to 25 and keep credentials and `useNtlm` only
+with `enableAuth`. Reset SHALL answer `isDefaultSettings: true` with the installation's values
 (standalone) or empty ones (hosted).
 
 #### Scenario: Admin saves and reads the settings
 
 - **WHEN** the owner or a DocSpace admin calls `saveSmtpSettings` with host, port, sender address, display name, credentials, `enableSSL` and `enableAuth`, then `getSmtpSettings`
 - **THEN** both answer 200 echoing `host`, `port`, `senderAddress`, `senderDisplayName`, `enableAuth` and `enableSSL`
+
+#### Scenario: NTLM sign-in is stored with the credentials
+
+- **WHEN** the owner calls `saveSmtpSettings` with `enableAuth` and `useNtlm` true or false, then `getSmtpSettings`
+- **THEN** both answer 200 with `useNtlm` as it was sent; with `enableAuth` false and `useNtlm` true both answer `useNtlm: false`
 
 #### Scenario: Field too long
 

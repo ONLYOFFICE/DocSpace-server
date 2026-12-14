@@ -371,6 +371,46 @@ public class FilesLinkUtility
         await SetSslVerificationSettingAsync(value);
     }
 
+    /// <summary>
+    /// Returns whether the commands of the portal (the license command among them) go to the editing service the
+    /// deployment configures, not to one at an address the portal sets. See <see cref="IsDeploymentCommandService"/>.
+    /// </summary>
+    public async Task<bool> IsDefaultDocServiceCommandUrlAsync()
+    {
+        var chain = new List<(bool SetByPortal, bool SetByDeployment)>();
+        foreach (var key in (FilesUrlKeys[])[FilesUrlKeys.Command, FilesUrlKeys.Internal, FilesUrlKeys.Public])
+        {
+            chain.Add((!await IsDefaultUrlSettingAsync(key.ToStringLowerFast()), !string.IsNullOrEmpty(GetDefaultUrlSetting(key))));
+        }
+
+        return IsDeploymentCommandService(chain);
+    }
+
+    /// <summary>
+    /// Decides whether the command service is the one the deployment configures, from the addresses that lead to it in
+    /// the order <see cref="DocServiceCommandUrl"/> takes them: the command address, the internal and the public one.
+    /// The first address set, by the portal or by the deployment, is the one used; it is the deployment's unless the
+    /// portal set it. With no address set at all there is no other service either.
+    /// </summary>
+    /// <param name="chain">Per address, in that order: whether the portal sets it and whether the deployment does.</param>
+    public static bool IsDeploymentCommandService(IEnumerable<(bool SetByPortal, bool SetByDeployment)> chain)
+    {
+        foreach (var (setByPortal, setByDeployment) in chain)
+        {
+            if (setByPortal)
+            {
+                return false;
+            }
+
+            if (setByDeployment)
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
     public async Task<bool> IsDefaultAsync()
     {
         if (!await IsDefaultUrlSettingAsync(FilesUrlKeys.Public.ToStringLowerFast()))

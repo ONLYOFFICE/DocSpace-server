@@ -36,27 +36,59 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Wallet;
 
 /// <summary>
 /// The currency of the automatic top-up (<c>POST payment/topupsettings</c>): the job tops up the sub-account of that
-/// currency, so one accounting does not keep is refused instead of being stored.
+/// currency, so one the wallet has no sub-account in is refused instead of being stored.
 /// </summary>
-/// <remarks>Suspected defect W5 of the billing spec: the currency is stored unchecked.</remarks>
+/// <remarks>
+/// Defect W5 of the billing spec, bug 85961: the currency was stored unchecked, so <c>XXX</c> or a currency the wallet
+/// held no sub-account in switched automatic top-up and the low-balance letter off without a word. The action now
+/// compares it with the currencies of the wallet sub-accounts and answers 400 "Unsupported currency".
+/// </remarks>
 public class TopUpSettingsCurrencyTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
-    [Fact]
-    [Trait("Category", "Bug")]
-    public async Task SetTenantWalletSettings_CurrencyAccountingDoesNotUse_ThrowsBadRequestAndKeepsTheSettings()
+    [Theory]
+    [Trait("Bug", "85961")]
+    [InlineData("XXX", true)]
+    [InlineData("EUR", true)]
+    [InlineData("zzz", true)]
+    [InlineData("XXX", false)]
+    public async Task SetTenantWalletSettings_CurrencyTheWalletHasNoSubAccountIn_ThrowsBadRequestAndKeepsTheSettings(string currency, bool enabled)
     {
-        // Arrange
-        Payments.Customer(Owner.Email).Balance(10m);
+        // Arrange: the wallet has a USD sub-account only.
+        Payments.Customer(Owner.Email).Balance(10m, "USD");
 
-        // Act: XXX is the ISO code for "no currency", which no accounting configuration lists.
+        // Act
         var exception = await Record.ExceptionAsync(async () => await _paymentApi.SetTenantWalletSettingsAsync(
-            new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: true, minBalance: 10, upToBalance: 50, currency: "XXX")),
+            new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: enabled, minBalance: 10, upToBalance: 50, currency: currency)),
             TestContext.Current.CancellationToken));
 
         // Assert
         var stored = (await _paymentApi.GetTenantWalletSettingsAsync(TestContext.Current.CancellationToken)).Response;
-        stored.Currency.Should().NotBe("XXX", "a top-up in a currency the wallet has no sub-account for can never run");
+        stored.Currency.Should().NotBe(currency, "a top-up in a currency the wallet has no sub-account for can never run");
+        stored.Enabled.Should().BeFalse("the refused request must leave the stored settings as they were");
 
-        exception.Should().BeOfType<ApiException>().Which.ErrorCode.Should().Be(400);
+        var apiException = exception.Should().BeOfType<ApiException>().Which;
+        apiException.ErrorCode.Should().Be(400);
+        apiException.ErrorContent!.ToString().Should().Contain("Unsupported currency");
+    }
+
+    [Fact]
+    [Trait("Bug", "85961")]
+    public async Task SetTenantWalletSettings_CurrencyOfAWalletSubAccount_StoresIt()
+    {
+        // Arrange: EUR is the only sub-account, so the check has to read the wallet, not a fixed currency.
+        Payments.Customer(Owner.Email).Balance(10m, "EUR");
+
+        // Act
+        var saved = (await _paymentApi.SetTenantWalletSettingsAsync(
+            new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: true, minBalance: 10, upToBalance: 50, currency: "EUR")),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        saved.Currency.Should().Be("EUR");
+        saved.Enabled.Should().BeTrue();
+
+        var stored = (await _paymentApi.GetTenantWalletSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        stored.Currency.Should().Be("EUR");
+        stored.Enabled.Should().BeTrue();
     }
 }

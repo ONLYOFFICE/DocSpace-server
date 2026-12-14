@@ -34,7 +34,7 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 
 /// <summary>
-/// The address of a link of a private item is the visitor's page, <c>share/private</c>, built by the server without a
+/// The address of a link of a private item is the visitor's page, <c>share/encrypted</c>, built by the server without a
 /// fragment: the creator's page appends the secret after <c>#</c>, and the browser keeps it across the redirect of the
 /// short address, whose <c>Location</c> has none. An unknown short address sends the browser to the portal root with an
 /// empty fragment, which drops the one it carried.
@@ -71,7 +71,7 @@ public class PrivateLinkAddressTests(AspireAppFixture fixture) : PrivateLinkTest
         address.Should().NotContain("#");
 
         var uri = new Uri(address);
-        uri.AbsolutePath.Should().Be("/share/private");
+        uri.AbsolutePath.Should().Be("/share/encrypted");
 
         var query = HttpUtility.ParseQueryString(uri.Query);
         query.AllKeys.Should().BeEquivalentTo(folderId == null ? ["key"] : new[] { "key", "folder" });
@@ -153,7 +153,7 @@ public class PrivateLinkAddressTests(AspireAppFixture fixture) : PrivateLinkTest
 
         var redirect = await OpenShort(link.SharedLink.ShareLink);
 
-        new Uri(redirect.Location).AbsolutePath.Should().NotBe("/share/private");
+        new Uri(redirect.Location).AbsolutePath.Should().NotBe("/share/encrypted");
         HttpUtility.ParseQueryString(new Uri(redirect.Location).Query)["share"].Should().Be(link.SharedLink.RequestToken);
     }
 

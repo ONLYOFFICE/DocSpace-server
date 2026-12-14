@@ -312,6 +312,15 @@
   <data name="ErrorMessage_InvintationLink" xml:space="preserve">
     <value>The invitation link is invalid or its validity has expired</value>
   </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>The room has no file that a knowledge base accepts</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>No file of the room could be copied into the knowledge base</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue</value>
+  </data>
   <data name="ErrorMessage_LockedFile" xml:space="preserve">
     <value>The file is currently locked by another user</value>
   </data>

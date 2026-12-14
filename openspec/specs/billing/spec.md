@@ -549,11 +549,11 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 ### Requirement: Automatic top-up settings
 
-`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with `enabled`,
-`minBalance`, `upToBalance`, `currency`, `lowBalanceThreshold`, `lowBalanceNotified`, `lastModified`,
-defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403)
-and a balance (404 "Balance could not be found"), take `settings` with `enabled`, `minBalance` 5–1000,
-`upToBalance` 6–5000 and above `minBalance` (400 naming `UpToBalance`), `currency`.
+`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with the stored settings,
+defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403) and a
+balance (404 "Balance could not be found"), take `settings`: `enabled`, `minBalance` 5–1000, `upToBalance` 6–5000
+and above `minBalance` (400 naming `UpToBalance`), and a `currency`, if sent, a wallet sub-account has exactly (400
+"Unsupported currency", nothing stored).
 
 #### Scenario: Owner and DocSpace admin read the settings
 
@@ -569,6 +569,12 @@ and a balance (404 "Balance could not be found"), take `settings` with `enabled`
 
 - **WHEN** the owner sends `minBalance` 5 and `upToBalance` 6 on an installation without a billing service
 - **THEN** the body passes validation and the system answers 403 from the configuration check
+
+#### Scenario: Currency the wallet has no sub-account in
+
+- **WHEN** the payer of a wallet with a USD sub-account only sends `currency` `XXX`, `EUR` or `zzz` with `enabled` true, or `XXX` with `enabled` false
+- **THEN** the system answers 400 "Unsupported currency" and `getTenantWalletSettings` still reports the settings stored before
+- **AND** the payer of a wallet with an EUR sub-account stores `currency` `EUR`
 
 #### Scenario: Enabling re-arms the warning
 
@@ -848,14 +854,12 @@ few minutes and kept while accounting is down. User socket events carry none.
 - **WHEN** the accounting service does not answer within a second and no limits are cached yet
 - **THEN** the people list is served with `aiServicesLimit` empty rather than failing or waiting
 
-### Requirement: Wallet movements, usage and reports
+### Requirement: Wallet movements
 
 `getCustomerOperations` SHALL page the wallet movements for a DocSpace admin (`offset` 0 and `limit` 25 by
 default, echoed with `totalQuantity`, `totalPage`, `currentPage`), filtered by `serviceName` (404 for a
 name not sold), `startDate`/`endDate` in the portal time zone, `participantName`, `credit`, `debit`, `type`,
-`status`, sorted by `orderBy`/`orderType`. `getCustomerServiceUsage` SHALL sum them per service, also
-filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
-`getCustomerMonthlyUsage` per month. Each has a report trio.
+`status`, sorted by `orderBy`/`orderType`.
 
 #### Scenario: Owner pages the movements
 
@@ -878,15 +882,21 @@ filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
 - **THEN** the name is accepted when its AI service is sold, and each movement reads like its AI service with `byok` true and the AI `provider` that ran it
 - **AND** the operations and usage report files mark those rows "(BYOK)"
 
-#### Scenario: BYOK totals merged
-
-- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
-- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
-
 #### Scenario: Period without a start
 
 - **WHEN** `getCustomerOperations`, `getCustomerServiceUsage`, `getCustomerMonthlyUsage` or `getCustomerDeposits` is called without `startDate`
 - **THEN** the period starts at the portal's creation moment taken as UTC, not shifted by the portal time zone, and ends now
+
+### Requirement: Wallet usage per service and per month, and their reports
+
+`getCustomerServiceUsage` SHALL sum the wallet movements of `getCustomerOperations` per service, also
+filtered by `metadata` pairs (a pair with an empty or blank value is ignored), and `getCustomerMonthlyUsage`
+per month. Each of the three reads SHALL have a report trio: create, get and terminate.
+
+#### Scenario: BYOK totals merged
+
+- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
+- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
 
 #### Scenario: Usage per service
 
@@ -948,20 +958,30 @@ reach the accounting service.
 - **WHEN** `createCustomerOperationsReport` is called with one or more names in `serviceName`
 - **THEN** the operations file has "Debit" and "Debit (bonuses)" and neither "Credit" nor "Credit (bonuses)", and every row has one value per column of the header
 
-### Requirement: Wallet top-ups and their invoices
+### Requirement: List of wallet top-ups
 
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals; each entry has `id`, `date`, `amount`, `currency`,
-`status`, `initiator` (null when accounting does not report it or reports an unknown kind), `hasInvoice`.
-A portal without a customer or a readable wallet gets an empty result.
-`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or a readable wallet
+gets an empty result.
 
 #### Scenario: Portal that never topped up
 
 - **WHEN** the owner of a portal that is a billing customer but never paid into the wallet calls `getCustomerDeposits`
 - **THEN** the system answers 200 with an empty result
+
+#### Scenario: Paging window of the top-up list
+
+- **WHEN** `offset` is negative or `limit` is 0 or above 100
+- **THEN** the system answers 400 naming the field, even on an installation without a billing service
+- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
+
+### Requirement: Entries of the top-up list and the invoice of a top-up
+
+Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency`, `status`, `initiator`
+(null when accounting does not report it or reports an unknown kind) and `hasInvoice`.
+`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
 
 #### Scenario: Invoice of a card payment
 
@@ -972,12 +992,6 @@ A portal without a customer or a readable wallet gets an empty result.
 
 - **WHEN** the `id` names a top-up listed with `hasInvoice` false, a top-up of another portal, or the portal is not a customer
 - **THEN** the system answers 404; when the accounting or billing service fails or does not answer, 402, so the client can retry
-
-#### Scenario: Paging window of the top-up list
-
-- **WHEN** `offset` is negative or `limit` is 0 or above 100
-- **THEN** the system answers 400 naming the field, even on an installation without a billing service
-- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
 
 ### Requirement: Accounting price list of a wallet service
 

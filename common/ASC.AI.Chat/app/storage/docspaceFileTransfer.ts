@@ -42,6 +42,7 @@ import { getEntityId, getString, isObject } from "../narrow.js";
 import logger from "../log.js";
 import { mapped, UpstreamShapeError } from "./upstreamShape.js";
 import { writeWasRefused } from "./writeOutcome.js";
+import { blobBytes } from "./blobBytes.js";
 
 export interface UploadedFile {
   /** The new DocSpace entry id (internal int or thirdparty string, as a string). */
@@ -87,7 +88,7 @@ export async function uploadFile(
   const form = new FormData();
   form.append("title", title);
   form.append("createNewIfExist", "true");
-  form.append("file", new Blob([bytes], { type: mediaType }), title);
+  form.append("file", new Blob([blobBytes(bytes)], { type: mediaType }), title);
 
   // A refusal is a DocspaceApiHttpError with its status (its message carries no body).
   let id: string;

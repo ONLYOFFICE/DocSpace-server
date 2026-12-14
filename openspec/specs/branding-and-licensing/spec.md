@@ -93,6 +93,11 @@ normal and an embedded logo for each of the five editors (text, spreadsheet, pre
 - **WHEN** `getWhiteLabelLogos` is called with `isDark=true`
 - **THEN** every entry carries only `path.dark`
 
+#### Scenario: Embedded editor logo in another format
+
+- **WHEN** the normal spreadsheet editor logo is saved as PNG and the embedded spreadsheet editor logo as SVG
+- **THEN** `path.light` of `SpreadsheetEditorEmbed` points at the saved SVG, not at the built-in image, whatever format the normal logo has; the same holds for the PDF editor
+
 ### Requirement: Saving logos from image data
 
 `saveWhiteLabelSettings` SHALL require the portal-settings right and the branding gate and take `logo`, a list of
@@ -469,8 +474,8 @@ applied: it needs a customer id and a signature (400 "License is not correct") a
 ### Requirement: Activating a license
 
 `acceptLicense` SHALL, for a DocSpace admin (403 otherwise) on an Enterprise or Developer installation, record the
-acceptance, write an audit event and apply the staged license: the current file is backed up, the staged one moved
-into place, confirmed by the editing service when reachable and written as the quota and tariff; on failure the
+acceptance, write an audit event and apply the staged license: it replaces the current file (backed up) before or
+after the editing service confirms it when reachable (see below), written as quota and tariff; on failure the
 previous file is restored. It answers 200 with an empty string, else a sentence naming the failure. The setup wizard
 SHALL do the same with a license file.
 
@@ -503,6 +508,24 @@ SHALL do the same with a license file.
 
 - **WHEN** a room admin, a user or a guest calls `acceptLicense`
 - **THEN** the answer is 403
+
+### Requirement: When a staged license file reaches the license path
+
+`acceptLicense`, `refreshLicense` and the setup wizard SHALL move a staged license file to the license path before the
+editing service is asked only when the license command goes to the service the deployment configures, taken to read the
+file from there. When it goes to one at an address an admin set (`files/docservice`), that service SHALL be asked first
+and only a license it confirms moved into place, so a refused file never reaches the path the deployment's own editing
+service reads.
+
+#### Scenario: The deployment's editing service
+
+- **WHEN** the license command goes to the editing service the deployment configures and `acceptLicense` is called after an upload
+- **THEN** the uploaded file is on the license path while that service is asked
+
+#### Scenario: Editing service at an address an admin set refuses the license
+
+- **WHEN** the portal sends its commands to an editing service at an address an admin set, a license is uploaded that this service does not report as its own, and `acceptLicense` is called
+- **THEN** the answer is 200 "License key is not correct", the license file in force stays in place throughout the call and the uploaded license stays staged
 
 ### Requirement: What the license grants
 

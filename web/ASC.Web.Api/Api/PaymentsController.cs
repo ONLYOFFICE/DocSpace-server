@@ -1006,6 +1006,48 @@ public class PaymentController(
     }
 
     /// <remarks>
+    /// Returns whether the portal wallet has a top-up that is not finished yet. Call it before the payer tops up the
+    /// wallet, to warn about an earlier top-up. Only the payer can call it. Other callers get 403. The payer is the
+    /// portal user whose email is the email of the billing customer. The call also returns 403 if the installation has no
+    /// billing service. The call is read-only. It asks the billing service on every call, so the answer is current. The
+    /// call blocks nothing. A top-up with `POST api/2.0/portal/payment/deposit` works whatever this call returns. The call
+    /// returns 404 if the portal has no billing customer. It also returns 404 if the billing service did not answer
+    /// when the customer was read. If the billing service cannot check the top-ups, the call returns 402. It also
+    /// returns 402 for a top-up status this version does not know. A later retry may succeed. By default, the limit is
+    /// 10 calls a minute per user. More calls return 429.
+    /// </remarks>
+    /// <summary>
+    /// Get the open top-up status
+    /// </summary>
+    /// <path>api/2.0/portal/payment/deposit/open</path>
+    [Tags("Portal / Payment")]
+    [SwaggerResponse(200, "Whether a top-up is not finished yet, and whether it waits for the payer or for the bank", typeof(OpenDepositDto))]
+    [SwaggerResponse(402, "The billing service could not check the top-ups, did not answer, or answered a status this version does not know")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer, or the billing service did not answer when the customer was read")]
+    [HttpGet("deposit/open")]
+    [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
+    public async Task<OpenDepositDto> GetOpenDeposit()
+    {
+        var tenant = tenantManager.GetCurrentTenant();
+
+        await paymentHelper.DemandCustomerPayerAsync(tenant.Id);
+
+        OpenDepositInfo openDeposit;
+
+        try
+        {
+            openDeposit = await tariffService.GetOpenDepositAsync(tenant.Id);
+        }
+        catch (BillingNotFoundException)
+        {
+            throw new ItemNotFoundException("Customer could not be found");
+        }
+
+        return openDeposit.Map();
+    }
+
+    /// <remarks>
     /// Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires the payer of the
     /// portal, whatever the payer's role. The payer is the portal user whose email is the email of the billing customer.
     /// Other callers get 403, including the owner and DocSpace admins who do not pay. The call also returns 403 if the
@@ -2372,7 +2414,8 @@ public class PaymentController(
     /// get 403. The call also returns 403 if the installation has no billing service. The body replaces all stored
     /// settings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or
     /// `upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than
-    /// `minBalance`. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
+    /// `minBalance`. If the wallet has no sub-account in `currency`, the call returns 400 and keeps the stored
+    /// settings. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
     /// them. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on
     /// also resets the low-balance warning. The call returns the settings as the portal saved them.
     /// </remarks>
@@ -2382,7 +2425,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` the wallet has no sub-account in")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2398,6 +2441,15 @@ public class PaymentController(
             throw new ItemNotFoundException("Balance could not be found");
         }
 
+        // The top-up job charges the sub-account whose currency equals the stored one exactly, and the low-balance
+        // check reads the same sub-account, so a currency the wallet has no sub-account in would switch both off
+        // without a word. An omitted currency keeps its old meaning: the low-balance check uses the default one.
+        var currency = inDto?.Settings?.Currency;
+        if (!string.IsNullOrEmpty(currency) && balance.SubAccounts?.Any(x => x.Currency == currency) != true)
+        {
+            throw new ArgumentException("Unsupported currency");
+        }
+
         // The request carries only what a payer chooses; the low-balance warning state is always carried over from
         // what was stored, so a stale GET->POST round-trip cannot resurrect an old value.
         var existing = await settingsManager.LoadAsync<TenantWalletSettings>();
@@ -2406,7 +2458,7 @@ public class PaymentController(
             Enabled = inDto?.Settings?.Enabled ?? false,
             MinBalance = inDto?.Settings?.MinBalance ?? 0,
             UpToBalance = inDto?.Settings?.UpToBalance ?? 0,
-            Currency = inDto?.Settings?.Currency,
+            Currency = currency,
             LowBalanceThreshold = existing.LowBalanceThreshold,
             LowBalanceNotified = existing.LowBalanceNotified
         };
