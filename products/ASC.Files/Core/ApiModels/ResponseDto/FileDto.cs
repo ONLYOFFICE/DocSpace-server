@@ -466,9 +466,13 @@ public class FileDtoHelper(
             {
                 result.Dimensions = await imageDimensionsReader.GetAsync(file);
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                // ignored
+                // The file is answered without its dimensions; a request the caller gave up is not a failure to report.
+                if (e is not OperationCanceledException)
+                {
+                    Logger.WarnImageDimensionsFailed(e, file.Id?.ToString());
+                }
             }
         }
 

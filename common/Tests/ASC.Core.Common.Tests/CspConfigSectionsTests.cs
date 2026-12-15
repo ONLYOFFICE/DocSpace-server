@@ -157,11 +157,42 @@ public class CspConfigSectionsTests
         configuration.Reads("csp:other").Should().Be(2);
     }
 
+    [Fact]
+    public void GetOptions_ListedSection_IsKeptInTheMemoryCacheUnderItsKey()
+    {
+        // Arrange
+        var cacheProvider = MemoryCacheProvider();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["csp:default:def:0"] = "'self'" }).Build();
+        var settings = new CspConfigSettings(configuration, new RecordingLogger<CspConfigSettings>(), cacheProvider);
+        var cache = cacheProvider.GetMemoryCache();
+        var key = CspConfigSettings.GetSectionCacheKey("csp:default");
+
+        // Act
+        var before = cache.TryGet<object>(key, token: TestContext.Current.CancellationToken).HasValue;
+        settings.GetOptions("csp:default");
+        var after = cache.TryGet<object>(key, token: TestContext.Current.CancellationToken).HasValue;
+
+        // Assert
+        before.Should().BeFalse();
+        after.Should().BeTrue();
+    }
+
     private static (CspConfigSettings Settings, CountingConfiguration Configuration) Create(Dictionary<string, string?> values)
     {
         var configuration = new CountingConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
 
-        return (new CspConfigSettings(configuration, new RecordingLogger<CspConfigSettings>()), configuration);
+        return (new CspConfigSettings(configuration, new RecordingLogger<CspConfigSettings>(), MemoryCacheProvider()), configuration);
+    }
+
+    // The memory cache as AddMemoryCache registers it without Redis; one per call, so no test reads another's entry.
+    private static IFusionCacheProvider MemoryCacheProvider()
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+        services.AddMemoryCache((IConnectionMultiplexer)null!);
+
+        return services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
     }
 
     private sealed class CountingConfiguration(IConfigurationRoot root) : IConfiguration

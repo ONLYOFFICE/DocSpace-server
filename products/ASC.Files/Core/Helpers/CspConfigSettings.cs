@@ -34,40 +34,59 @@
 namespace ASC.Web.Api.Core;
 
 [Singleton]
-public class CspConfigSettings(IConfiguration configuration, ILogger<CspConfigSettings> logger)
+public class CspConfigSettings(IConfiguration configuration, ILogger<CspConfigSettings> logger, IFusionCacheProvider cacheProvider)
 {
+    private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
+
+    // how long a bound section stays in the memory cache; a reload of the configuration replaces it sooner
+    private static readonly TimeSpan _sectionExpiration = TimeSpan.FromHours(1);
+
     // bytes of the Content-Security-Policy header the portal serves: 1024 (1 KB) to 65536 (64 KB), 15360 (15 KB) when
     // not set or 0; a negative value is raised to 1024
     public int MaxSize { get; } = ReadMaxSize(configuration, logger);
 
     // the sections the header is built from; a section that is not listed is bound on every call
     private static readonly string[] _sectionKeys = ["csp:default", "csp:firebase", "csp:zendesk", "csp:oform", "csp:websearch", "csp:analytics", "csp:captcha"];
-    private readonly BoundSection[] _sections = new BoundSection[_sectionKeys.Length];
 
     /// <summary>
-    /// The lists of a <c>csp:*</c> section. A listed section is bound once per loaded configuration and bound again
-    /// after the configuration is reloaded, so an edited file is followed as it was when every header bound it.
+    /// The lists of a <c>csp:*</c> section. A listed section is bound once per loaded configuration, kept in the
+    /// memory cache of the process, and bound again after the configuration is reloaded or the entry expires, so an
+    /// edited file is followed as it was when every header bound it.
     /// </summary>
     /// <returns>A copy the caller may change; null when the configuration has no such section.</returns>
     public CspOptions GetOptions(string key)
     {
-        var index = Array.IndexOf(_sectionKeys, key);
-        if (index < 0)
+        if (Array.IndexOf(_sectionKeys, key) < 0)
         {
             return configuration.GetSection(key).Get<CspOptions>();
         }
 
-        var bound = Volatile.Read(ref _sections[index]);
-        if (bound == null || bound.ReloadToken.HasChanged)
+        var cacheKey = GetSectionCacheKey(key);
+        var bound = _cache.GetOrSet(cacheKey, _ => Bind(key), _sectionExpiration);
+        if (bound.ReloadToken.HasChanged)
         {
-            // The token is taken before the section is read: after a reload in between it says "changed", and the
-            // next call binds the section again.
-            var reloadToken = configuration.GetReloadToken();
-            bound = new BoundSection(reloadToken, configuration.GetSection(key).Get<CspOptions>());
-            Volatile.Write(ref _sections[index], bound);
+            bound = Bind(key);
+            _cache.Set(cacheKey, bound, _sectionExpiration);
         }
 
         return bound.Options?.Copy();
+    }
+
+    /// <summary>
+    /// The key of a bound section in the memory cache: one value per installation, so the tenant part is -1.
+    /// </summary>
+    internal static string GetSectionCacheKey(string key)
+    {
+        return "-1" + "cspsection" + key;
+    }
+
+    private BoundSection Bind(string key)
+    {
+        // The token is taken before the section is read: after a reload in between it says "changed", and the
+        // next call binds the section again.
+        var reloadToken = configuration.GetReloadToken();
+
+        return new BoundSection(reloadToken, configuration.GetSection(key).Get<CspOptions>());
     }
 
     private sealed record BoundSection(IChangeToken ReloadToken, CspOptions Options);
