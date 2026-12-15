@@ -40,4 +40,7 @@ internal static partial class ImageDimensionsReaderLogger
 
     [LoggerMessage(LogLevel.Warning, "The size of the image {fileId} was read but not kept in the cache")]
     public static partial void WarningKeepImageSize(this ILogger logger, string fileId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Failed to read the size of the image {fileId}, the file is answered without it")]
+    public static partial void WarningReadImageSize(this ILogger logger, string fileId, Exception exception);
 }

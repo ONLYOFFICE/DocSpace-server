@@ -48,6 +48,9 @@ public class ImageDimensionsReader(
 {
     private static readonly TimeSpan _cacheDuration = TimeSpan.FromHours(1);
 
+    // how long a failed read of one version of a file is not logged again
+    private static readonly TimeSpan _readFailureLogInterval = TimeSpan.FromHours(1);
+
     public Task<ImageSizeDto> GetAsync<T>(File<T> file)
     {
         return GetAsync(tenantManager.GetCurrentTenantId(), file, ReadAsync);
@@ -83,6 +86,44 @@ public class ImageDimensionsReader(
         }
 
         return size;
+    }
+
+    /// <summary>
+    /// Logs a read of the size that failed, for the caller that answers the file without its size. A file that cannot
+    /// be read fails on every request that lists it, so the failure is logged when it is first seen and then not again
+    /// for the same version of the file until a mark in the cache expires. The mark is in the cache the sizes are in:
+    /// it holds for the processes that share its distributed level, and per process without one. When the cache does
+    /// not answer, the failure is logged without a mark.
+    /// </summary>
+    public Task ReportReadFailureAsync<T>(File<T> file, Exception exception)
+    {
+        return ReportReadFailureAsync(tenantManager.GetCurrentTenantId(), file, exception);
+    }
+
+    internal async Task ReportReadFailureAsync<T>(int tenantId, File<T> file, Exception exception)
+    {
+        var key = GetReadFailureCacheKey(tenantId, file);
+
+        try
+        {
+            if ((await cache.TryGetAsync<bool>(key)).HasValue)
+            {
+                return;
+            }
+
+            await cache.SetAsync(key, true, _readFailureLogInterval);
+        }
+        catch (Exception)
+        {
+            // The cache did not answer: the failure below is the one worth a line, and it is logged without a mark.
+        }
+
+        logger.WarningReadImageSize(Convert.ToString(file.Id, CultureInfo.InvariantCulture), exception);
+    }
+
+    internal static string GetReadFailureCacheKey<T>(int tenantId, File<T> file)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{tenantId}imagesizefailed{file.Id}-{file.Version}");
     }
 
     internal static string GetCacheKey<T>(int tenantId, File<T> file)

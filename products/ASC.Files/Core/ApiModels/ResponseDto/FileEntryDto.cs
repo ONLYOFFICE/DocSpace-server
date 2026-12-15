@@ -470,7 +470,6 @@ public class FileEntryDtoHelper(
     protected readonly ExternalShare _externalShare = externalShare;
     protected readonly IUrlShortener _urlShortener = urlShortener;
     protected readonly ApiDateTimeHelper _apiDateTimeHelper = apiDateTimeHelper;
-    protected ILogger<FileEntryDtoHelper> Logger => logger;
     private static readonly TimeSpan _formTableCacheDuration = TimeSpan.FromMinutes(1);
 
     // Live check that a form's submissions table really exists in the external database: FormFilling.ExternalDbTableName
@@ -838,7 +837,4 @@ internal static partial class FileEntryDtoHelperLogger
 {
     [LoggerMessage(LogLevel.Warning, "Failed to check the form submission table {tableName} in the external database")]
     public static partial void WarnFormTableCheckFailed(this ILogger<FileEntryDtoHelper> logger, Exception exception, string tableName);
-
-    [LoggerMessage(LogLevel.Warning, "Failed to read the dimensions of the image {fileId}")]
-    public static partial void WarnImageDimensionsFailed(this ILogger<FileEntryDtoHelper> logger, Exception exception, string fileId);
 }

@@ -139,6 +139,47 @@ public class ImageDimensionsReaderTests : IDisposable
         size.Should().BeEquivalentTo(new ImageSizeDto { Height = 3, Width = 7 });
     }
 
+    [Fact]
+    public async Task ReportReadFailureAsync_SameVersionOfTheFileFailsTwice_LogsItOnce()
+    {
+        var logger = new RecordingLogger<ImageDimensionsReader>();
+        var reader = new ImageDimensionsReader(CreateCache(), null!, null!, logger);
+
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+
+        logger.Warnings.Should().ContainSingle().Which.Should().Contain("15");
+    }
+
+    [Fact]
+    public async Task ReportReadFailureAsync_AnotherVersionOrAnotherPortal_LogsItAgain()
+    {
+        var logger = new RecordingLogger<ImageDimensionsReader>();
+        var reader = new ImageDimensionsReader(CreateCache(), null!, null!, logger);
+        var nextVersion = CreateFile();
+        nextVersion.Version++;
+
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+        await reader.ReportReadFailureAsync(TenantId, nextVersion, new InvalidDataException("not an image"));
+        await reader.ReportReadFailureAsync(TenantId + 1, CreateFile(), new InvalidDataException("not an image"));
+
+        logger.Warnings.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task ReportReadFailureAsync_CacheDoesNotAnswer_LogsEveryFailure()
+    {
+        var logger = new RecordingLogger<ImageDimensionsReader>();
+        var cache = CreateCache();
+        var reader = new ImageDimensionsReader(cache, null!, null!, logger);
+        cache.Dispose();
+
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+
+        logger.Warnings.Should().HaveCount(2);
+    }
+
     private Task<ImageSizeDto> ReadAsync(File<int> file)
     {
         _reads++;
