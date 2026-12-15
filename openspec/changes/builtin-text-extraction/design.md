@@ -67,7 +67,7 @@ binding, so we write one; its API is small (`to_markdown_bytes(bytes, format)`, 
 | Crash of the parser | trap, reported as an error | the child dies |
 | Bug in the runtime or host | takes the process down | the child dies |
 | Parser exploit | sees only its linear memory | runs with the service's rights: configs with DB credentials, network, file system |
-| Speed | 1.5-3x slower than native | native plus a spawn (ms on Linux, tens of ms on Windows) |
+| Speed | slower than native | native plus a process spawn per call |
 | Delivery | one native library per RID, like Magick.NET and SkiaSharp | an executable per RID: NuGet drops the `+x` bit, noexec mounts, antivirus on every spawn |
 
 Both stop bombs and hangs. Wasm is chosen for the sandbox (worst case of a parser exploit) and for delivering a
@@ -85,11 +85,11 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 
 - `thirdparty/anydoc/`: Cargo workspace (`anydoc-abi` status codes and ABI version, `anydoc-guest`,
   `anydoc-host`, `xtask`), `rust-toolchain.toml`, committed `Cargo.lock`, `anydoc = "=0.2.5"` from crates.io; the
-  managed binding project with its xUnit tests; README.
+  managed binding project with its xUnit tests.
 - Built by hand outside `ASC.Web.slnx`, `thirdparty.sln` and `ASC.Tests.slnx`; the resulting `ASC.AnyDoc.<ver>.nupkg`
   is committed to `.nuget/packages`, mapped in `nuget.config` and pinned in `Directory.Packages.props`.
 - The managed wrapper ships in the same package as the native libraries, so ABI and wrapper always match.
-- Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock` and the README.
+- Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock`.
 - `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
   triple and CPU level (D6), builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
 - Machines: Windows amd64 → `win-x64`; Linux amd64 → `linux-x64` and `linux-arm64` with `cargo-zigbuild` and a
@@ -111,7 +111,17 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - Format: `Format::from_bytes` first, `Format::from_extension` of the passed extension second (anydoc's own
   order in `to_markdown`). Detection by content covers `.dotx/.dotm/.xltx/.xltm/.xlam`, which
   `from_extension` does not know.
+- PDF: the guest converts it with `pdf-inspector` (anydoc's own PDF backend, pinned to the version anydoc resolves
+  to in `Cargo.lock`) instead of anydoc's PDF frontend, which fails the whole document with `NeedsOcr` when any page
+  has no text layer: a blank PDF and a hundred-page PDF with one scanned page would both be `null`. The guest returns
+  the text of the text pages, and `""` when no page has text, as OpenSearch (Tika without OCR) does. pdf-inspector
+  renders nothing for a document it classifies as scanned or image-based, and its detection over-reports short text
+  pages, so the guest sets the detection's text page ratio threshold to zero: every document goes through its
+  extraction. Its per-page extraction is not used: it empties the pages it flags as garbled, readable text included.
 - A panic is a trap; the host reports it as `Internal`.
+- A `test-hooks` feature, for the host's tests only, makes `convert` spin for the extension `__spin__` and panic for
+  `__panic__`, so the timeout, cancellation and trap tests run the real `convert` path. The build script of the
+  host builds the guest with it only when the host's own `test-hooks` feature is on.
 - Built with `-C target-feature=+simd128` (`.cargo/config.toml` of the workspace, for `wasm32-wasip1` only).
   anydoc's dependencies `memchr`, `zlib-rs`, `simd-adler32`, `sha2` and `encoding_rs` choose their wasm SIMD paths
   at compile time by `target_feature = "simd128"`, which `wasm32-wasip1` leaves off; without it every one of them
@@ -132,18 +142,26 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   `anydoc_session_create` fails with the same status after a failed init. The build script and the runtime take
   the engine settings (wasm features, epoch interruption) from one shared source file, so they cannot drift apart.
 - A new `Store` and instance per call (no pooling allocator unless profiling asks for it).
-- Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`, `session_create(limits)`,
-  `session_input(h, len, ext) -> ptr` (the host writes the extension after the input), `session_convert(h)`,
-  `session_output(h, &ptr, &len)`, `session_error(h, ...)`, `session_cancel(h)` (thread-safe), `session_free(h)`.
+- Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`,
+  `session_create(max_memory_bytes, timeout_millis, &h)`, `session_input(h, len, ext, &ptr)` (the host writes the
+  extension after the input), `session_convert(h)`, `session_output(h, &ptr, &len)`, `session_error(h, &ptr, &len)`,
+  `session_cancel(h)` (thread-safe), `session_free(h)`; the C header is `crates/anydoc-host/include/anydoc.h`. Every
+  function but `anydoc_abi_version` returns a status, so an input the memory limit refuses (`MemoryLimit`) is told
+  apart from a call out of order (`InvalidArgument`). A handle is an id in a process-wide table and is never reused:
+  a null or freed handle is `InvalidArgument`, never a dangling pointer.
 - Input lives in guest memory: .NET reads the storage stream in chunks straight into the span the host returns
   for the guest's input buffer, and decodes the Markdown straight from guest memory into a `string`. The guest
   sees only its own linear memory, so one copy of the input is unavoidable; this way it is the only one, it is
   counted by the memory limit, and no large managed array is left for the GC or kept by `ArrayPool`.
-- Pointer lifetimes: the input pointer is valid until `session_convert`, the output until `session_free`.
+- Pointer lifetimes: the input pointer is valid until `session_convert`, the output and the error message until
+  `session_free`. The engine keeps linear memory in place (`memory_may_move(false)`), so a grow inside the guest
+  never moves a pointer the host returned.
 - Every extern function is wrapped in `catch_unwind`; no panic crosses the FFI boundary.
 - Limits: `StoreLimits` (memory = `MaxMemoryBytes`, one instance, table limits); one epoch ticker thread
   every 10 ms; a per-store deadline from the timeout; a cancel flag. The status tells `MemoryLimit`, `Timeout` and
-  `Cancelled` apart.
+  `Cancelled` apart. A conversion that fails after the limiter refused a memory grow is `MemoryLimit`, whether the
+  guest trapped or reported the failure itself: anydoc reports a failed allocation while decompressing a part as
+  `Malformed` ("out of memory").
 - Managed: `LibraryImport`, a `SafeHandle` per session, the ABI version checked on first load, `AnyDocLimits`,
   `AnyDocException` with a stable `Code`, cancellation through `CancellationToken.Register` → `session_cancel`.
 

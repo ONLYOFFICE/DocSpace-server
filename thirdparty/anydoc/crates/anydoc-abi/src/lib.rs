@@ -51,13 +51,36 @@ pub enum Status {
     Cancelled = 102,
     Internal = 103,
     InvalidArgument = 104,
+    ModuleLoad = 105,
+}
+
+impl Status {
+    pub fn from_code(code: i32) -> Option<Self> {
+        Some(match code {
+            0 => Self::Ok,
+            1 => Self::Unsupported,
+            2 => Self::NeedsOcr,
+            3 => Self::Malformed,
+            4 => Self::Encrypted,
+            5 => Self::ResourceLimit,
+            6 => Self::MissingPart,
+            7 => Self::Io,
+            100 => Self::MemoryLimit,
+            101 => Self::Timeout,
+            102 => Self::Cancelled,
+            103 => Self::Internal,
+            104 => Self::InvalidArgument,
+            105 => Self::ModuleLoad,
+            _ => return None,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const ALL: [Status; 13] = [
+    const ALL: [Status; 14] = [
         Status::Ok,
         Status::Unsupported,
         Status::NeedsOcr,
@@ -71,6 +94,7 @@ mod tests {
         Status::Cancelled,
         Status::Internal,
         Status::InvalidArgument,
+        Status::ModuleLoad,
     ];
 
     fn pinned(status: Status) -> i32 {
@@ -88,6 +112,7 @@ mod tests {
             Status::Cancelled => 102,
             Status::Internal => 103,
             Status::InvalidArgument => 104,
+            Status::ModuleLoad => 105,
         }
     }
 
@@ -95,6 +120,20 @@ mod tests {
     fn every_status_keeps_its_numeric_value() {
         for status in ALL {
             assert_eq!(status as i32, pinned(status), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn every_code_parses_back_to_its_status() {
+        for status in ALL {
+            assert_eq!(Status::from_code(status as i32), Some(status));
+        }
+    }
+
+    #[test]
+    fn unknown_code_does_not_parse() {
+        for code in [-1, 8, 99, 106, i32::MAX] {
+            assert_eq!(Status::from_code(code), None, "{code}");
         }
     }
 

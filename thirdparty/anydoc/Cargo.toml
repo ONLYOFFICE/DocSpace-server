@@ -16,3 +16,9 @@ publish = false
 
 [workspace.dependencies]
 anydoc-abi = { path = "crates/anydoc-abi" }
+
+[profile.dev.build-override]
+opt-level = 3
+
+[profile.release.build-override]
+opt-level = 3

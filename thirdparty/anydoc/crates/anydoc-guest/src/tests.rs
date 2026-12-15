@@ -392,7 +392,166 @@ fn nesting_past_the_xml_depth_limit_is_a_resource_limit() {
     assert_fails(&convert(&docx, "docx"), Status::ResourceLimit);
 }
 
+fn text_and_image_pdf() -> Vec<u8> {
+    let pixels = vec![0x80u8; 64 * 64];
+
+    pdf_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im1 7 0 R >> >> /Contents 8 0 R >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream("", b"BT /F1 12 Tf 72 720 Td (Text page survives) Tj ET"),
+        stream("/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8", &pixels),
+        stream("", b"q 600 0 0 780 6 6 cm /Im1 Do Q"),
+    ])
+}
+
+fn scanned_pdf_with_a_text_layer() -> Vec<u8> {
+    let pixels = vec![0x80u8; 64 * 64];
+    let page = |contents: u32| {
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents {contents} 0 R >>").into_bytes()
+    };
+    let scan = |line: &str| {
+        stream(
+            "",
+            format!("q 600 0 0 780 6 6 cm /Im1 Do Q BT 3 Tr /F1 12 Tf 72 720 Td ({line}) Tj ET")
+                .as_bytes(),
+        )
+    };
+
+    pdf_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
+        page(7),
+        page(8),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream(
+            "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &pixels,
+        ),
+        scan("The quarterly report shows revenue growth in every region"),
+        scan("The second scanned page lists the offices that opened this year"),
+    ])
+}
+
 #[test]
-fn image_only_pdf_needs_ocr() {
-    assert_fails(&convert(&image_only_pdf(), "pdf"), Status::NeedsOcr);
+fn image_only_pdf_converts_to_no_text() {
+    let converted = convert(&image_only_pdf(), "pdf");
+
+    assert_eq!(converted.status, Status::Ok, "error: {}", converted.error);
+    assert_eq!(converted.output, "");
+}
+
+#[test]
+fn pdf_with_an_image_page_keeps_the_text_of_its_text_pages() {
+    assert_eq!(Format::from_bytes(&text_and_image_pdf()), Some(Format::Pdf));
+
+    assert_converts(&convert(&text_and_image_pdf(), "pdf"), "Text page survives");
+}
+
+#[test]
+fn damaged_pdf_is_malformed() {
+    let damaged = [b"%PDF-1.7\n".as_slice(), &[0xAB; 512]].concat();
+
+    assert_fails(&convert(&damaged, "pdf"), Status::Malformed);
+}
+
+#[test]
+fn anydoc_fails_a_whole_pdf_with_one_page_without_text() {
+    let result = anydoc::to_markdown_bytes(&text_and_image_pdf(), Format::Pdf);
+
+    assert!(
+        matches!(result, Err(ConvertError::NeedsOcr { ref pages, page_count: 2 }) if !pages.is_empty()),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn pdf_inspector_renders_nothing_for_a_pdf_it_classifies_as_image_based() {
+    let result = pdf_inspector::process_pdf_mem(&text_and_image_pdf()).unwrap();
+
+    assert_eq!(result.markdown, None);
+    assert_eq!(result.pages_needing_ocr, [1, 2]);
+}
+
+#[test]
+fn pdf_inspector_extracts_every_page_when_the_text_page_ratio_threshold_is_zero() {
+    let detection = pdf_inspector::DetectionConfig {
+        text_page_ratio_threshold: 0.0,
+        ..pdf_inspector::DetectionConfig::default()
+    };
+
+    let result = pdf_inspector::process_pdf_mem_with_options(
+        &text_and_image_pdf(),
+        pdf_inspector::PdfOptions::new().detection(detection),
+    )
+    .unwrap();
+
+    assert_eq!(result.pdf_type, pdf_inspector::PdfType::TextBased);
+    assert!(result.markdown.unwrap().contains("Text page survives"));
+}
+
+#[test]
+fn scanned_pdf_with_a_text_layer_converts_to_the_text_of_its_pages() {
+    let converted = convert(&scanned_pdf_with_a_text_layer(), "pdf");
+
+    assert_converts(
+        &converted,
+        "The quarterly report shows revenue growth in every region",
+    );
+    assert!(
+        converted
+            .output
+            .contains("The second scanned page lists the offices that opened this year")
+    );
+}
+
+#[test]
+fn pdf_inspector_renders_no_text_for_the_text_layer_of_a_scanned_pdf() {
+    let detection = pdf_inspector::DetectionConfig {
+        text_page_ratio_threshold: 0.0,
+        ..pdf_inspector::DetectionConfig::default()
+    };
+
+    let result = pdf_inspector::process_pdf_mem_with_options(
+        &scanned_pdf_with_a_text_layer(),
+        pdf_inspector::PdfOptions::new().detection(detection),
+    )
+    .unwrap();
+
+    assert!(result.markdown.unwrap().trim().is_empty());
+}
+
+#[test]
+fn pdf_inspector_region_extraction_reads_the_text_layer_of_a_scanned_page() {
+    let pages = pdf_inspector::extract_text_in_regions_mem(
+        &scanned_pdf_with_a_text_layer(),
+        &[(0, vec![WHOLE_PAGE])],
+    )
+    .unwrap();
+
+    let region = &pages[0].regions[0];
+    assert!(!region.needs_ocr);
+    assert!(
+        region
+            .text
+            .contains("The quarterly report shows revenue growth in every region")
+    );
+    assert!(
+        region.text.lines().any(|line| line == "[Image: Im1]"),
+        "{}",
+        region.text
+    );
+}
+
+#[test]
+fn pdf_inspector_region_extraction_renders_an_image_page_as_a_placeholder_line() {
+    let pages =
+        pdf_inspector::extract_text_in_regions_mem(&image_only_pdf(), &[(0, vec![WHOLE_PAGE])])
+            .unwrap();
+
+    let region = &pages[0].regions[0];
+    assert!(!region.needs_ocr);
+    assert_eq!(region.text.trim(), "[Image: Im1]");
 }

@@ -33,9 +33,14 @@
 
 use anydoc::{ConvertError, Format};
 use anydoc_abi::Status;
+use pdf_inspector::{DetectionConfig, PdfError, PdfOptions};
 use std::{mem, ptr};
 
 pub const MAX_EXTENSION_LEN: usize = 64;
+
+// A region far larger than any real page, in PDF points: region extraction takes a rectangle, and the page
+// sizes are unknown without parsing the document again. Finite, as pdf-inspector does arithmetic on the bounds.
+const WHOLE_PAGE: [f32; 4] = [-1.0e6, -1.0e6, 1.0e6, 1.0e6];
 
 #[derive(Default)]
 pub enum Guest {
@@ -173,10 +178,85 @@ fn run(input: &Input) -> Result<String, Failure> {
     let extension = str::from_utf8(input.extension())
         .map_err(|_| Failure::invalid_argument("the extension is not valid UTF-8"))?;
 
+    #[cfg(feature = "test-hooks")]
+    test_hooks::run(extension);
+
     let document = input.document();
 
-    let format = detect(document, extension)?;
-    Ok(anydoc::to_markdown_bytes(document, format)?)
+    Ok(match detect(document, extension)? {
+        Format::Pdf => pdf_to_markdown(document)?,
+        format => anydoc::to_markdown_bytes(document, format)?,
+    })
+}
+
+fn pdf_to_markdown(document: &[u8]) -> Result<String, ConvertError> {
+    let detection = DetectionConfig {
+        text_page_ratio_threshold: 0.0,
+        ..DetectionConfig::default()
+    };
+
+    let result = pdf_inspector::process_pdf_mem_with_options(
+        document,
+        PdfOptions::new().detection(detection),
+    )
+    .map_err(pdf_error)?;
+
+    if let Some(markdown) = result.markdown.filter(|markdown| has_text(markdown)) {
+        return Ok(markdown);
+    }
+
+    pdf_text_page_by_page(document, result.page_count)
+}
+
+fn pdf_text_page_by_page(document: &[u8], page_count: u32) -> Result<String, ConvertError> {
+    let whole_pages: Vec<_> = (0..page_count)
+        .map(|page| (page, vec![WHOLE_PAGE]))
+        .collect();
+
+    let pages =
+        pdf_inspector::extract_text_in_regions_mem(document, &whole_pages).map_err(pdf_error)?;
+
+    let texts: Vec<String> = pages
+        .iter()
+        .flat_map(|page| &page.regions)
+        .filter(|region| !region.needs_ocr)
+        .map(|region| without_image_placeholders(&region.text))
+        .filter(|text| has_text(text))
+        .collect();
+
+    Ok(texts.join("\n\n"))
+}
+
+fn without_image_placeholders(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !is_image_placeholder(line))
+        .collect();
+
+    lines.join("\n").trim().to_owned()
+}
+
+fn is_image_placeholder(line: &str) -> bool {
+    let line = line.trim();
+    line.starts_with("[Image: ") && line.ends_with(']')
+}
+
+fn has_text(markdown: &str) -> bool {
+    !markdown.trim().is_empty()
+}
+
+fn pdf_error(error: PdfError) -> ConvertError {
+    match error {
+        PdfError::Encrypted => ConvertError::Encrypted,
+        PdfError::Io(error) => ConvertError::Io(error),
+        PdfError::NotAPdf(detail) => malformed(format!("not a PDF: {detail}")),
+        PdfError::InvalidStructure => malformed("invalid PDF structure".to_owned()),
+        PdfError::Parse(detail) => malformed(detail),
+    }
+}
+
+fn malformed(detail: String) -> ConvertError {
+    ConvertError::Malformed { part: None, detail }
 }
 
 fn detect(input: &[u8], extension: &str) -> Result<Format, ConvertError> {
@@ -189,6 +269,22 @@ fn detect(input: &[u8], extension: &str) -> Result<Format, ConvertError> {
                 "unrecognized file content and extension {extension:?}"
             ))
         })
+}
+
+#[cfg(feature = "test-hooks")]
+mod test_hooks {
+    pub const SPIN: &str = "__spin__";
+    pub const PANIC: &str = "__panic__";
+
+    pub fn run(extension: &str) {
+        match extension {
+            SPIN => loop {
+                std::hint::black_box(());
+            },
+            PANIC => panic!("test hook panic"),
+            _ => {}
+        }
+    }
 }
 
 #[cfg(target_family = "wasm")]

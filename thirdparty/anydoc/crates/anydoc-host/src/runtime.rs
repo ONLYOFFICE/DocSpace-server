@@ -1,0 +1,128 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+use crate::{engine, failure::Failure, session::Host};
+use anydoc_abi::Status;
+use std::{sync::OnceLock, thread, time::Duration};
+use wasmtime::{Config, Engine, InstancePre, Linker, Module};
+
+pub const EPOCH_TICK: Duration = Duration::from_millis(10);
+
+static EMBEDDED_MODULE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/anydoc_guest.cwasm"));
+
+static GLOBAL: OnceLock<Result<Runtime, Failure>> = OnceLock::new();
+
+pub struct Runtime {
+    pub(crate) engine: Engine,
+    pub(crate) instance_pre: InstancePre<Host>,
+}
+
+impl Runtime {
+    pub fn global() -> Result<&'static Self, &'static Failure> {
+        GLOBAL.get_or_init(|| Self::new(&engine::config())).as_ref()
+    }
+
+    fn new(config: &Config) -> Result<Self, Failure> {
+        let engine = Engine::new(config).map_err(module_load)?;
+
+        // SAFETY: the bytes are the unmodified output of `Engine::precompile_module` in build.rs.
+        let module =
+            unsafe { Module::deserialize(&engine, EMBEDDED_MODULE) }.map_err(module_load)?;
+
+        let mut linker = Linker::new(&engine);
+        wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |host: &mut Host| &mut host.wasi)
+            .map_err(module_load)?;
+        let instance_pre = linker.instantiate_pre(&module).map_err(module_load)?;
+
+        start_epoch_ticker(&engine)?;
+
+        Ok(Self {
+            engine,
+            instance_pre,
+        })
+    }
+}
+
+fn module_load(error: wasmtime::Error) -> Failure {
+    Failure::new(
+        Status::ModuleLoad,
+        format!("the embedded module cannot be loaded: {error:#}"),
+    )
+}
+
+fn start_epoch_ticker(engine: &Engine) -> Result<(), Failure> {
+    let engine = engine.weak();
+
+    thread::Builder::new()
+        .name("anydoc-epoch".to_owned())
+        .spawn(move || {
+            loop {
+                thread::sleep(EPOCH_TICK);
+
+                let Some(engine) = engine.upgrade() else {
+                    break;
+                };
+                engine.increment_epoch();
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| {
+            Failure::new(
+                Status::Internal,
+                format!("the epoch thread cannot be started: {error}"),
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_module_loads_with_the_engine_settings_it_was_built_with() {
+        assert!(Runtime::new(&engine::config()).is_ok());
+    }
+
+    #[test]
+    fn module_built_with_other_engine_settings_is_refused_with_a_message() {
+        let mut config = engine::config();
+        config.epoch_interruption(false);
+
+        let Err(failure) = Runtime::new(&config) else {
+            panic!("the module was accepted");
+        };
+
+        assert_eq!(failure.status, Status::ModuleLoad);
+        assert!(failure.message.contains("epoch"), "{}", failure.message);
+    }
+}
