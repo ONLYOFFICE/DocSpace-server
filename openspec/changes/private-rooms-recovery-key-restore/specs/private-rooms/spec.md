@@ -41,8 +41,8 @@ no longer inside a private room. A refused replacement deletes nothing.
 
 #### Scenario: Wrap of a file removed from its room
 
-- **WHEN** the only wrap for the key belongs to a file that was deleted from its private room, and the portal owner
-  sends another valid `publicKey`
+- **WHEN** the only wrap for the key belongs to a file whose folder was deleted from its private room, and the
+  portal owner sends another valid `publicKey`
 - **THEN** the answer is 200 with a new `id`, and the store holds no wrap under the former `id`
 
 #### Scenario: Refused replacement

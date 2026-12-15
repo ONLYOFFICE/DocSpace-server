@@ -157,4 +157,31 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
 
         status.Should().Be(401);
     }
+
+    /// <summary>
+    /// A wrap of a file that left the private rooms (its folder deleted without <c>immediately</c>) is not counted by
+    /// the coverage summary: it does not stop the replacement, and it is deleted with the former id.
+    /// </summary>
+    [Fact]
+    public async Task AWrapOfAFileOutsideTheRooms_DoesNotStopTheReplacement_AndIsDeleted()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(Owner);
+        var folder = await CreateSubfolder(scene.RoomId, "leaves");
+        var fileId = await UploadEncryptedFile(folder.Id, "outside.docx");
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(fileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+
+        await _filesClient.Authenticate(Owner);
+        await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest(deleteAfter: false, immediately: false), TestContext.Current.CancellationToken);
+        (await WaitLongOperation())!.Should().OnlyContain(o => string.IsNullOrEmpty(o.Error));
+        (await StoredKeys(fileId, scene.KeyId)).Should().HaveCount(1, "the wrap of the file outside the rooms is what the replacement has to see past");
+        (await Coverage()).Coverage.GetProperty("totalFiles").GetInt32().Should().Be(1, "only the file left in the room is counted");
+
+        var (status, response) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+
+        status.Should().Be(200);
+        response.GetProperty("id").GetGuid().Should().NotBe(scene.KeyId);
+        (await StoredKeys(fileId, scene.KeyId)).Should().BeEmpty();
+    }
 }

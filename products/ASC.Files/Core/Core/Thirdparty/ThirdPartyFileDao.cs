@@ -913,11 +913,6 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult<List<FileKeys>>([]);
     }
 
-    public Task<bool> AnyFileKeyOfUserAsync(Guid userId)
-    {
-        return Task.FromResult(false);
-    }
-
     public Task<bool> AddFileKeyIfAbsentAsync(string fileId, FileKeyData key)
     {
         return Task.FromResult(false);

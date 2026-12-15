@@ -2828,14 +2828,6 @@ internal class FileDao(
         return await filesDbContext.PrivateRoomsCoverageAsync(tenantId, recipientId).ToListAsync();
     }
 
-    public async Task<bool> AnyFileKeyOfUserAsync(Guid userId)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        return await filesDbContext.AnyFileKeyOfUserAsync(tenantId, userId);
-    }
-
     public async IAsyncEnumerable<int> GetFileIdsWithKeyAsync(IEnumerable<int> fileIds, Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

@@ -123,9 +123,10 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file has a wrap for the
-    /// current key. The same public key returns the current key and changes nothing. The check and the save hold the
-    /// lock under which <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap is stored under the former id.
+    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file the coverage summary
+    /// counts has a wrap for the current key; the wraps left under the current id are deleted first. The same public key
+    /// returns the current key and changes nothing. The check, the deletion and the save hold the lock under which
+    /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap stays under the former id.
     /// </summary>
     public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey)
     {
@@ -143,11 +144,15 @@ public class RecoveryKeyManager(
                 return (current, false);
             }
 
-            if (await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(current.Id))
+            // Only the files the coverage summary counts stop it; a wrap of a file that left the private rooms goes with
+            // the former id.
+            var fileDao = daoFactory.GetFileDao<int>();
+            if ((await fileDao.GetPrivateRoomsCoverageAsync(current.Id)).Any(r => r.TotalFiles > r.UncoveredFiles))
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the recovery key");
             }
 
+            await fileDao.DeleteFileKeysAsync(current.Id);
             former = current;
 
             return (await SaveNewAsync(publicKey), true);

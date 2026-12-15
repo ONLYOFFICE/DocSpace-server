@@ -551,9 +551,6 @@ public interface IFileDao<T>
     /// <summary>The keys <paramref name="userId"/> holds for any of <paramref name="fileIds"/>, in one query.</summary>
     Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<T> fileIds, Guid userId);
 
-    /// <summary>Whether any file of the portal holds a key for <paramref name="userId"/>.</summary>
-    Task<bool> AnyFileKeyOfUserAsync(Guid userId);
-
     /// <summary>Stores <paramref name="key"/> unless the file already holds a key for its recipient; false when it does.</summary>
     Task<bool> AddFileKeyIfAbsentAsync(T fileId, FileKeyData key);
 

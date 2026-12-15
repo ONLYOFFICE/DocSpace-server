@@ -75,12 +75,13 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`.
-    /// Only a key that no file has a wrap for can be replaced. Only the portal owner can call it. Other callers get
-    /// 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
-    /// equals the current one, the call changes nothing and returns the current key. So you can repeat it with the same
-    /// body. If any file has a wrap for the current key, the call returns 409. A portal without a recovery key returns
-    /// 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small
-    /// order also returns 400. To create the first key, use `POST api/2.0/privacyroom/recoveryKey`.
+    /// Wraps of files that are no longer in a private room are deleted with the former key. Only the portal owner can
+    /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The call
+    /// changes data. If `publicKey` equals the current one, the call changes nothing and returns the current key. So
+    /// you can repeat it with the same body. If a file of a private room has a wrap for the current key, the call
+    /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is
+    /// not 32 bytes in canonical base64. A point of small order also returns 400.
+    /// To create the first key, use `POST api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
     /// <summary>
     /// Replace the recovery key
@@ -90,7 +91,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order")]
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The portal has no recovery key")]
-    [SwaggerResponse(409, "A file has a wrap for the current recovery key")]
+    [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key")]
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {

@@ -130,8 +130,12 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    file inside a private room of Rooms or of the archive holds a row under the current id, the set
    `PrivateRoomsCoverageAsync` counts. When none does, it deletes every row left under the current id under the lock
    (`FileDao.DeleteFileKeysAsync(Guid)`) and saves the new key, so "No wrap stays under the id of a replaced key"
-   holds for every file. Task 1.6 first finds through CodeGraph where a deleted file of a private room goes and writes
-   it here. Alternative: the summary names such files; refused, a file outside a room has no room to be listed under.
+   holds for every file. Found on 2026-12-15 (task 1.6): a file deleted from a private room skips the Trash
+   (`FileDao.UseTrashForRemove` is false for an encrypted file under the Rooms root), and `FileDao.DeleteFilesAsync`
+   deletes its file keys with it, so it leaves no wrap. A subfolder of a private room deleted without `immediately`
+   leaves the room with its files, which the summary then no longer counts, and their wraps stay: the case
+   `RecoveryKeyReplaceTests.cs::AWrapOfAFileOutsideTheRooms_DoesNotStopTheReplacement_AndIsDeleted` sets up. The check
+   reuses `GetPrivateRoomsCoverageAsync`, so `AnyFileKeyOfUserAsync` lost its last caller and was deleted. Alternative: the summary names such files; refused, a file outside a room has no room to be listed under.
 5. **The summary follows the app.** `GetCoverageAsync` answers 404 while `PrivateRoomsGate.IsEnabledAsync` is false,
    after the owner check and before the key is read, as `getPrivateRoomsFolder` answers.
 6. **The missing tests of stages 1 and 2** (task 1.8) are added to their existing classes and change no requirement.

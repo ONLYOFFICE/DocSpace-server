@@ -56,7 +56,7 @@ not expose").
   for "A recipient is named once in a file key write": `FileKeysRecipientOnceTests.cs` (a member twice, a link twice,
   the recovery key twice: 400 and nothing stored; in a batch the item alone). Verify: `IT FileKeysRecipientOnceTests`,
   proven red with `AMemberNamedTwice_Is400_AndNothingIsStored`
-- [ ] 1.6 Find through CodeGraph where a deleted file of a private room goes and write it into decision 4. Then: the
+- [x] 1.6 Find through CodeGraph where a deleted file of a private room goes and write it into decision 4. Then: the
   replacement answers 409 only for a wrap of a file the coverage summary counts, and deletes the rows left under the
   former id under the lock. "The portal owner replaces a recovery key that has no wraps" (modified): the tests its row
   cites stay as they are (`RecoveryKeyReplaceTests.cs::AKeyWithoutWraps_IsReplacedUnderANewId`,
