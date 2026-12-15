@@ -59,6 +59,67 @@ public static class HttpClientTokenIntrospectionExtensions
 
         return await response.Content.ReadFromJsonAsync<TokenIntrospectionResponse>(cancellationToken);
     }
+
+    /// <summary>
+    /// Returns the address the introspection request is sent to.
+    /// </summary>
+    /// <remarks>
+    /// The endpoint the discovery document names, moved onto the authority by <see cref="ResolveOnAuthority"/>. A
+    /// document without the endpoint falls back to "{authority}/introspect", the path of the DocSpace identity service.
+    /// </remarks>
+    /// <param name="authority">The absolute address of the authority, for example "https://portal/oauth2".</param>
+    /// <param name="discoveredEndpoint">The introspection endpoint the discovery document names, absolute or relative; may be empty.</param>
+    /// <returns>The address to send the introspection request to.</returns>
+    public static string ResolveIntrospectionEndpoint(string authority, string discoveredEndpoint)
+    {
+        if (string.IsNullOrWhiteSpace(discoveredEndpoint) && Uri.IsWellFormedUriString(authority, UriKind.Absolute))
+        {
+            return $"{authority.TrimEnd('/')}/introspect";
+        }
+
+        return ResolveOnAuthority(authority, discoveredEndpoint);
+    }
+
+    /// <summary>
+    /// Returns an address of the authority's discovery document (the JWKS, the introspection endpoint) as it is
+    /// reached from this service.
+    /// </summary>
+    /// <remarks>
+    /// The identity service builds the addresses of its discovery document from the request it receives behind the
+    /// proxy, so on a portal served over HTTPS the document names them with the scheme and port of the internal hop
+    /// ("http://portal/oauth2/jwks", "http://portal/oauth2/introspect"). There a GET is redirected or refused, and a
+    /// redirected POST to the introspection endpoint is not an introspection answer. An address on the authority's
+    /// own host keeps its path and query and takes the scheme and port of the authority, which the discovery document
+    /// itself was read from. An address on another host (an external OpenID provider) is used as the document names
+    /// it; a relative one is resolved against the authority. When the authority is not an absolute address, the
+    /// address is returned unchanged.
+    /// </remarks>
+    /// <param name="authority">The absolute address of the authority, for example "https://portal/oauth2".</param>
+    /// <param name="address">The address the discovery document names, absolute or relative.</param>
+    /// <returns>The address to send the request to.</returns>
+    public static string ResolveOnAuthority(string authority, string address)
+    {
+        if (string.IsNullOrWhiteSpace(address) || !Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri))
+        {
+            return address;
+        }
+
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var endpointUri))
+        {
+            return new Uri(authorityUri, address).ToString();
+        }
+
+        if (!string.Equals(endpointUri.Host, authorityUri.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            return address;
+        }
+
+        return new UriBuilder(endpointUri)
+        {
+            Scheme = authorityUri.Scheme,
+            Port = authorityUri.Port
+        }.Uri.ToString();
+    }
 }
 
 public class TokenIntrospectionRequest

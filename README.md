@@ -31,8 +31,8 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 ## Technology Stack
 
 ### Core
-- **Language:** C# 14.0
-- **Runtime:** .NET 10.0 with ASP.NET Core
+- **Language:** C# 15.0, the net11.0 default (the services set no LangVersion; ASC.Analyzers uses latest; only the legacy net8.0 test projects outside ASC.Tests.slnx, ASC.Common.Tests and ASC.Notify.Textile.Tests, pin 12)
+- **Runtime:** .NET 11.0 with ASP.NET Core
 - **Orchestration:** .NET Aspire 13.1
 - **DI Container:** Autofac 10.0
 - **API Versioning:** Asp.Versioning 8.1
@@ -205,7 +205,7 @@ Official API SDKs are available as submodules for multiple languages:
 
 | Tool | Version | Verification Command |
 |------|---------|---------------------|
-| [.NET SDK](https://dotnet.microsoft.com/download) | 10.0 | `dotnet --version` |
+| [.NET SDK](https://dotnet.microsoft.com/download) | 11.0 | `dotnet --version` |
 | [Docker](https://www.docker.com/) | >= 28.5.0 | `docker --version` |
 
 ### Quick Start
@@ -223,6 +223,34 @@ dotnet run --launch-profile development
 - Mailpit: http://localhost:56162
 
 > To run the full application with frontend, see the [client README](https://github.com/ONLYOFFICE/DocSpace-client#readme).
+
+### Git Hooks
+
+`lefthook.yml` defines a pre-push hook: when the commits being pushed change `openspec/` (lefthook
+compares `HEAD` with its upstream; on the first push of a branch that has no upstream yet the step
+always runs), it runs `npx -y @fission-ai/openspec@2.3.0 validate --all --strict` over the working tree and
+stops the push if a change or spec is invalid; `--strict` also stops it on a warning, such as a
+requirement text over 500 characters. It needs Node.js (npx fetches the pinned CLI on first use).
+
+The build installs the hook. A build of `ASC.Common` (every service depends on it) runs
+`npx -y lefthook@2.3.2 install` when the pre-push hook git uses is missing, is a lefthook hook older
+than `lefthook.yml`, or calls a lefthook binary that is no longer in the npx cache, and prints
+`Git hooks installed from lefthook.yml`. It is skipped on CI (`CI` set to anything but `false`, or
+`TF_BUILD`, `GITHUB_ACTIONS` or `ContinuousIntegrationBuild` set), in `dotnet publish` (the packaging
+scripts of buildtools publish; its `install/common/build-services.sh` also runs `dotnet build`, which
+installs the hook outside CI unless it passes the switch below), without a `.git` and with `-p:DocSpaceSkipGitHooks=true`; without git
+it does nothing. A pre-push hook of your own is kept, with a message: lefthook would rename it to
+`pre-push.old`, which git does not run; remove yours and the next build installs. An install that
+fails (no Node.js, no network, `core.hooksPath` set) prints its exit code once and does not fail the
+build; the build tries again after a day, after `lefthook.yml` changes or after a `dotnet clean`. The same command installs the
+hook by hand.
+
+`bash .claude/scripts/test-git-hook-install.sh` checks all of this against lefthook 2.3.2 and
+OpenSpec 2.3.0, also on an installed .NET SDK 10. No CI runs it: run it after changing the target or `lefthook.yml`.
+
+The installed hook calls the lefthook binary from the npx cache. If a push prints
+`Can't find lefthook in PATH`, the cache was cleared and the hook checked nothing; the next build
+installs it again, or run the install command. `LEFTHOOK=0 git push` skips the hook.
 
 ### HTTPS & Multi-Portal Dev Setup
 
@@ -392,7 +420,7 @@ taskkill /PID <PID> /F
 <details>
 <summary><b>dotnet run fails with SDK version error</b></summary>
 
-Ensure you have .NET 10.0 SDK installed. The `global.json` specifies `rollForward: latestMajor`, so any .NET 9.0+ SDK should work, but .NET 10.0 is recommended:
+Ensure you have the .NET 11.0 SDK installed: the projects target `net11.0`, so an older SDK cannot build them. `global.json` does not pin an SDK version, so the newest installed SDK is used:
 ```bash
 dotnet --list-sdks
 ```

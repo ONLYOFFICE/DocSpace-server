@@ -40,6 +40,11 @@ import type { Reply } from "../../__tests__/helpers/http.js";
 const engine = engineMock<ThreadsEngine>();
 const assignments = engineMock<AssignmentsEngine>();
 const threadsEngineDeps: { resolveSource?: () => unknown }[] = [];
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("@onlyoffice/ai-chat/core", async (original) => ({
   ...(await original<typeof import("@onlyoffice/ai-chat/core")>()),
   // engineClass, plus a record of what the controller builds the engine with.
@@ -1301,3 +1306,51 @@ describe.each([
     });
   },
 );
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("the scope check before a thread title is generated", () => {
+  const refusal = (): Error => new AiServiceHttpError(403, "Forbidden", "", "u");
+
+  it("answers 403 to open-or-create for a new thread, and the engine is not asked", async () => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+    vi.mocked(assertModelCallAccess).mockRejectedValueOnce(refusal());
+
+    const reply = await invoke(threadsController.openOrCreate, {
+      body: { profile: { id: profile.id }, firstMessage: userMessage },
+    });
+
+    expect(reply.status).toBe(403);
+    expect(reply.body).toEqual({ error: "Forbidden" });
+    expect(engine.openOrCreate).not.toHaveBeenCalled();
+    expect(published("aiThreadsOpenOrCreate", reply)).toEqual([]);
+  });
+
+  it("does not ask when open-or-create opens a thread that exists", async () => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+    vi.mocked(assertModelCallAccess).mockClear();
+    engine.openOrCreate.mockResolvedValue({ threadId: "t1", title: "Report", priorMessages: [] });
+
+    const reply = await invoke(threadsController.openOrCreate, {
+      body: { profile: { id: profile.id }, threadId: "t1" },
+    });
+
+    expect(reply.status).toBe(200);
+    expect(assertModelCallAccess).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 to regenerate-title, and the engine is not asked", async () => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+    vi.mocked(assertModelCallAccess).mockRejectedValueOnce(refusal());
+
+    const reply = await invoke(threadsController.regenerateTitle, {
+      body: ["t1", { id: profile.id }],
+    });
+
+    expect(reply.status).toBe(403);
+    expect(reply.body).toEqual({ error: "Forbidden" });
+    expect(engine.regenerateTitle).not.toHaveBeenCalled();
+    expect(published("aiThreadsRegenerateTitle", reply)).toEqual([]);
+  });
+});

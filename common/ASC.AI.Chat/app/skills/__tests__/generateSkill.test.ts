@@ -33,6 +33,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("../../requestContext.js", () => ({ markForwardHeadersToProvider: vi.fn() }));
 vi.mock("../../storage/index.js", () => ({
   storage: { assignments: { readByType: vi.fn() }, profiles: { readById: vi.fn() } },
@@ -236,5 +241,26 @@ describe("generateSkill", () => {
   it("answers 503 without a profile", async () => {
     vi.mocked(storage.assignments.readByType).mockResolvedValue(null);
     await expect(generateSkill(input)).rejects.toBeInstanceOf(NoSkillProfileError);
+  });
+});
+
+// `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+// the provider is called: the AI service refuses it to a token or an API key without the write
+// scope, which these calls would otherwise never be asked for.
+describe("generateSkill and the scope check of a model call", () => {
+  it("rejects with the refusal of the AI service, before the profile is read or the model called", async () => {
+    const { assertModelCallAccess } = await import("../../storage/modelCallAccess.js");
+    const refusal = Object.assign(new Error("Forbidden"), { status: 403 });
+    vi.mocked(assertModelCallAccess).mockRejectedValueOnce(refusal);
+    vi.mocked(getFolderInfo).mockResolvedValue(INSTRUCTIONS_ROOM);
+    vi.mocked(storage.profiles.readById).mockClear();
+    customSync.mockClear();
+
+    await expect(
+      generateSkill({ destId: "42", title: "Sales Report", description: "Write weekly reports" }),
+    ).rejects.toBe(refusal);
+
+    expect(storage.profiles.readById).not.toHaveBeenCalled();
+    expect(customSync).not.toHaveBeenCalled();
   });
 });

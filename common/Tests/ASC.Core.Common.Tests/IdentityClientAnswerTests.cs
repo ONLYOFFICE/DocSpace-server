@@ -77,4 +77,18 @@ public class IdentityClientAnswerTests
 
         act.Should().NotThrow();
     }
+
+    /// <summary>
+    /// The identity service refuses a signature whose user name is blank with 403. An invited member who has not
+    /// signed up has no name, and deleting them failed with 403 until the email took its place.
+    /// </summary>
+    [Theory]
+    [InlineData("", "invited@example.com", "invited@example.com")]
+    [InlineData(" ", "invited@example.com", "invited@example.com")]
+    [InlineData(null, "invited@example.com", "invited@example.com")]
+    [InlineData("Jane Doe", "jane@example.com", "Jane Doe")]
+    public void SignatureUserName_FallsBackToTheEmailWhenTheNameIsBlank(string? userName, string email, string expected)
+    {
+        ASC.Core.Common.Identity.IdentityClient.GetSignatureUserName(userName!, email).Should().Be(expected);
+    }
 }

@@ -93,7 +93,7 @@ public class CspSettingsHelper(
 
         var headerValue = await CreateHeaderAsync(domains);
         var privateLinkHeaderValue = await CreateHeaderAsync(domains, privateLink: true);
-        if (!string.IsNullOrEmpty(headerValue) && Encoding.UTF8.GetByteCount(headerValue) > cspConfigSettings.MaxSize)
+        if (IsTooLarge(headerValue))
         {
             throw new CspHeaderTooLargeException(cspConfigSettings.MaxSize);
         }
@@ -150,6 +150,19 @@ public class CspSettingsHelper(
         }
 
         return headerValue;
+    }
+
+    public async Task DemandHeaderFitsAsync(IEnumerable<string> domains)
+    {
+        if (IsTooLarge(await CreateHeaderAsync(domains)))
+        {
+            throw new CspHeaderTooLargeException(cspConfigSettings.MaxSize);
+        }
+    }
+
+    private bool IsTooLarge(string headerValue)
+    {
+        return !string.IsNullOrEmpty(headerValue) && Encoding.UTF8.GetByteCount(headerValue) > cspConfigSettings.MaxSize;
     }
 
     public async Task<string> CreatePersonalHeaderAsync(IEnumerable<string> domains, IEnumerable<string> personalDomains)

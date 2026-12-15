@@ -64,6 +64,19 @@ public record FileBuilderOperationData<T> : FileOperationData<T>
     [ProtoMember(12)]
     public string BaseUri { get; set; }
 
+    /// <summary>
+    /// The form to fill with the values in <see cref="Argument"/>; set, the operation runs the portal's own fill
+    /// script and <see cref="Script"/> is empty.
+    /// </summary>
+    [ProtoMember(13)]
+    public int? FormId { get; set; }
+
+    /// <summary>
+    /// With <see cref="FormId"/>: the filled form is submitted, not only saved.
+    /// </summary>
+    [ProtoMember(14)]
+    public bool Submit { get; set; }
+
     public FileBuilderOperationData()
     {
 
@@ -98,7 +111,7 @@ public record FileBuilderOperationData<T> : FileOperationData<T>
             builder.Append(", ");
         }
 
-        builder.Append("FolderId = ").Append(FolderId);
+        builder.Append("FolderId = ").Append(FolderId).Append(", FormId = ").Append(FormId).Append(", Submit = ").Append(Submit);
 
         return true;
     }
@@ -140,7 +153,10 @@ internal class FileBuilderOperation<T>(IServiceProvider serviceProvider, FileBui
     {
         if (!string.IsNullOrEmpty(_data.BaseUri))
         {
+            // two scoped instances: links built through the base one (external share links of a draft) are checked
+            // against the portal address of the other by the URL shortener
             serviceScope.ServiceProvider.GetRequiredService<CommonLinkUtility>().ServerUri = _data.BaseUri;
+            serviceScope.ServiceProvider.GetRequiredService<BaseCommonLinkUtility>().ServerUri = _data.BaseUri;
         }
 
         var runner = serviceScope.ServiceProvider.GetRequiredService<DocumentBuilderScriptRunner>();
@@ -152,12 +168,20 @@ internal class FileBuilderOperation<T>(IServiceProvider serviceProvider, FileBui
             _lastHeartbeatAt = Environment.TickCount64;
             await PublishChanges();
 
-            await runner.RunAsync(_data.Script, _data.FolderId, _data.Outputs, _data.Argument, Headers, saved, HeartbeatAsync, CancellationToken);
+            if (_data.FormId is { } formId)
+            {
+                var filler = serviceScope.ServiceProvider.GetRequiredService<DocumentBuilderFormFiller>();
+                saved.Add(await filler.FillAsync(formId, _data.Argument, _data.Submit, _data.BaseUri, Headers, HeartbeatAsync, CancellationToken));
+            }
+            else
+            {
+                await runner.RunAsync(_data.Script, _data.FolderId, _data.Outputs, _data.Argument, Headers, saved, HeartbeatAsync, CancellationToken);
+            }
         }
         catch (Exception e) when (e is not (OperationCanceledException or AuthorizingException or FileNotFoundException or DirectoryNotFoundException))
         {
             // the base job only logs other errors, but the caller has to see why the build failed
-            Err = e.Message;
+            Err = _data.FormId.HasValue ? DocumentBuilderFormFiller.GetFillErrorMessage(e) : e.Message;
             Logger.ErrorWithException(e);
         }
         finally

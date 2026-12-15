@@ -35,7 +35,8 @@ namespace ASC.Api.Core.Extensions;
 
 /// <summary>
 /// Tells whether the host stopped because a background service failed: under the default
-/// <see cref="BackgroundServiceExceptionBehavior.StopHost"/> the host then stops as cleanly as on a requested stop.
+/// <see cref="BackgroundServiceExceptionBehavior.StopHost"/> the host then stops, and from .NET 11 on its <c>RunAsync</c> rethrows the
+/// failure (<see cref="IsBackgroundServiceFailure"/>).
 /// </summary>
 /// <remarks>
 /// Registered by <see cref="HostBuilderExtension.ConfigureDefault"/> through <see cref="AddBackgroundServiceFaultWatch"/>.
@@ -43,6 +44,9 @@ namespace ASC.Api.Core.Extensions;
 public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHostApplicationLifetime applicationLifetime) : IHostedLifecycleService
 {
     private volatile IReadOnlyList<string> _faultedServices = [];
+
+    // taken when the host starts: RunAsync disposes the container before it rethrows a failure that IsBackgroundServiceFailure is asked about
+    private volatile IReadOnlyList<BackgroundService> _backgroundServices = [];
 
     /// <summary>
     /// The background services that had already failed when the host began to stop; empty until then.
@@ -56,17 +60,38 @@ public sealed class BackgroundServiceFaultWatch(IServiceProvider services, IHost
     // reverse order of registration, so this callback, registered after the link, reads the services before the link cancels them.
     public Task StartingAsync(CancellationToken cancellationToken)
     {
+        _backgroundServices = services.GetServices<IHostedService>().OfType<BackgroundService>().ToList();
+
         // read when stopping begins, as a failure after a requested stop did not stop the host; a canceled task counts, as the host stops on an OperationCanceledException the service threw itself
         applicationLifetime.ApplicationStopping.Register(() =>
         {
-            _faultedServices = services.GetServices<IHostedService>()
-                .OfType<BackgroundService>()
+            _faultedServices = _backgroundServices
                 .Where(service => service.ExecuteTask is { IsFaulted: true } or { IsCanceled: true })
                 .Select(service => service.GetType().ToString())
                 .ToList();
         });
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="exception"/> is the failure of the background services that ended faulted or canceled, as the host
+    /// rethrows it: from .NET 11 on, <c>RunAsync</c>, <c>StopAsync</c> and <c>WaitForShutdownAsync</c> fault with the exception of such a
+    /// service, or with an <see cref="AggregateException"/> of them when several failed.
+    /// </summary>
+    public bool IsBackgroundServiceFailure(Exception exception)
+    {
+        var ended = _backgroundServices
+            .Select(service => service.ExecuteTask)
+            .Where(task => task is { IsFaulted: true } or { IsCanceled: true })
+            .ToList();
+
+        IReadOnlyCollection<Exception> thrown = exception is AggregateException aggregate ? aggregate.InnerExceptions : [exception];
+
+        // a faulted service is matched by its own exception object; a canceled task holds none, so its cancellation is matched by type
+        return thrown.Count > 0 && thrown.All(e => ended.Any(task => task!.IsFaulted
+            ? task.Exception!.InnerExceptions.Contains(e)
+            : e is OperationCanceledException));
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

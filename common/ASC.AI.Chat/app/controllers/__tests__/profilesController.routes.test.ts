@@ -36,7 +36,13 @@ import { invoke } from "../../__tests__/helpers/http.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { engineClass, engineMock, mockReset } from "../../__tests__/helpers/engine.js";
 import type { Reply } from "../../__tests__/helpers/http.js";
-import { docspace, docspaceError, http, useUpstream } from "../../__tests__/helpers/upstream.js";
+import {
+  docspace,
+  docspaceError,
+  http,
+  modelCallGate,
+  useUpstream,
+} from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
 
 const engine = engineMock<ProfilesEngine>();
@@ -858,6 +864,12 @@ describe("profilesController.listModels with a stored key no header can carry (B
 });
 
 describe("profilesController.testConnection", () => {
+  // `POST internal/ai/modelCalls` (SettingsController), asked by storage/modelCallAccess.ts before
+  // the profile is read: the test sends the provider a request with the key the portal keeps.
+  beforeEach(() => {
+    upstream.use(modelCallGate());
+  });
+
   it.each([
     ["the bare id as the body", { body: stored.id }],
     ["a named body", { body: { profileId: stored.id } }],
@@ -916,6 +928,55 @@ describe("profilesController.testConnection", () => {
 
     expect(reply.status).toBe(500);
     expect(engine.testConnection).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 when the AI service refuses the model call, and neither reads the profile nor tests it", async () => {
+    upstream.use(modelCallGate(403));
+    readByIdRaw.mockResolvedValue(stored);
+
+    const reply = await invoke(profilesController.testConnection, { body: stored.id });
+
+    expect(reply.status).toBe(403);
+    expect(reply.body).toEqual({ error: "Forbidden" });
+    expect(readByIdRaw).not.toHaveBeenCalled();
+    expect(engine.testConnection).not.toHaveBeenCalled();
+    expect(upstream.seen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /internal/ai/modelCalls",
+    ]);
+    expect(published("aiProfilesTestConnection", reply)).toEqual([]);
+  });
+
+  it("answers 500 and tests nothing when the check itself fails", async () => {
+    upstream.use(modelCallGate(500));
+    readByIdRaw.mockResolvedValue(stored);
+
+    const reply = await invoke(profilesController.testConnection, { body: stored.id });
+
+    expect(reply.status).toBe(500);
+    expect(reply.body).toEqual({ error: "Internal Server Error" });
+    expect(readByIdRaw).not.toHaveBeenCalled();
+    expect(engine.testConnection).not.toHaveBeenCalled();
+  });
+
+  it("asks for no scope before it refuses a request without an id", async () => {
+    const reply = await invoke(profilesController.testConnection, { body: {} });
+
+    expect(reply.status).toBe(400);
+    expect(upstream.seen).toEqual([]);
+  });
+});
+
+// A stored profile's models are listed with the key the portal keeps, and the listing stays a
+// read: a caller with the read scope gets it, so the route asks for no scope of a model call.
+describe("profilesController.listModels and the scope check of a model call", () => {
+  it("lists the models without asking the AI service for the write scope", async () => {
+    readByIdRaw.mockResolvedValue(stored);
+    engine.listModels.mockResolvedValue([model]);
+
+    const reply = await invoke(profilesController.listModels, { query: { profileId: stored.id } });
+
+    expect(reply.status).toBe(200);
+    expect(upstream.seen).toEqual([]);
   });
 });
 

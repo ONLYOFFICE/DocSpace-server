@@ -351,7 +351,8 @@ public class FileSecurity(
                     FilesSecurityActions.IndexExport,
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
-                    FilesSecurityActions.CanUseAi
+                    FilesSecurityActions.CanUseAi,
+                    FilesSecurityActions.CreateKnowledgeBase
                 }
             }
     }.ToFrozenDictionary();
@@ -419,6 +420,36 @@ public class FileSecurity(
     public async Task<bool> CanExportHistoryAsync<T>(FileEntry<T> entry, Guid userId)
     {
         return await CanAsync(entry, userId, FilesSecurityActions.HistoryExport);
+    }
+
+    public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the portal can make a Knowledge room at all: the AI features are on and vectorization is set up.
+    /// </summary>
+    private async ValueTask<bool> IsKnowledgeBaseAvailableAsync()
+    {
+        return await aiAccessibility.IsAccessEnabledAsync() && await aiAccessibility.IsVectorizationEnabledAsync();
+    }
+
+    /// <summary>
+    /// Whether the user may create a Knowledge room: the portal can make one (<see cref="IsKnowledgeBaseAvailableAsync"/>,
+    /// the check <c>createRoom</c> makes for this type) and the user has the Create right on the root of the AI rooms,
+    /// the right <c>createRoom</c> checks on the parent of a new room.
+    /// </summary>
+    private async ValueTask<bool> CanCreateKnowledgeRoomAsync(Guid userId)
+    {
+        if (!await IsKnowledgeBaseAvailableAsync())
+        {
+            return false;
+        }
+
+        var aiHub = await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderAiHubAsync(daoFactory));
+
+        return aiHub != null && await CanCreateAsync(aiHub, userId);
     }
 
     public async Task<bool> CanCommentAsync<T>(FileEntry<T> entry, Guid userId)
@@ -1223,9 +1254,24 @@ public class FileSecurity(
         var isUser = userType is EmployeeType.User;
         var cachedFileDao = daoFactory.GetCacheFileDao<T>();
 
+        // the entries of one list usually share a handful of parents: their chains are read once per parent
+        var parentFoldersOf = new Dictionary<T, List<Folder<T>>>();
+
         await foreach (var entry in entries)
         {
-            var parentFolders = await GetFileParentFolders(entry.ParentId);
+            // an entry without a parent (a root) has no key to keep its chain under
+            List<Folder<T>> parentFolders;
+
+            if (entry.ParentId is null)
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+            }
+            else if (!parentFoldersOf.TryGetValue(entry.ParentId, out parentFolders))
+            {
+                parentFolders = await GetFileParentFolders(entry.ParentId);
+                parentFoldersOf.Add(entry.ParentId, parentFolders);
+            }
+
             yield return new Tuple<FileEntry<T>, bool>(entry, await FilterEntryAsync(entry, action, userId, new EntryShares<T>(shares: null), isOutsider, isGuest, isAuthenticated, isDocSpaceAdmin, isUser, parentFolders, cachedFileDao));
         }
     }
@@ -1269,6 +1315,27 @@ public class FileSecurity(
         if (action == FilesSecurityActions.HistoryExport)
         {
             if (isGuest)
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateKnowledgeBase)
+        {
+            // The right to create a Knowledge room, then the read right on the source.
+            if (folder is not { IsRoom: true } ||
+                !KnowledgeBaseSource.IsSourceRoom(folder.FolderType, folder.RootFolderType, folder.ProviderEntry, folder.SettingsPrivate) ||
+                !await CanCreateKnowledgeRoomAsync(userId))
+            {
+                return false;
+            }
+
+            // a form filler of a virtual data room lists only the forms of its own step (EntryManager.GetEntriesAsync,
+            // applyFormStepFilter), so the summary and the job, which read the whole room, are not offered to it
+            if (folder.FolderType == FolderType.VirtualDataRoom &&
+                await GetShareRecordAsync(folder, userId, isDocSpaceAdmin, shares) is { Share: FileShare.FillForms })
             {
                 return false;
             }
@@ -1413,17 +1480,10 @@ public class FileSecurity(
                 }
             }
 
-            if (file.FilterType != FilterType.ImagesOnly)
+            if (file.FilterType != FilterType.ImagesOnly &&
+                vectorizationGlobalSettings.GetKnowledgeRefusal(file.Title, file.ContentLength) != KnowledgeBaseSkipReason.None)
             {
-                if (file.ContentLength > vectorizationGlobalSettings.MaxContentLength)
-                {
-                    return false;
-                }
-
-                if (!vectorizationGlobalSettings.IsSupportedContentExtraction(file.Title))
-                {
-                    return false;
-                }
+                return false;
             }
         }
 
@@ -4357,6 +4417,9 @@ public class FileSecurity(
         CanUseAi,
 
         [Description("History export")]
-        HistoryExport
+        HistoryExport,
+
+        [Description("Create knowledge base")]
+        CreateKnowledgeBase
     }
 }

@@ -84,7 +84,7 @@ public class LicenseController(
             return false;
         }
 
-        await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense);
+        await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense, await documentServiceLicense.ReadsLicenseFileAsync());
         return true;
     }
 
@@ -120,7 +120,7 @@ public class LicenseController(
 
         try
         {
-            await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense);
+            await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense, await documentServiceLicense.ReadsLicenseFileAsync());
         }
         catch (BillingNotFoundException)
         {

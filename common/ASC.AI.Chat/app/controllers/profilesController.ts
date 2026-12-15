@@ -42,6 +42,7 @@ import { storage } from "../storage/index.js";
 import { listOnlyofficeGatewayModels } from "../storage/profilesStorage.js";
 import { aiService, AiServiceHttpError } from "../storage/httpClient.js";
 import { mapped } from "../storage/upstreamShape.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { asyncHandler, unpackPositional } from "./_helpers.js";
 import { assertAiAccess } from "./aiAccess.js";
 import { asString, isObject, readProp } from "../narrow.js";
@@ -462,6 +463,10 @@ export const profilesController = {
       res.status(400).json({ error: "profileId required" });
       return;
     }
+    // The test sends the provider a request with the key the portal keeps, so it takes the write
+    // scope as a chat message does. Asked before the profile is read: a caller whose token or API
+    // key lacks the scope is refused whatever profile the id names.
+    await assertModelCallAccess();
     if (!(await profileExists(idStr))) {
       res.status(404).json({ error: "Profile not found" });
       return;

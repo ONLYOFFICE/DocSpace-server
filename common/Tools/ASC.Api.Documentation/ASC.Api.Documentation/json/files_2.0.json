@@ -35614,6 +35614,417 @@
         ]
       }
     },
+    "/api/2.0/files/rooms/{id}/knowledgebase/summary": {
+      "get": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Get the knowledge base source summary",
+        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\nIt counts the files at every depth of the room.\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\nEach skipped file is counted under one reason.\nA file the caller cannot read is neither counted nor listed.\nIf the caller may not copy or download files of the room, every readable file counts as `noAccess`.\nThe call reads no more than 2000 files of the room, for no more than 20 seconds.\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\nIt also returns 403 if AI features are turned off on the portal.\nIf no room has this id, the call returns 404.\nIt returns 402 if the tariff of the portal is restricted.",
+        "operationId": "getKnowledgeBaseSourceSummary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The room to act on, named by the identifier that `GET api/2.0/files/rooms` reports for it. Rooms kept in the\nportal itself use whole numbers, while a room backed by a connected third-party account uses the string form\nof the same listing.",
+            "required": true,
+            "schema": {
+              "examples": [
+                1
+              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files a knowledge base would take from the room and those it would leave out",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseSourceSummaryWrapper"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The tariff of the portal is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal"
+          },
+          "404": {
+            "description": "No room has this id"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/rooms/{id}/knowledgebase": {
+      "post": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Create knowledge base from a room",
+        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\nThe call queues work. The knowledge base does not exist yet when the response arrives.\nPass `id` of the answer to `GET api/2.0/files/rooms/knowledgebase/status` and repeat it until `isCompleted` is true.\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\nIt keeps the knowledge base if it holds a folder or a file the job did not copy.\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\nThe job copies the current version of every eligible file into the root of the knowledge base.\nFolders are not kept. A copy whose name is taken gets a free name.\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\nEach copied file is queued for indexing.\nEach call starts a new job, even while other jobs of yours are queued or running.\nThe job checks the AI agent limit again when it creates the knowledge base. Past the limit, it ends with an `error`.\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\nIt also returns 400 for a protected room without `confirmProtected`.\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\nIt returns 402 if the portal reached the AI agent limit of its plan.\nIt also returns 402 if the tariff of the portal is restricted.\nIt also returns 403 if AI features are turned off on the portal.\nIf no room has this id, the call returns 404.\n\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes from a knowledge base it keeps. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
+        "operationId": "createKnowledgeBaseFromRoom",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the room to take the files from, as `GET api/2.0/files/rooms` lists it.",
+            "required": true,
+            "schema": {
+              "examples": [
+                1234
+              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The parameters of the knowledge base.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The parameters of the knowledge base.",
+                "$ref": "#/components/schemas/CreateKnowledgeBaseFromRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The progress record of the new job",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, or the room is protected and `confirmProtected` is not true"
+          },
+          "402": {
+            "description": "The portal has reached the AI agent limit of its pricing plan, or its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal"
+          },
+          "404": {
+            "description": "No room has this id"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "file.deleted",
+            "when": "for each copy a failed job deletes from a knowledge base it keeps"
+          },
+          {
+            "trigger": "file.copied",
+            "when": "for each file the queued job copies"
+          },
+          {
+            "trigger": "knowledgeBase.created",
+            "when": "once the queued job creates the knowledge base"
+          },
+          {
+            "trigger": "knowledgeBase.deleted",
+            "when": "when a failed job deletes the knowledge base it created"
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/rooms/knowledgebase/status": {
+      "get": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Get the knowledge base creation progress",
+        "description": "Returns the progress of the jobs that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\nPass `id` to read one job. Without it, the call lists all your jobs, oldest first.\nAny signed-in user can call it. The call shows only the jobs of your own account.\nThe call is read-only. This is the call to poll.\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\nIf `roomId` still names a room next to an `error`, the job kept that room.\nIt keeps a room it cannot delete, or one that holds a folder or a file it did not copy.\nFrom a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.\nIf the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.\nIf the worker stops before the job ends, the job deletes nothing, and its record is gone within 1 minute.\nThe record is kept for about 1 minute after the job ends.\nA job that waits in the queue for more than 1 minute is missing from the list until it ends.\nRead with its `id`, it is shown again once it starts.\nIf you have no job, or none with this `id`, the list is empty.\nIt returns 403 if AI features are turned off on the portal.\nIt also returns 402 if the tariff of the portal is restricted.",
+        "operationId": "getKnowledgeBaseCreatingStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "The job to report on, as `id` of the answer that started it. Without it, every job of the caller is reported.\nAn ID that is not among the caller's jobs gives an empty list, not an error.",
+            "schema": {
+              "examples": [
+                "3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The progress records of the caller's jobs, or of the one named by `id`; empty when there is none",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusArrayWrapper"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The tariff of the portal is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "The AI features are turned off on the portal"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
     "/api/2.0/files/group": {
       "post": {
         "tags": [
@@ -40097,6 +40508,34 @@
           }
         },
         "description": "The title a folder is created with or renamed to."
+      },
+      "CreateKnowledgeBaseFromRoomRequest": {
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "examples": [
+              "Contracts"
+            ],
+            "maxLength": 170,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name of the knowledge base to create. The title of the source room is not reused, so pass it here to keep\r\nit; a blank value is rejected."
+          },
+          "confirmProtected": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Confirms that the knowledge base may be made from a room that protects its content, as `protected` of\r\n`GET api/2.0/files/rooms/{id}/knowledgebase/summary` shows. True starts the job for such a room; false or no\r\nvalue makes the call refuse it. The value is ignored for a room that is not protected."
+          }
+        },
+        "description": "The parameters of a knowledge base made from a room."
       },
       "CreateMetadataTemplateRequestDto": {
         "required": [
@@ -45337,6 +45776,9 @@
                   },
                   "HistoryExport": {
                     "type": "boolean"
+                  },
+                  "CreateKnowledgeBase": {
+                    "type": "boolean"
                   }
                 },
                 "description": "What the calling account may do with this entry, one flag per action, and the cheapest way to decide which\r\noperations to offer without trying them. The flags already take the room's settings and the account's role\r\ninto account."
@@ -48588,6 +49030,10 @@
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
               },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge\r\nroom that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
+              },
               "aiSummary": {
                 "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
                 "$ref": "#/components/schemas/AiSummaryDto"
@@ -50276,6 +50722,361 @@
           }
         },
         "description": "The successful API response containing the ItemKeyValuePairBooleanString object."
+      },
+      "KnowledgeBaseCreatingStatusDto": {
+        "required": [
+          "copiedCount",
+          "id",
+          "isCompleted",
+          "progress",
+          "roomId",
+          "skippedCount",
+          "sourceRoomId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              "3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The ID of the job. Pass it as `id` to `GET api/2.0/files/rooms/knowledgebase/status` to read this job only."
+          },
+          "sourceRoomId": {
+            "examples": [
+              1234
+            ],
+            "type": "integer",
+            "description": "The ID of the room the job takes the files from.",
+            "format": "int32"
+          },
+          "roomId": {
+            "examples": [
+              456
+            ],
+            "type": "integer",
+            "description": "The ID of the knowledge base the job creates, or -1 when there is no such room.",
+            "format": "int32"
+          },
+          "progress": {
+            "examples": [
+              75.5
+            ],
+            "type": "number",
+            "description": "How far the job has got, in percent. It grows with every file handled and reaches 100 only after a\nsuccessful job.",
+            "format": "double"
+          },
+          "error": {
+            "examples": [
+              "No file of the room could be copied into the knowledge base"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the job failed or stopped, as a text you can show to the user. Null while the job runs and after a\nsuccessful one."
+          },
+          "isCompleted": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the job has ended. True after a success and after a failure alike, so `error` tells the two apart."
+          },
+          "copiedCount": {
+            "examples": [
+              42
+            ],
+            "type": "integer",
+            "description": "The number of files copied into the knowledge base so far.",
+            "format": "int32"
+          },
+          "skippedCount": {
+            "examples": [
+              6
+            ],
+            "type": "integer",
+            "description": "The number of files of the room left out so far: those a knowledge base does not accept, those the caller\nmay not copy, and those whose copy failed.",
+            "format": "int32"
+          }
+        },
+        "description": "The progress of the job that makes a knowledge base from a room."
+      },
+      "KnowledgeBaseCreatingStatusWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The KnowledgeBaseCreatingStatusDto object returned by the operation.",
+            "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the KnowledgeBaseCreatingStatusDto object."
+      },
+      "KnowledgeBaseSkipReason": {
+        "oneOf": [
+          {
+            "examples": [
+              "None"
+            ],
+            "enum": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ],
+            "type": "string",
+            "description": "[None - Taken, NoAccess - No access, UnsupportedFormat - Unsupported format, TooLarge - Too large]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "type": "integer",
+            "description": "[0 - Taken, 1 - No access, 2 - Unsupported format, 3 - Too large]",
+            "x-enum-varnames": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ]
+          }
+        ],
+        "description": "Why a file of a source room is left out of the Knowledge room made from that room.",
+        "x-enum-type": "integer"
+      },
+      "KnowledgeBaseSkippedFilesDto": {
+        "required": [
+          "noAccess",
+          "tooLarge",
+          "unsupportedFormat"
+        ],
+        "type": "object",
+        "properties": {
+          "unsupportedFormat": {
+            "examples": [
+              5
+            ],
+            "type": "integer",
+            "description": "The number of files in a format that a knowledge base does not index.",
+            "format": "int32"
+          },
+          "tooLarge": {
+            "examples": [
+              1
+            ],
+            "type": "integer",
+            "description": "The number of files in an indexed format that are over the size limit of a knowledge base.",
+            "format": "int32"
+          },
+          "noAccess": {
+            "examples": [
+              0
+            ],
+            "type": "integer",
+            "description": "The number of files the calling account may read in a room whose files it may not copy or download. They are\ncounted here whatever their format and size. A file the account may not read is not counted anywhere.",
+            "format": "int32"
+          }
+        },
+        "description": "The files of a room that a knowledge base would leave out, by the reason."
+      },
+      "KnowledgeBaseSourceFileDto": {
+        "required": [
+          "id",
+          "reason",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              10245
+            ],
+            "type": "integer",
+            "description": "The ID of the file in the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Annual report 2025.pdf"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The title of the file, with its extension."
+          },
+          "reason": {
+            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\nthe first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download\nfiles of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size\nlimit of a knowledge base).",
+            "$ref": "#/components/schemas/KnowledgeBaseSkipReason"
+          }
+        },
+        "description": "A file of the source room and whether a knowledge base made from the room would take it."
+      },
+      "KnowledgeBaseSourceSummaryDto": {
+        "required": [
+          "complete",
+          "eligibleCount",
+          "eligibleSize",
+          "files",
+          "protected",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "eligibleCount": {
+            "examples": [
+              42
+            ],
+            "type": "integer",
+            "description": "The number of files the knowledge base would take, at any depth of the room. Zero with `complete` true means\nthat the knowledge base cannot be made from this room.",
+            "format": "int32"
+          },
+          "eligibleSize": {
+            "examples": [
+              10485760
+            ],
+            "type": "integer",
+            "description": "The total size of the files the knowledge base would take, in bytes.",
+            "format": "int64"
+          },
+          "skipped": {
+            "description": "The files the knowledge base would leave out, counted by the reason. A file with several reasons is counted\nonce.",
+            "$ref": "#/components/schemas/KnowledgeBaseSkippedFilesDto"
+          },
+          "protected": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the room protects its content with a watermark, a download restriction or the Virtual Data Room type.\nThe knowledge base keeps none of them, so `POST api/2.0/files/rooms/{id}/knowledgebase` asks for\n`confirmProtected` when this is true."
+          },
+          "files": {
+            "examples": [
+              [
+                {
+                  "id": 10245,
+                  "title": "Annual report 2025.pdf",
+                  "reason": "None"
+                },
+                {
+                  "id": 10246,
+                  "title": "Site plan.png",
+                  "reason": "UnsupportedFormat"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A file of the source room and whether a knowledge base made from the room would take it.",
+              "$ref": "#/components/schemas/KnowledgeBaseSourceFileDto"
+            },
+            "description": "The counted files, at any depth of the room, each with the decision for it. It holds at most 1000 of them, those\nwith the lowest IDs."
+          },
+          "complete": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the counts cover every file of the room. False when the call stopped before the last file."
+          }
+        },
+        "description": "What a knowledge base made from a room would take from it and what it would leave out."
+      },
+      "KnowledgeBaseSourceSummaryWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The KnowledgeBaseSourceSummaryDto object returned by the operation.",
+            "$ref": "#/components/schemas/KnowledgeBaseSourceSummaryDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the KnowledgeBaseSourceSummaryDto object."
       },
       "LinkAiProjectSourcesRequest": {
         "required": [
@@ -57747,6 +58548,9 @@
                   },
                   "HistoryExport": {
                     "type": "boolean"
+                  },
+                  "CreateKnowledgeBase": {
+                    "type": "boolean"
                   }
                 },
                 "description": "What the calling account may do with this entry, one flag per action, and the cheapest way to decide which\r\noperations to offer without trying them. The flags already take the room's settings and the account's role\r\ninto account."
@@ -58350,6 +59154,10 @@
                 ],
                 "description": "How many AI projects use the room as a source. Every project the room is linked to is counted, the ones the\r\ncaller may not read included, so the number can be higher than the list of `GET\r\napi/2.0/files/rooms/{id}/projects` is long. 0 means that no project uses the room. Filled in for a Knowledge\r\nand an Instructions room only: null for every other room type, an AI project included, and for a folder that\r\nis not a room.",
                 "format": "int32"
+              },
+              "vectorizationStatus": {
+                "description": "How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when\r\nthe indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise\r\n`Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`\r\nreturns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge\r\nroom that holds no file queued for indexing, for every other room type and for a folder that is not a room.",
+                "$ref": "#/components/schemas/VectorizationStatus"
               },
               "aiSummary": {
                 "description": "The chat model and the linked Instructions and Knowledge rooms of an AI project. Filled in for an AI project\r\nonly: null for every other room type and for a folder that is not a room.",
@@ -59984,6 +60792,56 @@
           }
         },
         "description": "The successful API response containing the XlsxReportResponseDto object."
+      },
+      "KnowledgeBaseCreatingStatusArrayWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
+            },
+            "description": "The list of KnowledgeBaseCreatingStatusDto objects returned by the operation."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the list of KnowledgeBaseCreatingStatusDto objects."
       }
     },
     "headers": {

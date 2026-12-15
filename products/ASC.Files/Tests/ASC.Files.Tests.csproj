@@ -51,6 +51,8 @@
       <EmbeddedResource Include="Data\new.docx" />
       <None Remove="Data\new.pdf" />
       <EmbeddedResource Include="Data\new.pdf" />
+      <EmbeddedResource Include="..\..\..\common\resources\DocStore\sample\en-US\my\ONLYOFFICE Resume Sample.pdf"
+                        LogicalName="ASC.Files.Tests.Data.resume.pdf" />
     </ItemGroup>
 
 </Project>

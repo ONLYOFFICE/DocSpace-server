@@ -59,6 +59,28 @@ public class AccountingClientTests
     }
 
     [Fact]
+    public async Task GetServicePrices_MembersTheModelDoesNotHaveAreIgnoredAndMissingOnesStayNull()
+    {
+        // A price answer with members ServicePriceInfo does not model (partnerRewardShare* of the current
+        // accounting service, discountCategory* of an older one) and without one it does (timeBound) is read,
+        // not refused: the client's serializer ignores the unknown members and leaves the missing one null.
+        var (client, _) = CreateAccountingClient(request => request.Path.Contains("/servicePrice/")
+            ? Reply(HttpStatusCode.OK, """
+                [{"id":12,"serviceId":7,"timeUnit":"Month","servicePrice":5.5,"status":"Approved",
+                  "partnerRewardShareId":3,"partnerRewardShare":{"id":3,"name":"Half","valueDiscount":50},
+                  "discountCategoryId":4,"discountCategory":{"id":4,"valueDiscount":10}}]
+                """)
+            : Reply(HttpStatusCode.OK, """{"id":7,"name":"ai-tools"}"""));
+
+        var prices = await client.GetServicePricesAsync("ai-tools", active: true);
+
+        var price = prices.Should().ContainSingle().Subject;
+        price.ServicePrice.Should().Be(5.5m);
+        price.Status.Should().Be(PriceStatus.Approved);
+        price.TimeBound.Should().BeNull();
+    }
+
+    [Fact]
     public async Task CompleteCustomerSession_PostsToSessionCompletePath()
     {
         var (client, handler) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, ""));

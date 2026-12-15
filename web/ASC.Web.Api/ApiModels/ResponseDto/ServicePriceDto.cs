@@ -96,17 +96,6 @@ public class ServicePriceDto
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime Created { get; init; }
-
-    /// <summary>
-    /// The discount category ID.
-    /// </summary>
-    /// <example>12345</example>
-    public int? DiscountCategoryId { get; init; }
-
-    /// <summary>
-    /// The discount category.
-    /// </summary>
-    public DiscountCategoryDto DiscountCategory { get; init; }
 }
 
 /// <summary>
@@ -125,36 +114,6 @@ public class TimeBoundDto
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime? EndDate { get; init; }
-}
-
-/// <summary>
-/// Represents a discount category applied to the price.
-/// </summary>
-public class DiscountCategoryDto
-{
-    /// <summary>
-    /// The discount category unique identifier.
-    /// </summary>
-    /// <example>12345</example>
-    public int Id { get; init; }
-
-    /// <summary>
-    /// The discount value.
-    /// </summary>
-    /// <example>10.5</example>
-    public decimal ValueDiscount { get; init; }
-
-    /// <summary>
-    /// The discount category description.
-    /// </summary>
-    /// <example>Annual subscription discount</example>
-    public string Description { get; init; }
-
-    /// <summary>
-    /// The date and time when the discount category was created.
-    /// </summary>
-    /// <example>2024-01-15T10:30:00Z</example>
-    public DateTime Created { get; init; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
